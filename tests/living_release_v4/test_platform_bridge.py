@@ -353,6 +353,45 @@ def test_group_attribution_uses_only_bound_recent_sources(tmp_path):
         assert not platform["sent"] and not app.runtime.store.all("actions")
 
 
+def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    with counterpart() as (url, platform), relay(home, "CHAT") as (router, calls):
+        link = transport(url, request_limit=128)
+
+        def receive(app, mid, peer, text):
+            platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": peer, "time": mid,
+                "sender": {"user_id": 43}, "message": [{"type": "text", "data": {"text": text}}]}
+            return QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id=str(peer)).receive(mid)
+
+        with LifeApplication(home, router=router) as app:
+            app.pause()
+            identity = app.runtime.identity_id
+            assert receive(app, 1, 77, "这个话题先别聊")["mode"] == "RESPECT_BOUNDARY"
+            assert not calls
+        with LifeApplication(home, router=router) as app:
+            assert app.runtime.identity_id == identity
+            for mid in range(10, 43):
+                receive(app, mid, 79, "可以再讨论")
+            assert receive(app, 2, 77, "还在聊前一件事")["mode"] == "RESPECT_BOUNDARY"
+            assert not calls
+            other = receive(app, 3, 78, "另一个群有自己的话题")
+            assert other["render_state"] == "UNVERIFIED_MODEL_WORDING", other["provider_state"]
+            assert app.chat("继续正常私聊", privacy="PROJECT")["render_state"] == "UNVERIFIED_MODEL_WORDING"
+            assert len(calls) == 4
+
+            app.chat("这个话题先别聊", privacy="PROJECT")
+            receive(app, 4, 77, "可以再讨论")
+            assert app.chat("私聊话题仍暂停", privacy="PROJECT")["mode"] == "RESPECT_BOUNDARY"
+            assert receive(app, 5, 77, "群里继续聊自己的话题")["render_state"] == "UNVERIFIED_MODEL_WORDING"
+            app.chat("不要处理这个话题", privacy="PROJECT")
+            receive(app, 6, 77, "允许读取")
+            assert receive(app, 7, 77, "还是刚才的事")["mode"] == "RESPECT_BOUNDARY"
+            assert len(calls) == 6 and not platform["sent"]
+
+
 def test_group_observation_keeps_context_without_creating_a_reply(tmp_path):
     from tests.independent_life.test_dialogue import relay
 

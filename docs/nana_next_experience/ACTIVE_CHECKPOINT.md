@@ -1,3 +1,7 @@
+## 当前接续 群会话边界及同群预算反例 revision368
+
+原QQ群暂停/恢复按原平台、绑定和群读取，别群与私聊继续；私聊强处理限制仍在。原来源索引/格式保留。下一处理同群近期可选历史导致PERSON_SELF预算不足的真实反例，保护当前输入与验证过的引用。 [回执](evidence/qq-group-boundary-scope-20261129/README.md)
+
 ## 当前接续 群聊原 C 观察与引用安装复验 revision367
 
 固定 e714497d 便携Core独立离线安装，群聊原C选择/续引与归因2项从安装模块验证。旧a83b8035读回只覆盖已完成记录。继续原V2.1 共同生活与S3/S8/S10，正式交付选择保持。 [证据](evidence/group-observation-choice-20261129/README.md)

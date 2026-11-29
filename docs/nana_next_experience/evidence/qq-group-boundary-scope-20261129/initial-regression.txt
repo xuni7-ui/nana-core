@@ -1,0 +1,20 @@
+...........F............................................................ [ 69%]
+................................                                         [100%]
+=================================== FAILURES ===================================
+______ test_qq_group_topic_boundary_does_not_leak_to_other_conversations _______
+tests/living_release_v4/test_platform_bridge.py:377: in test_qq_group_topic_boundary_does_not_leak_to_other_conversations
+    receive(app, mid, 78, "可以再讨论")
+tests/living_release_v4/test_platform_bridge.py:367: in receive
+    return QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id=str(peer)).receive(mid)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/platform_bridge.py:522: in receive
+    self.transport.account()
+src/nana_core/life/platform_bridge.py:111: in account
+    row = self._call("get_login_info", {})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/platform_bridge.py:80: in _call
+    raise CoreError("ONEBOT_REQUEST_BUDGET")
+E   nana_core.contracts.CoreError: ONEBOT_REQUEST_BUDGET
+=========================== short test summary info ============================
+FAILED tests/living_release_v4/test_platform_bridge.py::test_qq_group_topic_boundary_does_not_leak_to_other_conversations
+1 failed, 103 passed in 79.46s (0:01:19)

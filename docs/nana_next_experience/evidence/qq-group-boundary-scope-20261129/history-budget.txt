@@ -1,0 +1,13 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______ test_qq_group_topic_boundary_does_not_leak_to_other_conversations _______
+tests/living_release_v4/test_platform_bridge.py:381: in test_qq_group_topic_boundary_does_not_leak_to_other_conversations
+    assert other["render_state"] == "UNVERIFIED_MODEL_WORDING", other["provider_state"]
+E   AssertionError: PERSON_SELF_CONTEXT_BUDGET
+E   assert 'NOT_RUN' == 'UNVERIFIED_MODEL_WORDING'
+E     
+E     - UNVERIFIED_MODEL_WORDING
+E     + NOT_RUN
+=========================== short test summary info ============================
+FAILED tests/living_release_v4/test_platform_bridge.py::test_qq_group_topic_boundary_does_not_leak_to_other_conversations
+1 failed, 18 deselected in 1.72s

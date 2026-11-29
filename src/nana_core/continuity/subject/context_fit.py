@@ -39,7 +39,7 @@ def boundary_key(entity_id,scope,topic,*,purpose='COGNITION'):
     key='context-topic:'+digest([entity_id,scope,topic])
     return key if purpose=='COGNITION' else key+':delivery'
 
-def depth_boundary(store,entity_id,scope,topic,privacy_classes,*,purpose="DELIVERY"):
+def depth_boundary(store,entity_id,scope,topic,privacy_classes,*,purpose="DELIVERY",surface=None):
     """Separate indexed ledgers: delivery traffic cannot hide processing limits.
 
     Legacy DECLINE_DEPTH/REOPEN retain their processing meaning. New ordinary
@@ -48,10 +48,22 @@ def depth_boundary(store,entity_id,scope,topic,privacy_classes,*,purpose="DELIVE
     if purpose not in {"DELIVERY","COGNITION"}:raise ValueError("unknown boundary purpose")
     if store.schema_target<9:return False,(),'CONTEXT_BOUNDARY_SCHEMA_NOT_AVAILABLE'
     records=RecordService(store)
-    def ledger(axis):
-        rows=store.db.execute("SELECT * FROM continuity_records WHERE record_kind='SUBJECT_EVENT' AND target_id=? ORDER BY rowid DESC LIMIT 33",(boundary_key(entity_id,scope,topic,purpose=axis),)).fetchall()
+    # Preserve the indexed ledger and old payloads. Scope older QQ group
+    # entries from their recorded surface before counting the requested lane.
+    payload='CAST(a.payload AS TEXT)'
+    platform=f"json_extract({payload},'$.input.surface.platform')"
+    thread=f"json_extract({payload},'$.input.surface.conversation_id')"
+    private_lane=f"NOT COALESCE({platform} IN ('qq.onebot','qq.official') AND {thread} GLOB 'qq.group.*',0)"
+    group_lane=bool(surface and is_qq_group(surface.platform,surface.conversation_id))
+    filter_sql=f"{platform}=? AND {thread}=? AND json_extract({payload},'$.input.surface.session_id')=?" if group_lane else private_lane
+    filter_args=(surface.platform,surface.conversation_id,surface.session_id) if group_lane else ()
+    def ledger(axis, lane=filter_sql, args=filter_args):
+        rows=store.db.execute(
+            "SELECT r.* FROM continuity_records r LEFT JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+            "WHERE r.record_kind='SUBJECT_EVENT' AND r.target_id=? AND r.lifecycle='ACTIVE' AND "+lane+" ORDER BY r.rowid DESC LIMIT 33",
+            (boundary_key(entity_id,scope,topic,purpose=axis),*args),
+        ).fetchall()
         for row in rows:
-            if row['lifecycle']!='ACTIVE':continue
             if row['scope']!=scope or row['privacy_class'] not in privacy_classes:return True,(),'BOUNDARY_COVERAGE_UNKNOWN'
             if not records.current_support(row['record_id']):continue
             value=records.read(row['record_id'])['payload']['input'];signal=value.get('interaction_signal')
@@ -61,6 +73,10 @@ def depth_boundary(store,entity_id,scope,topic,privacy_classes,*,purpose="DELIVE
                 return signal['kind'].startswith('DECLINE'),(row['record_id'],),'EXPLICIT_TOPIC_'+signal['kind']
         return len(rows)>32,(),'BOUNDARY_COVERAGE_UNKNOWN' if len(rows)>32 else 'NO_EXPLICIT_REFUSAL'
     hard,refs,reason=ledger('COGNITION')
+    if group_lane:
+        global_closed,global_refs,global_reason=ledger('COGNITION',private_lane,())
+        if global_closed:
+            hard,refs,reason=True,tuple(dict.fromkeys((*refs,*global_refs))),global_reason
     if purpose=='COGNITION':return hard,refs,reason
     delivery,drefs,dreason=ledger('DELIVERY')
     return hard or delivery,tuple(dict.fromkeys((*refs,*drefs))),reason if hard else dreason
@@ -69,7 +85,12 @@ def assess(store,event,source,*,topic,privacy_classes):
     signal=event.interaction_signal
     topic=signal.topic_key if signal else topic
     if not topic:return None
-    closed,refs,reason=depth_boundary(store,event.entity_id,event.scope,topic,privacy_classes,purpose='COGNITION' if event.origin=='SELF_WAKE' else 'DELIVERY')
+    purpose='COGNITION' if event.origin=='SELF_WAKE' else 'DELIVERY'
+    closed,refs,reason=depth_boundary(store,event.entity_id,event.scope,topic,privacy_classes,purpose=purpose,surface=event.surface)
+    delivery_closed=closed
+    if purpose=='COGNITION':
+        delivery_closed,delivery_refs,_=depth_boundary(store,event.entity_id,event.scope,topic,privacy_classes,surface=event.surface)
+        refs=tuple(dict.fromkeys((*refs,*delivery_refs)))
     if signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'} and signal.basis=='EXPLICIT':closed=True
     mode=signal.kind if signal else 'INDEPENDENT'
     proposal_refs=()
@@ -97,8 +118,6 @@ def assess(store,event,source,*,topic,privacy_classes):
             if signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:mode='RESPECT_BOUNDARY' if signal.kind.startswith('DECLINE') else 'UNCLEAR'
         except (ValueError,KeyError,TypeError):mode='UNCLEAR'
     elif signal and signal.basis!='EXPLICIT':mode='UNCLEAR'
-    delivery_closed,delivery_refs,_=depth_boundary(store,event.entity_id,event.scope,topic,privacy_classes)
-    refs=tuple(dict.fromkeys((*refs,*delivery_refs)))
     if closed:mode='RESPECT_BOUNDARY'
     allow=not closed and mode in {'HELP','IMPORTANT','REOPEN','REOPEN_DELIVERY','INDEPENDENT'}
     if mode=='IMPORTANT' and not event.source_memory_ids:mode='UNCLEAR';allow=False

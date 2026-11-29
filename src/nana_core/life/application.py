@@ -328,7 +328,7 @@ class LifeApplication:
         literal=LiteralSpanInterpreter().interpret(text);kind=literal.kind if literal.basis=='LITERAL_SPAN' else 'UNCLEAR';basis='EXPLICIT' if literal.basis=='LITERAL_SPAN' else 'INTERPRETED';rid=None;provider_state='LIVE_PROVIDER_NOT_RUN'
         try:
             from ..continuity.subject.context_fit import depth_boundary
-            closed,_,_=depth_boundary(r.store,'project-user','project-work',topic,r.config.privacy_classes)
+            closed,_,_=depth_boundary(r.store,'project-user','project-work',topic,r.config.privacy_classes,surface=surface)
             if closed or kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:raise CoreError('TOPIC_BOUNDARY_NO_MODEL_CALL')
             session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message)
             meaning=session.proposal(rid).proposal.dialogue
