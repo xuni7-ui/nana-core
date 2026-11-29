@@ -392,6 +392,36 @@ def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
             assert len(calls) == 6 and not platform["sent"]
 
 
+def test_group_reply_keeps_verified_quote_when_recent_history_exceeds_budget(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    with counterpart() as (url, platform), relay(home, "CHAT") as (router, calls), LifeApplication(home, router=router) as app:
+        app.pause()
+        ingress = QQIngress(app, transport(url), "qq.platform", "43", target_kind="group", target_id="77")
+        for mid in range(1, 8):
+            text = "The meeting is on Saturday." if mid == 1 else "可以再讨论" if mid < 7 else "Which day did we settle on?"
+            segments = [{"type": "reply", "data": {"id": "1"}}] if mid == 7 else []
+            platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": 77, "time": mid,
+                "sender": {"user_id": 43}, "message": [*segments, {"type": "text", "data": {"text": text}}]}
+        first = ingress.receive(1)
+        assert first["render_state"] == "UNVERIFIED_MODEL_WORDING"
+        for mid in range(2, 7):
+            ingress.receive(mid)
+        before = len(app.runtime.store.all("cognitive_requests"))
+        result = ingress.receive(7)
+        assert result["render_state"] == "UNVERIFIED_MODEL_WORDING", result["provider_state"]
+        assert len(calls) == len(app.runtime.store.all("cognitive_requests")) == before + 2 == 4
+        for request in calls[-2:]:
+            frame = request["role_input"]["dialogue"]
+            assert frame["recent_history_truncated"]
+            quote = next(turn for turn in frame["recent_turns"] if turn["message_memory_id"] == first["message_memory_id"])
+            assert frame["group_message"]["quoted_recent_message_ref"] == quote["group_message"]["message_ref"]
+            assert 1 <= len(frame["recent_turns"]) < 6
+        assert not platform["sent"]
+
+
 def test_group_observation_keeps_context_without_creating_a_reply(tmp_path):
     from tests.independent_life.test_dialogue import relay
 

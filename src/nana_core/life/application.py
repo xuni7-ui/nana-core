@@ -289,9 +289,29 @@ class LifeApplication:
             reply_character_limit=2048 if cycle and cycle.realization_target else 16384,
             communication_purpose=CommunicationPurpose(cycle_id=cycle.cycle_id,respond_to_memory_ids=reply_sources,purpose=cycle.intention.purpose,choice=cycle.communication_choice) if cycle else None,
             judgment=cycle.judgment.stance if cycle else None,intention=cycle.intention.kind if cycle else None,context_mode=cycle.context_fit.mode if cycle else None,effect_status='VERIFIED_EFFECT' if facts else 'NONE')
-        data={'dialogue':descriptor.model_dump(mode='json')};volatile={'dialogue':descriptor.model_copy(update={'text':text,'recent_turns':tuple(recent),'group_message':group_message}).model_dump(mode='json')}
-        request=session.prepare(key, 'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity,*(t.message_memory_id for t in recent)))),role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),
-            budget=CognitionBudget(input_tokens=self.config.provider_context_tokens,output_tokens=self.config.provider_output_tokens,timeout_ms=self.config.provider_timeout_ms,cost_ceiling_micro=self.config.provider_cost_ceiling_micro))
+        budget=CognitionBudget(input_tokens=self.config.provider_context_tokens,output_tokens=self.config.provider_output_tokens,timeout_ms=self.config.provider_timeout_ms,cost_ceiling_micro=self.config.provider_cost_ceiling_micro)
+        def prepare(turns):
+            window=descriptor.model_copy(update={'recent_history_truncated':descriptor.recent_history_truncated or len(turns)<len(recent)})
+            data={'dialogue':window.model_dump(mode='json')}
+            volatile={'dialogue':window.model_copy(update={'text':text,'recent_turns':tuple(turns),'group_message':group_message}).model_dump(mode='json')}
+            sources=tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity,*(t.message_memory_id for t in turns))))
+            return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
+                role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),budget=budget)
+        try:
+            request=prepare(recent)
+        except CoreError as exc:
+            if group_message is None or exc.code not in {
+                'INSUFFICIENT_CONTEXT_BUDGET','PERSON_SELF_CONTEXT_BUDGET',
+                'COGNITION_SOURCE_OUTSIDE_CONTEXT_BUDGET','MODEL_REQUEST_TOKEN_BUDGET',
+            }:
+                raise
+            # Fit the same budget by releasing optional turns. Preserve the
+            # current reply sources and any independently checked quote.
+            pinned=[t for t in recent if t.message_memory_id in reply_sources
+                    or t.group_message.message_ref==group_message.quoted_recent_message_ref]
+            if len(pinned)==len(recent):
+                raise
+            request=prepare(pinned)
         result=session.execute(request)
         if result['state']!='PROPOSED':raise CoreError(result.get('error_code','DIALOGUE_NOT_PROPOSED'))
         return session,result['record_id']
