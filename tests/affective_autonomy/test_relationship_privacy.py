@@ -40,6 +40,26 @@ def test_domain_trust_target_repair_boundary_and_deletion(subject):
  assert r.store.identity['revision']==1
 
 
+def test_erasing_a_boundary_revision_does_not_restore_old_boundary_or_change_c_back(subject):
+ r=subject
+ from nana_core.continuity.subject.context_fit import InteractionSignal
+ relate(r,'history','SHARED_HISTORY')
+ relate(r,'joke','SHARED_JOKE')
+ original=relate(r,'original-boundary','BOUNDARY')
+ def share(key):
+  return r.subject.run(event(r,key,interaction_signal=InteractionSignal(kind='SHARE',topic_key=key)))
+ assert share('with-original').social_proposal.act!='TEASE'
+ revised=relate(r,'explicit-withdrawal','BOUNDARY',boundary_state='WITHDRAWN',
+                supersedes_event_id=original['relationship_event_id'])
+ assert share('after-revision').social_proposal.act=='TEASE'
+ source=r.store.one('subject_events',revised['subject_event_id'])['memory_id']
+ MemoryService(r.store,r.authority).forget(source,r.authority)
+ assert view(r).boundary_salience.assessment=='UNKNOWN'
+ chosen=share('after-source-withdrawal')
+ assert chosen.social_proposal.act=='TEASE' and not r.store.all('actions')
+ assert original['record_id'] not in view(r).source_record_ids
+
+
 def test_social_boundary_is_not_manager_and_secret_never_enters_context(subject):
  r=subject
  spec=SocialExpectationSpec(topic='private-topic',expectation='EXPLICITLY_PRIVATE',timing='ON_REQUEST')

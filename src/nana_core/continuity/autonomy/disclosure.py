@@ -5,6 +5,18 @@ from ..memory import MemoryService
 from ..records import RecordService
 from .contracts import DisclosureDecision,SocialExpectationSpec
 
+def superseded_boundary_ids(store, entity_id, event_ids):
+    if not event_ids:
+        return set()
+    marks=','.join('?' for _ in event_ids)
+    rows=store.db.execute(
+        "SELECT DISTINCT related_event_id FROM relationship_events "
+        "WHERE to_entity_id=? AND relation_kind='BOUNDARY' "
+        f"AND related_event_id IN ({marks}) AND relation_effect IN ('WITHDRAWN','SUPERSEDES')",
+        (entity_id, *event_ids),
+    )
+    return {row[0] for row in rows}
+
 def expectation(store,*,scope,entity_id,topic,privacy_classes,resource=None):
     rows=store.db.execute("SELECT memory_id FROM memories WHERE scope=? AND entity_id=? AND predicate_key LIKE 'social.expectation.%' AND lifecycle='ACTIVE' AND assessment IN ('CURRENT','UNASSESSED') ORDER BY created_at_us DESC,rowid DESC LIMIT 64",(scope,entity_id)).fetchall()
     found=[];memory=MemoryService(store)
@@ -18,10 +30,12 @@ def expectation(store,*,scope,entity_id,topic,privacy_classes,resource=None):
         if spec.topic==topic or (resource and spec.resource_ref==resource):found.append((r['memory_id'],spec))
     if store.schema_target>=9 and privacy_classes:
         records=RecordService(store);marks=','.join('?' for _ in privacy_classes)
-        for raw in store.db.execute("SELECT e.* FROM relationship_events e JOIN continuity_records r ON r.record_id=e.record_id WHERE e.to_entity_id=? AND r.scope=? AND r.privacy_class IN ("+marks+") AND r.lifecycle='ACTIVE' AND e.relation_kind IN ('BOUNDARY','NORM') ORDER BY e.occurred_at_us DESC,e.rowid DESC LIMIT 64",(entity_id,scope,*privacy_classes)):
+        visible=store.db.execute("SELECT e.* FROM relationship_events e JOIN continuity_records r ON r.record_id=e.record_id WHERE e.to_entity_id=? AND r.scope=? AND r.privacy_class IN ("+marks+") AND r.lifecycle='ACTIVE' AND e.relation_kind IN ('BOUNDARY','NORM') ORDER BY e.occurred_at_us DESC,e.rowid DESC LIMIT 64",(entity_id,scope,*privacy_classes)).fetchall()
+        superseded=superseded_boundary_ids(store,entity_id,tuple(row['relationship_event_id'] for row in visible))
+        for raw in visible:
             r=dict(raw)
             if not records.current_support(r['record_id']) or r['relation_effect']=='WITHDRAWN':continue
-            if store.db.execute("SELECT 1 FROM relationship_events WHERE related_event_id=? AND relation_effect IN ('WITHDRAWN','SUPERSEDES') LIMIT 1",(r['relationship_event_id'],)).fetchone():continue
+            if r['relationship_event_id'] in superseded:continue
             body=records.read(r['record_id'])['payload'].get('details',{})
             if not body.get('social_expectation'):continue
             try:spec=SocialExpectationSpec.model_validate_json(json.dumps(body['social_expectation']))

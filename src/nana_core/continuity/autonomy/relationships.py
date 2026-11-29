@@ -4,7 +4,7 @@ from ...contracts import CoreError
 from ..records import RecordService
 from ..revision import state_token
 from .contracts import RelationshipDetails,RelationshipFacet,RelationshipInfluenceView,SocialPrivacyExpectation
-from .disclosure import expectation
+from .disclosure import expectation,superseded_boundary_ids
 
 def relationship_influence(store,entity_id,*,scope,privacy_classes):
     store.ensure_privacy_current();token=state_token(store);records=RecordService(store);now=store.clock.utc_now_us()
@@ -22,11 +22,11 @@ def relationship_influence(store,entity_id,*,scope,privacy_classes):
         except ValueError:continue
         if d.valid_until_us is not None and now>=d.valid_until_us:continue
         events.append((r,d))
-    valid_ids={r['relationship_event_id'] for r,d in events}
     # Normalized revision refs survive erasure without retaining private prose.
     # An erased later interpretation cannot resurrect an old boundary version.
-    superseded={r['related_event_id'] for r in rows if r['relation_kind']=='BOUNDARY' and r['relation_effect'] in {'WITHDRAWN','SUPERSEDES'}}
-    boundaries=[r for r,d in events if r['relation_kind']=='BOUNDARY' and r['relationship_event_id'] not in superseded and d.boundary_state!='WITHDRAWN']
+    superseded=superseded_boundary_ids(store,entity_id,tuple(r['relationship_event_id'] for r,_ in events if r['relation_kind']=='BOUNDARY'))
+    events=[(r,d) for r,d in events if r['relationship_event_id'] not in superseded]
+    boundaries=[r for r,d in events if r['relation_kind']=='BOUNDARY' and d.boundary_state!='WITHDRAWN']
     conflicts=[(r,d) for r,d in events if r['relation_kind']=='CONFLICT']
     repaired={d.target_event_id for r,d in events if r['relation_kind']=='REPAIR' and any(c['relationship_event_id']==d.target_event_id and cd.domain==d.domain and c['occurred_at_us']<=r['occurred_at_us'] for c,cd in conflicts)}
     unresolved=[r for r,d in conflicts if r['relationship_event_id'] not in repaired]

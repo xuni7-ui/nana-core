@@ -1,3 +1,7 @@
+## 当前接续 关系修订与认知驱动召回 revision371
+
+原C受控对照表明，后续关系边界已经明确废止时，擦除后续来源也不会使旧边界重回当前判断。49项相关测试通过。原如故源码按需吸收，继续复用原INTERPRET召回提示、候选范围和来源。待验证更广记忆与交流行为、实际Token、真机及长期。 [证据](evidence/relationship-revision-recall-20261129/README.md)
+
 ## 当前接续 群聊边界与上下文预算安装复验 revision370
 
 固定 e8288771 可独立离线安装。群边界、经核实引用和原C观察3项从安装模块通过。真实模型及QQ实际账户使用未验，正式发布与多端版本待统一节点。 [证据](evidence/group-history-context-budget-20261129/README.md)

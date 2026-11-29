@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_erasing_a_boundary_revision_does_not_restore_old_boundary_or_change_c_back _
+tests/affective_autonomy/test_relationship_privacy.py:57: in test_erasing_a_boundary_revision_does_not_restore_old_boundary_or_change_c_back
+    assert view(r).boundary_salience.assessment=='UNKNOWN'
+E   AssertionError: assert 'EXPLICIT' == 'UNKNOWN'
+E     
+E     - UNKNOWN
+E     + EXPLICIT
+=========================== short test summary info ============================
+FAILED tests/affective_autonomy/test_relationship_privacy.py::test_erasing_a_boundary_revision_does_not_restore_old_boundary_or_change_c_back
+1 failed, 2 deselected in 0.11s
