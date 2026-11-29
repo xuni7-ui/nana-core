@@ -124,6 +124,52 @@ def test_note_withdrawn_after_lookup_reaches_c_as_uncertain(tmp_path, monkeypatc
         assert not app.runtime.store.all("actions")
 
 
+@pytest.mark.parametrize("term", ("ORION", "灯塔"))
+def test_explicit_recording_date_scopes_original_c_recall_before_the_result_limit(tmp_path, term):
+    from datetime import datetime, timezone
+    from nana_core.continuity.records import RecordService
+
+    home = tmp_path / "home"
+    cfg = initialize(home, active=0)
+    update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1, "timezone": "Asia/Shanghai"}),
+                  expected_revision=cfg.revision)
+    # These records are saved on different local dates within the same UTC day.
+    start = datetime(2026, 11, 14, 15, 59, 59, tzinfo=timezone.utc)
+    clock = VirtualClock(int(start.timestamp()) * 1_000_000)
+    with (relay(home, "CHAT", renderer=render_from_supplied_sources, recall_query_terms=(term,),
+                meaning_builder=lambda _: {"recall_saved_note": True}, context_limit=32768) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        checked = save(app, text=f"SYNTHETIC {term} first day planning.", privacy="PROJECT",
+                       request_id="dated.first")["memory_id"]
+        clock.advance(2_000_000)
+        later = [
+            save(app, text=f"SYNTHETIC {term} later plan {number}.", privacy="PROJECT",
+                 request_id=f"dated.later.{number}")["memory_id"]
+            for number in range(5)
+        ]
+
+        chosen = app.chat(f"我在2026年11月14日保存的 {term} 笔记写了什么？",
+                          message_id="dated.question", privacy="PROJECT")
+        assert chosen["judgment"] == "WATCH"
+        assert [row["memory_id"] for row in supplied_notes(calls[-1])] == [checked]
+        assert chosen["text"] == f"SYNTHETIC supplied user statement: SYNTHETIC {term} first day planning."
+
+        app.forget(checked)
+        withdrawn = app.chat(f"What {term} note did I save on 2026-11-14?", privacy="PROJECT",
+                             message_id="dated.withdrawn")
+        assert withdrawn["judgment"] == "ASK"
+        assert not supplied_notes(calls[-1])
+        ordinary = app.chat(f"What notes did I save about {term} after the event of 2026-11-14?",
+                            privacy="PROJECT", message_id="dated.ordinary")
+        assert ordinary["judgment"] == "ASK"
+        support = RecordService(app.runtime.store).support(ordinary["cycle_record_id"])
+        assert set(support).intersection(later) == set(later[-4:])
+        assert {row["memory_id"] for row in supplied_notes(calls[-1])} <= set(later[-4:])
+        assert checked not in calls[-1]["source_context_refs"]
+        assert len(calls) == 6
+
+
 @pytest.mark.parametrize(
     "term,statement,correction",
     [

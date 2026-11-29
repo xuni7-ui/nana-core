@@ -368,9 +368,10 @@ class LifeApplication:
                 and RecordService(r.store).read(rid)['payload'].get('saved_note_recall') is True):
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
+            from .memory_notes import note_recording_window
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
-                (r.config.scopes[0],),allowed,recall_query_terms)
+                (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=note_recording_window(text,self.config.timezone))
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
             text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,

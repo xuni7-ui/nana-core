@@ -239,15 +239,17 @@ def self_frame(store, authority, *, entity_id, scopes, privacy_classes, capabili
     return frame
 
 
-def search_saved_notes(store, authority, entity_id, scopes, privacy, terms):
+def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, event_window_us=None):
     if not terms:
         return [], (), None
     try:
         notes = MemoryService(store).literal_notes(entity_ids=(entity_id,), scopes=scopes,
-                                                   privacy_classes=privacy, terms=terms)
+                                                   privacy_classes=privacy, terms=terms,
+                                                   event_window_us=event_window_us)
         if not notes and 'PROJECT' in privacy:
             from .retrieval_growth import recall_with_qualified_method
-            notes, lesson_refs = recall_with_qualified_method(store, authority, entity_id, scopes, privacy, terms)
+            notes, lesson_refs = recall_with_qualified_method(
+                store, authority, entity_id, scopes, privacy, terms, event_window_us=event_window_us)
             return notes, lesson_refs, None
         return notes, (), None
     except CoreError as exc:

@@ -430,7 +430,8 @@ class MemoryService:
             ).fetchall()
         return [self.read(r[0], include_inactive=include_conflicts) for r in rows]
 
-    def literal_notes(self, *, entity_ids, scopes, privacy_classes, terms, limit=4, timeout_ms=100):
+    def literal_notes(self, *, entity_ids, scopes, privacy_classes, terms, limit=4, timeout_ms=100,
+                      event_window_us=None):
         """Bounded original-Store literal lookup, not semantic truth or a cache.
 
         Materialize authorized headers before inspecting text. Only the existing
@@ -450,6 +451,13 @@ class MemoryService:
         ):
             raise CoreError("INVALID_NOTE_RECALL_QUERY")
         where, args = self._query_filter(entity_ids, scopes, privacy_classes, False, ("SEMANTIC",))
+        if event_window_us is not None:
+            if (type(event_window_us) is not tuple or len(event_window_us) != 2
+                    or any(type(value) is not int or abs(value) >= 2**63 for value in event_window_us)
+                    or event_window_us[0] > event_window_us[1]):
+                raise CoreError("INVALID_NOTE_RECALL_QUERY")
+            where += " AND m.event_time_us>=? AND m.event_time_us<?"
+            args.extend(event_window_us)
         match = " OR ".join("instr(lower(CAST(a.payload AS TEXT)),lower(?))>0" for _ in terms)
         deadline = time.monotonic() + timeout_ms / 1000
         db = self.store.db

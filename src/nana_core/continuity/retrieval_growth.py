@@ -257,7 +257,8 @@ def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             yield lesson, method, profile
 
 
-def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms):
+def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
+                                 event_window_us=None):
     """The owner has already tested literal recall at this safe point."""
     evaluator = NoteRetrievalEvaluator(store, entity_id, scopes, privacy_classes)
     bound_hit = False
@@ -274,6 +275,10 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                     raise
                 exceeded = capacity
                 continue
+            if event_window_us is not None:
+                start, end = event_window_us
+                snapshot['notes'] = [note for note in snapshot['notes']
+                                     if note['event_time_us'] is not None and start <= note['event_time_us'] < end]
             rows = evaluator._normalized_lookup(method, terms, snapshot)
             if rows:
                 return rows, (lesson,)

@@ -6,13 +6,42 @@ No model call, Grant, execution permission or new memory authority is created.
 """
 
 import re
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from ..contracts import CoreError
 from ..storage import digest
 from ..continuity.contracts import EvidenceInput, Provenance, MemoryCandidate, MemoryType
 from ..continuity.memory import MemoryService, is_user_note
+from ..continuity.recurrence import EPOCH
 from ..migration.archive import SECRET
 from ..migration.source_safety import safe_payload
+
+
+_NOTE_DATE = re.compile(r"(?<![0-9])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日)(?![0-9T])")
+_DATE_BEFORE_SAVE = re.compile(r"^\s*(?:(?:那天|当天)\s*)?(?:(?:我|你)\s*)?(?:保存|记下|写下|录入|存下)")
+_DATE_AFTER_SAVE = re.compile(r"\b(?:sav(?:e|ed)|writ(?:e|ten)|wrote|record(?:ed)?|add(?:ed)?)\s+on\s*$", re.I)
+
+
+def note_recording_window(text, timezone):
+    """One explicit local date of recording, with a half-open UTC interval."""
+    dates = {
+        tuple(map(int, re.findall(r"[0-9]+", match.group())))
+        for match in _NOTE_DATE.finditer(text)
+        if _DATE_BEFORE_SAVE.match(text[match.end():match.end()+24])
+        or _DATE_AFTER_SAVE.search(text[max(0, match.start()-32):match.start()])
+    }
+    if len(dates) != 1:
+        return None
+    try:
+        day = date(*next(iter(dates)))
+        zone = ZoneInfo(timezone)
+        start = datetime(day.year, day.month, day.day, tzinfo=zone)
+        end = start + timedelta(days=1)
+        microsecond = timedelta(microseconds=1)
+        return (start - EPOCH) // microsecond, (end - EPOCH) // microsecond
+    except (ValueError, OverflowError):
+        return None
 
 
 def screen(text):

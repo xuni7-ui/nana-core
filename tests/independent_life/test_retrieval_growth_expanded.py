@@ -126,6 +126,41 @@ def test_expanded_scope_rejects_33_notes_and_cannot_forge_legacy_qualification(t
         assert not app.runtime.store.all('cognitive_requests')
 
 
+def test_recording_date_bounds_qualified_later_use_and_literal_priority(tmp_path):
+    from datetime import datetime, timezone
+
+    home = tmp_path / 'home'
+    initialize_expanded(home)
+    start = datetime(2026, 11, 14, 23, 57, tzinfo=timezone.utc)
+    clock = VirtualClock(int(start.timestamp()) * 1_000_000)
+    with LifeApplication(home, clock=clock) as app:
+        notes(app)
+        assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        lesson = selected(app)
+        assert lesson and lesson[1] == 'UNICODE_WORDS'
+        dated = notes(app, ('ＡＬＴＡＩＲ',), prefix='day-window')[0]
+    clock.advance(180_000_000)
+    with (relay(home, 'CHAT', renderer=render_from_supplied_sources, context_limit=32768,
+                recall_query_terms=('ALTAIR',), meaning_builder=lambda _: {'recall_saved_note': True}) as (router, requests),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        later = notes(app, ('ALTAIR',), prefix='day-following')[0]
+        question = 'What ALTAIR note did I save on 2026-11-14?'
+        reply = app.chat(question, privacy='PROJECT', message_id='dated.qualified')
+        assert reply['judgment'] == 'WATCH'
+        assert [item['memory_id'] for item in supplied_notes(requests[-1])] == [dated]
+        assert later not in requests[-1]['source_context_refs']
+        records = RecordService(app.runtime.store)
+        fit = records.read(reply['cycle_record_id'])['payload']['context_fit']
+        assert lesson[0] in fit['source_record_ids']
+        app.forget(dated)
+        reply = app.chat(question, privacy='PROJECT', message_id='dated.qualified.withdrawn')
+        assert reply['judgment'] == 'ASK'
+        assert not supplied_notes(requests[-1])
+        assert len(requests) == 4
+
+
 def test_old_host_scope_stays_16_and_unknown_capacity_is_not_a_false_counterexample(tmp_path):
     home = tmp_path / 'home'
     initialize(home, active=0)
