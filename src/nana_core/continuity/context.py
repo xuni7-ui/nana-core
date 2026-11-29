@@ -691,7 +691,8 @@ class ContextAssembler:
         if conversation_topic is not None and self.store.schema_target>=13:
             from .person_self import project, compact, stable_core, recall_core
             for scope in request.scopes:
-                person=project(self.store,entity_id=relationship_entity,scope=scope,privacy=privacy,topic=conversation_topic,query_terms=request.query_terms)
+                person=project(self.store,entity_id=relationship_entity,scope=scope,privacy=privacy,
+                    topic=conversation_topic,query_terms=request.query_terms,exchange_audience=(relationship_entity,recipient_context))
                 candidates.append((980.0,ContextBlock(block_id='person-self:'+scope,kind='PERSON_SELF',
                     data_json=canonical(compact(person,query_terms=request.query_terms)),source_record_ids=person['source_record_ids'],source_memory_ids=person['source_memory_ids'])))
                 refs=person['stable_source_record_ids']
@@ -728,7 +729,7 @@ class ContextAssembler:
         # Both restricted paths discard EXPERIENCE/LESSON blocks below. Do
         # not scan them first; their sourced effects inside Subject/Person-Self
         # remain independent of this optional context projection.
-        if conversation_topic is not None and not source_only and self.store.schema_target>=13:
+        if saved_note_selection is None and conversation_topic is not None and not source_only and self.store.schema_target>=13:
             from .lived_language import memory_use_guidance
             for scope in request.scopes:
                 guidance=memory_use_guidance(self.store,entity_id=request.entity_id,scope=scope,
@@ -785,6 +786,21 @@ class ContextAssembler:
         if retrieval_total > len(memories):
             omitted.append("EXPLICIT_SOURCE_SELECTION" if explicit_selection else "RETRIEVAL_CANDIDATE_LIMIT")
         conflict_ids = tuple(block.block_id for _, block in candidates if block.kind == "UNRESOLVED_CONFLICT")
+
+        def fit_recall_with_compact_self(blocks, omitted):
+            for index, current in enumerate(blocks):
+                if current in mandatory:
+                    continue
+                for fallback in self_fallbacks.get(current.block_id, ()):
+                    if fallback == current:
+                        continue
+                    trimmed = [*blocks[:index], fallback, *blocks[index+1:]]
+                    partial = list(dict.fromkeys((*omitted, current.block_id + ':CURRENT_AND_LIVED_DETAIL_FOR_RECALL')))
+                    proposal = self._package(identity,basis_token,request,policy,coverage,trimmed,partial,conflict_ids)
+                    if proposal.manifest.input_tokens <= proposal.manifest.input_limit:
+                        return trimmed, partial, proposal
+            return None
+
         for _, block in candidates:
             if block.block_id in {x.block_id for x in selected}:
                 continue
@@ -797,22 +813,10 @@ class ContextAssembler:
                 # existing sourced self fallback before dropping the answer's
                 # evidence. Canonical identity/adopted conventions remain; no
                 # mandatory block, conflict bundle or token limit is weakened.
-                fitted = False
-                for index, current in enumerate(selected):
-                    if current in mandatory:
-                        continue
-                    for fallback in self_fallbacks.get(current.block_id, ()):
-                        if fallback == current:
-                            continue
-                        trimmed = [*selected[:index], fallback, *selected[index+1:]]
-                        partial = omitted + [current.block_id + ':CURRENT_AND_LIVED_DETAIL_FOR_RECALL']
-                        proposal = self._package(identity,basis_token, request, policy, coverage, trimmed + [block], partial, conflict_ids)
-                        if proposal.manifest.input_tokens <= proposal.manifest.input_limit:
-                            selected, omitted, fitted = trimmed + [block], partial, True
-                            break
-                    if fitted:
-                        break
-                if not fitted:
+                fitted = fit_recall_with_compact_self([*selected, block], omitted)
+                if fitted:
+                    selected, omitted, _ = fitted
+                else:
                     omitted.append(block.block_id)
             elif block.block_id in self_fallbacks:
                 partial_omission=omitted+[block.block_id+(':OTHER_REPORT_OCCURRENCES' if block.kind in {'MEMORY','MEMORY_REFERENCE_INDEX'} else ':CURRENT_AND_LIVED_DETAIL')]
@@ -828,6 +832,13 @@ class ContextAssembler:
         # until the whole serialized input (not only prose) fits.
         while package.manifest.input_tokens > package.manifest.input_limit and len(selected) > len(mandatory):
             last=selected[-1]
+            # A targeted note may have fit before recording later omissions.
+            # Try the smaller sourced self view before losing its evidence.
+            if saved_note_selection is not None and last.kind=='MEMORY' and note_ids.intersection(last.source_memory_ids):
+                fitted = fit_recall_with_compact_self(selected, omitted)
+                if fitted:
+                    selected, omitted, package = fitted
+                    continue
             # Omission metadata can tip an initially fitting self block over the
             # limit. Try its smaller sourced forms before losing the whole self.
             for fallback in self_fallbacks.get(last.block_id,()):

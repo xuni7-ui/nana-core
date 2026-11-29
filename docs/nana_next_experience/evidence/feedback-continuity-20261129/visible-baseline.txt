@@ -1,0 +1,18 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_expanded_original_g_requires_new_qualification_and_later_use_survives_restart _
+tests/independent_life/test_retrieval_growth_expanded.py:80: in test_expanded_original_g_requires_new_qualification_and_later_use_survives_restart
+    assert {source['memory_id'] for source in row['memory_use_sources']} == {later}
+E   AssertionError: assert {'027f19f5-5b...348c687', ...} == {'227ecd1a-73...6de07d6c697c'}
+E     
+E     Extra items in the left set:
+E     '027f19f5-5bb2-45e3-9dcb-566a30e2acb7'
+E     '1d7d25d0-8d2d-4b56-a0e8-0a41e1af9006'
+E     '1f696fb4-84b8-4c5b-8225-00350965182f'
+E     '07890565-47b9-4e40-b332-0b4188e550e5'
+E     '1ada515e-5ec8-443f-a590-01df5563d04c'...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_retrieval_growth_expanded.py::test_expanded_original_g_requires_new_qualification_and_later_use_survives_restart
+1 failed, 4 deselected in 1.28s

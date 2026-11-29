@@ -90,6 +90,67 @@ def test_unbound_or_unrelated_memory_use_report_rejected(app):
     assert not app.runtime.store.db.execute("SELECT 1 FROM continuity_evidence WHERE source_reference='unbound'").fetchone()
 
 
+def test_targeted_recall_adapts_to_same_recipient_feedback_and_undoes_it(app):
+    from nana_core.continuity.records import RecordService
+    from nana_core.life.config import load_config, update_config
+    from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
+    from tests.independent_life.test_note_recall import supplied_notes
+
+    home, clock = app.home, app.clock
+    app.close()
+    cfg = load_config(home)
+    binding = SurfaceBinding(binding_id='recall.second', platform='cloud.local',
+                             surface='chat.direct', adapter='shadow.local')
+    update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,'surface_bindings':(binding,)}),
+                  expected_revision=cfg.revision)
+
+    def render(request):
+        choice = request['role_input']['dialogue']['communication_purpose']['choice']['approach']
+        notes = [note['text'] for note in supplied_notes(request)]
+        return f'SYNTHETIC {choice}: '+(' '.join(notes) or 'no note in context')
+
+    with relay(home,'CHAT',recall_query_terms=('ORCHID',),renderer=render,
+               meaning_builder=lambda _: {'recall_saved_note':True}) as (router,calls):
+        with LifeApplication(home,clock=clock,router=router) as current:
+            current.pause()
+            original = 'SYNTHETIC ORCHID meeting is Friday.'
+            mid = save(current,text=original,privacy='PROJECT',request_id='recall-pref-note')['memory_id']
+            before = MemoryService(current.runtime.store).read(mid)
+            records = RecordService(current.runtime.store)
+            text = 'What did I save for ORCHID?'
+            first = current.chat(text,privacy='PROJECT',message_id='recall-pref-first',retain_shared_life=True)
+            assert first['text'] == 'SYNTHETIC EXPLAIN: '+original
+            rejected_target = first['message_memory_id']
+            sample = LanguageSample(sample_id='recall-pref-review',review_target=first['exchange_record_id'],
+                mode='CASUAL',context=text,candidate_response=first['text'],human_judgment='PARTIAL',
+                provenance='USER_PROVIDED_REVIEW',observed_at_us=clock.utc_now_us(),
+                memory_use=MemoryUseFeedback(memory_id=mid,mode='NATURAL_REFERENCE'))
+            service = LanguageService(current.runtime.store,current.runtime.authority)
+            options = dict(scope='project-work',entity_id='project-user',privacy='PROJECT',
+                           authority=current.runtime.authority,exchange_record_id=first['exchange_record_id'])
+            with pytest.raises(CoreError,match='MEMORY_USE_REVIEW_SOURCE_MISMATCH'):
+                service.record(sample.model_copy(update={'sample_id':'review-own-question',
+                    'memory_use':MemoryUseFeedback(memory_id=rejected_target,mode='NATURAL_REFERENCE')}),**options)
+            review_id = service.record(sample,**options)
+            adapted = current.chat(text,privacy='PROJECT',message_id='recall-pref-second')
+            assert adapted['text'] == 'SYNTHETIC CHAT: '+original
+            assert review_id in records.read(adapted['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+            assert not any(block['kind']=='MEMORY_USE_GUIDANCE' for block in json.loads(calls[-1]['context_json'])['blocks'])
+            other = current.surfaces.receive(SurfaceObservation(binding_id=binding.binding_id,event_id='other',
+                                                                  text=text,privacy_class='PROJECT'))
+            assert other['text'] == 'SYNTHETIC EXPLAIN: '+original
+            report_id = next(source for source in records.support(review_id)
+                             if records.memory.read(source)['source_provenance']['source_reference']==sample.sample_id)
+            current.forget(report_id)
+            assert not records.current_support(adapted['cycle_record_id'])
+            after = current.chat(text,privacy='PROJECT',message_id='recall-pref-withdrawn')
+            assert after['text'] == 'SYNTHETIC EXPLAIN: '+original
+            assert len(calls)==8 and [call['cognitive_role'] for call in calls]==['INTERPRET','SOCIAL']*4
+            assert sum(row['request_key'].startswith('life.') for row in current.runtime.store.all('cognitive_requests'))==8
+            memory = records.memory.read(mid)
+            assert (memory['assessment'],memory['confidence'],memory['text']) == (before['assessment'],before['confidence'],original)
+
+
 def test_legacy_language_sample_serialization_stays_unchanged(app):
     sample=LanguageSample(sample_id='legacy',review_target='turn',mode='CASUAL',context='SYNTHETIC',
         candidate_response='SYNTHETIC',human_judgment='UNREVIEWED',provenance='PROJECT_SYNTHETIC',observed_at_us=app.clock.utc_now_us())

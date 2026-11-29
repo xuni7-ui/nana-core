@@ -290,26 +290,28 @@ class LifeApplication:
             communication_purpose=CommunicationPurpose(cycle_id=cycle.cycle_id,respond_to_memory_ids=reply_sources,purpose=cycle.intention.purpose,choice=cycle.communication_choice) if cycle else None,
             judgment=cycle.judgment.stance if cycle else None,intention=cycle.intention.kind if cycle else None,context_mode=cycle.context_fit.mode if cycle else None,effect_status='VERIFIED_EFFECT' if facts else 'NONE')
         budget=CognitionBudget(input_tokens=self.config.provider_context_tokens,output_tokens=self.config.provider_output_tokens,timeout_ms=self.config.provider_timeout_ms,cost_ceiling_micro=self.config.provider_cost_ceiling_micro)
-        def prepare(turns):
+        def prepare(turns, *, require_recall_note=False):
             window=descriptor.model_copy(update={'recent_history_truncated':descriptor.recent_history_truncated or len(turns)<len(recent)})
             data={'dialogue':window.model_dump(mode='json')}
             volatile={'dialogue':window.model_copy(update={'text':text,'recent_turns':tuple(turns),'group_message':group_message}).model_dump(mode='json')}
             sources=tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity,*(t.message_memory_id for t in turns))))
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),
-                saved_note_selection=saved_note_selection,budget=budget)
+                saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget)
+        focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
+        pinned=[t for t in recent if t.message_memory_id in reply_sources
+                or (group_message is not None and t.group_message.message_ref==group_message.quoted_recent_message_ref)]
         try:
-            request=prepare(recent)
+            request=prepare(recent, require_recall_note=focused_recall and len(pinned)<len(recent))
         except CoreError as exc:
-            if group_message is None or exc.code not in {
+            if (group_message is None and not focused_recall) or exc.code not in {
                 'INSUFFICIENT_CONTEXT_BUDGET','PERSON_SELF_CONTEXT_BUDGET',
                 'COGNITION_SOURCE_OUTSIDE_CONTEXT_BUDGET','MODEL_REQUEST_TOKEN_BUDGET',
+                'DIALOGUE_RECALL_SOURCE_OUTSIDE_CONTEXT_BUDGET',
             }:
                 raise
             # Fit the same budget by releasing optional turns. Preserve the
             # current reply sources and any independently checked quote.
-            pinned=[t for t in recent if t.message_memory_id in reply_sources
-                    or t.group_message.message_ref==group_message.quoted_recent_message_ref]
             if len(pinned)==len(recent):
                 raise
             request=prepare(pinned)
@@ -448,7 +450,10 @@ class LifeApplication:
         # or of the truth of its contents; default dialogue remains transient.
         if not observed_only and retain_shared_life and len(supports)<=64:
             from ..continuity.person_self import retain_exchange
-            exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,recipient_context=recipient_context)
+            visible_memory_refs=session.dialogue_memory_refs(render_rid) if wording_generated else ()
+            exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,
+                user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
+                recipient_context=recipient_context,render_memory_refs=visible_memory_refs)
         if _group_message is not None or (render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64):
             # Keep full unanswered details through this render, then restore the
             # existing bounded history excerpts after committing its candidate.

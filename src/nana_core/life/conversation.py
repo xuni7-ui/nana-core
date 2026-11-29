@@ -6,7 +6,7 @@ privacy are checked before reading speech; reported wording is never truth.
 
 import json
 
-from ..continuity.person_self import rows
+from ..continuity.person_self import exchange_memory_use_refs, rows
 from ..continuity.records import RecordService
 from ..contracts import CoreError
 
@@ -19,9 +19,7 @@ def memory_use_sources(records, record, *, privacy, entity_id, scope):
     The original LanguageService independently rechecks the chosen dependency.
     """
     sources = []
-    for mid in records.support(record['record_id'])[:64]:
-        if mid == record['payload']['user_memory_id']:
-            continue
+    for mid in exchange_memory_use_refs(records, record)[:64]:
         try:
             memory = records.memory.read(mid)
         except CoreError:

@@ -46,7 +46,8 @@ def language_audience_predicate(column, audience):
             (entity_id, canonical(recipient)))
 
 
-def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenance=None, sample_audience=None):
+def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenance=None,
+         sample_audience=None, exchange_audience=None):
     """Indexed bounded headers first; never open a denied payload."""
     if not privacy:
         return ()
@@ -54,7 +55,8 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
     if sample_provenance is not None and (kind!='LIVED_LANGUAGE_SAMPLE' or sample_provenance not in {'USER_PROVIDED_REVIEW','PROJECT_SYNTHETIC'}):
         raise CoreError('LANGUAGE_SAMPLE_POPULATION_REQUIRED')
     table='continuity_records'
-    if kind=='LIVED_LANGUAGE_SAMPLE':table+=' JOIN artifacts a ON a.artifact_id=continuity_records.payload_artifact_id'
+    if kind=='LIVED_LANGUAGE_SAMPLE' or exchange_audience is not None:
+        table+=' JOIN artifacts a ON a.artifact_id=continuity_records.payload_artifact_id'
     sql = 'SELECT continuity_records.* FROM '+table+' WHERE continuity_records.record_kind=? AND scope=?'
     sql += ' AND lifecycle=? AND privacy_class IN ('+','.join('?' for _ in privacy)+')'
     args = [storage, scope, 'ACTIVE', *privacy]
@@ -65,6 +67,23 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
         predicate, audience_args = language_audience_predicate('a.payload', sample_audience)
         sql += ' AND '+predicate
         args.extend(audience_args)
+    if exchange_audience is not None:
+        entity_id, recipient = exchange_audience
+        payload = "CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN CAST(a.payload AS TEXT) END"
+        # An unbound legacy exchange can serve local dialogue only when the
+        # original retained input is anchored to the local chat namespace.
+        sql += f"""
+            AND json_extract({payload},'$.person_kind')='CONVERSATION_EXCHANGE'
+            AND json_extract({payload},'$.entity_id')=?
+            AND CASE WHEN json_type({payload},'$.recipient_context') IS NOT NULL
+                THEN coalesce(json_extract({payload},'$.recipient_context'),'null')
+                WHEN EXISTS (SELECT 1 FROM memories m
+                    JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
+                    WHERE m.memory_id=json_extract({payload},'$.user_memory_id')
+                      AND m.lifecycle='ACTIVE' AND e.source_namespace='recorded.conversation.input'
+                      AND e.source_reference GLOB 'local.chat.*') THEN 'null'
+            END=?"""
+        args.extend((entity_id, canonical(recipient)))
     if sample_provenance is not None:
         # Qualification populations are selected before their existing bounded
         # window. Fixture volume must not hide a real opinion by truncation.
@@ -167,7 +186,20 @@ def retain_input(store, *, entity_id, scope, text, privacy, message_id, observed
         epistemic_kind='STATEMENT', source_evidence_id=eid, text=text))
 
 
-def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(), recipient_context=None):
+def exchange_memory_use_refs(records, exchange):
+    """Find the memory sources eligible for a report on this exchange."""
+    data = exchange['payload']
+    offered = data.get('render_memory_refs')
+    if offered == []:
+        return ()
+    support = records.support(exchange['record_id'])
+    # Older exchanges lack a render selection. Keep their source-bound reader.
+    return tuple(mid for mid in (support if offered is None else offered)
+                 if mid != data.get('user_memory_id') and mid in support)
+
+
+def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
+                    recipient_context=None, render_memory_refs=None):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
     with store.transaction('subject.conversation_retained') as tx:
@@ -176,11 +208,12 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
                      'recipient_context': recipient_context.model_dump(mode='json') if recipient_context is not None else None,
                      'user_statement': records.memory.read(user_memory_id)['text'],
                      'assistant_utterance': text, 'epistemic_status': 'REPORTED_SPEECH_NOT_WORLD_TRUTH',
-                     'judgment': cycle.judgment.stance, 'as_of_us': store.clock.utc_now_us()},
+                     'judgment': cycle.judgment.stance, 'as_of_us': store.clock.utc_now_us(),
+                     **({'render_memory_refs': render_memory_refs} if render_memory_refs is not None else {})},
             memories=tuple(dict.fromkeys((user_memory_id, *source_memory_ids))), records=(cycle.record_id,))
 
 
-def project(store, *, entity_id, scope, privacy, topic=None, query_terms=()):
+def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None):
     """Rebuild the self from existing authority; no serialized second self."""
     from .subject.projections import project_self
     from .relational.projections import self_narrative
@@ -193,7 +226,8 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=()):
     # Significant adopted records are selected independently of dialogue recency.
     terms=tuple(t for t in query_terms if type(t) is str and 2<=len(t)<=64)[:8]
     recent_floor=store.clock.utc_now_us()-48*3_600_000_000
-    available=rows(store,'CONVERSATION_EXCHANGE',scope,privacy,limit=96 if terms else 16,target=topic) if topic else ()
+    available=rows(store,'CONVERSATION_EXCHANGE',scope,privacy,limit=96 if terms else 16,
+                   target=topic,exchange_audience=exchange_audience) if topic else ()
     available=tuple(r for r in available if r['payload']['entity_id']==entity_id)
     def rank(record):
         data=record['payload'];reported=data['user_statement']+'\n'+data['assistant_utterance']

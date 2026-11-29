@@ -50,6 +50,26 @@ def test_recent_sources_only_considers_approved_summaries_for_the_topic(tmp_path
   app.forget(current)
   assert recent_sources(app,'shared','PROJECT')==()
 
+def test_cross_surface_context_reuses_approved_summary_without_echoing_raw_exchange(tmp_path):
+ from tests.independent_life.test_dialogue import relay
+
+ home=tmp_path/'life'
+ initialize(home,max_autonomous_materials=0,surface_bindings=bindings(),provider_context_tokens=16384)
+ with relay(home,'CHAT',context_limit=16384) as (router,calls), LifeApplication(home,router=router) as app:
+  app.pause()
+  raw='SYNTHETIC RAW FIRST RECIPIENT CANARY'
+  allowed='SYNTHETIC APPROVED CROSS SURFACE SUMMARY'
+  first=app.surfaces.receive(obs('qq.shadow','private-origin',text=raw,retain_shared_life=True,
+      approved_summary=allowed,summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+  assert first['exchange_record_id']
+  app.surfaces.receive(obs('bili.shadow','other-recipient',text='SYNTHETIC different recipient asks about the topic'))
+  second=calls[-2:]
+  assert len(second)==2 and all(allowed in frame['context_json'] for frame in second)
+  assert all(raw not in frame['context_json'] for frame in second)
+  assert all(first['message_memory_id'] not in frame['source_context_refs'] for frame in second)
+  app.surfaces.receive(obs('qq.shadow','original-recipient',text='SYNTHETIC original recipient follows up'))
+  assert any(raw in frame['context_json'] for frame in calls[-2:])
+
 def test_shadow_policy_cannot_create_binding_authority_or_private_ingress(tmp_path):
  home=tmp_path/'life';initialize(home,max_autonomous_materials=0,surface_bindings=bindings())
  with LifeApplication(home) as app:

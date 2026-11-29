@@ -34,7 +34,7 @@ class ContextFitAssessment(DTO):
     preserve_independent_activity: Literal[True] = True
     source_record_ids: tuple[str,...] = ()
     source_memory_ids: tuple[str,...] = ()
-    saved_note_recall: Literal['GROUNDED','AMBIGUOUS','UNCERTAIN'] | None = Field(
+    saved_note_recall: Literal['GROUNDED','GROUNDED_NATURAL','AMBIGUOUS','UNCERTAIN'] | None = Field(
         default=None, exclude=True)
     reason: str
     state_token: str
@@ -165,6 +165,16 @@ def assess(store,event,source,*,topic,privacy_classes):
                         recall_refs=signal.recalled_note_lesson_refs
                     saved_note_recall=('GROUNDED' if len(recalled_notes)==1 else
                                        'AMBIGUOUS' if recalled_notes else 'UNCERTAIN')
+                    if saved_note_recall=='GROUNDED':
+                        from ..lived_language import memory_use_guidance
+                        from ..memory import PRIVACY_RANK
+                        visible=tuple(p for p in privacy_classes
+                                      if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
+                        guidance=memory_use_guidance(store,entity_id=event.entity_id,scope=event.scope,
+                            privacy=visible,memory_ids=recalled_notes,recipient_context=recipient)
+                        if any(item['requested_mode']=='NATURAL_REFERENCE' for item in guidance['items']):
+                            recall_refs=(*recall_refs,*guidance['source_record_ids'])
+                            saved_note_recall='GROUNDED_NATURAL'
             if signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:mode='RESPECT_BOUNDARY' if signal.kind.startswith('DECLINE') else 'UNCLEAR'
         except (ValueError,KeyError,TypeError):mode='UNCLEAR'
     elif signal and signal.basis!='EXPLICIT':mode='UNCLEAR'
@@ -202,12 +212,15 @@ def choose(event,situation):
     if fit.mode=='CORRECTION':
         return 'FOCUS_NOW',Judgment(stance='WATCH',reason='Attend to the correction as a sourced report; it does not by itself verify or rewrite a fact',source_ids=sources),Intention(kind='SOCIAL_INTERACTION',purpose='Acknowledge the correction and distinguish established details from uncertainty; clarify only missing details',slot_key='correction-'+fit.topic_key,source_ids=sources,self_generated=False)
     if fit.saved_note_recall:
-        grounded=fit.saved_note_recall=='GROUNDED'
+        grounded=fit.saved_note_recall in {'GROUNDED','GROUNDED_NATURAL'}
         reason=('A current saved user note can support the requested recall' if grounded else
                 'The available saved-note evidence does not support one clear answer')
         purpose=('Answer from the current saved user note if it is supplied, as the user’s statement. '
                  'If the note does not fit or is absent, acknowledge uncertainty and clarify.'
                  if grounded else 'Clarify which note is meant or report uncertainty. Do not infer absence.')
+        if fit.saved_note_recall=='GROUNDED_NATURAL':
+            purpose=('Answer naturally from the supplied saved user note as the user’s statement. '
+                     'If the note does not fit or is absent, acknowledge uncertainty and clarify.')
         return 'FOCUS_NOW', Judgment(stance='WATCH' if grounded else 'ASK',reason=reason,source_ids=sources), Intention(
             kind='SOCIAL_INTERACTION',purpose=purpose,slot_key='interaction-'+fit.topic_key,
             source_ids=sources,self_generated=False)

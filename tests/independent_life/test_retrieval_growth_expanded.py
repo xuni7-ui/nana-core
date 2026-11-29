@@ -1,4 +1,6 @@
 """Independent scope qualification, not automatic promotion of the old16 skill."""
+import json
+
 import pytest
 
 from nana_core.contracts import CoreError
@@ -29,6 +31,9 @@ def fillers(app, count=17):
 
 
 def test_expanded_original_g_requires_new_qualification_and_later_use_survives_restart(tmp_path):
+    from nana_core.continuity.lived_language import LanguageSample, LanguageService, MemoryUseFeedback
+    from nana_core.life.conversation import history
+
     home = tmp_path / 'home'
     initialize_expanded(home)
     clock = VirtualClock()
@@ -63,21 +68,50 @@ def test_expanded_original_g_requires_new_qualification_and_later_use_survives_r
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             assert app.runtime.identity_id == identity
-            reply = app.chat('SYNTHETIC different later recall', privacy='PROJECT', message_id='expanded-later')
+            reply = app.chat('SYNTHETIC different later recall', privacy='PROJECT', message_id='expanded-later',
+                             retain_shared_life=True)
             assert [n['memory_id'] for n in supplied_notes(requests[-1])] == [later], reply
             records = RecordService(app.runtime.store)
             assert reply['judgment'] == 'WATCH'
             fit = records.read(reply['cycle_record_id'])['payload']['context_fit']
             assert lesson[0] in fit['source_record_ids']
             assert train[0] in records.support(reply['cycle_record_id'])
+            exchange_id = reply['exchange_record_id']
+            row = next(item for item in history(app, privacy=('PROJECT',))['items']
+                       if item['exchange_record_id'] == exchange_id)
+            assert {source['memory_id'] for source in row['memory_use_sources']} == {later}
+            assert train[0] in row['source_refs']
+            service = LanguageService(app.runtime.store, app.runtime.authority)
+            def review(mid, sample_id):
+                sample = LanguageSample(sample_id=sample_id, review_target=exchange_id, mode='CASUAL',
+                    context='SYNTHETIC recalled note review', candidate_response=reply['text'],
+                    human_judgment='PARTIAL', provenance='USER_PROVIDED_REVIEW',
+                    observed_at_us=clock.utc_now_us(), memory_use=MemoryUseFeedback(memory_id=mid, mode='NATURAL_REFERENCE'))
+                return service.record(sample, scope='project-work', entity_id='project-user', privacy='PROJECT',
+                    authority=app.runtime.authority, exchange_record_id=exchange_id)
+            with pytest.raises(CoreError, match='MEMORY_USE_REVIEW_SOURCE_MISMATCH'):
+                review(train[0], 'wrong-recall-layer')
+            recorded_review = review(later, 'right-recall-layer')
+            assert records.current_support(recorded_review)
+            assert 'delivery_attribution' not in records.read(recorded_review)['payload']
+            repeated = app.chat('SYNTHETIC different later recall', privacy='PROJECT', message_id='expanded-preference')
+            adapted = records.read(repeated['cycle_record_id'])['payload']
+            assert adapted['communication_choice']['approach'] == 'CHAT'
+            assert 'naturally' in adapted['intention']['purpose']
+            assert recorded_review in adapted['context_fit']['source_record_ids']
+            assert requests[-1]['role_input']['dialogue']['communication_purpose']['choice']['approach'] == 'CHAT'
+            recall_context = json.loads(requests[-1]['context_json'])['manifest']
+            assert [n['memory_id'] for n in supplied_notes(requests[-1])] == [later], json.dumps({
+                key: recall_context[key] for key in ('selected_ids', 'omitted_ids', 'input_tokens', 'input_limit')})
             app.forget(train[0])
             assert selected(app) is None
             assert app.runtime.store.one('memories', later)['lifecycle'] == 'ACTIVE'
             assert not records.current_support(reply['cycle_record_id'])
+            assert not records.current_support(recorded_review)
             followup = app.chat('SYNTHETIC recall after source withdrawal', privacy='PROJECT', message_id='expanded-withdrawn')
             assert followup['judgment'] == 'ASK'
             assert supplied_notes(requests[-1]) == []
-            assert len(requests) == 4
+            assert len(requests) == 6
 
 
 def test_expanded_scope_rejects_33_notes_and_cannot_forge_legacy_qualification(tmp_path):

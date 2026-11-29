@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 378,
-  "as_of_us": 1795966382184607,
+  "revision": 379,
+  "as_of_us": 1795967488008321,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "新留存对话按实际表达来源接受反馈，原C自然呼应可撤回；跨端仅用批准摘要，保存的原话按收件会话投影。160相关、13接口及旧安装回读通过。",
     "3f6b5165 同源便携 Core 313 文件校验、离线安装和预检。实际从安装槽 7 项通过，覆盖原C、G、撤回及跨端摘要。",
     "原C依据笔记及实际采用的合格G策略选择作答或澄清，RENDER复用。跨端摘要按批准和话题限量。133相关、69学习补充，旧读取兼容。",
     "原稀疏检索路径选择只探测513条，保持精确计数和排序；合成库单SQL中位约7017至25微秒，27项关联通过。",
     "0dc674f9便携Core独立校验、离线安装并预检；关系修订、话题召回、媒体指定源与平台撤回11项从安装包通过。",
     "原媒体已绑定来源时不加载无关普通记忆或关系历史，受控32至0次无关正文读取；33通过/11明确现场跳过，108项集成通过。",
     "原C先按话题/资源及可读范围召回有效社会约定；64条无关历史不再挤掉仍有效的边界，51项相关通过。",
-    "关系边界的废止元数据在来源擦除后仍防止旧边界复活，原C交流选择保持；49项关联回归。",
-    "e8288771 便携Core独立安装。QQ群边界、预算保留引用、原C先观察3项从安装模块通过。"
+    "关系边界的废止元数据在来源擦除后仍防止旧边界复活，原C交流选择保持；49项关联回归。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,17 +33,19 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/feedback-continuity-20261129/README.md",
     "docs/nana_next_experience/evidence/sourced-dialogue-recall-20261129/README.md",
     "docs/nana_next_experience/evidence/recall-visibility-probe-20261129/README.md",
     "docs/nana_next_experience/evidence/bound-media-context-20261129/README.md",
     "docs/nana_next_experience/evidence/topic-expectation-recall-20261129/README.md",
     "docs/nana_next_experience/evidence/relationship-revision-recall-20261129/README.md",
     "docs/nana_next_experience/evidence/group-history-context-budget-20261129/README.md",
-    "docs/nana_next_experience/evidence/qq-group-boundary-scope-20261129/README.md",
-    "docs/nana_next_experience/evidence/group-observation-choice-20261129/README.md"
+    "docs/nana_next_experience/evidence/qq-group-boundary-scope-20261129/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision379 证据指纹锚：`b24b52474594b9721d7ab11df02cfc57adbd20f2639205f85ef7a8a4300ecdaa`。
 
 A revision378 安装证据指纹锚：`b2de1334f9485face8b69b8980087aae02ea2796a3588e39479bd357c5b0f3e3`。
 

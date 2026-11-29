@@ -1,0 +1,10 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_cross_surface_context_reuses_approved_summary_without_echoing_raw_exchange _
+tests/cloud_life/test_surfaces.py:68: in test_cross_surface_context_reuses_approved_summary_without_echoing_raw_exchange
+    assert all(raw not in frame['context_json'] for frame in second)
+E   assert False
+E    +  where False = all(<generator object test_cross_surface_context_reuses_approved_summary_without_echoing_raw_exchange.<locals>.<genexpr> at 0x7f643a9f6ea0>)
+=========================== short test summary info ============================
+FAILED tests/cloud_life/test_surfaces.py::test_cross_surface_context_reuses_approved_summary_without_echoing_raw_exchange
+1 failed, 5 deselected in 0.91s

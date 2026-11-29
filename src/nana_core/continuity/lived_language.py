@@ -11,7 +11,7 @@ from ..contracts import DTO, CoreError
 from ..storage import canonical, digest
 from .contracts import EvidenceInput, Provenance, MemoryCandidate, MemoryType
 from .records import RecordService
-from .person_self import language_audience_predicate, rows
+from .person_self import exchange_memory_use_refs, language_audience_predicate, rows
 
 Tag = Literal['TOO_FORMAL','TOO_VERBOSE','META_SUMMARIZING','ASSISTANT_VOICE',
               'OVER_DISCLAIMER','FAKE_MEMORY','FAKE_EMOTION','NATURAL','PLAYFUL',
@@ -383,7 +383,7 @@ class LanguageService:
                 parents=(*parents,delivery['receipt_record_id'],delivery['verification_record_id'])
             if sample.memory_use is not None:
                 mid=sample.memory_use.memory_id
-                if not self.records.current_support(exchange_record_id) or mid not in self.records.support(exchange_record_id):
+                if not self.records.current_support(exchange_record_id) or mid not in exchange_memory_use_refs(self.records, exchange):
                     raise CoreError('MEMORY_USE_REVIEW_SOURCE_MISMATCH')
                 target=self.records.memory.read(mid)
                 if target['entity_id']!=entity_id or target['scope']!=scope:
@@ -634,7 +634,7 @@ def memory_use_guidance(store, *, entity_id, scope, privacy, memory_ids, recipie
         except CoreError:continue
         if (exchange['payload'].get('entity_id')!=entity_id or exchange['scope']!=scope
                 or not records.current_support(exchange['record_id'])
-                or use.memory_id not in records.support(exchange['record_id'])):continue
+                or use.memory_id not in exchange_memory_use_refs(records, exchange)):continue
         known, recipient = feedback_recipient(records, exchange['payload'], row['payload'])
         if not known or recipient != recipient_context:continue
         target=records.memory.read(use.memory_id)
