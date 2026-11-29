@@ -72,6 +72,74 @@ def test_concurrent_http_review_uses_one_original_purpose_and_individual_receipt
             for thread in threads:thread.join(7)
 
 
+def test_empty_render_keeps_pending_correction_in_the_same_reply(tmp_path):
+    first_text = 'SYNTHETIC Let us meet Friday.'
+    correction = 'SYNTHETIC Correction: Saturday, not Friday.'
+    def render(request):
+        dialogue = request['role_input']['dialogue']
+        if dialogue['text'] == first_text:
+            return None
+        if any(turn['speaker'] == 'USER' and turn['text'] == first_text
+               for turn in dialogue['recent_turns']):
+            return 'Saturday, understood.'
+        return 'No initial plan available.'
+
+    with sequence_api(tmp_path, renderer=render, coalesce_continuations=True) as (server, service, calls):
+        entered = threading.Event()
+        release = threading.Event()
+        control = service.fixture_owner['control']
+        factory = control.app.router.factory
+        original = factory.create
+        def create(*args):
+            port = original(*args)
+            exchange = port.exchange
+            def wait_first_render(request):
+                if request.cognitive_role == 'SOCIAL' and not entered.is_set():
+                    entered.set()
+                    assert release.wait(6)
+                return exchange(request)
+            port.exchange = wait_first_render
+            return port
+        factory.create = create
+        headers = login(server, service)
+        http(server, 'bootstrap', headers=headers)
+        first = {**base(service, 'empty-root'), 'text': first_text, 'require_model': True}
+        answers = {}
+        threads = []
+        def start(key, body):
+            thread = threading.Thread(target=lambda: answers.update({key: http(server, 'messages', 'POST', body, headers)}), daemon=True)
+            threads.append(thread)
+            thread.start()
+
+        try:
+            start('first', first)
+            assert entered.wait(3)
+            child = {**base(service, 'empty-child'), 'text': correction, 'require_model': True,
+                     'continuation_of': 'empty-root'}
+            start('child', child)
+            wait_pending(control, 1)
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(7)
+
+        assert answers['first'][0] == answers['child'][0] == 200
+        root = answers['first'][1]['data']
+        follow = answers['child'][1]['data']
+        assert root['state'] == follow['state'] == 'VERIFIED'
+        assert root['result']['render_state'] == 'DEFERRED_TO_CONTINUATION'
+        assert root['result']['text'] is None
+        expected_sources = [root['result']['message_memory_id'], follow['result']['message_memory_id']]
+        assert follow['result']['respond_to_memory_ids'] == expected_sources
+        assert follow['result']['text'] == 'Saturday, understood.'
+        assert len(calls) == 4
+        interpretation = calls[-2]['role_input']['dialogue']
+        assert interpretation['text'] == correction
+        assert any(turn['speaker'] == 'USER' and turn['text'] == first_text for turn in interpretation['recent_turns'])
+        assert http(server, 'messages', 'POST', child, headers)[1]['data'] == follow
+        assert len(calls) == 4
+
+
 @pytest.mark.parametrize('change',['thread','topic','retained','generation','epoch','principal','owner','wire'])
 def test_unbound_http_continuation_never_reserves_or_dispatches(tmp_path,change):
     with sequence_api(tmp_path,coalesce_continuations=True) as (server,service,calls):

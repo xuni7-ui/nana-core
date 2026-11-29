@@ -372,7 +372,9 @@ class LifeApplication:
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'
             except CoreError as exc:render_state=exc.code
-        if can_defer and render_state=='UNVERIFIED_MODEL_WORDING' and continuation_waiting():
+        # Before committing any reply, including a fallback after an empty or
+        # failed render, let an admitted correction keep the input unanswered.
+        if can_defer and continuation_waiting():
             return deferred_result()
         if not draft:
             draft={'VENT':'离线模式：我在听；这次不把倾诉变成研究。','HELP':'离线语义受限：可用 /work 选择已批准的源码材料。','SHARE':'离线模式：收到你的分享；没有另开任务。','CHAT':'离线模式：可以闲聊，真实语言模型尚未配置。',

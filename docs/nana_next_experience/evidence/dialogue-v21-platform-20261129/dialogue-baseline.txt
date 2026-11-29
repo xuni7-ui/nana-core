@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________ test_empty_render_keeps_pending_correction_in_the_same_reply _________
+tests/first_life_android_v2/test_http_continuation.py:130: in test_empty_render_keeps_pending_correction_in_the_same_reply
+    assert root['result']['render_state'] == 'DEFERRED_TO_CONTINUATION'
+E   AssertionError: assert 'PROVIDER_EMPTY_DRAFT' == 'DEFERRED_TO_CONTINUATION'
+E     
+E     - DEFERRED_TO_CONTINUATION
+E     + PROVIDER_EMPTY_DRAFT
+=========================== short test summary info ============================
+FAILED tests/first_life_android_v2/test_http_continuation.py::test_empty_render_keeps_pending_correction_in_the_same_reply
+1 failed, 13 deselected in 1.63s
