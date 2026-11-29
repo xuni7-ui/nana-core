@@ -1,0 +1,16 @@
+.F.............................sssssssssss..                             [100%]
+=================================== FAILURES ===================================
+_______ test_media_with_bound_source_does_not_read_unrelated_memory_pool _______
+tests/person_self/test_context_selection_efficiency.py:55: in test_media_with_bound_source_does_not_read_unrelated_memory_pool
+    assert len(read_unrelated) == 0
+E   AssertionError: assert 20 == 0
+E    +  where 20 = len({'147ba7a1-13c7-471e-8783-988234564d45', '28c8f822-50ec-44d2-9752-c4e58631547b', '3b48eec9-0be0-41cc-90f9-95aa634e3dd5...cae8-dde9-4929-9494-df9a28d9ba16', '4f506ea3-8209-485f-b37d-4087d71aeaaf', '5ec343ec-8c7a-485d-aa62-680185d954e7', ...})
+=========================== short test summary info ============================
+SKIPPED [1] tests/h2_live_screen/test_live.py:16: explicit --live-screen required
+SKIPPED [1] tests/h2_live_screen/test_live.py:19: explicit --live-screen required
+SKIPPED [6] tests/h2_live_screen/test_live.py:56: explicit --live-screen required
+SKIPPED [1] tests/h2_live_screen/test_live.py:68: explicit --live-screen required
+SKIPPED [1] tests/h2_live_screen/test_live.py:85: explicit --live-screen required
+SKIPPED [1] tests/h2_live_screen/test_live.py:110: explicit --live-screen required
+FAILED tests/person_self/test_context_selection_efficiency.py::test_media_with_bound_source_does_not_read_unrelated_memory_pool
+1 failed, 32 passed, 11 skipped in 4.85s

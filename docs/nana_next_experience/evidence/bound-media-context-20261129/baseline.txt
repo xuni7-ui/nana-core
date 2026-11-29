@@ -1,0 +1,10 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______ test_media_with_bound_source_does_not_read_unrelated_memory_pool _______
+tests/person_self/test_context_selection_efficiency.py:55: in test_media_with_bound_source_does_not_read_unrelated_memory_pool
+    assert len(read_unrelated) == 0
+E   AssertionError: assert 32 == 0
+E    +  where 32 = len({'0796e2e1-b286-41f9-9bc8-fefbc62a4d12', '0b4a7db1-5fd9-4688-a88d-8579aa41c0c8', '0db9cb9d-e328-42d5-b447-b62faec367aa...02a6-b793-4a4b-8532-aa25832aae8f', '344fbdde-1cdc-44ab-a147-09d089b98262', '36f6df55-0a38-4406-82e8-3032763231b6', ...})
+=========================== short test summary info ============================
+FAILED tests/person_self/test_context_selection_efficiency.py::test_media_with_bound_source_does_not_read_unrelated_memory_pool
+1 failed, 1 deselected in 0.19s

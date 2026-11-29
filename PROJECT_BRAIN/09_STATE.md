@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 372,
-  "as_of_us": 1795964440915212,
+  "revision": 373,
+  "as_of_us": 1795964670808832,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原媒体已绑定来源时不加载无关普通记忆或关系历史，受控32至0次无关正文读取；33通过/11明确现场跳过，108项集成通过。",
     "原C先按话题/资源及可读范围召回有效社会约定；64条无关历史不再挤掉仍有效的边界，51项相关通过。",
     "关系边界的废止元数据在来源擦除后仍防止旧边界复活，原C交流选择保持；49项关联回归。",
     "e8288771 便携Core独立安装。QQ群边界、预算保留引用、原C先观察3项从安装模块通过。",
     "群聊同预算本地释放可选历史，保护本轮来源及验证引用。关联105项通过。",
     "QQ群暂停与恢复在原账本按平台/绑定/群读取。同群重启保存，33异群干扰无效；保留私聊发出的处理限制。",
     "e714497d 便携Core离线安装/预检；群聊观察后承接和原归因从安装模块2项通过。",
-    "原QQ群聊C可只观察，保留下一轮引用，无额外RENDER或发送目标。93相关通过；原a83b8035只读解码新记录，普通模型契约一致。",
-    "a83b8035 便携Core独立安装从包内模块通过群聊归因、关系范围2项及原C关系选择1项。"
+    "原QQ群聊C可只观察，保留下一轮引用，无额外RENDER或发送目标。93相关通过；原a83b8035只读解码新记录，普通模型契约一致。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,17 +33,19 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/bound-media-context-20261129/README.md",
     "docs/nana_next_experience/evidence/topic-expectation-recall-20261129/README.md",
     "docs/nana_next_experience/evidence/relationship-revision-recall-20261129/README.md",
     "docs/nana_next_experience/evidence/group-history-context-budget-20261129/README.md",
     "docs/nana_next_experience/evidence/qq-group-boundary-scope-20261129/README.md",
     "docs/nana_next_experience/evidence/group-observation-choice-20261129/README.md",
     "docs/nana_next_experience/evidence/group-attribution-and-relational-scope-20261129/README.md",
-    "docs/nana_next_experience/evidence/dialogue-v21-platform-20261129/README.md",
-    "docs/nana_next_experience/evidence/integrated-d3279077-20261128/README.md"
+    "docs/nana_next_experience/evidence/dialogue-v21-platform-20261129/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision373 证据指纹锚：`0c013a06be00411e38699b9560008500fca052eff9957506fa9ba67f3e9a31f5`。
 
 A revision372 证据指纹锚：`60cd45a60a28bbb5a39b84f82011dc5a17f77c41b6bba79dbc6dbd2c5d2dbc66`。
 

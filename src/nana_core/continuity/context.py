@@ -269,15 +269,22 @@ class ContextAssembler:
         # It does not map that person to the default private counterpart.
         group = recipient_context and is_qq_group(recipient_context.get('platform'),recipient_context.get('conversation_id'))
         relationship_entity = self.store.identity['identity_id'] if group else request.entity_id
-        frame = self_frame(self.store, self.authority, entity_id=relationship_entity,
-            scopes=request.scopes, privacy_classes=privacy, capabilities=capabilities, limitations=limitations)
+        capabilities, limitations = tuple(capabilities), tuple(limitations)
+        frame = None
+        if source_only:
+            basis_token = state_token(self.store)
+            identity = IdentityService(self.store, self.authority).current()
+        else:
+            frame = self_frame(self.store, self.authority, entity_id=relationship_entity,
+                scopes=request.scopes, privacy_classes=privacy, capabilities=capabilities, limitations=limitations)
+            identity, basis_token = frame.identity, frame.state_token
         memory_service = MemoryService(self.store)
         memory_query = dict(scopes=request.scopes, privacy_classes=privacy,
-            entity_ids=tuple(dict.fromkeys((relationship_entity,frame.identity.identity_id))),include_conflicts=True)
-        # Pinned dialogue discards unrelated raw-memory blocks below anyway.
-        # Fetch its explicit sources/notes only; self/relationship/lessons still
-        # use their original independent sourced projections.
-        memories = [] if pinned_only else memory_service.query(**memory_query, query_terms=request.query_terms)
+            entity_ids=tuple(dict.fromkeys((relationship_entity,identity.identity_id))),include_conflicts=True)
+        explicit_selection = pinned_only or source_only
+        # Dialogue may recall additional notes. Media only gets its bound
+        # sources; reading the general pool would discard those reads below.
+        memories = [] if explicit_selection else memory_service.query(**memory_query, query_terms=request.query_terms)
         note_ids=set();platform_ids=set();note_strategy_refs=();recall_gap=None
         note_terms=tuple(t for t in request.query_terms if 2<=len(t)<=64)[:8]
         if pinned_only and conversation_topic is not None and note_terms:
@@ -313,7 +320,7 @@ class ContextAssembler:
         if len(required_memory_ids)>16:raise CoreError('CONTEXT_REQUIRED_SOURCE_BOUND')
         for mid in required_memory_ids:
             head=self.store.one('memories',mid)
-            if not head or head['scope'] not in request.scopes or head['privacy_class'] not in privacy or head['entity_id'] not in {request.entity_id,frame.identity.identity_id}:
+            if not head or head['scope'] not in request.scopes or head['privacy_class'] not in privacy or head['entity_id'] not in {request.entity_id,identity.identity_id}:
                 raise CoreError('CONTEXT_REQUIRED_SOURCE_DENIED')
             row=memory_service.read(mid)
             if not any(m['memory_id']==mid for m in memories):memories.append(row)
@@ -324,11 +331,11 @@ class ContextAssembler:
         growth = None
         self_fallbacks = {}
         mandatory = [ContextBlock(block_id="identity", kind="IDENTITY",
-            data_json=frame.identity.model_dump_json(),
+            data_json=identity.model_dump_json(),
             source_event_ids=(self.store.all("identity_revisions")[-1]["event_id"],)),
             ContextBlock(block_id="task", kind="TASK_CONSTRAINTS", data_json=canonical({
-                "task": request.task, "task_class": request.task_class, "capabilities": frame.capabilities,
-                "limitations": frame.limitations, "execution_authority": "NONE", "context_is_derived": True}))]
+                "task": request.task, "task_class": request.task_class, "capabilities": capabilities,
+                "limitations": limitations, "execution_authority": "NONE", "context_is_derived": True}))]
         current=None
         if self.project_state_source is not None:
             current=self.project_state_source.projection(scopes=request.scopes,privacy_classes=privacy,now_us=self.store.clock.utc_now_us())
@@ -400,7 +407,7 @@ class ContextAssembler:
             media_sources=tuple(dict.fromkeys((*subject_frame.source_memory_ids, *loaded)))
             for mid in media_sources:
                 row=loaded.get(mid) or memory_service.read(mid)
-                if (row['entity_id'] not in {request.entity_id,frame.identity.identity_id}
+                if (row['entity_id'] not in {request.entity_id,identity.identity_id}
                         or media_candidate(row) is None):
                     continue
                 # Recheck only eligible candidates at the owner privacy safe
@@ -450,25 +457,26 @@ class ContextAssembler:
                     candidates.append((937.0,ContextBlock(block_id='private-internal:'+rid,kind='PRIVATE_INTERNAL_STATE',
                         data_json=canonical(thought),source_record_ids=(rid,),
                         source_memory_ids=RecordService(self.store).support(rid))))
-        # No duplicate relationship prose; it is supplied as individual memory blocks.
-        candidates.append((900.0, ContextBlock(block_id="relationship", kind="RELATIONSHIP_LINKS", data_json=canonical({
-            "entity_id": frame.relationship.entity_id,
-            "adopted_commitment_ids": frame.relationship.adopted_commitment_ids,
-            "shared_project_ids": frame.relationship.shared_project_ids}))))
-        for promise in frame.active_commitments:
-            row = self.store.one("commitments", promise.commitment_id)
-            data = promise.model_dump(mode="json") if promise.support_current else {
-                "commitment_id": promise.commitment_id, "state": promise.state, "support": "REQUIRES_REVIEW"}
-            candidates.append((1000.0, ContextBlock(block_id="commitment:" + promise.commitment_id,
-                kind="COMMITMENT", data_json=canonical(data), source_memory_ids=promise.source_memory_ids,
-                source_record_ids=(row["record_id"],))))
-        for project in frame.active_projects:
-            row = self.store.one("projects", project.project_id)
-            data = project.model_dump(mode="json") if project.support_current else {
-                "project_id": project.project_id, "state": project.state, "support": "REQUIRES_REVIEW"}
-            candidates.append((800.0, ContextBlock(block_id="project:" + project.project_id,
-                kind="PROJECT", data_json=canonical(data), source_memory_ids=project.source_memory_ids,
-                source_record_ids=(row["record_id"],))))
+        if frame is not None:
+            # No duplicate relationship prose; it is supplied as individual memory blocks.
+            candidates.append((900.0, ContextBlock(block_id="relationship", kind="RELATIONSHIP_LINKS", data_json=canonical({
+                "entity_id": frame.relationship.entity_id,
+                "adopted_commitment_ids": frame.relationship.adopted_commitment_ids,
+                "shared_project_ids": frame.relationship.shared_project_ids}))))
+            for promise in frame.active_commitments:
+                row = self.store.one("commitments", promise.commitment_id)
+                data = promise.model_dump(mode="json") if promise.support_current else {
+                    "commitment_id": promise.commitment_id, "state": promise.state, "support": "REQUIRES_REVIEW"}
+                candidates.append((1000.0, ContextBlock(block_id="commitment:" + promise.commitment_id,
+                    kind="COMMITMENT", data_json=canonical(data), source_memory_ids=promise.source_memory_ids,
+                    source_record_ids=(row["record_id"],))))
+            for project in frame.active_projects:
+                row = self.store.one("projects", project.project_id)
+                data = project.model_dump(mode="json") if project.support_current else {
+                    "project_id": project.project_id, "state": project.state, "support": "REQUIRES_REVIEW"}
+                candidates.append((800.0, ContextBlock(block_id="project:" + project.project_id,
+                    kind="PROJECT", data_json=canonical(data), source_memory_ids=project.source_memory_ids,
+                    source_record_ids=(row["record_id"],))))
         conflicts = {}
         now = self.store.clock.utc_now_us()
         def memory_score(row):
@@ -503,8 +511,8 @@ class ContextAssembler:
                 source_memory_ids=(item["memory_id"],), source_event_ids=(item["event_id"],),
                 source_evidence_ids=(item["source_evidence_id"],))
         def prefer_compact(block,originals):
-            compact_cost=self._package(frame,request,policy,coverage,mandatory+[block],(),()).manifest.input_tokens
-            try:literal_cost=self._package(frame,request,policy,coverage,mandatory+originals,(),()).manifest.input_tokens
+            compact_cost=self._package(identity,basis_token,request,policy,coverage,mandatory+[block],(),()).manifest.input_tokens
+            try:literal_cost=self._package(identity,basis_token,request,policy,coverage,mandatory+originals,(),()).manifest.input_tokens
             except CoreError as exc:
                 if exc.code!='MODEL_TOKEN_COUNTER_RESULT_INVALID':raise
                 return False  # Hypothetical aggregate cannot reject original per-report selection.
@@ -595,7 +603,7 @@ class ContextAssembler:
         # Persistent Self is another derived block in this SAME context builder.
         # Only scopes with accepted subject events participate; legacy callers and
         # default v1 runtime remain unchanged. Filter privacy before projection.
-        if "subject_events" in self.store.keys:
+        if not source_only and "subject_events" in self.store.keys:
             from .subject.projections import Environment, project_self
             for scope in request.scopes:
                 if not self.store.db.execute("SELECT 1 FROM subject_events WHERE scope=? LIMIT 1", (scope,)).fetchone():
@@ -608,7 +616,7 @@ class ContextAssembler:
                         "personality": personality.model_dump(mode="json"), "relationship": relation}),
                     source_record_ids=living.source_record_ids, source_memory_ids=living.source_memory_ids)))
         # Future lessons are selected by exact task scope, never arbitrary global advice.
-        if self.store.schema_target>=9:
+        if not source_only and self.store.schema_target>=9:
             from .autonomy.relationships import relationship_influence
             from .autonomy.governance import manager_views
             for scope in request.scopes:
@@ -619,7 +627,7 @@ class ContextAssembler:
                     data_json=canonical({'relationship':influence.model_dump(mode='json'),'manager_outcomes':outcomes,
                         'governance_is_external_fact_not_normative_directive':True,'execution_authority':'NONE'}),
                     source_record_ids=refs,source_memory_ids=tuple(sorted({m for rid in refs for m in RecordService(self.store).support(rid)})))))
-        if self.store.schema_target>=10:
+        if not source_only and self.store.schema_target>=10:
             from .relational.bootstrap import anchor_view
             from .relational.projections import personality_tendencies,social_appetite,self_narrative
             for scope in request.scopes:
@@ -644,7 +652,7 @@ class ContextAssembler:
             records=RecordService(self.store)
             for view in WorldModel(self.store,scopes=request.scopes,privacy_classes=privacy).snapshot(limit=16):
                 candidates.append((945.0,ContextBlock(block_id='world:'+digest([view.entity_id,view.predicate]),kind='WORLD_BELIEF',data_json=view.model_dump_json(),source_record_ids=view.support_records,source_memory_ids=tuple(sorted({m for rid in view.support_records for m in records.support(rid)})))))
-        if self.store.schema_target>=13:
+        if not source_only and self.store.schema_target>=13:
             from .autonomy.private_intent import metadata as private_metadata
             for scope in request.scopes:
                 values=[v for v in private_metadata(self.store,scope,privacy) if v.get('activity_state')!='ABANDONED'][:2]
@@ -748,12 +756,12 @@ class ContextAssembler:
         candidates.sort(key=lambda item: (-item[0], item[1].block_id))
         selected, omitted = list(mandatory), [recall_gap] if recall_gap else []
         if retrieval_total > len(memories):
-            omitted.append("EXPLICIT_SOURCE_SELECTION" if pinned_only else "RETRIEVAL_CANDIDATE_LIMIT")
+            omitted.append("EXPLICIT_SOURCE_SELECTION" if explicit_selection else "RETRIEVAL_CANDIDATE_LIMIT")
         conflict_ids = tuple(block.block_id for _, block in candidates if block.kind == "UNRESOLVED_CONFLICT")
         for _, block in candidates:
             if block.block_id in {x.block_id for x in selected}:
                 continue
-            proposed = self._package(frame, request, policy, coverage, selected + [block], omitted, conflict_ids)
+            proposed = self._package(identity,basis_token, request, policy, coverage, selected + [block], omitted, conflict_ids)
             if proposed.manifest.input_tokens <= proposed.manifest.input_limit:
                 selected.append(block)
             elif (block.kind == 'MEMORY' and set(block.source_memory_ids) & (note_ids | platform_ids)) or block.kind == 'MEMORY_USE_GUIDANCE':
@@ -771,7 +779,7 @@ class ContextAssembler:
                             continue
                         trimmed = [*selected[:index], fallback, *selected[index+1:]]
                         partial = omitted + [current.block_id + ':CURRENT_AND_LIVED_DETAIL_FOR_RECALL']
-                        proposal = self._package(frame, request, policy, coverage, trimmed + [block], partial, conflict_ids)
+                        proposal = self._package(identity,basis_token, request, policy, coverage, trimmed + [block], partial, conflict_ids)
                         if proposal.manifest.input_tokens <= proposal.manifest.input_limit:
                             selected, omitted, fitted = trimmed + [block], partial, True
                             break
@@ -782,13 +790,13 @@ class ContextAssembler:
             elif block.block_id in self_fallbacks:
                 partial_omission=omitted+[block.block_id+(':OTHER_REPORT_OCCURRENCES' if block.kind in {'MEMORY','MEMORY_REFERENCE_INDEX'} else ':CURRENT_AND_LIVED_DETAIL')]
                 for fallback in self_fallbacks[block.block_id]:
-                    proposed=self._package(frame,request,policy,coverage,selected+[fallback],partial_omission,conflict_ids)
+                    proposed=self._package(identity,basis_token,request,policy,coverage,selected+[fallback],partial_omission,conflict_ids)
                     if proposed.manifest.input_tokens<=proposed.manifest.input_limit:
                         selected.append(fallback);omitted=partial_omission;break
                 else:omitted.append(block.block_id)
             else:
                 omitted.append(block.block_id)
-        package = self._package(frame, request, policy, coverage, selected, omitted, conflict_ids)
+        package = self._package(identity,basis_token, request, policy, coverage, selected, omitted, conflict_ids)
         # Omission metadata itself consumes budget; drop complete optional blocks
         # until the whole serialized input (not only prose) fits.
         while package.manifest.input_tokens > package.manifest.input_limit and len(selected) > len(mandatory):
@@ -798,17 +806,17 @@ class ContextAssembler:
             for fallback in self_fallbacks.get(last.block_id,()):
                 if len(fallback.model_dump_json())>=len(last.model_dump_json()):continue
                 trial_omitted=list(dict.fromkeys((*omitted,last.block_id+(':OTHER_REPORT_OCCURRENCES' if last.kind in {'MEMORY','MEMORY_REFERENCE_INDEX'} else ':CURRENT_AND_LIVED_DETAIL'))))
-                trial=self._package(frame,request,policy,coverage,[*selected[:-1],fallback],trial_omitted,conflict_ids)
+                trial=self._package(identity,basis_token,request,policy,coverage,[*selected[:-1],fallback],trial_omitted,conflict_ids)
                 if trial.manifest.input_tokens<=trial.manifest.input_limit:
                     selected[-1]=fallback;omitted=trial_omitted;package=trial;break
             else:
                 omitted.append(selected.pop().block_id)
-                package = self._package(frame, request, policy, coverage, selected, omitted, conflict_ids)
+                package = self._package(identity,basis_token, request, policy, coverage, selected, omitted, conflict_ids)
         if package.manifest.input_tokens > package.manifest.input_limit:
             raise CoreError("INSUFFICIENT_CONTEXT_BUDGET")
         if any(c not in package.manifest.selected_ids for c in conflict_ids):
             raise CoreError("INSUFFICIENT_CONTRADICTION_CONTEXT")
-        if state_token(self.store) != frame.state_token:
+        if state_token(self.store) != basis_token:
             raise CoreError("STATE_CHANGED_DURING_ASSEMBLY")
         self._issued.append(package.content_digest)
         return package
@@ -826,9 +834,9 @@ class ContextAssembler:
         return tuple(by_scope.get(s, ObservationCoverage(scope=s, start_us=0,
             end_us=self.store.clock.utc_now_us(), status="UNKNOWN")) for s in scopes)
 
-    def _package(self, frame, request, policy, coverage, selected, omitted, conflicts):
-        manifest = ContextManifest(identity_id=frame.identity.identity_id, identity_revision=frame.identity.revision,
-            state_token=frame.state_token,
+    def _package(self, identity, basis_token, request, policy, coverage, selected, omitted, conflicts):
+        manifest = ContextManifest(identity_id=identity.identity_id, identity_revision=identity.revision,
+            state_token=basis_token,
             event_cutoff=self.store.db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0],
             as_of_us=self.store.clock.utc_now_us(), policy_digest=digest(policy.model_dump(mode="json")),
             request_digest=digest(request.model_dump(mode="json")), coverage=coverage,
