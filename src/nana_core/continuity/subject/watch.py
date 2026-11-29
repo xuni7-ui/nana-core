@@ -85,17 +85,29 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
                     communication_method_record_id=head['record_id']))
                 method_count+=1
                 if method_count==32:break
-        for row in store.db.execute("SELECT * FROM commitments WHERE scope=? AND state IN ('ADOPTED','ACTIVE') ORDER BY due_at_us,updated_at_us LIMIT 64",(scope,)):
-            if store.schema_target>=9 and row['state'] in {'ADOPTED','ACTIVE'} and loop.visible(row['record_id'],scope):
-                body=records.read(row['record_id'])['payload']
-                if body.get('recurrence'):
-                    from ...storage import canonical
-                    calendar=RecurrenceSpec.model_validate_json(canonical(body['recurrence']))
-                    result.append(AttentionOpportunity(key='calendar-'+digest([row['commitment_id'],row['revision']]),source_kind='COMMITMENT',source_id=row['commitment_id'],source_revision=row['revision'],
-                        scope=scope,entity_id=entity_id,due_at_us=calendar.next_after(row['updated_at_us']),memory_ids=records.support(row['record_id']),event_type='GOAL_EVENT',wake_trigger='GOAL_TRIGGER',priority=2,
-                        task_class='commitment.calendar_check',calendar=calendar,commitment_check_id=row['commitment_id']))
-            if row['state'] in {'ADOPTED','ACTIVE'} and row['due_at_us'] is not None and loop.visible(row['record_id'],scope):
-                terms=records.read(row['record_id'])['payload'].get('voluntary') if store.schema_target>=10 else None
+        # Only a due time, recurrence or blocker can generate these checks.
+        # Qualify those lanes before capping the active history.
+        timing = "c.due_at_us IS NOT NULL"
+        if store.schema_target >= 9:
+            timing += " OR json_type(CAST(a.payload AS TEXT),'$.recurrence')='object'"
+        commitments = store.db.execute(
+            "SELECT c.* FROM commitments c JOIN continuity_records r ON r.record_id=c.record_id "
+            "LEFT JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+            "WHERE c.scope=? AND r.scope=c.scope AND r.lifecycle='ACTIVE' AND c.state IN ('ADOPTED','ACTIVE') "
+            f"AND r.privacy_class IN ({privacy_slots}) AND ({timing}) "
+            "ORDER BY c.due_at_us,c.updated_at_us,c.rowid LIMIT 64", (scope,*loop.privacy_classes),
+        )
+        for row in commitments:
+            if not loop.visible(row['record_id'],scope):continue
+            body=records.read(row['record_id'])['payload'] if store.schema_target>=9 else {}
+            if body.get('recurrence'):
+                from ...storage import canonical
+                calendar=RecurrenceSpec.model_validate_json(canonical(body['recurrence']))
+                result.append(AttentionOpportunity(key='calendar-'+digest([row['commitment_id'],row['revision']]),source_kind='COMMITMENT',source_id=row['commitment_id'],source_revision=row['revision'],
+                    scope=scope,entity_id=entity_id,due_at_us=calendar.next_after(row['updated_at_us']),memory_ids=records.support(row['record_id']),event_type='GOAL_EVENT',wake_trigger='GOAL_TRIGGER',priority=2,
+                    task_class='commitment.calendar_check',calendar=calendar,commitment_check_id=row['commitment_id']))
+            if row['due_at_us'] is not None:
+                terms=body.get('voluntary') if store.schema_target>=10 else None
                 revision_key=digest([row['commitment_id'],row['revision']])
                 key='commitment-'+revision_key
                 due_at=row['due_at_us']
@@ -116,8 +128,15 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
                     source_kind='COMMITMENT',source_id=row['commitment_id'],source_revision=row['revision'],scope=scope,entity_id=row['entity_id'] if terms else entity_id,
                     task_class='relational.accommodation.review' if terms else None,commitment_check_id=row['commitment_id'] if terms else None,
                     due_at_us=due_at,memory_ids=records.support(row['record_id']),event_type='GOAL_EVENT',wake_trigger='GOAL_TRIGGER',priority=3))
-        for row in store.db.execute("SELECT * FROM projects WHERE scope=? AND state='ACTIVE' ORDER BY updated_at_us DESC LIMIT 64",(scope,)):
-            if row['state']!='ACTIVE' or not loop.visible(row['record_id'],scope):continue
+        projects = store.db.execute(
+            "SELECT p.* FROM projects p JOIN continuity_records r ON r.record_id=p.record_id "
+            "JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+            "WHERE p.scope=? AND r.scope=p.scope AND r.lifecycle='ACTIVE' AND p.state='ACTIVE' "
+            f"AND r.privacy_class IN ({privacy_slots}) AND json_array_length(CAST(a.payload AS TEXT),'$.blockers')>0 "
+            "ORDER BY p.updated_at_us DESC,p.rowid LIMIT 64", (scope,*loop.privacy_classes),
+        )
+        for row in projects:
+            if not loop.visible(row['record_id'],scope):continue
             payload=records.read(row['record_id'])['payload']
             if not payload.get('blockers'):continue
             result.append(AttentionOpportunity(key='project-'+digest([row['project_id'],row['revision']]),source_kind='PROJECT',source_id=row['project_id'],source_revision=row['revision'],

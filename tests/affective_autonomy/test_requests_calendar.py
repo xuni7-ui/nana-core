@@ -1,4 +1,5 @@
 from datetime import datetime,timezone
+import json
 import pytest
 from nana_core.contracts import CoreError
 from nana_core.clock import parse_utc
@@ -9,6 +10,68 @@ from nana_core.continuity.commitments import CommitmentService
 from nana_core.presence import NanaRuntime,RuntimeConfig
 from nana_core.presence.contracts import HOUR,DAY
 from .conftest import event
+
+
+def test_background_checks_are_not_displaced_by_undated_commitments_or_unblocked_projects(subject):
+    from nana_core.continuity.commitments import CommitmentCandidate
+    from nana_core.continuity.projects import ProjectContent, ProjectService
+    from nana_core.presence.fixtures import memory
+
+    original = subject
+    path, clock = original.store.path, original.clock
+    original.store.close()
+    original.store.close = lambda: None
+    config = RuntimeConfig(schema_target=9, scopes=('lab',), entity_id='person-a')
+    with NanaRuntime(path, config, clock=clock) as runtime:
+        source = memory(runtime, 'attention-scale', 'Synthetic agreed work and supported project state')
+        commitments = CommitmentService(runtime.store, runtime.authority)
+        projects = ProjectService(runtime.store, runtime.authority)
+
+        def adopt(description, **timing):
+            item = commitments.propose(CommitmentCandidate(
+                entity_id='person-a', scope='lab', description=description,
+                support_memory_ids=(source,), **timing,
+            ))
+            commitments.transition(item, 'ADOPTED', expected_revision=1, authority=runtime.authority)
+            return item
+
+        def project(item, blockers=()):
+            projects.save(
+                project_id=item, entity_id='person-a', scope='lab',
+                content=ProjectContent(goal='Synthetic scope', current_state='Work in progress',
+                                       blockers=blockers),
+                source_memory_ids=(source,), expected_revision=0, authority=runtime.authority,
+            )
+
+        project('synthetic-blocked', blockers=('Awaiting a source',))
+        clock.advance(1_000_000)
+        for index in range(65):
+            adopt(f'Synthetic undated commitment {index}')
+            project(f'synthetic-ready-{index}')
+        due = adopt('Synthetic one-time review', due_at_us=runtime.clock.utc_now_us())
+        daily = adopt('Synthetic daily review', recurrence=RecurrenceSpec(timezone='UTC', hour=1, minute=0))
+
+        runtime.refresh_attention()
+        runtime.step()
+        sources = {}
+        for row in runtime.store.all('runtime_schedules'):
+            payload = json.loads(row['template_json'])
+            event = payload.get('event', payload)
+            cause = event['causes'][0]
+            if cause['kind'] in {'COMMITMENT', 'PROJECT'}:
+                sources[cause['reference_id']] = row['schedule_kind']
+        assert sources == {due: 'CONDITION', daily: 'CALENDAR', 'synthetic-blocked': 'CONDITION'}
+        assert not runtime.store.all('actions')
+        assert commitments.get(due).state == 'ADOPTED'
+        identity = runtime.identity_id
+        schedule_ids = {row['schedule_id'] for row in runtime.store.all('runtime_schedules')}
+
+    with NanaRuntime(path, config, clock=clock) as reopened:
+        assert reopened.identity_id == identity
+        reopened.refresh_attention()
+        reopened.step()
+        assert {row['schedule_id'] for row in reopened.store.all('runtime_schedules')} == schedule_ids
+        assert not reopened.store.all('actions')
 
 
 def test_positive_request_propose_not_adopt_and_negotiate(subject):
