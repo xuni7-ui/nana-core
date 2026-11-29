@@ -242,6 +242,8 @@ def self_frame(store, authority, *, entity_id, scopes, privacy_classes, capabili
 def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, event_window_us=None):
     if not terms:
         return [], (), None
+    if event_window_us == (0, 0):
+        return [], (), 'NOTE_RECALL_INVALID_RECORDING_DATE'
     try:
         notes = MemoryService(store).literal_notes(entity_ids=(entity_id,), scopes=scopes,
                                                    privacy_classes=privacy, terms=terms,

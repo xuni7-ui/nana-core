@@ -24,7 +24,7 @@ _DATE_AFTER_SAVE = re.compile(r"\b(?:sav(?:e|ed)|writ(?:e|ten)|wrote|record(?:ed
 
 
 def note_recording_window(text, timezone):
-    """One explicit local date of recording, with a half-open UTC interval."""
+    """Resolve one explicit recording date; an invalid date has an empty interval."""
     dates = {
         tuple(map(int, re.findall(r"[0-9]+", match.group())))
         for match in _NOTE_DATE.finditer(text)
@@ -41,7 +41,7 @@ def note_recording_window(text, timezone):
         microsecond = timedelta(microseconds=1)
         return (start - EPOCH) // microsecond, (end - EPOCH) // microsecond
     except (ValueError, OverflowError):
-        return None
+        return (0, 0)
 
 
 def screen(text):

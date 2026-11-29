@@ -160,6 +160,12 @@ def test_explicit_recording_date_scopes_original_c_recall_before_the_result_limi
                              message_id="dated.withdrawn")
         assert withdrawn["judgment"] == "ASK"
         assert not supplied_notes(calls[-1])
+        invalid_date = app.chat(f"What {term} note did I save on 2026-02-30?", privacy="PROJECT",
+                                message_id="dated.invalid")
+        assert invalid_date["judgment"] == "ASK"
+        support = RecordService(app.runtime.store).support(invalid_date["cycle_record_id"])
+        assert not set(support).intersection(later)
+        assert not supplied_notes(calls[-1])
         ordinary = app.chat(f"What notes did I save about {term} after the event of 2026-11-14?",
                             privacy="PROJECT", message_id="dated.ordinary")
         assert ordinary["judgment"] == "ASK"
@@ -167,7 +173,7 @@ def test_explicit_recording_date_scopes_original_c_recall_before_the_result_limi
         assert set(support).intersection(later) == set(later[-4:])
         assert {row["memory_id"] for row in supplied_notes(calls[-1])} <= set(later[-4:])
         assert checked not in calls[-1]["source_context_refs"]
-        assert len(calls) == 6
+        assert len(calls) == 8
 
 
 @pytest.mark.parametrize(
