@@ -353,6 +353,49 @@ def test_group_attribution_uses_only_bound_recent_sources(tmp_path):
         assert not platform["sent"] and not app.runtime.store.all("actions")
 
 
+def test_group_observation_keeps_context_without_creating_a_reply(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+
+    def meaning(request):
+        text = request["role_input"]["dialogue"]["text"]
+        return {"kind": "GROUP_OBSERVE" if "Other participants" in text else "CHAT"}
+
+    with counterpart() as (url, platform), relay(home, "CHAT", meaning_builder=meaning) as (router, calls), LifeApplication(home, router=router) as app:
+        app.pause()
+        platform["messages"].update({
+            1: {"message_id": 1, "message_type": "group", "group_id": 77, "time": 1,
+                "sender": {"user_id": 43},
+                "message": [{"type": "text", "data": {"text": "Other participants agreed on Saturday."}}]},
+            2: {"message_id": 2, "message_type": "group", "group_id": 77, "time": 2,
+                "sender": {"user_id": 43},
+                "message": [{"type": "reply", "data": {"id": "1"}},
+                            {"type": "text", "data": {"text": "Nana, what do you think of that date?"}}]},
+        })
+        ingress = QQIngress(app, transport(url), "qq.platform", "43", target_kind="group", target_id="77")
+        target = RealizationTarget(capability="world.contact", operation="CONTACT",
+                                   resource="project://qq/group/77", resource_class="ORDINARY")
+        quiet = ingress.receive(1, reply_target=target)
+        assert quiet["render_state"] == "C_CHOSE_SILENCE"
+        assert quiet["intention"] == "NO_ACTION" and quiet["text"] is None
+        assert quiet["reply_response_id"] is None and quiet["respond_to_memory_ids"] == []
+        cycle = app.runtime.store.one("subject_cycles", quiet["cycle_id"])
+        assert app.runtime.subject.result(cycle).realization_target is None
+        assert len(calls) == 1
+        reply = ingress.receive(2, reply_target=target)
+        assert reply["render_state"] == "UNVERIFIED_MODEL_WORDING"
+        assert len(calls) == 3
+        context = calls[-1]["role_input"]["dialogue"]
+        assert context["group_message"]["quoted_recent_message_ref"] == context["recent_turns"][0]["group_message"]["message_ref"]
+        assert all(turn["speaker"] == "USER" for turn in context["recent_turns"])
+        direct = app.chat("Other participants in a private message.", privacy="PROJECT")
+        assert direct["provider_state"] == "DIALOGUE_GROUP_PARTICIPATION_UNBOUND"
+        assert direct["render_state"] != "C_CHOSE_SILENCE"
+        assert len(calls) == 4 and not platform["sent"] and not app.runtime.store.all("actions")
+
+
 def test_unbound_group_uses_own_personality_without_inheriting_private_relationship(tmp_path):
     from nana_core.continuity.relational.bootstrap import SubjectBootstrapAuthority, SubjectBootstrapService
     from nana_core.continuity.relational.contracts import RelationalAnchorSpec, SubjectPersonalitySeed

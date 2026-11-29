@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 365,
-  "as_of_us": 1795947285790805,
+  "revision": 366,
+  "as_of_us": 1795949150024686,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原QQ群聊C可只观察，保留下一轮引用，无额外RENDER或发送目标。93相关通过；原a83b8035只读解码新记录，普通模型契约一致。",
     "a83b8035 便携Core独立安装从包内模块通过群聊归因、关系范围2项及原C关系选择1项。",
     "QQ原读回到INTERPRET/C/RENDER分开区分发言者、近期引用与点名。跨群/撤回不解析；未绑定群成员不继承私聊关系，主体性格保留。129相关通过。",
     "6cb9d774 固定Core/侧车独立离线安装，4项安装专项通过，复用原Web/APK并核对联合包。",
     "V2.1持续语境首个差额：生成空草稿后仍承接已入队纠正，45回归；吸收PR38后端分P时长/QQ离线及撤回保留，55回归。",
     "d3279077同源联合候选经独立安装、Web/十视图、来源撤回、虚拟72小时和停机双槽。安装内C/Planner/Verify 3，S3 10，侧车平台154；成包独立解压核对22项。",
     "原G反例暂停已用方法后，原计入UNKNOWN的动作按原回执独立核验并且不重发；新发布仍暂停。119项相关通过。",
-    "原C按已采纳计划继续实际计算方法。等待计算时独立学成新排序，不再改写对小数求和这一步的判断；计划核验完成，145相关通过，1真实端点跳过。",
-    "原C和Planner复用原G同一方法选择；两条独立学习结果跨重启，后来排序及撤回后求和均实际核验完成，35项相关通过。"
+    "原C按已采纳计划继续实际计算方法。等待计算时独立学成新排序，不再改写对小数求和这一步的判断；计划核验完成，145相关通过，1真实端点跳过。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,17 +33,19 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/group-observation-choice-20261129/README.md",
     "docs/nana_next_experience/evidence/group-attribution-and-relational-scope-20261129/README.md",
     "docs/nana_next_experience/evidence/dialogue-v21-platform-20261129/README.md",
     "docs/nana_next_experience/evidence/integrated-d3279077-20261128/README.md",
     "docs/nana_next_experience/evidence/suspended-method-verify-20261128/README.md",
     "docs/nana_next_experience/evidence/adopted-plan-method-20261128/README.md",
     "docs/nana_next_experience/evidence/shared-learned-method-20261128/README.md",
-    "docs/nana_next_experience/evidence/integrated-12e3aeb1-20261128/README.md",
-    "docs/nana_next_experience/evidence/experience-scan-cap-20261128/README.md"
+    "docs/nana_next_experience/evidence/integrated-12e3aeb1-20261128/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision366 证据指纹锚：`ef8a29c7110d01257eb506480e082df99eea8550db611a376cde8a13185c2ccb`。
 
 A revision365 安装证据指纹锚：`dacaaa44d6ed413ce97ac8482ea61817c1ccb7cf00ff086ab114807b95a551f2`。
 

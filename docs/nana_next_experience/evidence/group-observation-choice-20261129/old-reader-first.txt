@@ -1,0 +1,1 @@
+a83b8035 rejects GROUP_OBSERVE in a current persisted synthetic cycle

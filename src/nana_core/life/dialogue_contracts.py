@@ -6,7 +6,7 @@ from ..continuity.person_self import ConversationProposal, ConversationDecision
 
 MAX_COMMUNICATION_STRATEGY_SECONDS=86400
 
-MeaningKind=Literal['VENT','CHAT','HELP','SHARE','DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY','FOCUS','CORRECTION','UNCLEAR','IMPORTANT','PROJECT_STATUS']
+MeaningKind=Literal['VENT','CHAT','HELP','SHARE','DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY','FOCUS','CORRECTION','UNCLEAR','IMPORTANT','PROJECT_STATUS','GROUP_OBSERVE']
 
 class CommunicationChoice(DTO):
     """A bounded way to communicate, not a task, utterance or action grant."""

@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________ test_group_observation_keeps_context_without_creating_a_reply _________
+tests/living_release_v4/test_platform_bridge.py:381: in test_group_observation_keeps_context_without_creating_a_reply
+    assert quiet["render_state"] == "C_CHOSE_SILENCE"
+E   AssertionError: assert 'NOT_RUN' == 'C_CHOSE_SILENCE'
+E     
+E     - C_CHOSE_SILENCE
+E     + NOT_RUN
+=========================== short test summary info ============================
+FAILED tests/living_release_v4/test_platform_bridge.py::test_group_observation_keeps_context_without_creating_a_reply
+1 failed, 17 deselected in 1.79s

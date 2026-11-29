@@ -130,7 +130,7 @@ class SurfaceSession:
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
             reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message)
         return {**result,'binding_id':b.binding_id,'source_key':canonical_key,'summary_memory_ids':summary,
-            'state':'SHADOW_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='DEFERRED_TO_CONTINUATION' else 'SHADOW_REPLY_CANDIDATE' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'CORE_REPLY_CANDIDATE',
+            'state':'CORE_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='C_CHOSE_SILENCE' else 'SHADOW_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='DEFERRED_TO_CONTINUATION' else 'SHADOW_REPLY_CANDIDATE' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'CORE_REPLY_CANDIDATE',
             'platform_origin':o.origin,'delivered':False,'execution_authority':False}
 
     def receive_sequence(self,observations):

@@ -625,6 +625,9 @@ class SubjectLoop:
             if intention.kind=='EXPLORE' and situation.cue and situation.cue.resource_ref:
                 action=SyntheticActionProposal(resource_ref=situation.cue.resource_ref,resource_class=situation.cue.resource_class,source_memory_ids=situation.memory_ids)
             target=event.realization_target if evaluation and evaluation.normative=='ENDORSED' else None
+            from .context_fit import observing_group_turn
+            if observing_group_turn(situation.context_fit,event.surface):
+                target=None
             selected_media=_deliberation.proposal.selected_media if _deliberation is not None else None
             if target is not None and target.media is not None and selected_media is None:
                 raise CoreError('SUBJECT_MEDIA_SELECTION_BINDING_REQUIRED')

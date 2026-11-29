@@ -14,7 +14,7 @@ from ..continuity.memory import MemoryService
 from ..continuity.project_work.service import ProjectWork,learning_spec,capture
 from ..continuity.project_work.port import read_material
 from ..continuity.subject import SubjectInput
-from ..continuity.subject.context_fit import InteractionSignal
+from ..continuity.subject.context_fit import InteractionSignal,observing_group_turn
 from ..continuity.dialogue_shadow.bridge import LiteralSpanInterpreter
 from ..continuity.context import ContextPolicy
 from ..continuity.records import RecordService
@@ -347,6 +347,9 @@ class LifeApplication:
         outcome=r.step();queue=r.store.one('runtime_queue',qid)
         if not outcome or not outcome.get('cycle') or queue['state']!='DONE':raise CoreError('LOCAL_INTERACTION_PENDING')
         cycle=outcome['cycle'];draft=None;render_state='NOT_RUN';render_rid=None;wording_generated=False
+        observed_only=observing_group_turn(cycle.context_fit,surface) and cycle.intention.kind=='NO_ACTION'
+        if observed_only:
+            render_state='C_CHOSE_SILENCE'
         def deferred_result():
             # This input has its own original C judgment, but no assistant speech
             # is reported. A completed private model draft can be discarded;
@@ -374,7 +377,7 @@ class LifeApplication:
             return bool(hook and len(_respond_to)<3 and not r.stop_requested
                         and hook(surface,topic,privacy,retain_shared_life))
         if can_defer and (_defer_render or continuation_waiting()):return deferred_result()
-        if cycle.context_fit.mode!='RESPECT_BOUNDARY' and self.router is not None and provider_state=='MODEL_PROPOSAL_ACCEPTED_NOT_QUALITY_QUALIFIED':
+        if not observed_only and cycle.context_fit.mode!='RESPECT_BOUNDARY' and self.router is not None and provider_state=='MODEL_PROPOSAL_ACCEPTED_NOT_QUALITY_QUALIFIED':
             try:
                 session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message)
                 draft=session.take_dialogue_draft(render_rid)
@@ -385,10 +388,10 @@ class LifeApplication:
         # failed render, let an admitted correction keep the input unanswered.
         if can_defer and continuation_waiting():
             return deferred_result()
-        if not draft:
+        if not observed_only and not draft:
             draft={'VENT':'离线模式：我在听；这次不把倾诉变成研究。','HELP':'离线语义受限：可用 /work 选择已批准的源码材料。','SHARE':'离线模式：收到你的分享；没有另开任务。','CHAT':'离线模式：可以闲聊，真实语言模型尚未配置。',
                    'PROJECT_STATUS':'已识别为项目状态询问；当前未生成模型措辞。','RESPECT_BOUNDARY':'这个话题先停在这里。','CORRECTION':'我会先澄清更正的内容，不直接改写历史。'}.get(cycle.context_fit.mode,'离线语义受限：你希望我听你说，还是一起处理具体问题？')
-        if self.router is not None and not render_state=='UNVERIFIED_MODEL_WORDING' and cycle.context_fit.mode!='RESPECT_BOUNDARY':
+        if not observed_only and self.router is not None and not render_state=='UNVERIFIED_MODEL_WORDING' and cycle.context_fit.mode!='RESPECT_BOUNDARY':
             # A configured provider can be budget-blocked after valid interpretation.
             # Do not falsely report that no model is configured or pretend this is generated speech.
             from .presentation import provider_notice
@@ -407,7 +410,7 @@ class LifeApplication:
         # Commit an opted-in exchange before shortening or replacing volatile
         # history. Generated wording is retained speech, never proof of delivery
         # or of the truth of its contents; default dialogue remains transient.
-        if retain_shared_life and len(supports)<=64:
+        if not observed_only and retain_shared_life and len(supports)<=64:
             from ..continuity.person_self import retain_exchange
             exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,recipient_context=recipient_context)
         if _group_message is not None or (render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64):
@@ -429,7 +432,7 @@ class LifeApplication:
             route['returned_model_id']=self.session.proposal(render_rid).model_id
         return {'message_id':key,'message_memory_id':mid,'provider_state':provider_state,'render_state':render_state,'route':route,'mode':cycle.context_fit.mode,'judgment':cycle.judgment.stance,'intention':cycle.intention.kind,'text':draft,'raw_body_persisted':retain_shared_life,'exchange_record_id':exchange_id,'conversation_decision':cycle.conversation_decision.model_dump(mode='json') if cycle.conversation_decision else None,'external_social_send':False,
             'reply_response_id':cycle.cycle_id if wording_generated else None,
-            'respond_to_memory_ids':list((*_respond_to,mid)) if wording_generated else [mid],
+            'respond_to_memory_ids':[] if observed_only else list((*_respond_to,mid)) if wording_generated else [mid],
             'cycle_id':cycle.cycle_id,'cycle_record_id':cycle.record_id,'intention_id':cycle.intention_id}
 
     def _reviewed_chat(self,key):

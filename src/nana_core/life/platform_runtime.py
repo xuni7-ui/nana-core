@@ -187,6 +187,8 @@ class QQReplyWorkflow:
         if not row:
             raise CoreError("QQ_ORIGINAL_C_CANDIDATE_REQUIRED")
         cycle = self.runtime.subject.result(dict(row))
+        if cycle.intention_id is None:
+            return {**result, "delivery": "NOT_AUTHORIZED_OR_NO_MODEL_WORDING", "external_delivery": False}
         action = self.store.db.execute(
             "SELECT action_id,state FROM actions WHERE effect_slot=?", ("subject:" + cycle.intention_id,)
         ).fetchone()

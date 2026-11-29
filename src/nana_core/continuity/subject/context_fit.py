@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 from ...contracts import DTO
 from ...storage import digest,canonical
+from ..extensions import is_qq_group
 from ..records import RecordService
 
 # An existing delivery-boundary ledger topic, not a new availability authority.
@@ -72,16 +73,26 @@ def assess(store,event,source,*,topic,privacy_classes):
     if signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'} and signal.basis=='EXPLICIT':closed=True
     mode=signal.kind if signal else 'INDEPENDENT'
     proposal_refs=()
+    group_observed=False
     if signal and signal.basis=='MODEL_PROPOSAL':
         # The model can suggest meaning, never install an explicit user boundary.
         try:
             records=RecordService(store);head=store.one('continuity_records',signal.proposal_record_id)
             if not head or head['record_kind']!='COGNITION_PROPOSAL' or head['scope']!=event.scope or head['privacy_class'] not in privacy_classes or not records.current_support(head['record_id']):raise ValueError()
-            reply=records.read(head['record_id'])['payload']['reply'];request=store.one('cognitive_requests',reply['request_id'])
+            payload=records.read(head['record_id'])['payload']
+            reply=payload['reply'];request=store.one('cognitive_requests',reply['request_id'])
             body=records.read(request['record_id'])['payload']['request']
             from .state import revision
             if request['state']!='PROPOSED' or request['subject_revision']!=revision(store) or body['cognitive_role']!='INTERPRET' or body['role_input']['dialogue']['message_memory_id'] not in event.source_memory_ids or body['role_input']['dialogue']['topic']!=topic or reply['proposal']['dialogue']['kind']!=signal.kind:raise ValueError()
             if body['subject_epoch']!=store.one('runtime_lease',store.identity['identity_id'])['epoch'] or store.clock.utc_now_us()>request['deadline_us']:raise ValueError()
+            if signal.kind=='CHAT' and payload.get('group_observation') is True:
+                surface=event.surface
+                if not surface or not is_qq_group(surface.platform,surface.conversation_id):
+                    raise ValueError()
+                if body['role_input']['dialogue'].get('recipient_context')!={
+                    'platform':surface.platform,'binding_id':surface.session_id,'conversation_id':surface.conversation_id
+                }:raise ValueError()
+                group_observed=True
             proposal_refs=(head['record_id'],)
             if signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:mode='RESPECT_BOUNDARY' if signal.kind.startswith('DECLINE') else 'UNCLEAR'
         except (ValueError,KeyError,TypeError):mode='UNCLEAR'
@@ -94,9 +105,14 @@ def assess(store,event,source,*,topic,privacy_classes):
     refs=tuple(dict.fromkeys((*refs,*proposal_refs,*((source['record_id'],) if source['record_id'] else ()))))
     records=RecordService(store)
     memories=tuple(dict.fromkeys(m for r in refs for m in records.support(r)))
-    return ContextFitAssessment(entity_id=event.entity_id,topic_key=topic,mode=mode,allow_delivery=not delivery_closed and not (signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'}),allow_deepening=allow,allow_new_work=allow,
+    return ContextFitAssessment(entity_id=event.entity_id,topic_key=topic,mode=mode,allow_delivery=not delivery_closed and not group_observed and not (signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'}),allow_deepening=allow,allow_new_work=allow,
         source_record_ids=refs,source_memory_ids=memories,reason=reason if closed else 'C interprets a sourced '+mode.lower()+' context without automatic task adoption',
         state_token=digest([mode,refs,topic,event.entity_id]))
+
+def observing_group_turn(fit,surface):
+    return bool(fit and fit.mode=='CHAT' and not fit.allow_delivery and surface
+                and is_qq_group(surface.platform,surface.conversation_id))
+
 
 def choose(event,situation):
     """Optional phase of the existing C judgment, never execution authorization."""
@@ -104,6 +120,8 @@ def choose(event,situation):
     if fit is None or fit.mode in {'INDEPENDENT','REOPEN','REOPEN_DELIVERY'}:return None
     from .contracts import Judgment,Intention
     sources=situation.memory_ids;self_generated=event.origin=='SELF_WAKE'
+    if observing_group_turn(fit,event.surface):
+        return 'FOCUS_NOW',Judgment(stance='WATCH',reason='Keep the group discussion in context without taking the floor',source_ids=sources),Intention(kind='NO_ACTION',purpose='Observe this turn and remain available for later dialogue',slot_key='quiet',source_ids=sources,self_generated=False,behavior='STAY_SILENT')
     if fit.mode=='RESPECT_BOUNDARY':
         return 'DEFER',Judgment(stance='DEFER',reason='Respect the sourced boundary at its declared scope',source_ids=sources),Intention(kind='NO_ACTION',purpose='Withhold this interaction; preserve desires and independent cognition unless processing is forbidden',slot_key='quiet',source_ids=sources,self_generated=self_generated,behavior='STAY_SILENT')
     if fit.mode=='FOCUS':
