@@ -4,7 +4,7 @@ Core 与 NanaLink wheel 固定源码 `f6496ac88db7012a664a6cce56eb044fed017f65`�
 
 S2、S3 与 S6 上下文优化。普通已绑定对话直接用原来源、状态和隐私校验读取有效承诺及项目链接。旧路径先读无关经历正文，再丢弃同批构建出的计划及承诺详情。相同合成输入中无关正文读取从 24 降到 0，当前关系链接保留，来源撤回后从下一次包移除。原完整关系视图仍供其原消费者。79 项相关和 1 项撤回复验通过。该读数不代表整次请求 Token 或延迟。 [基线](dialogue-load-baseline.txt) · [回归](dialogue-related.txt) · [撤回](dialogue-withdrawal.txt)
 
-两槽和 Web 从最终归档独立解开，20 个条目逐项核验。按交付手册离线安装，两槽预检和侧车配置检查通过。实际安装 Core 7 项覆盖选择、日期、撤回、学习和待处理恢复，4 项 HTTP 与真实本地静态资源通过，涵盖十视图、反馈、原生会话和 QQ 合成目标。真实开发宿主同一库停机 453e0cc4 往返，原身份、谱系与未处理调度保持。 [安装](handoff-install-results.txt) · [Core](installed.txt) · [HTTP](gateway.txt) · [回退](lifecycle.txt)
+两槽和 Web 从最终归档独立解开，19 项清单校验及外层摘要核对通过。按交付手册离线安装，两槽预检和侧车配置检查通过。实际安装 Core 7 项覆盖选择、日期、撤回、学习和待处理恢复，4 项 HTTP 与真实本地静态资源通过，涵盖十视图、反馈、原生会话和 QQ 合成目标。真实开发宿主同一库停机 453e0cc4 往返，原身份、谱系与未处理调度保持。 [安装](handoff-install-results.txt) · [Core](installed.txt) · [HTTP](gateway.txt) · [回退](lifecycle.txt)
 
 侧车默认安装缺少可选 Pillow 时，视频帧能力正确关闭。此配置下首轮 38 通过、1 项期望画面能力可用而失败。由同一归档轮包补装固定 Pillow 12.3.0 后，安装侧车 39 通过。 [首次](side-tests-without-visual-extra.txt) · [复验](side-tests.txt)
 
