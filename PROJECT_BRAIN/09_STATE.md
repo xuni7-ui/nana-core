@@ -7,13 +7,13 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 376,
-  "as_of_us": 1795966092400131,
+  "revision": 377,
+  "as_of_us": 1795966325025580,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
-    "原C在定向笔记召回中依据有效来源选择作答或澄清；表达复用候选。跨端摘要按批准来源和话题限量。133项相关通过，旧读者兼容。",
+    "原C依据笔记及实际采用的合格G策略选择作答或澄清，RENDER复用。跨端摘要按批准和话题限量。133相关、69学习补充，旧读取兼容。",
     "原稀疏检索路径选择只探测513条，保持精确计数和排序；合成库单SQL中位约7017至25微秒，27项关联通过。",
     "0dc674f9便携Core独立校验、离线安装并预检；关系修订、话题召回、媒体指定源与平台撤回11项从安装包通过。",
     "原媒体已绑定来源时不加载无关普通记忆或关系历史，受控32至0次无关正文读取；33通过/11明确现场跳过，108项集成通过。",
@@ -44,6 +44,8 @@
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision377 证据指纹锚：`cfbc1fba90fab96af74947633a0c5252246a233debd150424f6d97aea5cd0fd0`。
 
 A revision376 证据指纹锚：`bd40fa84009c27ca47046033c5e98485605743d3061c56be72a85d2e617cefa6`。
 

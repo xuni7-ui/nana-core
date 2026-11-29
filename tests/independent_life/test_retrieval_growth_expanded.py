@@ -58,15 +58,24 @@ def test_expanded_original_g_requires_new_qualification_and_later_use_survives_r
         assert body['practice_competition']['selection_scope'] == 'PRACTICE_ONLY_NOT_QUALIFICATION'
         later = notes(app, ('ＡＬＴＡＩＲ',), prefix='expanded-unseen')[0]
     with relay(home, 'CHAT', renderer=render_from_supplied_sources,
-               remote_model_id='expanded-fixture-resource-b', recall_query_terms=('ALTAIR',)) as (router, requests):
+               remote_model_id='expanded-fixture-resource-b', recall_query_terms=('ALTAIR',),
+               meaning_builder=lambda _: {'recall_saved_note': True}) as (router, requests):
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             assert app.runtime.identity_id == identity
             reply = app.chat('SYNTHETIC different later recall', privacy='PROJECT', message_id='expanded-later')
             assert [n['memory_id'] for n in supplied_notes(requests[-1])] == [later], reply
+            records = RecordService(app.runtime.store)
+            assert reply['judgment'] == 'WATCH'
+            fit = records.read(reply['cycle_record_id'])['payload']['context_fit']
+            assert lesson[0] in fit['source_record_ids']
+            assert train[0] in records.support(reply['cycle_record_id'])
             app.forget(train[0])
             assert selected(app) is None
-            app.chat('SYNTHETIC recall after source withdrawal', privacy='PROJECT', message_id='expanded-withdrawn')
+            assert app.runtime.store.one('memories', later)['lifecycle'] == 'ACTIVE'
+            assert not records.current_support(reply['cycle_record_id'])
+            followup = app.chat('SYNTHETIC recall after source withdrawal', privacy='PROJECT', message_id='expanded-withdrawn')
+            assert followup['judgment'] == 'ASK'
             assert supplied_notes(requests[-1]) == []
             assert len(requests) == 4
 

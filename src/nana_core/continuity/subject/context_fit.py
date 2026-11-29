@@ -20,6 +20,7 @@ class InteractionSignal(DTO):
     basis: Literal['EXPLICIT','INTERPRETED','MODEL_PROPOSAL'] = 'EXPLICIT'
     proposal_record_id: str | None = None
     recalled_note_ids: tuple[str, ...] = Field(default=(), max_length=4, exclude=True)
+    recalled_note_lesson_refs: tuple[str, ...] = Field(default=(), max_length=1, exclude=True)
     provenance: Literal['HOST_INTERPRETATION_NOT_TRUTH'] = 'HOST_INTERPRETATION_NOT_TRUTH'
 
 class ContextFitAssessment(DTO):
@@ -87,8 +88,21 @@ def depth_boundary(store,entity_id,scope,topic,privacy_classes,*,purpose="DELIVE
 def _current_recalled_notes(records, event, privacy_classes):
     from ..memory import PRIVACY_RANK, is_user_note
 
+    signal = event.interaction_signal
+    for ref in signal.recalled_note_lesson_refs:
+        head = records.store.one('continuity_records', ref)
+        lesson = records.store.db.execute(
+            "SELECT 1 FROM lessons WHERE record_id=? AND task_class='retrieval.notes' AND state='ACTIVE'",
+            (ref,),
+        ).fetchone()
+        if (not lesson or not head or head['record_kind'] != 'LESSON' or head['lifecycle'] != 'ACTIVE'
+                or head['scope'] != event.scope or head['privacy_class'] not in privacy_classes
+                or PRIVACY_RANK[head['privacy_class']] > PRIVACY_RANK[event.privacy_class]
+                or not records.current_support(ref)):
+            return ()
+
     notes = []
-    for mid in dict.fromkeys(event.interaction_signal.recalled_note_ids):
+    for mid in dict.fromkeys(signal.recalled_note_ids):
         try:
             row = records.memory.read(mid)
         except CoreError as exc:
@@ -106,6 +120,7 @@ def _current_recalled_notes(records, event, privacy_classes):
 def assess(store,event,source,*,topic,privacy_classes):
     signal=event.interaction_signal
     recalled_notes=()
+    recall_refs=()
     saved_note_recall=None
     topic=signal.topic_key if signal else topic
     if not topic:return None
@@ -146,6 +161,8 @@ def assess(store,event,source,*,topic,privacy_classes):
                 if (body['role_input']['dialogue'].get('recipient_context')==recipient
                         and not (surface and is_qq_group(surface.platform,surface.conversation_id))):
                     recalled_notes=_current_recalled_notes(records,event,privacy_classes)
+                    if recalled_notes:
+                        recall_refs=signal.recalled_note_lesson_refs
                     saved_note_recall=('GROUNDED' if len(recalled_notes)==1 else
                                        'AMBIGUOUS' if recalled_notes else 'UNCERTAIN')
             if signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:mode='RESPECT_BOUNDARY' if signal.kind.startswith('DECLINE') else 'UNCLEAR'
@@ -154,7 +171,7 @@ def assess(store,event,source,*,topic,privacy_classes):
     if closed:mode='RESPECT_BOUNDARY'
     allow=not closed and mode in {'HELP','IMPORTANT','REOPEN','REOPEN_DELIVERY','INDEPENDENT'}
     if mode=='IMPORTANT' and not event.source_memory_ids:mode='UNCLEAR';allow=False
-    refs=tuple(dict.fromkeys((*refs,*proposal_refs,*((source['record_id'],) if source['record_id'] else ()))))
+    refs=tuple(dict.fromkeys((*refs,*proposal_refs,*recall_refs,*((source['record_id'],) if source['record_id'] else ()))))
     records=RecordService(store)
     memories=tuple(dict.fromkeys((*recalled_notes,*(m for r in refs for m in records.support(r)))))
     return ContextFitAssessment(entity_id=event.entity_id,topic_key=topic,mode=mode,allow_delivery=not delivery_closed and not group_observed and not (signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'}),allow_deepening=allow,allow_new_work=allow,
