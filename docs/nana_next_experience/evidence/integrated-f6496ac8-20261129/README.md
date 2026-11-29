@@ -9,3 +9,5 @@ S2、S3 与 S6 上下文优化。普通已绑定对话直接用原来源、状�
 侧车默认安装缺少可选 Pillow 时，视频帧能力正确关闭。此配置下首轮 38 通过、1 项期望画面能力可用而失败。由同一归档轮包补装固定 Pillow 12.3.0 后，安装侧车 39 通过。 [首次](side-tests-without-visual-extra.txt) · [复验](side-tests.txt)
 
 当前环境归档在 `/dev/shm/nana-joined-recall.0Uh1sP/nana-controlled-f6496ac8.tar.gz`。该路径随环境生命周期。Git 中保留校验、输入来源及安装收据。真实模型、实际平台发送、真机、实际自然度、跨日生活与生产验收保持开放。远端 CURRENT 仍选 266272a 与 409。
+
+固定包完成后补验原 S3/S4 关系意见与内在倾向在正常运行中的后续选择 12 项，以及 S10 原 G 反例和独立复审 3 项。业务模块均从同一固定安装槽读取。证据采用虚拟时间及受控 Provider。 [关系后续行为](installed-s3-life.txt) · [S10 后续验证](installed-s10-meta.txt)
