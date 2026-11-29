@@ -1,3 +1,7 @@
+## 当前接续 群聊关系归因安装复验 revision365
+
+固定 a83b8035 便携Core独立安装，群聊归因、关系作用域和原C重启后的关系选择共三项复验通过。Web/APK与独立侧车沿原联合候选范围。 [安装证据](evidence/group-attribution-and-relational-scope-20261129/README.md)
+
 ## 当前接续 群聊关系归因与主体连续 revision364
 
 复用原QQ独立读回、视野、上下文和C。分开发言者、同群近期引用、点名。群陌生人不继承私聊关系；同主体性格与原经验机制保留。129项相关回归，真实模型与账号发送0。ConvoKit、Graphiti、Rasa、Letta的源码结论及采用边界归本批证据。 [回执](evidence/group-attribution-and-relational-scope-20261129/README.md)
