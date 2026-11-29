@@ -164,6 +164,75 @@ def test_release_rechecks_outstanding_work_after_owner_stops(tmp_path, monkeypat
         supervisor.close()
 
 
+@pytest.mark.parametrize('location', ['schedule', 'queue', 'late-schedule', 'retired'])
+def test_release_preserves_pending_method_until_a_compatible_owner_can_read_it(tmp_path, monkeypatch, location):
+    from nana_core.continuity.subject.contracts import SubjectInput
+    from nana_core.life.application import LifeApplication
+    from nana_core.presence.authority import VirtualClock
+    from nana_core.presence.contracts import Cause, RuntimeEvent, ScheduleSpec
+
+    home, binding, release = owned(tmp_path)
+    legacy_root = tmp_path / 'legacy'
+    old_source = legacy_root / 'src/nana_core/continuity/subject/contracts.py'
+    old_source.parent.mkdir(parents=True)
+    old_source.write_text('class SubjectInput(DTO):\n    private_thought_ref: str | None = None\n')
+    life_root = legacy_root / 'src/nana_core/life'
+    life_root.mkdir()
+    (life_root / '__main__.py').touch()
+    (legacy_root / 'runtime.json').write_text('{"source_commit":"' + '1' * 40 + '"}')
+    old = release.model_copy(update={'release_id': 'legacy', 'root': str(legacy_root), 'source_commit': '1' * 40})
+    supervisor = Supervisor(home, tmp_path/'host', binding, [release, old], active_release=release.release_id)
+
+    def persist_method():
+        clock = VirtualClock()
+        with LifeApplication(home, clock=clock) as app:
+            runtime = app.runtime
+            due = clock.utc_now_us() + 10_000_000
+            event = RuntimeEvent(
+                event_type='TIME_EVENT', trigger='TIME_TRIGGER', due_at_us=due,
+                causes=(Cause(kind='CANONICAL_SELF', reference_id=runtime.identity_id),),
+                input=SubjectInput(
+                    source_key='synthetic.release.pending-method', kind='WAKE', origin='SELF_WAKE',
+                    scope=runtime.config.scopes[0], entity_id=runtime.config.entity_id,
+                    observed_at_us=clock.utc_now_us(), privacy_class='PROJECT',
+                    task_class='interaction.method.consider', communication_method_record_id='synthetic.method',
+                ),
+            )
+            if location == 'queue':
+                runtime.submit(event)
+                return
+            schedule = runtime.scheduler.add(ScheduleSpec(
+                dedupe_key=event.input.source_key, kind='ONE_SHOT', due_at_us=due, event=event,
+            ))
+            if location == 'retired':
+                runtime.scheduler.cancel(schedule)
+
+    stopped = []
+    def stop():
+        stopped.append(True)
+        if location == 'late-schedule':
+            persist_method()
+
+    monkeypatch.setattr(supervisor, 'stop', stop)
+    monkeypatch.setattr(supervisor, 'start', lambda: supervisor.state.read()['active_release'])
+    try:
+        if location != 'late-schedule':
+            persist_method()
+        if location == 'retired':
+            assert supervisor.change_release(old.release_id, rollback=True) == old.release_id
+            assert stopped == [True]
+        else:
+            with pytest.raises(ApiError, match='INCOMPATIBLE_PENDING_METHOD_CONTRACT'):
+                supervisor.change_release(old.release_id, rollback=True)
+            assert stopped == ([True] if location == 'late-schedule' else [])
+            assert supervisor.state.read()['active_release'] == release.release_id
+            if location != 'late-schedule':
+                assert supervisor.change_release(release.release_id) == release.release_id
+                assert stopped == [True]
+    finally:
+        supervisor.close()
+
+
 def test_manual_start_cannot_bypass_outstanding_work(tmp_path, monkeypatch):
     home, binding, release = owned(tmp_path)
     supervisor = Supervisor(home, tmp_path/'host', binding, [release], active_release=release.release_id)

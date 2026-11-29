@@ -5,6 +5,7 @@ Only fixed operator-registered releases can launch. Original Runtime still owns
 Store lock/lease and safe points. A stop latch survives controller restarts.
 """
 
+import ast
 import fcntl
 import hashlib
 import json
@@ -325,6 +326,47 @@ class Supervisor:
             if type(value) is not int or value < 1:
                 raise ApiError(code, 409)
 
+    def _require_pending_method_contract(self, release):
+        """Protect pending self work when a registered release uses an older decoder."""
+        path = self.home / 'subject/self.db'
+        with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=0.5) as db:
+            pending = db.execute("""
+                SELECT EXISTS (
+                    SELECT 1 FROM runtime_schedules
+                    WHERE state='ACTIVE' AND (
+                        json_extract(template_json, '$.input.communication_method_record_id') IS NOT NULL
+                        OR json_extract(template_json, '$.event.input.communication_method_record_id') IS NOT NULL
+                    )
+                ) OR EXISTS (
+                    SELECT 1 FROM runtime_queue
+                    WHERE state IN ('READY', 'DEFERRED', 'PROCESSING')
+                      AND json_extract(metadata_json, '$.communication_method_record_id') IS NOT NULL
+                )
+            """).fetchone()[0]
+        if not pending:
+            return
+
+        # Inspect the selected decoder without executing it. Compatible
+        # portable releases already have the field in their pinned source.
+        decoder = Path(release.root) / 'src/nana_core/continuity/subject/contracts.py'
+        try:
+            if decoder.resolve() == decoder and decoder.is_file():
+                with decoder.open('rb') as source:
+                    limit = 128 * 1024
+                    data = source.read(limit + 1)
+                if len(data) <= limit:
+                    for node in ast.parse(data).body:
+                        if isinstance(node, ast.ClassDef) and node.name == 'SubjectInput' and any(
+                            isinstance(field, ast.AnnAssign)
+                            and isinstance(field.target, ast.Name)
+                            and field.target.id == 'communication_method_record_id'
+                            for field in node.body
+                        ):
+                            return
+        except (OSError, RuntimeError, SyntaxError, ValueError):
+            pass
+        raise ApiError('INCOMPATIBLE_PENDING_METHOD_CONTRACT', 409)
+
     def start(self, *, automatic=False):
         with self.lock:
             unknown = self.verify_binding()
@@ -349,6 +391,7 @@ class Supervisor:
             release.validate_local(qualified=self.binding.realm == Realm.PRODUCTION)
             self._require_secret_binding_contract(release)
             self._require_memory_ingress_contract(release)
+            self._require_pending_method_contract(release)
             # Core already writes its original bounded sanitized runtime.log.
             # Do not retain an unbounded stdout/stderr stream or error payloads.
             # Original entry point with explicit finite residency, not a second
@@ -495,6 +538,7 @@ class Supervisor:
             release = self.releases[self.state.read()["active_release"]]
             self._require_secret_binding_contract(release)
             self._require_memory_ingress_contract(release)
+            self._require_pending_method_contract(release)
             self.stop()
             return self.start()
 
@@ -515,6 +559,7 @@ class Supervisor:
                 raise ApiError("INCOMPATIBLE_RELEASE_STOP_REQUIRED", 409)
             self._require_secret_binding_contract(target)
             self._require_memory_ingress_contract(target)
+            self._require_pending_method_contract(target)
             if self.verify_binding():
                 raise ApiError("PENDING_UNKNOWN_REQUIRES_REVIEW", 409)
             self.stop()
@@ -523,6 +568,7 @@ class Supervisor:
             # the stopped owner's final committed ledger is checked again.
             if self.verify_binding():
                 raise ApiError("PENDING_UNKNOWN_REQUIRES_REVIEW", 409)
+            self._require_pending_method_contract(target)
             self._prestart()
             self._record(
                 active_release=release_id,
