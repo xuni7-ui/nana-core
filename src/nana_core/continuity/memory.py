@@ -404,10 +404,11 @@ class MemoryService:
                 order_args,
             ).fetchone()
             if dense is None:
-                visible = self.store.db.execute(
-                    "SELECT count(*) FROM memories m WHERE " + where, args
-                ).fetchone()[0]
-                sparse = visible > 512
+                # This branch only needs to know whether a 513th row exists.
+                # Keep the independent exact count for callers that report it.
+                sparse = self.store.db.execute(
+                    "SELECT 1 FROM memories m WHERE " + where + " LIMIT 1 OFFSET 512", args
+                ).fetchone() is not None
         order = "(m.authority='DIRECT') DESC,m.importance DESC,m.significance DESC,m.event_time_us DESC,m.rowid"
         if sparse:
             # CROSS JOIN pins the selective term lookup before memory checks.
