@@ -1,0 +1,3 @@
+  "state": "PREFLIGHT_PASS",
+  "state": "PREFLIGHT_PASS",
+NANALINK_CONFIG_VALID; no account or network accessed
