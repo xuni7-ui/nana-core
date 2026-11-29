@@ -17,25 +17,52 @@ def superseded_boundary_ids(store, entity_id, event_ids):
     )
     return {row[0] for row in rows}
 
+def _matching_expectations(store, eligible, parameters, path, topic, resource):
+    # Only inspect payloads inside the approved scope. Invalid legacy text is
+    # skipped, and each matching artifact is still verified by its service.
+    payload = 'CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN CAST(a.payload AS TEXT) END'
+    return store.db.execute(
+        f'WITH eligible AS MATERIALIZED ({eligible}) '
+        'SELECT v.* FROM eligible v JOIN artifacts a ON a.artifact_id=v.payload_artifact_id '
+        f'WHERE json_extract({payload}, ?)=? OR json_extract({payload}, ?)=? '
+        'ORDER BY v.match_time DESC,v.ordinal DESC LIMIT 64',
+        (*parameters, f'{path}.topic', topic, f'{path}.resource_ref', resource or None),
+    ).fetchall()
+
 def expectation(store,*,scope,entity_id,topic,privacy_classes,resource=None):
-    rows=store.db.execute("SELECT memory_id FROM memories WHERE scope=? AND entity_id=? AND predicate_key LIKE 'social.expectation.%' AND lifecycle='ACTIVE' AND assessment IN ('CURRENT','UNASSESSED') ORDER BY created_at_us DESC,rowid DESC LIMIT 64",(scope,entity_id)).fetchall()
+    if not privacy_classes:
+        return ()
+    store.ensure_privacy_current()
+    marks = ','.join('?' for _ in privacy_classes)
+    parameters = (scope, entity_id, *privacy_classes)
+    rows = _matching_expectations(store,
+        'SELECT m.memory_id,m.payload_artifact_id,m.created_at_us AS match_time,m.rowid AS ordinal '
+        'FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id '
+        "WHERE m.scope=? AND m.entity_id=? AND m.predicate_key LIKE 'social.expectation.%' "
+        "AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED') "
+        "AND m.authority='DIRECT' AND m.epistemic_kind IN ('STATEMENT','OBSERVATION') "
+        f"AND e.state='AVAILABLE' AND m.privacy_class IN ({marks})",
+        parameters, '$', topic, resource)
     found=[];memory=MemoryService(store)
     for r in rows:
-        header=store.one('memories',r['memory_id'])
-        if header['privacy_class'] not in privacy_classes:continue
         item=memory.read(r['memory_id'])
-        if item['authority']!='DIRECT' or item['epistemic_kind'] not in {'STATEMENT','OBSERVATION'}:continue
         try:spec=SocialExpectationSpec.model_validate_json(item['text'])
         except ValueError:continue
         if spec.topic==topic or (resource and spec.resource_ref==resource):found.append((r['memory_id'],spec))
-    if store.schema_target>=9 and privacy_classes:
-        records=RecordService(store);marks=','.join('?' for _ in privacy_classes)
-        visible=store.db.execute("SELECT e.* FROM relationship_events e JOIN continuity_records r ON r.record_id=e.record_id WHERE e.to_entity_id=? AND r.scope=? AND r.privacy_class IN ("+marks+") AND r.lifecycle='ACTIVE' AND e.relation_kind IN ('BOUNDARY','NORM') ORDER BY e.occurred_at_us DESC,e.rowid DESC LIMIT 64",(entity_id,scope,*privacy_classes)).fetchall()
+    if store.schema_target>=9:
+        records=RecordService(store)
+        visible = _matching_expectations(store,
+            'SELECT e.relationship_event_id,e.record_id,r.payload_artifact_id,'
+            'e.occurred_at_us AS match_time,e.rowid AS ordinal '
+            'FROM relationship_events e JOIN continuity_records r ON r.record_id=e.record_id '
+            f"WHERE r.scope=? AND e.to_entity_id=? AND r.privacy_class IN ({marks}) "
+            "AND r.lifecycle='ACTIVE' AND e.relation_kind IN ('BOUNDARY','NORM') "
+            "AND e.relation_effect IS NOT 'WITHDRAWN'",
+            parameters, '$.details.social_expectation', topic, resource)
         superseded=superseded_boundary_ids(store,entity_id,tuple(row['relationship_event_id'] for row in visible))
-        for raw in visible:
-            r=dict(raw)
-            if not records.current_support(r['record_id']) or r['relation_effect']=='WITHDRAWN':continue
+        for r in visible:
             if r['relationship_event_id'] in superseded:continue
+            if not records.current_support(r['record_id']):continue
             body=records.read(r['record_id'])['payload'].get('details',{})
             if not body.get('social_expectation'):continue
             try:spec=SocialExpectationSpec.model_validate_json(json.dumps(body['social_expectation']))

@@ -1,10 +1,11 @@
 import pytest
 from nana_core.contracts import CoreError
 from nana_core.continuity.autonomy.contracts import DisclosureRequest,SocialExpectationSpec
-from nana_core.continuity.autonomy.disclosure import eligible_assertion
+from nana_core.continuity.autonomy.disclosure import eligible_assertion,expectation
 from nana_core.continuity.autonomy.history import dispositions
 from nana_core.continuity.subject.opportunities import ConcernCue
 from .conftest import event,memory,concern
+from .test_relationship_privacy import relate
 
 
 def test_endorse_restraint_and_empty_wake_differ(subject):
@@ -33,3 +34,30 @@ def test_disclosure_withhold_cannot_negate_known_fact(subject):
  assert eligible_assertion(r.store,fact,True,scope='lab',privacy_classes=('PERSONAL',))
  with pytest.raises(CoreError,match='KNOWING_FALSEHOOD'):
   eligible_assertion(r.store,fact,False,scope='lab',privacy_classes=('PERSONAL',))
+
+
+@pytest.mark.parametrize('source', ('memory', 'relationship'))
+def test_old_topic_boundary_applies_after_unrelated_new_expectations(subject, source):
+ r=subject
+ def capture(topic, disposition, resource=None):
+  spec=SocialExpectationSpec(topic=topic,expectation=disposition,resource_ref=resource)
+  if source=='memory':
+   return memory(r,topic,spec.model_dump_json(),predicate='social.expectation.'+topic,source_kind='USER_STATEMENT')
+  row=relate(r,topic,'NORM',social_expectation=spec)
+  return r.store.one('subject_events',row['subject_event_id'])['memory_id']
+ resource='synthetic://private-work'
+ protected=capture('private-work','EXPLICITLY_PRIVATE',resource)
+ for i in range(64):
+  capture(f'unrelated-{i}','OPEN')
+ result=r.subject.run(event(r,'ask-protected',disclosure_request=DisclosureRequest(topic='private-work',asked=True)))
+ assert result.disclosure.mode=='DECLINE_TO_DISCLOSE'
+ assert result.disclosure.source_memory_ids==(protected,)
+ other=r.subject.run(event(r,'ask-unrelated',disclosure_request=DisclosureRequest(topic='unrelated-1',asked=True)))
+ assert other.disclosure.mode=='DISCLOSE_BEFORE'
+ assert protected not in other.disclosure.source_memory_ids
+ facts=expectation(r.store,scope='lab',entity_id=r.config.entity_id,topic='different-name',
+                   privacy_classes=('PERSONAL',),resource=resource)
+ assert tuple(mid for mid,_ in facts)==(protected,)
+ assert not expectation(r.store,scope='lab',entity_id=r.config.entity_id,topic='private-work',
+                        privacy_classes=('PUBLIC',),resource=resource)
+ assert not r.store.all('actions')

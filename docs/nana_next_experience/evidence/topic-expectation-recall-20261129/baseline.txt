@@ -1,0 +1,20 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+___ test_old_topic_boundary_applies_after_unrelated_new_expectations[memory] ___
+tests/affective_autonomy/test_dispositions.py:52: in test_old_topic_boundary_applies_after_unrelated_new_expectations
+    assert result.disclosure.mode=='DECLINE_TO_DISCLOSE'
+E   AssertionError: assert 'DISCLOSE_BEFORE' == 'DECLINE_TO_DISCLOSE'
+E     
+E     - DECLINE_TO_DISCLOSE
+E     + DISCLOSE_BEFORE
+_ test_old_topic_boundary_applies_after_unrelated_new_expectations[relationship] _
+tests/affective_autonomy/test_dispositions.py:52: in test_old_topic_boundary_applies_after_unrelated_new_expectations
+    assert result.disclosure.mode=='DECLINE_TO_DISCLOSE'
+E   AssertionError: assert 'DISCLOSE_BEFORE' == 'DECLINE_TO_DISCLOSE'
+E     
+E     - DECLINE_TO_DISCLOSE
+E     + DISCLOSE_BEFORE
+=========================== short test summary info ============================
+FAILED tests/affective_autonomy/test_dispositions.py::test_old_topic_boundary_applies_after_unrelated_new_expectations[memory]
+FAILED tests/affective_autonomy/test_dispositions.py::test_old_topic_boundary_applies_after_unrelated_new_expectations[relationship]
+2 failed, 2 deselected in 0.88s
