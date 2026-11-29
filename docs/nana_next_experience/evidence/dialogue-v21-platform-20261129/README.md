@@ -7,3 +7,5 @@
 [文档] PR37/39/40 固定头分别为 66eb93b5 / 5db1b717 / 7856765f。37 提供独立视频材料及受控对照；39 差额为交接和浏览器测试；40 有独立 Ollama 协议及小模型实跑证据，未进入原 Core 相同输入/预算的实聊。四项 PR 现场均开放；PR38 本批只吸收后端差额。 [PR37](https://github.com/xuni7-ui/nana-core/pull/37) · [PR39](https://github.com/xuni7-ui/nana-core/pull/39) · [PR40](https://github.com/xuni7-ui/nana-core/pull/40)
 
 [实测] 运行均由回环夹具驱动。覆盖纠正来源和成组回复，实际模型理解、多个并行群话题、真人和长期验收均待。d3279077 联合候选早于本修改。未启用生产或真实账号外发。
+
+[实测] 6cb9d774 源码的 313 文件便携 Core 实际离线安装与预检通过。单独安装的同源 NanaLink wheel 核对了 323 个包内源码文件。Core 安装内复验 HTTP 纠正和分 P 两项；侧车安装内复验离线恢复、撤回两项。原 Core 便携槽只包含桥接功能，首次在该槽中附带侧车测试时无法收集 sidecar 模块；后者由实际独立安装的 wheel 提供。CPython 3.12.14、SQLite 3.53.1，模型为回环夹具。联合包保存在工作区，独立重解压及摘要通过；Web、APK 与回退 Core 继承 d3279077 联合候选中的原字节，未重新构建。 [Core构建](build.json) · [Core复验](core-tests.txt) · [侧车复验](side-tests.txt) · [联合清单](bundle-manifest.json) · [摘要](bundle.sha256)

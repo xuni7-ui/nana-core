@@ -1,0 +1,26 @@
+{
+  "status": "CONTROLLED_DEVELOPMENT_CANDIDATE",
+  "core_and_sidecar_source": "6cb9d774efddc8c00afd3fbb5e8fb2aa06044636",
+  "inherited_client_build_source": "325502482afd18f1e3137ea183d3927c2c02bce4",
+  "unchanged_web_and_apk": true,
+  "installed_core_test_cases": 2,
+  "installed_sidecar_test_cases": 2,
+  "actual_provider_calls": 0,
+  "production_activation": false,
+  "files": {
+    "HANDOFF.md": "b224fdee172549b9e81c736c2726dfce5b14cf4bbc9ba9cca166fb77484ec1ba",
+    "android/nana-space-3255024-debug.apk": "19f1a3cb383ec65351509bdc3bafa58df85cccf9761ce4061e4c8cc9412f5482",
+    "evidence/build.json": "8e64d35ae792275f87495a3a385fea8f64c40a4f01d24ef538493551d97bd7fe",
+    "evidence/clients.json": "d442305bd7763caf9600341c898051a32a0b26e89fdd5bb44c00f55ee6f8bf80",
+    "evidence/core-tests.txt": "d68d79a2d81c93d603e26cdf67c5121632746787a0e444a75363e69c3b93341b",
+    "evidence/preflight.json": "668bbad0ddbded9143ab9895f52aee86ffaa19af89230b86c4efc6f6e9d49f85",
+    "evidence/side-tests.txt": "8948178ef677e56c698def422276d028a6a51786e31d792f7cb9468dfdd37016",
+    "nana-core-3255024-fallback.tar.gz": "bc6e56147df8557097ff9eb5573a15f3d019295f9c1aef42eb54d475562b20ea",
+    "nana-core-6cb9d774-portable.tar.gz": "22039ab153fd54ac5af91c351a8e44e9e4864338967efb3978a80e642096d85f",
+    "nana-unpack.py": "43cae88c58ea6db1e5e5226807ae00f6ab06281f0a801ef4a0832e1b2428cdf7",
+    "nana-web-3255024.tar.gz": "791bd1a818e39bc113590aab10b80b70622dcd774224c162e078b966d5f3f79b",
+    "nanalink/config.example.json": "9990dbbf10ed7dfe60192f6723431993b9a1e9d59da42e96207427e756ed96e0",
+    "nanalink/nana_core_offline-0.1.0-py3-none-any.whl": "fd4bf9a6d8b90573b05ad3f7eca794e199a0ea939f784b1d2a2105ebbefa9d2b",
+    "nanalink/requirements-nanalink.lock": "f65720613486b26c71071139eb9bc2a9f81a939f65618bb9e2d21229fb8986b4"
+  }
+}
