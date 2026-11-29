@@ -14,6 +14,7 @@ from ..contracts import CoreError, DTO
 from ..actions import OperatorAuthority
 from ..storage import canonical, digest
 from .commitments import CommitmentService, CommitmentState
+from .extensions import is_qq_group
 from .identity import CanonicalIdentity, IdentityService
 from .memory import MemoryService
 from .projects import ProjectService, ProjectState
@@ -264,11 +265,15 @@ class ContextAssembler:
             privacy=tuple(p for p in privacy if PRIVACY_RANK[p]<=PRIVACY_RANK[request.task_privacy_class])
         if request.task_privacy_class not in privacy:
             raise CoreError("CONTEXT_TASK_PRIVACY_DENIED")
-        frame = self_frame(self.store, self.authority, entity_id=request.entity_id,
+        # A verified group message identifies an observed platform speaker.
+        # It does not map that person to the default private counterpart.
+        group = recipient_context and is_qq_group(recipient_context.get('platform'),recipient_context.get('conversation_id'))
+        relationship_entity = self.store.identity['identity_id'] if group else request.entity_id
+        frame = self_frame(self.store, self.authority, entity_id=relationship_entity,
             scopes=request.scopes, privacy_classes=privacy, capabilities=capabilities, limitations=limitations)
         memory_service = MemoryService(self.store)
         memory_query = dict(scopes=request.scopes, privacy_classes=privacy,
-            entity_ids=(request.entity_id, frame.identity.identity_id), include_conflicts=True)
+            entity_ids=tuple(dict.fromkeys((relationship_entity,frame.identity.identity_id))),include_conflicts=True)
         # Pinned dialogue discards unrelated raw-memory blocks below anyway.
         # Fetch its explicit sources/notes only; self/relationship/lessons still
         # use their original independent sourced projections.
@@ -277,12 +282,12 @@ class ContextAssembler:
         note_terms=tuple(t for t in request.query_terms if 2<=len(t)<=64)[:8]
         if pinned_only and conversation_topic is not None and note_terms:
             try:
-                notes=memory_service.literal_notes(entity_ids=(request.entity_id,),scopes=request.scopes,
+                notes=memory_service.literal_notes(entity_ids=(relationship_entity,),scopes=request.scopes,
                     privacy_classes=privacy,terms=note_terms)
                 if not notes and 'PROJECT' in privacy:
                     from .retrieval_growth import recall_with_qualified_method
                     notes,note_strategy_refs=recall_with_qualified_method(
-                        self.store,self.authority,request.entity_id,request.scopes,privacy,note_terms)
+                        self.store,self.authority,relationship_entity,request.scopes,privacy,note_terms)
                 note_ids={m['memory_id'] for m in notes}
                 memories.extend(m for m in notes if not any(old['memory_id']==m['memory_id'] for old in memories))
             except CoreError as exc:
@@ -595,7 +600,7 @@ class ContextAssembler:
             for scope in request.scopes:
                 if not self.store.db.execute("SELECT 1 FROM subject_events WHERE scope=? LIMIT 1", (scope,)).fetchone():
                     continue
-                living, personality, relation = project_self(self.store, entity_id=request.entity_id,
+                living, personality, relation = project_self(self.store, entity_id=relationship_entity,
                     scope=scope, privacy_classes=privacy,
                     environment=Environment(capabilities=tuple(capabilities)))
                 candidates.append((925.0, ContextBlock(block_id="persistent-self:" + scope, kind="PERSISTENT_SELF",
@@ -607,7 +612,7 @@ class ContextAssembler:
             from .autonomy.relationships import relationship_influence
             from .autonomy.governance import manager_views
             for scope in request.scopes:
-                influence=relationship_influence(self.store,request.entity_id,scope=scope,privacy_classes=privacy)
+                influence=relationship_influence(self.store,relationship_entity,scope=scope,privacy_classes=privacy)
                 outcomes=manager_views(self.store,scope=scope,privacy_classes=privacy)
                 refs=tuple(dict.fromkeys((*influence.source_record_ids,*(o['record_id'] for o in outcomes))))
                 candidates.append((930.0,ContextBlock(block_id='subject-influence:'+scope,kind='SUBJECT_INFLUENCE',
@@ -618,14 +623,14 @@ class ContextAssembler:
             from .relational.bootstrap import anchor_view
             from .relational.projections import personality_tendencies,social_appetite,self_narrative
             for scope in request.scopes:
-                anchor=anchor_view(self.store,request.entity_id,scope=scope,privacy_classes=privacy)
-                tendency=personality_tendencies(self.store,scope=scope,privacy_classes=privacy,entity_id=request.entity_id)
+                anchor=anchor_view(self.store,relationship_entity,scope=scope,privacy_classes=privacy)
+                tendency=personality_tendencies(self.store,scope=scope,privacy_classes=privacy,entity_id=relationship_entity)
                 appetite=social_appetite(self.store,scope=scope,privacy_classes=privacy)
-                narrative=self_narrative(self.store,scope=scope,privacy_classes=privacy,entity_id=request.entity_id)
+                narrative=self_narrative(self.store,scope=scope,privacy_classes=privacy,entity_id=relationship_entity)
                 refs=tuple(dict.fromkeys((*tendency.source_record_ids,*appetite.source_record_ids,*((anchor.source_record_id,) if anchor else ()))))
                 data={'anchor':anchor.model_dump(mode='json') if anchor else None,'personality':tendency.model_dump(mode='json'),
                     'social_appetite':appetite.model_dump(mode='json'),'self_narrative':narrative.model_dump(mode='json'),'execution_authority':'NONE'}
-                previous=self.store.db.execute('SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id WHERE e.entity_id=? AND e.scope=? ORDER BY c.revision DESC LIMIT 1',(request.entity_id,scope)).fetchone()
+                previous=self.store.db.execute('SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id WHERE e.entity_id=? AND e.scope=? ORDER BY c.revision DESC LIMIT 1',(relationship_entity,scope)).fetchone()
                 if previous and previous['record_id']:
                     h=self.store.one('continuity_records',previous['record_id'])
                     if h['lifecycle']=='ACTIVE' and h['privacy_class'] in privacy and RecordService(self.store).current_support(h['record_id']):
@@ -651,7 +656,7 @@ class ContextAssembler:
         if conversation_topic is not None and self.store.schema_target>=13:
             from .person_self import project, compact, stable_core, recall_core
             for scope in request.scopes:
-                person=project(self.store,entity_id=request.entity_id,scope=scope,privacy=privacy,topic=conversation_topic,query_terms=request.query_terms)
+                person=project(self.store,entity_id=relationship_entity,scope=scope,privacy=privacy,topic=conversation_topic,query_terms=request.query_terms)
                 candidates.append((980.0,ContextBlock(block_id='person-self:'+scope,kind='PERSON_SELF',
                     data_json=canonical(compact(person,query_terms=request.query_terms)),source_record_ids=person['source_record_ids'],source_memory_ids=person['source_memory_ids'])))
                 refs=person['stable_source_record_ids']
@@ -663,7 +668,7 @@ class ContextAssembler:
             from .lived_language import context as language_context
             for scope in request.scopes:
                 language=language_context(self.store,scope=scope,privacy=privacy,mode='PROJECT' if require_current_state or conversation_topic in {'project','technical'} else 'CASUAL',
-                    audience=(request.entity_id,recipient_context))
+                    audience=(relationship_entity,recipient_context))
                 refs=language['policy']['source_record_ids']
                 if refs:
                     candidates.append((979.0,ContextBlock(block_id='lived-language:'+scope,kind='LIVED_LANGUAGE',data_json=canonical({'policy':language['policy'],'examples_are_not_autobiography':True}),source_record_ids=refs,source_memory_ids=tuple(sorted({m for rid in refs for m in RecordService(self.store).support(rid)})))))
@@ -672,7 +677,7 @@ class ContextAssembler:
                     candidates.append((500.0,ContextBlock(block_id='language-examples:'+scope,kind='LANGUAGE_EXAMPLES',data_json=canonical({'examples':language['examples'],'examples_are_not_autobiography':True}),source_record_ids=refs,source_memory_ids=tuple(sorted({m for rid in refs for m in RecordService(self.store).support(rid)})))))
         if conversation_topic is not None and self.store.schema_target>=11 and note_terms:
             from .maintenance import MaintenanceService
-            consolidation=MaintenanceService(self.store,scopes=request.scopes,entity_id=request.entity_id,privacy_classes=privacy)
+            consolidation=MaintenanceService(self.store,scopes=request.scopes,entity_id=relationship_entity,privacy_classes=privacy)
             try:consolidated=consolidation.recall(note_terms)
             except CoreError as exc:
                 if exc.code not in {'CONSOLIDATION_RECALL_TIME_BOUND','CONSOLIDATION_RECALL_SAFE_POINT_REQUIRED'}:raise

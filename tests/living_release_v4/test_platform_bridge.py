@@ -34,7 +34,8 @@ TARGET = RealizationTarget(capability="world.contact", operation="CONTACT", reso
 def counterpart():
     """Independent server retains its effect even when its HTTP ACK is lost."""
     state = {"calls": [], "sent": [], "lose_ack": False, "read_peer": "43", "incoming_sender": "43",
-             "incoming_kind": "private", "incoming_group": "77", "account": "42", "redirect": False}
+             "incoming_kind": "private", "incoming_group": "77", "account": "42", "redirect": False,
+             "messages": {}}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -58,6 +59,8 @@ def counterpart():
                     self.connection.close()
                     return
                 data = {"message_id": 100 + len(state["sent"])}
+            elif self.path == "/get_msg" and body["message_id"] in state["messages"]:
+                data = state["messages"][body["message_id"]]
             elif self.path == "/get_msg" and body["message_id"] == 1:
                 data = {"message_id": 1, "message_type": state["incoming_kind"],
                         "group_id": state["incoming_group"], "time": 1,
@@ -285,6 +288,107 @@ def test_trusted_onebot_ingress_reaches_same_original_c_no_send_and_deduplicates
         platform["incoming_sender"], platform["incoming_kind"] = "43", "group"
         with pytest.raises(CoreError, match="PEER_UNBOUND"):
             ingress.receive(1)
+
+
+def test_group_attribution_uses_only_bound_recent_sources(tmp_path):
+    from nana_core.continuity.records import RecordService
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+
+    def message(mid, group, sender, text, *segments):
+        return {"message_id": mid, "message_type": "group", "group_id": group, "time": mid,
+                "sender": {"user_id": sender},
+                "message": [*segments, {"type": "text", "data": {"text": text}}]}
+
+    def quote(mid):
+        return {"type": "reply", "data": {"id": str(mid)}}
+
+    with counterpart() as (url, platform), relay(home, "CHAT") as (router, calls), LifeApplication(home, router=router) as app:
+        app.pause()
+        platform["messages"].update({
+            1: message(1, 77, 43, "Friday works for me."),
+            2: message(2, 78, 43, "Separate group: unrelated appointment."),
+            3: message(3, 77, 44, "I would prefer Saturday.", quote(1),
+                       {"type": "at", "data": {"qq": "42"}},
+                       {"type": "at", "data": {"qq": "45"}}),
+            4: message(4, 77, 44, "A separate issue.", quote(2)),
+            5: message(5, 77, 44, "After withdrawal.", quote(1)),
+        })
+        link = transport(url)
+        original = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="77")
+        other = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="78")
+        current = QQIngress(app, link, "qq.platform", "44", target_kind="group", target_id="77")
+        first = original.receive(1)
+        other.receive(2)
+        current.receive(3)
+        attributed = calls[-2]["role_input"]["dialogue"]
+        own = attributed["group_message"]
+        recent = attributed["recent_turns"]
+        quoted = next(turn for turn in recent if turn["speaker"] == "USER")
+        assert attributed["text"] == "I would prefer Saturday."
+        assert quoted["text"] == "Friday works for me."
+        assert own["quoted_recent_message_ref"] == quoted["group_message"]["message_ref"]
+        assert own["author_ref"] != quoted["group_message"]["author_ref"]
+        assert own["mentions_self"] and len(own["mentioned_refs"]) == 2
+        assert quoted["group_message"]["author_ref"] not in own["mentioned_refs"]
+        assert all(turn["speaker"] == "USER" for turn in recent)
+        assert all("unrelated appointment" not in turn["text"] for turn in recent)
+        assert calls[-1]["role_input"]["dialogue"]["group_message"] == own
+
+        current.receive(4)
+        unresolved = calls[-2]["role_input"]["dialogue"]["group_message"]
+        assert unresolved["has_quote"] and "quoted_recent_message_ref" not in unresolved
+        records = RecordService(app.runtime.store)
+        for row in app.runtime.store.all("cognitive_requests"):
+            request = records.read(row["record_id"])["payload"]["request"]
+            assert "group_message" not in request["role_input"]["dialogue"]
+        app.forget(first["message_memory_id"])
+        current.receive(5)
+        unresolved = calls[-2]["role_input"]["dialogue"]["group_message"]
+        assert unresolved["has_quote"] and "quoted_recent_message_ref" not in unresolved
+        assert len(calls) == 10
+        assert [body["message_id"] for path, body in platform["calls"] if path == "/get_msg"] == [1, 2, 3, 4, 5]
+        assert not platform["sent"] and not app.runtime.store.all("actions")
+
+
+def test_unbound_group_uses_own_personality_without_inheriting_private_relationship(tmp_path):
+    from nana_core.continuity.relational.bootstrap import SubjectBootstrapAuthority, SubjectBootstrapService
+    from nana_core.continuity.relational.contracts import RelationalAnchorSpec, SubjectPersonalitySeed
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(permitted_privacy=("PERSONAL",)),))
+    with counterpart() as (url, platform), relay(home, "CHAT") as (router, calls), LifeApplication(home, router=router) as app:
+        app.pause()
+        runtime = app.runtime
+        authority = SubjectBootstrapAuthority()
+        bootstrap = SubjectBootstrapService(runtime.store, authority)
+        bootstrap.install(SubjectPersonalitySeed(identity_id=runtime.identity_id, scope="project-work",
+            revision=1, conviction_persistence="HIGH"), authority)
+        bootstrap.install(RelationalAnchorSpec(identity_id=runtime.identity_id, scope="project-work",
+            anchor_id="fixture-main-user", entity_id="project-user", role_kind="PRIMARY_USER",
+            role_label="synthetic primary companion", revision=1, effective_from_us=runtime.clock.utc_now_us()), authority)
+
+        def person(request):
+            return next(json.loads(block["data_json"]) for block in json.loads(request["context_json"])["blocks"]
+                        if block["kind"] == "PERSON_SELF")
+
+        app.chat("SYNTHETIC direct conversation", privacy="PERSONAL", retain_shared_life=True)
+        assert person(calls[-1])["primary_user"]
+        platform["incoming_kind"] = "group"
+        QQIngress(app, transport(url), "qq.platform", "43", privacy="PERSONAL", private_read_authorized=True,
+                  target_kind="group", target_id="77").receive(1)
+        assert len(calls) == 4
+        for frame in calls[2:]:
+            view = person(frame)
+            assert view["identity_id"] == runtime.identity_id
+            assert view["primary_user"] is False
+            assert not view.get("recent_exchanges")
+            assert view["traits"]["conviction_persistence"] == "HIGH"
+            assert "synthetic primary companion" not in frame["context_json"]
+        assert not platform["sent"]
 
 
 def test_personal_ingress_read_and_retention_are_separate_explicit_bindings(tmp_path):

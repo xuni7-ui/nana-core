@@ -64,6 +64,7 @@ class PortfolioOpportunities:
 class LifeApplication:
     def __init__(self,home,*,clock=None,router=None,bootstrap_grant=False,platform_resolver=None):
         self.home=home_path(home);self.config=load_config(home);self.router=router;self.session=None;self.response_sink=None;self._chat={};self._recent=[];self.closed=False
+        self._group_alias_salt=uid()
         from ..continuity.current_state import ProjectStateSource
         self.current_project_state=ProjectStateSource(self.config.project_root,self.config.current_project_state) if self.config.current_project_state else None
         self.clock=clock or Clock()
@@ -246,7 +247,7 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -260,11 +261,15 @@ class LifeApplication:
         session=self._session(privacy)
         facts=self._fact_sources(privacy)[:1] if phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
         from .surfaces import recent_sources
-        continuity=recent_sources(self,topic,privacy)
+        continuity=recent_sources(self,topic,privacy) if group_message is None else ()
         from ..continuity.memory import PRIVACY_RANK
         recent=[];history_sources=set()
         for turn in reversed(self._recent):
             if turn.recipient_context!=recipient_context or turn.topic!=topic or PRIVACY_RANK[turn.privacy_class]>PRIVACY_RANK[privacy]:continue
+            if (turn.group_message is None)!=(group_message is None):
+                continue
+            if group_message is not None and turn.group_message.scope_ref!=group_message.scope_ref:
+                continue
             try:
                 for source in (turn.message_memory_id,*turn.support_memory_ids):
                     row=MemoryService(self.runtime.store).read(source)
@@ -275,19 +280,23 @@ class LifeApplication:
             history_sources.update(sources)
             recent.append(turn)
         recent.reverse()
+        if group_message is not None and group_message.quote_candidate_ref is not None:
+            quote=group_message.quote_candidate_ref
+            if any(t.group_message.message_ref==quote for t in recent):
+                group_message=group_message.model_copy(update={'quoted_recent_message_ref':quote})
         descriptor=DialogueContext(recent_history_truncated=len(recent)<len(self._recent) or any(t.text_truncated for t in recent),retain_shared_life=retain_shared_life,conversation_decision=cycle.conversation_decision if cycle else None,project_status_query=LiteralSpanInterpreter().interpret(text).kind=='PROJECT_STATUS' or bool(cycle and cycle.context_fit.mode=='PROJECT_STATUS'),message_memory_id=mid,topic=topic,privacy_class=privacy,phase=phase,
             recipient_context=recipient_context,
             reply_character_limit=2048 if cycle and cycle.realization_target else 16384,
             communication_purpose=CommunicationPurpose(cycle_id=cycle.cycle_id,respond_to_memory_ids=reply_sources,purpose=cycle.intention.purpose,choice=cycle.communication_choice) if cycle else None,
             judgment=cycle.judgment.stance if cycle else None,intention=cycle.intention.kind if cycle else None,context_mode=cycle.context_fit.mode if cycle else None,effect_status='VERIFIED_EFFECT' if facts else 'NONE')
-        data={'dialogue':descriptor.model_dump(mode='json')};volatile={'dialogue':descriptor.model_copy(update={'text':text,'recent_turns':tuple(recent)}).model_dump(mode='json')}
+        data={'dialogue':descriptor.model_dump(mode='json')};volatile={'dialogue':descriptor.model_copy(update={'text':text,'recent_turns':tuple(recent),'group_message':group_message}).model_dump(mode='json')}
         request=session.prepare(key, 'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity,*(t.message_memory_id for t in recent)))),role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),
             budget=CognitionBudget(input_tokens=self.config.provider_context_tokens,output_tokens=self.config.provider_output_tokens,timeout_ms=self.config.provider_timeout_ms,cost_ceiling_micro=self.config.provider_cost_ceiling_micro))
         result=session.execute(request)
         if result['state']!='PROPOSED':raise CoreError(result.get('error_code','DIALOGUE_NOT_PROPOSED'))
         return session,result['record_id']
 
-    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=()):
+    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
             raise CoreError('DIALOGUE_SEQUENCE_BOUND')
         if type(text) is not str or not 1<=len(text)<=2048:raise CoreError('LOCAL_MESSAGE_BOUND')
@@ -321,7 +330,7 @@ class LifeApplication:
             from ..continuity.subject.context_fit import depth_boundary
             closed,_,_=depth_boundary(r.store,'project-user','project-work',topic,r.config.privacy_classes)
             if closed or kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:raise CoreError('TOPIC_BOUNDARY_NO_MODEL_CALL')
-            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context)
+            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None
@@ -344,7 +353,7 @@ class LifeApplication:
             # its original usage/result remain auditable. This owner's next input may
             # carry it forward as an unanswered source; no detached model work.
             from .dialogue_contracts import DialogueTurn
-            self._recent.append(DialogueTurn(recipient_context=recipient_context,message_memory_id=mid,
+            self._recent.append(DialogueTurn(recipient_context=recipient_context,group_message=_group_message,message_memory_id=mid,
                 topic=topic,privacy_class=privacy,speaker='USER',text=text))
             self._recent=self._recent[-6:]
             if cycle.intention_id:
@@ -367,7 +376,7 @@ class LifeApplication:
         if can_defer and (_defer_render or continuation_waiting()):return deferred_result()
         if cycle.context_fit.mode!='RESPECT_BOUNDARY' and self.router is not None and provider_state=='MODEL_PROPOSAL_ACCEPTED_NOT_QUALITY_QUALIFIED':
             try:
-                session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context)
+                session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'
@@ -401,14 +410,17 @@ class LifeApplication:
         if retain_shared_life and len(supports)<=64:
             from ..continuity.person_self import retain_exchange
             exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,recipient_context=recipient_context)
-        if render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64:
+        if _group_message is not None or (render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64):
             # Keep full unanswered details through this render, then restore the
             # existing bounded history excerpts after committing its candidate.
             self._recent=[turn.model_copy(update={'text':turn.text[:1024],
                 'text_truncated':turn.text_truncated or len(turn.text)>1024})
                 if turn.speaker=='USER' and turn.message_memory_id in _respond_to else turn for turn in self._recent]
-            self._recent.append(DialogueTurn(recipient_context=recipient_context,message_memory_id=mid,topic=topic,privacy_class=privacy,speaker='USER',text=text[:1024],text_truncated=len(text)>1024))
-            self._recent.append(DialogueTurn(recipient_context=recipient_context,message_memory_id=mid,topic=topic,privacy_class=privacy,speaker='ASSISTANT',text=draft[:1024],support_memory_ids=supports,text_truncated=len(draft)>1024))
+            self._recent.append(DialogueTurn(recipient_context=recipient_context,group_message=_group_message,message_memory_id=mid,topic=topic,privacy_class=privacy,speaker='USER',text=text[:1024],text_truncated=len(text)>1024))
+            # Group ingress only observes received messages. A candidate
+            # returned to Delivery has yet to be independently sent there.
+            if _group_message is None:
+                self._recent.append(DialogueTurn(recipient_context=recipient_context,message_memory_id=mid,topic=topic,privacy_class=privacy,speaker='ASSISTANT',text=draft[:1024],support_memory_ids=supports,text_truncated=len(draft)>1024))
             self._recent=self._recent[-6:]
         self._reviewed_chat(key)
         route=None

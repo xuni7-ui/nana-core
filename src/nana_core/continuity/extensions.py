@@ -6,6 +6,11 @@ from ..contracts import DTO
 Namespaced = str
 NAME_PATTERN = r'^[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9._-]{0,95}$'
 
+
+def is_qq_group(platform, conversation_id):
+    return platform in ('qq.onebot', 'qq.official') and isinstance(conversation_id, str) and conversation_id.startswith('qq.group.')
+
+
 class ExtensionDescriptor(DTO):
     key: str = Field(pattern=NAME_PATTERN)
     kind: Literal['PLATFORM','SURFACE','DEVICE','ACTIVITY','SKILL','MEDIA','INTEREST','PROJECT','PERCEPTION']

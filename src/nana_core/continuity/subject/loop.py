@@ -100,7 +100,10 @@ class SubjectLoop:
         for current in pending:
             records.append(current['record_id']);memories.extend(self.records.support(current['record_id']))
         influence=None
-        if self.store.schema_target>=9:
+        from ..extensions import is_qq_group
+        if event.surface and is_qq_group(event.surface.platform,event.surface.conversation_id):
+            relation={'familiarity':'UNKNOWN','source_record_ids':()}
+        elif self.store.schema_target>=9:
             from ..autonomy.relationships import relationship_influence,legacy_style
             influence=relationship_influence(self.store,event.entity_id,scope=event.scope,privacy_classes=self.privacy_classes)
             relation=legacy_style(influence)

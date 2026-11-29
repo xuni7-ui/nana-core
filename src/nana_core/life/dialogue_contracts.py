@@ -80,8 +80,32 @@ class CommunicationStrategy(DTO):
         return self
 
 
+GroupAlias = Annotated[str, StringConstraints(pattern=r'^[a-f0-9]{32}$')]
+
+
+class GroupMessage(DTO):
+    """Host-observed message coordinates for the current in-memory dialogue."""
+    message_ref: GroupAlias
+    author_ref: GroupAlias
+    mentioned_refs: tuple[GroupAlias, ...] = Field(default=(), max_length=8)
+    mentions_self: bool = False
+    mentions_everyone: bool = False
+    has_quote: bool = False
+    quoted_recent_message_ref: GroupAlias | None = None
+    scope_ref: GroupAlias | None = Field(default=None, exclude=True)
+    quote_candidate_ref: GroupAlias | None = Field(default=None, exclude=True)
+
+    @model_serializer(mode='wrap')
+    def omit_unresolved_quote(self, handler):
+        value = handler(self)
+        if self.quoted_recent_message_ref is None:
+            value.pop('quoted_recent_message_ref', None)
+        return value
+
+
 class DialogueTurn(DTO):
     recipient_context: DialogueRecipient | None = None
+    group_message: GroupMessage | None = None
     text_truncated: bool = False
     message_memory_id:str
     topic:str=Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
@@ -99,6 +123,8 @@ class DialogueTurn(DTO):
             value.pop('text_truncated', None)
         if self.recipient_context is None:
             value.pop('recipient_context', None)
+        if self.group_message is None:
+            value.pop('group_message', None)
         return value
 
 
@@ -120,6 +146,7 @@ class CommunicationPurpose(DTO):
 
 class DialogueContext(DTO):
     recipient_context: DialogueRecipient | None = None
+    group_message: GroupMessage | None = None
     reply_character_limit: int = Field(default=16384, ge=1, le=16384)
     communication_purpose: CommunicationPurpose | None = None
     recent_history_truncated:bool=False
@@ -144,6 +171,8 @@ class DialogueContext(DTO):
             value.pop('communication_purpose', None)
         if self.recipient_context is None:
             value.pop('recipient_context', None)
+        if self.group_message is None:
+            value.pop('group_message', None)
         if self.reply_character_limit == 16384:
             value.pop('reply_character_limit', None)
         return value

@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import Field
 from ..contracts import DTO,CoreError
 from ..storage import canonical,digest
-from ..continuity.extensions import SurfaceEnvelope,NAME_PATTERN
+from ..continuity.extensions import SurfaceEnvelope,NAME_PATTERN,is_qq_group
 from ..continuity.contracts import EvidenceInput,Provenance,MemoryCandidate,MemoryType
 from ..continuity.memory import MemoryService,PRIVACY_RANK
 from ..continuity.records import RecordService
@@ -86,8 +86,13 @@ class SurfaceSession:
         if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.origin!='DEVELOPMENT_SHADOW':raise CoreError('SURFACE_ORIGIN_BINDING_MISMATCH')
         if o.approved_summary is not None and o.summary_authorization!=('EXPLICIT_PERSONAL_SUMMARY' if o.privacy_class=='PERSONAL' else 'EXPLICIT_PROJECT_SUMMARY'):raise CoreError('SURFACE_SUMMARY_NOT_AUTHORIZED')
         return o,b
-    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=()):
+    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None):
         o,b=self.validate_observation(observation,reply_target=reply_target)
+        if _group_message is not None:
+            from .dialogue_contracts import GroupMessage
+            if (type(_group_message) is not GroupMessage or not _group_message.scope_ref
+                    or b.mode!='PLATFORM_ADAPTER_NO_SEND' or not is_qq_group(b.platform,o.thread_id)):
+                raise CoreError('SURFACE_GROUP_MESSAGE_UNBOUND')
         app=self._app;r=app.runtime;key=digest([b.binding_id,o.event_id]);current=r.clock.utc_now_us()
         if observed_at_us is not None and (type(observed_at_us) is not int or not 0<=observed_at_us<=current):
             raise CoreError('SURFACE_OBSERVATION_TIME_INVALID')
@@ -123,7 +128,7 @@ class SurfaceSession:
                 epistemic_kind='STATEMENT',source_evidence_id=eid,text=body,confidence=.8)),)
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
-            reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to)
+            reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message)
         return {**result,'binding_id':b.binding_id,'source_key':canonical_key,'summary_memory_ids':summary,
             'state':'SHADOW_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='DEFERRED_TO_CONTINUATION' else 'SHADOW_REPLY_CANDIDATE' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'CORE_REPLY_CANDIDATE',
             'platform_origin':o.origin,'delivered':False,'execution_authority':False}

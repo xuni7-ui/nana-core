@@ -489,6 +489,32 @@ class QQIngress:
         require_platform_authority(self.app, self.activation, channel="qq", exclusive_writer=False,
                                    account_id=self.transport.account_id, expected_platform=qq_platform(self.transport))
 
+    def _group_message(self, message_id, segments):
+        from .dialogue_contracts import GroupMessage
+
+        scope = digest([self.app._group_alias_salt, qq_platform(self.transport), self.binding_id,
+                        self.transport.account_id, self.target_id])[:32]
+
+        def alias(kind, value):
+            return digest([scope, kind, str(value)])[:32]
+
+        mentions, quotes = [], []
+        for part in segments if isinstance(segments, list) else ():
+            if part.get("type") == "at":
+                target = str(part["data"].get("qq", ""))
+                if target == "all" or re.fullmatch(qq_peer_pattern(self.transport), target):
+                    mentions.append(target)
+            elif part.get("type") == "reply":
+                quotes.append(str(part["data"].get("id", "")))
+        quote_pattern = r'-?[0-9]{1,20}' if qq_platform(self.transport) == "qq.onebot" else r'[A-Za-z0-9._:-]{1,128}'
+        quote_ref = alias("message", quotes[0]) if len(quotes) == 1 and re.fullmatch(quote_pattern, quotes[0]) else None
+        return GroupMessage(
+            scope_ref=scope, message_ref=alias("message", message_id), author_ref=alias("actor", self.sender_id),
+            mentioned_refs=tuple(dict.fromkeys(alias("actor", target) for target in mentions if target != "all"))[:8],
+            mentions_self=self.transport.account_id in mentions, mentions_everyone="all" in mentions,
+            has_quote=bool(quotes), quote_candidate_ref=quote_ref,
+        )
+
     def receive(self, message_id, *, reply_target=None):
         from .surfaces import SurfaceObservation
         from .official_transport import qq_event_id
@@ -505,11 +531,14 @@ class QQIngress:
             raise CoreError("QQ_PEER_UNBOUND")
         if not re.fullmatch(qq_peer_pattern(self.transport), peer) or type(row.get("time")) is not int:
             raise CoreError("QQ_EVENT_METADATA_INVALID")
+        segments = row.get("message")
+        text = message_text(segments)
+        group_message = self._group_message(message_id, segments) if kind == "group" else None
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
             thread_id="qq." + kind + "." + (digest(peer)[:32] if qq_platform(self.transport)=="qq.official" else peer),
-            occurred_at_us=row["time"] * 1_000_000, text=message_text(row.get("message")), privacy_class=self.privacy,
-            origin=self.transport.realm), reply_target=reply_target)
+            occurred_at_us=row["time"] * 1_000_000, text=text, privacy_class=self.privacy,
+            origin=self.transport.realm), reply_target=reply_target, _group_message=group_message)
         source = result.get("source_key")
         if source:
             cycle = self.app.runtime.store.db.execute(
