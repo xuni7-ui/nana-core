@@ -45,15 +45,37 @@ class SurfaceObservation(DTO):
 
 
 def recent_sources(app,topic,privacy,limit=8):
-    """Bounded metadata/source refs, filtered before any payload is read."""
-    s=app.runtime.store;memory=MemoryService(s);out=[]
-    for row in s.db.execute("SELECT m.* FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id WHERE m.entity_id=? AND m.scope=? AND m.lifecycle='ACTIVE' AND e.source_namespace IN ('recorded.project.surface-summary','recorded.conversation.input') ORDER BY m.created_at_us DESC,m.rowid DESC LIMIT 32",(app.runtime.config.entity_id,app.runtime.config.scopes[0])):
-        if row['privacy_class'] not in app.policy.readable_privacy or PRIVACY_RANK[row['privacy_class']]>PRIVACY_RANK[privacy]:continue
+    """Select explicitly approved summaries for this topic before ranking."""
+    store=app.runtime.store
+    store.ensure_privacy_current()
+    allowed=tuple(p for p in app.policy.readable_privacy if PRIVACY_RANK[p]<=PRIVACY_RANK[privacy])
+    if not allowed:return ()
+    marks=','.join('?' for _ in allowed)
+    rows=store.db.execute(
+        f"""WITH eligible AS MATERIALIZED (
+            SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal
+              FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
+             WHERE m.entity_id=? AND m.scope=? AND m.privacy_class IN ({marks})
+               AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED')
+               AND m.memory_type='EPISODIC' AND m.epistemic_kind='STATEMENT' AND m.authority='DIRECT'
+               AND e.state='AVAILABLE' AND e.source_kind='USER_STATEMENT'
+               AND json_extract(e.provenance_json,'$.coverage')='SUMMARY'
+               AND ((e.source_namespace='recorded.project.surface-summary' AND e.source_reference GLOB 'summary:*')
+                 OR (e.source_namespace='recorded.conversation.input' AND e.source_reference GLOB 'input:surface-summary:*'))
+        )
+        SELECT m.memory_id FROM eligible m JOIN artifacts a ON a.artifact_id=m.payload_artifact_id
+        WHERE CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN
+            json_extract(CAST(a.payload AS TEXT),'$.topic')=?
+            AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' ELSE 0 END
+        ORDER BY m.created_at_us DESC,m.ordinal DESC LIMIT ?""",
+        (app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,limit),
+    ).fetchall()
+    memory=MemoryService(store);out=[]
+    for row in rows:
         try:
-            current=memory.read(row['memory_id']);body=json.loads(current['text'])
-        except (CoreError,ValueError):continue
-        if type(body) is dict and body.get('topic')==topic and 'summary' in body:out.append(current['memory_id'])
-        if len(out)>=limit:break
+            memory.read(row['memory_id'])
+        except CoreError:continue
+        out.append(row['memory_id'])
     return tuple(out)
 
 

@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_saved_note_recall_changes_original_c_before_render_and_after_withdrawal _
+tests/independent_life/test_note_recall.py:48: in test_saved_note_recall_changes_original_c_before_render_and_after_withdrawal
+    assert [request["cognitive_role"] for request in calls] == ["INTERPRET", "SOCIAL"]
+E   AssertionError: assert ['INTERPRET'] == ['INTERPRET', 'SOCIAL']
+E     
+E     Right contains one more item: 'SOCIAL'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_note_recall.py::test_saved_note_recall_changes_original_c_before_render_and_after_withdrawal
+1 failed, 15 deselected in 0.83s

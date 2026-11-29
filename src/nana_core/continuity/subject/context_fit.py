@@ -5,7 +5,7 @@ person/scope/topic observations; inferred disagreement cannot install a refusal.
 """
 from typing import Literal
 from pydantic import Field
-from ...contracts import DTO
+from ...contracts import CoreError, DTO
 from ...storage import digest,canonical
 from ..extensions import is_qq_group
 from ..records import RecordService
@@ -19,6 +19,7 @@ class InteractionSignal(DTO):
     topic_key: str = Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
     basis: Literal['EXPLICIT','INTERPRETED','MODEL_PROPOSAL'] = 'EXPLICIT'
     proposal_record_id: str | None = None
+    recalled_note_ids: tuple[str, ...] = Field(default=(), max_length=4, exclude=True)
     provenance: Literal['HOST_INTERPRETATION_NOT_TRUTH'] = 'HOST_INTERPRETATION_NOT_TRUTH'
 
 class ContextFitAssessment(DTO):
@@ -32,6 +33,8 @@ class ContextFitAssessment(DTO):
     preserve_independent_activity: Literal[True] = True
     source_record_ids: tuple[str,...] = ()
     source_memory_ids: tuple[str,...] = ()
+    saved_note_recall: Literal['GROUNDED','AMBIGUOUS','UNCERTAIN'] | None = Field(
+        default=None, exclude=True)
     reason: str
     state_token: str
 
@@ -81,8 +84,29 @@ def depth_boundary(store,entity_id,scope,topic,privacy_classes,*,purpose="DELIVE
     delivery,drefs,dreason=ledger('DELIVERY')
     return hard or delivery,tuple(dict.fromkeys((*refs,*drefs))),reason if hard else dreason
 
+def _current_recalled_notes(records, event, privacy_classes):
+    from ..memory import PRIVACY_RANK, is_user_note
+
+    notes = []
+    for mid in dict.fromkeys(event.interaction_signal.recalled_note_ids):
+        try:
+            row = records.memory.read(mid)
+        except CoreError as exc:
+            if exc.code not in {'MEMORY_UNAVAILABLE','MEMORY_NOT_CURRENT','EVIDENCE_UNAVAILABLE'}:
+                raise
+            continue
+        if (row['entity_id'] == event.entity_id and row['scope'] == event.scope
+                and row['privacy_class'] in privacy_classes
+                and PRIVACY_RANK[row['privacy_class']] <= PRIVACY_RANK[event.privacy_class]
+                and is_user_note(row)):
+            notes.append(mid)
+    return tuple(notes)
+
+
 def assess(store,event,source,*,topic,privacy_classes):
     signal=event.interaction_signal
+    recalled_notes=()
+    saved_note_recall=None
     topic=signal.topic_key if signal else topic
     if not topic:return None
     purpose='COGNITION' if event.origin=='SELF_WAKE' else 'DELIVERY'
@@ -115,6 +139,15 @@ def assess(store,event,source,*,topic,privacy_classes):
                 }:raise ValueError()
                 group_observed=True
             proposal_refs=(head['record_id'],)
+            if mode=='CHAT' and not delivery_closed and payload.get('saved_note_recall') is True:
+                surface=event.surface
+                recipient=({'platform':surface.platform,'binding_id':surface.session_id,
+                    'conversation_id':surface.conversation_id} if surface else None)
+                if (body['role_input']['dialogue'].get('recipient_context')==recipient
+                        and not (surface and is_qq_group(surface.platform,surface.conversation_id))):
+                    recalled_notes=_current_recalled_notes(records,event,privacy_classes)
+                    saved_note_recall=('GROUNDED' if len(recalled_notes)==1 else
+                                       'AMBIGUOUS' if recalled_notes else 'UNCERTAIN')
             if signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:mode='RESPECT_BOUNDARY' if signal.kind.startswith('DECLINE') else 'UNCLEAR'
         except (ValueError,KeyError,TypeError):mode='UNCLEAR'
     elif signal and signal.basis!='EXPLICIT':mode='UNCLEAR'
@@ -123,10 +156,12 @@ def assess(store,event,source,*,topic,privacy_classes):
     if mode=='IMPORTANT' and not event.source_memory_ids:mode='UNCLEAR';allow=False
     refs=tuple(dict.fromkeys((*refs,*proposal_refs,*((source['record_id'],) if source['record_id'] else ()))))
     records=RecordService(store)
-    memories=tuple(dict.fromkeys(m for r in refs for m in records.support(r)))
+    memories=tuple(dict.fromkeys((*recalled_notes,*(m for r in refs for m in records.support(r)))))
     return ContextFitAssessment(entity_id=event.entity_id,topic_key=topic,mode=mode,allow_delivery=not delivery_closed and not group_observed and not (signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'}),allow_deepening=allow,allow_new_work=allow,
         source_record_ids=refs,source_memory_ids=memories,reason=reason if closed else 'C interprets a sourced '+mode.lower()+' context without automatic task adoption',
-        state_token=digest([mode,refs,topic,event.entity_id]))
+        saved_note_recall=saved_note_recall,
+        state_token=digest([mode,refs,topic,event.entity_id]
+            + ([saved_note_recall,recalled_notes] if saved_note_recall else [])))
 
 def observing_group_turn(fit,surface):
     return bool(fit and fit.mode=='CHAT' and not fit.allow_delivery and surface
@@ -149,6 +184,16 @@ def choose(event,situation):
         return 'FOCUS_NOW',Judgment(stance='WATCH',reason='Attend to an explicit project-status question using current sourced state, not clarification of an unclear intent',source_ids=sources),Intention(kind='SOCIAL_INTERACTION',purpose='Discuss sourced current project status and a supported assessment, not adopt work or invent personal experiences',slot_key='project-status-'+fit.topic_key,source_ids=sources,self_generated=False)
     if fit.mode=='CORRECTION':
         return 'FOCUS_NOW',Judgment(stance='WATCH',reason='Attend to the correction as a sourced report; it does not by itself verify or rewrite a fact',source_ids=sources),Intention(kind='SOCIAL_INTERACTION',purpose='Acknowledge the correction and distinguish established details from uncertainty; clarify only missing details',slot_key='correction-'+fit.topic_key,source_ids=sources,self_generated=False)
+    if fit.saved_note_recall:
+        grounded=fit.saved_note_recall=='GROUNDED'
+        reason=('A current saved user note can support the requested recall' if grounded else
+                'The available saved-note evidence does not support one clear answer')
+        purpose=('Answer from the current saved user note if it is supplied, as the user’s statement. '
+                 'If the note does not fit or is absent, acknowledge uncertainty and clarify.'
+                 if grounded else 'Clarify which note is meant or report uncertainty. Do not infer absence.')
+        return 'FOCUS_NOW', Judgment(stance='WATCH' if grounded else 'ASK',reason=reason,source_ids=sources), Intention(
+            kind='SOCIAL_INTERACTION',purpose=purpose,slot_key='interaction-'+fit.topic_key,
+            source_ids=sources,self_generated=False)
     if fit.mode in {'VENT','SHARE','CHAT'}:
         return 'FOCUS_NOW',Judgment(stance='WATCH',reason='Attend to the interaction without turning it into unsolicited research',source_ids=sources),Intention(kind='SOCIAL_INTERACTION',purpose='Consider a context-appropriate response, not a new project',slot_key='interaction-'+fit.topic_key,source_ids=sources,self_generated=False)
     if fit.mode in {'UNCLEAR','DECLINE_DEPTH'}:
@@ -170,6 +215,9 @@ def consider_communication(store,event,situation,intention,evaluation,*,privacy_
     reasons stay in their original records; the public choice has only enums.
     """
     fit=situation.context_fit;signal=event.interaction_signal
+    if fit and fit.saved_note_recall and fit.allow_delivery and intention.kind=='SOCIAL_INTERACTION':
+        from ...life.dialogue_contracts import CommunicationChoice
+        return CommunicationChoice(approach='EXPLAIN' if fit.saved_note_recall=='GROUNDED' else 'CHAT'),None
     if (not fit or not signal or signal.basis!='MODEL_PROPOSAL' or not signal.proposal_record_id
             or signal.proposal_record_id not in fit.source_record_ids
             or fit.mode=='UNCLEAR'):

@@ -38,11 +38,13 @@ class DialogueMeaning(DTO):
     confidence:Literal['LOW','RELEVANT','HIGH']='LOW'
     conversation_proposal:ConversationProposal|None=None
     recall_query_terms:tuple[Annotated[str,StringConstraints(min_length=2,max_length=64)],...]=Field(default=(),max_length=8)
+    recall_saved_note: bool = False
     @model_serializer(mode='wrap')
     def legacy_wire(self,handler):
         value=handler(self)
         if self.communication_proposal is None:value.pop('communication_proposal',None)
         if not self.recall_query_terms:value.pop('recall_query_terms',None)
+        if not self.recall_saved_note:value.pop('recall_saved_note',None)
         return value
 
 class DialogueDraft(DTO):

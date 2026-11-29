@@ -96,9 +96,10 @@ class EventQueue:
                 'due_at_us':event.due_at_us,'expires_at_us':event.expires_at_us,'owner_epoch':None,'cycle_id':None,
                 'outcome_code':None,'stream_key':event.stream_key,'source_sequence':event.source_sequence,
                 'attempts':0,'created_at_us':now,'updated_at_us':now})
-        if not record and event.input.interaction_signal:
-            # Admission remains TEMPORARY: the current process may understand
-            # this input without permanently remembering ordinary conversation.
+        signal=event.input.interaction_signal
+        if signal and (not record or signal.recalled_note_ids):
+            # Ordinary input and the current note candidates may remain
+            # transient. Only a committed C judgment depends on its evidence.
             for key in tuple(self._transient_interactions):
                 old=self.store.one('runtime_queue',key)
                 if not old or old['state'] not in {'READY','DEFERRED','PROCESSING'}:self._transient_interactions.pop(key,None)

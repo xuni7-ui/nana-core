@@ -247,7 +247,7 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -296,7 +296,8 @@ class LifeApplication:
             volatile={'dialogue':window.model_copy(update={'text':text,'recent_turns':tuple(turns),'group_message':group_message}).model_dump(mode='json')}
             sources=tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity,*(t.message_memory_id for t in turns))))
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
-                role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),budget=budget)
+                role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),
+                saved_note_selection=saved_note_selection,budget=budget)
         try:
             request=prepare(recent)
         except CoreError as exc:
@@ -343,7 +344,7 @@ class LifeApplication:
         if retain_shared_life:
             from ..continuity.person_self import retain_input
             mid=retain_input(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],text=text,privacy=privacy,message_id=event_key,observed_at_us=surface.observed_at_us if surface else None)
-        proposal=None;recall_query_terms=()
+        proposal=None;recall_query_terms=();saved_note_selection=None
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         literal=LiteralSpanInterpreter().interpret(text);kind=literal.kind if literal.basis=='LITERAL_SPAN' else 'UNCLEAR';basis='EXPLICIT' if literal.basis=='LITERAL_SPAN' else 'INTERPRETED';rid=None;provider_state='LIVE_PROVIDER_NOT_RUN'
         try:
@@ -361,8 +362,17 @@ class LifeApplication:
                 basis='MODEL_PROPOSAL' if meaning.confidence in {'RELEVANT','HIGH'} else 'INTERPRETED'
             provider_state='MODEL_PROPOSAL_ACCEPTED_NOT_QUALITY_QUALIFIED'
         except CoreError as exc:provider_state=exc.code
+        if (basis=='MODEL_PROPOSAL' and kind=='CHAT' and rid
+                and RecordService(r.store).read(rid)['payload'].get('saved_note_recall') is True):
+            from ..continuity.context import search_saved_notes
+            from ..continuity.world_loop.cognition import allowed_for_request
+            allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
+            notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
+                (r.config.scopes[0],),allowed,recall_query_terms)
+            saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
-            text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid))
+            text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,
+                recalled_note_ids=saved_note_selection[0] if saved_note_selection is not None else ()))
         qid=r.submit(RuntimeEvent(event_type='USER_EVENT',trigger='INCOMING_EVENT',input=event,causes=(Cause(kind='MEMORY',reference_id=mid),),due_at_us=r.clock.utc_now_us(),priority=3))
         outcome=r.step();queue=r.store.one('runtime_queue',qid)
         if not outcome or not outcome.get('cycle') or queue['state']!='DONE':raise CoreError('LOCAL_INTERACTION_PENDING')
@@ -399,7 +409,12 @@ class LifeApplication:
         if can_defer and (_defer_render or continuation_waiting()):return deferred_result()
         if not observed_only and cycle.context_fit.mode!='RESPECT_BOUNDARY' and self.router is not None and provider_state=='MODEL_PROPOSAL_ACCEPTED_NOT_QUALITY_QUALIFIED':
             try:
-                session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message)
+                if saved_note_selection is not None and cycle.context_fit.saved_note_recall:
+                    note_ids,lesson_refs,gap=saved_note_selection
+                    selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
+                    saved_note_selection=(selected,lesson_refs if selected else (),gap)
+                session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
+                    saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

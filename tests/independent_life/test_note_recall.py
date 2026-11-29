@@ -7,7 +7,7 @@ import pytest
 from nana_core.life.application import LifeApplication
 from nana_core.life.config import load_config, update_config
 from nana_core.life.memory_notes import save
-from nana_core.life.surfaces import SurfaceBinding
+from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
 from nana_core.presence.authority import VirtualClock
 from .conftest import initialize
 from .test_dialogue import relay
@@ -26,6 +26,102 @@ def supplied_notes(request):
 def render_from_supplied_sources(request):
     notes = supplied_notes(request)
     return "SYNTHETIC supplied user statement: " + notes[0]["text"] if notes else "SYNTHETIC no supplied note"
+
+
+@pytest.mark.parametrize("explicit_recall, use_surface", ((False, False), (True, False), (True, True)))
+def test_saved_note_recall_changes_original_c_before_render_and_after_withdrawal(tmp_path, monkeypatch, explicit_recall, use_surface):
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.records import RecordService
+    from nana_core.continuity.world_loop.cognition import CognitionRequest
+    from nana_core.storage import canonical
+
+    home = tmp_path / "home"
+    cfg = initialize(home, active=0)
+    if use_surface:
+        binding = SurfaceBinding(binding_id="test.recall", platform="cloud.local", surface="chat.direct", adapter="shadow.local")
+        update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1, "surface_bindings": (binding,)}),
+                      expected_revision=cfg.revision)
+    clock = VirtualClock()
+    lookups = []
+    lookup = MemoryService.literal_notes
+
+    def counted_lookup(self, **kwargs):
+        lookups.append(kwargs["terms"])
+        return lookup(self, **kwargs)
+
+    monkeypatch.setattr(MemoryService, "literal_notes", counted_lookup)
+    with (
+        relay(home, "CHAT", renderer=render_from_supplied_sources,
+              recall_query_terms=("ORION",),
+              meaning_builder=lambda _: {"recall_saved_note": True,
+                  "communication_proposal": {"approach": "PLAY"}} if explicit_recall else {}) as (router, calls),
+        LifeApplication(home, clock=clock, router=router) as app,
+    ):
+        app.pause()
+        note = save(app, text="SYNTHETIC ORION window is Friday.", privacy="PROJECT",
+                    request_id="proof.note")["memory_id"]
+        records = RecordService(app.runtime.store)
+
+        def ask(message_id):
+            text = "What did I save about ORION?"
+            if use_surface:
+                return app.surfaces.receive(SurfaceObservation(binding_id=binding.binding_id,
+                    event_id=message_id, text=text, privacy_class="PROJECT"))
+            return app.chat(text, privacy="PROJECT", message_id=message_id)
+
+        grounded = ask("proof.grounded")
+        assert [request["cognitive_role"] for request in calls] == ["INTERPRET", "SOCIAL"]
+        assert grounded["judgment"] == "WATCH"
+        assert ("saved user note" in calls[1]["role_input"]["dialogue"]["communication_purpose"]["purpose"]) == explicit_recall
+        assert (calls[1]["role_input"]["dialogue"]["communication_purpose"].get("choice") or {}).get("approach") == (
+            "EXPLAIN" if explicit_recall else None)
+        assert calls[1]["role_input"]["dialogue"]["communication_purpose"]["respond_to_memory_ids"] == [grounded["message_memory_id"]]
+        assert (note in records.support(grounded["cycle_record_id"])) == explicit_recall
+        assert "saved_note_recall" not in records.read(grounded["cycle_record_id"])["payload"]["context_fit"]
+        assert note not in calls[0]["source_context_refs"]
+        assert [row["memory_id"] for row in supplied_notes(calls[1])] == [note]
+
+        app.forget(note)
+        assert records.current_support(grounded["cycle_record_id"]) != explicit_recall
+        missing = ask("proof.withdrawn")
+        assert [request["cognitive_role"] for request in calls[2:]] == ["INTERPRET", "SOCIAL"]
+        assert missing["judgment"] == ("ASK" if explicit_recall else "WATCH")
+        assert missing["intention"] == "SOCIAL_INTERACTION"
+        assert (calls[3]["role_input"]["dialogue"]["communication_purpose"].get("choice") or {}).get("approach") == (
+            "CHAT" if explicit_recall else None)
+        assert supplied_notes(calls[3]) == [] and note not in calls[3]["source_context_refs"]
+        assert lookups == [("ORION",), ("ORION",)]
+        print("explicit_recall=", explicit_recall, "surface=", use_surface, "wire_bytes=", [
+            len(app.session.transport.request_body(CognitionRequest.model_validate_json(canonical(request))))
+            for request in calls
+        ])
+        assert not app.runtime.store.all("actions") and not app.runtime.store.all("subject_goal_candidates")
+
+
+def test_note_withdrawn_after_lookup_reaches_c_as_uncertain(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    with (
+        relay(home, "CHAT", recall_query_terms=("ORION",),
+              meaning_builder=lambda _: {"recall_saved_note": True}) as (router, calls),
+        LifeApplication(home, clock=VirtualClock(), router=router) as app,
+    ):
+        app.pause()
+        note = save(app, text="SYNTHETIC ORION window is Friday.", privacy="PROJECT",
+                    request_id="race.note")["memory_id"]
+        step = app.runtime.step
+
+        def step_after_withdrawal(*args, **kwargs):
+            monkeypatch.setattr(app.runtime, "step", step)
+            app.forget(note)
+            return step(*args, **kwargs)
+
+        monkeypatch.setattr(app.runtime, "step", step_after_withdrawal)
+        answer = app.chat("What did I save about ORION?", privacy="PROJECT", message_id="race.question")
+        assert answer["judgment"] == "ASK"
+        assert [request["cognitive_role"] for request in calls] == ["INTERPRET", "SOCIAL"]
+        assert all(note not in request["source_context_refs"] for request in calls)
+        assert not app.runtime.store.all("actions")
 
 
 @pytest.mark.parametrize(

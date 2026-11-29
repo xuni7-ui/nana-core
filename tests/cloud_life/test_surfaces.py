@@ -29,6 +29,27 @@ def test_cross_surface_restart_preserves_topic_summary_and_deletion(tmp_path):
   tiers=[app.surfaces.view('cloud.cli',tier=k) for k in ('L0_LIVE','L1_RECENT','L2_DURABLE')]
   assert all(t.subject_id==identity for t in tiers)
 
+def test_recent_sources_only_considers_approved_summaries_for_the_topic(tmp_path):
+ from nana_core.continuity.person_self import retain_input
+
+ home=tmp_path/'life';initialize(home,max_autonomous_materials=0,surface_bindings=bindings())
+ with LifeApplication(home) as app:
+  app.pause()
+  current=app.surfaces.receive(obs('qq.shadow','approved',approved_summary='Synthetic approved route.',
+                                  summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids'][0]
+  for i in range(32):
+   app.surfaces.receive(SurfaceObservation(binding_id='qq.shadow',event_id=f'unrelated-{i}',
+       topic='other',text='Synthetic other topic entry',approved_summary='Unrelated project route.',
+       summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+  unapproved=retain_input(app.runtime.store,entity_id='project-user',scope='project-work',
+      text=json.dumps({'topic':'shared','summary':'This is a normal retained message'}),
+      privacy='PROJECT',message_id='local.chat.normal-json')
+  assert recent_sources(app,'shared','PROJECT')==(current,)
+  assert unapproved not in recent_sources(app,'shared','PROJECT')
+  assert recent_sources(app,'shared','PUBLIC')==()
+  app.forget(current)
+  assert recent_sources(app,'shared','PROJECT')==()
+
 def test_shadow_policy_cannot_create_binding_authority_or_private_ingress(tmp_path):
  home=tmp_path/'life';initialize(home,max_autonomous_materials=0,surface_bindings=bindings())
  with LifeApplication(home) as app:

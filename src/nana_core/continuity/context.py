@@ -16,7 +16,7 @@ from ..storage import canonical, digest
 from .commitments import CommitmentService, CommitmentState
 from .extensions import is_qq_group
 from .identity import CanonicalIdentity, IdentityService
-from .memory import MemoryService
+from .memory import MemoryService, is_user_note
 from .projects import ProjectService, ProjectState
 from .records import RecordService
 from .relationships import RelationshipView, relationship_view
@@ -239,6 +239,24 @@ def self_frame(store, authority, *, entity_id, scopes, privacy_classes, capabili
     return frame
 
 
+def search_saved_notes(store, authority, entity_id, scopes, privacy, terms):
+    if not terms:
+        return [], (), None
+    try:
+        notes = MemoryService(store).literal_notes(entity_ids=(entity_id,), scopes=scopes,
+                                                   privacy_classes=privacy, terms=terms)
+        if not notes and 'PROJECT' in privacy:
+            from .retrieval_growth import recall_with_qualified_method
+            notes, lesson_refs = recall_with_qualified_method(store, authority, entity_id, scopes, privacy, terms)
+            return notes, lesson_refs, None
+        return notes, (), None
+    except CoreError as exc:
+        if exc.code not in {'NOTE_RECALL_TIME_BOUND', 'NOTE_RECALL_SAFE_POINT_REQUIRED',
+                            'NOTE_RECALL_INDEX_DEFINITION_MISMATCH', 'NOTE_STRATEGY_SCOPE_BOUND'}:
+            raise
+        return [], (), exc.code + '_NO_ABSENCE_CLAIM'
+
+
 class ContextAssembler:
     def __init__(self, store, authority, *, counter=None, project_state_source=None):
         if not isinstance(authority, OperatorAuthority):
@@ -250,7 +268,7 @@ class ContextAssembler:
         self.counter = counter or ConservativeCounter()
         self._issued = deque(maxlen=64)  # hashes only, never a plaintext context cache
 
-    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None):
+    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None):
         if not set(request.scopes) <= set(policy.allowed_scopes):
             raise CoreError("CONTEXT_SCOPE_DENIED")
         lesson_request=request
@@ -287,20 +305,29 @@ class ContextAssembler:
         memories = [] if explicit_selection else memory_service.query(**memory_query, query_terms=request.query_terms)
         note_ids=set();platform_ids=set();note_strategy_refs=();recall_gap=None
         note_terms=tuple(t for t in request.query_terms if 2<=len(t)<=64)[:8]
+        if saved_note_selection is not None and (not pinned_only or source_only or conversation_topic is None):
+            raise CoreError('DIALOGUE_NOTE_SELECTION_ROLE_REQUIRED')
         if pinned_only and conversation_topic is not None and note_terms:
-            try:
-                notes=memory_service.literal_notes(entity_ids=(relationship_entity,),scopes=request.scopes,
-                    privacy_classes=privacy,terms=note_terms)
-                if not notes and 'PROJECT' in privacy:
-                    from .retrieval_growth import recall_with_qualified_method
-                    notes,note_strategy_refs=recall_with_qualified_method(
-                        self.store,self.authority,relationship_entity,request.scopes,privacy,note_terms)
-                note_ids={m['memory_id'] for m in notes}
-                memories.extend(m for m in notes if not any(old['memory_id']==m['memory_id'] for old in memories))
-            except CoreError as exc:
-                if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_RECALL_SAFE_POINT_REQUIRED','NOTE_RECALL_INDEX_DEFINITION_MISMATCH','NOTE_STRATEGY_SCOPE_BOUND'}:raise
-                recall_gap=exc.code+'_NO_ABSENCE_CLAIM'
-        if pinned_only and conversation_topic is not None and note_terms and 'PERSONAL' in privacy:
+            if saved_note_selection is None:
+                notes, note_strategy_refs, recall_gap = search_saved_notes(
+                    self.store, self.authority, relationship_entity, request.scopes, privacy, note_terms)
+            else:
+                selected_ids, note_strategy_refs, recall_gap = saved_note_selection
+                records = RecordService(self.store)
+                for ref in note_strategy_refs:
+                    source = records.read(ref)
+                    if source['scope'] not in request.scopes or source['privacy_class'] not in privacy or not records.current_support(ref):
+                        raise CoreError('DIALOGUE_NOTE_SELECTION_RETIRED')
+                notes = []
+                for mid in selected_ids:
+                    note = memory_service.read(mid)
+                    if (note['entity_id'] != relationship_entity or note['scope'] not in request.scopes
+                            or note['privacy_class'] not in privacy or not is_user_note(note)):
+                        raise CoreError('DIALOGUE_NOTE_SELECTION_INVALID')
+                    notes.append(note)
+            note_ids={m['memory_id'] for m in notes}
+            memories.extend(notes)
+        if saved_note_selection is None and pinned_only and conversation_topic is not None and note_terms and 'PERSONAL' in privacy:
             # Bounded source-aware continuation, only from explicitly retained
             # platform observations in the same scope/privacy. No name-based
             # person binding and no untrusted platform instruction authority.
@@ -683,7 +710,7 @@ class ContextAssembler:
                 if language['examples']:
                     refs=language['source_record_ids']
                     candidates.append((500.0,ContextBlock(block_id='language-examples:'+scope,kind='LANGUAGE_EXAMPLES',data_json=canonical({'examples':language['examples'],'examples_are_not_autobiography':True}),source_record_ids=refs,source_memory_ids=tuple(sorted({m for rid in refs for m in RecordService(self.store).support(rid)})))))
-        if conversation_topic is not None and self.store.schema_target>=11 and note_terms:
+        if saved_note_selection is None and conversation_topic is not None and self.store.schema_target>=11 and note_terms:
             from .maintenance import MaintenanceService
             consolidation=MaintenanceService(self.store,scopes=request.scopes,entity_id=relationship_entity,privacy_classes=privacy)
             try:consolidated=consolidation.recall(note_terms)

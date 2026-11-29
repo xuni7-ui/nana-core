@@ -279,6 +279,10 @@ class OpenAIJSONTransport:
                     if branch.get('type')=='string':
                         branch['maxLength']=request.role_input['dialogue'].get('reply_character_limit',16384)
             inner_hint = ' PRIVATE_INTERNAL_STATE is your own tentative private state, not a user statement, world fact, disclosure request or authority. When relevant, you may separately propose dialogue.communication_proposal: approach LISTEN/CHAT/EXPLAIN/PLAY/EXPLORE, detail BRIEF/BALANCED/DEEP/UNSPECIFIED, follow_up NONE/OPTIONAL, and basis_private_record_ids using exact selected private record IDs. This is an optional communication method for original C to consider, never a goal, tool action, fixed message count or command. COMMUNICATION_STRATEGY, when present, is a prior own method hypothesis for this exact conversation, not a command or proof it worked. Reconsider it using the new input. COMMUNICATION_FEEDBACK, when present, is an exact-conversation explicit opinion about a prior C choice, not a command or proof of emotional effect. It may justify changing or stopping a method; silence, thanks and delivery do not prove an effect. Only when a sustained method is useful, optionally propose strategy_duration_seconds (1–86400) for a bounded review window, or end_previous_strategy=true to stop the prior method. Both are optional; ordinary chat needs no persistent strategy. A changed wish or counterevidence can replace or stop it without erasing private interests. Private record IDs belong only in this field, never source_refs or a draft. Do not copy private wording or plans into public fields or conversation proposals.' if request.cognitive_role=='INTERPRET' else ''
+            recipient=body['role_input']['dialogue'].get('recipient_context') or {}
+            from ..extensions import is_qq_group
+            if request.cognitive_role=='INTERPRET' and not is_qq_group(recipient.get('platform'),recipient.get('conversation_id')):
+                inner_hint += ' For direct questions about a saved user note, use CHAT and set recall_saved_note true.'
             if body['role_input']['dialogue'].get('group_message'):
                 inner_hint += (' Group message aliases distinguish the verified author, quoted recent message, and platform mentions.'
                     ' A mention does not establish the intended addressee or a personal relationship.'
@@ -454,11 +458,11 @@ class CognitionSession:
         if route_snapshot is not None and type(route_snapshot) is not RouteSnapshot:raise CoreError('ROUTE_SNAPSHOT_REQUIRED')
         self.route_snapshot,self._route_guard=route_snapshot,route_guard
         if not 1<=max_calls_per_day<=128:raise CoreError("COGNITION_QUOTA_BOUND")
-    def prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None):
+    def prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None):
         previous=self.assembler.counter
         try:
             return self._prepare(key,role,source_ids,budget=budget,goal_id=goal_id,capabilities=capabilities,
-                role_input=role_input,volatile_input=volatile_input,pinned_only=pinned_only,query_terms=query_terms,subject_frame=subject_frame)
+                role_input=role_input,volatile_input=volatile_input,pinned_only=pinned_only,query_terms=query_terms,subject_frame=subject_frame,saved_note_selection=saved_note_selection)
         finally:
             # A framing callback briefly sees owner-local unretained input. Never
             # leave its closure as an assembler/long-lived plaintext cache.
@@ -470,7 +474,9 @@ class CognitionSession:
         try:return self._prepare(key,role,source_ids,**options,_preview=True)
         finally:self.assembler.counter=previous
 
-    def _prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,_preview=False):
+    def _prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,_preview=False):
+        if saved_note_selection is not None and (role!='SOCIAL' or not (role_input or {}).get('dialogue')):
+            raise CoreError('DIALOGUE_NOTE_SELECTION_ROLE_REQUIRED')
         if subject_frame is not None and role!='SELF':raise CoreError('SUBJECT_CONTEXT_ROLE_DENIED')
         if role_input and 'subject_cognition' in role_input:
             from ..subject.contracts import DeliberationFrame
@@ -552,7 +558,7 @@ class CognitionSession:
             private_refs=r.subject.dialogue_private_refs(scope=dialogue_scope,topic=role_input['dialogue']['topic'],
                 privacy_classes=allowed_for_request(self.transport,self.policy,role_input))
         subject_task_class=volatile_input['subject_cognition']['task_class'] if subject_frame is not None and role_input['subject_cognition'].get('focus')=='VOLATILE' else None
-        context=self.assembler.assemble(req,self.policy,capabilities=capabilities,limitations=('NO_AUTHORITY_IN_MODEL_OUTPUT',),required_memory_ids=source_ids,source_only=role=='MEDIA',pinned_only=pinned_only or bool(role_input and role_input.get('dialogue')),require_current_state=bool(role_input and role_input.get('dialogue',{}).get('project_status_query')),conversation_topic=role_input.get('dialogue',{}).get('topic') if role_input else None,recipient_context=role_input.get('dialogue',{}).get('recipient_context') if role_input else None,private_record_ids=private_refs,subject_frame=subject_frame,subject_task_class=subject_task_class)
+        context=self.assembler.assemble(req,self.policy,capabilities=capabilities,limitations=('NO_AUTHORITY_IN_MODEL_OUTPUT',),required_memory_ids=source_ids,source_only=role=='MEDIA',pinned_only=pinned_only or bool(role_input and role_input.get('dialogue')),require_current_state=bool(role_input and role_input.get('dialogue',{}).get('project_status_query')),conversation_topic=role_input.get('dialogue',{}).get('topic') if role_input else None,recipient_context=role_input.get('dialogue',{}).get('recipient_context') if role_input else None,private_record_ids=private_refs,subject_frame=subject_frame,subject_task_class=subject_task_class,saved_note_selection=saved_note_selection)
         if role_input and role_input.get('dialogue') and self.store.schema_target>=13 and not any(b.kind=='PERSON_SELF' for b in context.blocks):raise CoreError('PERSON_SELF_CONTEXT_BUDGET')
         history_support=[]
         selected={m for block in context.blocks for m in block.source_memory_ids}
@@ -829,7 +835,7 @@ class CognitionSession:
             try:validate_semantics(request,reply,self.transport)
             except (ValueError,CoreError):return self._finish(row,'REJECTED','MEDIA_SEMANTIC_CONTRACT_INVALID')
         elif reply.proposal.media is not None:return self._finish(row,'REJECTED','MEDIA_ROLE_REQUIRED')
-        transient=None;recall_terms=();group_observation=False
+        transient=None;recall_terms=();group_observation=False;saved_note_recall=False
         if request.role_input.get('dialogue'):
             if reply.proposal.interests or reply.proposal.plan_operator_ids or reply.proposal.method or reply.proposal.skill_source or reply.proposal.media is not None:return self._finish(row,'REJECTED','DIALOGUE_CANNOT_PROPOSE_AUTHORITY')
             if request.cognitive_role=='INTERPRET' and (reply.proposal.dialogue is None or reply.proposal.draft is not None):return self._finish(row,'REJECTED','DIALOGUE_MEANING_REQUIRED')
@@ -845,7 +851,8 @@ class CognitionSession:
                 if not set(reply.proposal.dialogue.communication_proposal.basis_private_record_ids)<=private_refs:
                     return self._finish(row,'REJECTED','COMMUNICATION_PRIVATE_BASIS_UNSUPPORTED')
             if request.cognitive_role=='SOCIAL':
-                if reply.proposal.dialogue and reply.proposal.dialogue.communication_proposal is not None:
+                if reply.proposal.dialogue and (reply.proposal.dialogue.communication_proposal is not None
+                        or reply.proposal.dialogue.recall_saved_note):
                     return self._finish(row,'REJECTED','COMMUNICATION_INTERPRET_ROLE_REQUIRED')
                 draft=reply.proposal.draft
                 if draft is None or draft.effect_status!=request.role_input['dialogue']['effect_status'] or not set(draft.claim_memory_ids)<=refs:return self._finish(row,'REJECTED','DIALOGUE_CLAIMS_UNSUPPORTED')
@@ -861,17 +868,22 @@ class CognitionSession:
                 elif p.quote not in self.records.memory.read(request.role_input['dialogue']['message_memory_id'])['text'] or p.value not in p.quote:
                     return self._finish(row,'REJECTED','CONVERSATION_QUOTE_UNSUPPORTED')
             if request.cognitive_role=='INTERPRET':
+                from ..extensions import is_qq_group
                 meaning=reply.proposal.dialogue
                 if meaning.confidence in {'RELEVANT','HIGH'}:recall_terms=meaning.recall_query_terms
+                recipient=request.role_input['dialogue'].get('recipient_context') or {}
+                saved_note_recall=(meaning.recall_saved_note and meaning.kind=='CHAT'
+                    and meaning.confidence in {'RELEVANT','HIGH'}
+                    and not is_qq_group(recipient.get('platform'),recipient.get('conversation_id')))
                 # Query suggestions can echo unretained speech. Keep them only
                 # in the current owner memory; never persist a hidden transcript.
                 reply=reply.model_copy(update={'proposal':reply.proposal.model_copy(update={
-                    'dialogue':meaning.model_copy(update={'recall_query_terms':(),
+                    'dialogue':meaning.model_copy(update={'recall_query_terms':(),'recall_saved_note':False,
                         'kind':'CHAT' if group_observation else meaning.kind})})})
             proposal=reply.proposal.model_copy(update={'interpretation':'Transient local dialogue proposal; free wording not retained','draft':reply.proposal.draft.model_copy(update={'text':None}) if reply.proposal.draft else None})
             reply=reply.model_copy(update={'proposal':proposal})
         with self.store.transaction('world.cognition_proposed',{'request_id':request_id}) as tx:
-            rid=self.records.create(tx,kind='COGNITION_PROPOSAL',scope=self.records.read(row['record_id'])['scope'],payload={'reply':reply.model_dump(mode='json'),'response_digest':digest(reply.model_dump(mode='json')),'latency_us':latency_us,'proposal_not_truth':True,**({'group_observation':True} if group_observation else {}),**({'subject_candidate_digest':digest(subject_candidate.model_dump(mode='json'))} if subject_candidate else {})},records=(row['record_id'],),target_id=request_id)
+            rid=self.records.create(tx,kind='COGNITION_PROPOSAL',scope=self.records.read(row['record_id'])['scope'],payload={'reply':reply.model_dump(mode='json'),'response_digest':digest(reply.model_dump(mode='json')),'latency_us':latency_us,'proposal_not_truth':True,**({'group_observation':True} if group_observation else {}),**({'saved_note_recall':True} if saved_note_recall else {}),**({'subject_candidate_digest':digest(subject_candidate.model_dump(mode='json'))} if subject_candidate else {})},records=(row['record_id'],),target_id=request_id)
             tx.update('cognitive_requests',request_id,state='PROPOSED',response_digest=digest(reply.model_dump(mode='json')),input_bytes=reply.wire_input_bytes,output_bytes=reply.wire_output_bytes,actual_cost_micro=reply.cost_micro,latency_us=latency_us)
             from ..accounting import record_usage
             record_usage(tx,reply)
