@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 369,
-  "as_of_us": 1795956196747188,
+  "revision": 370,
+  "as_of_us": 1795956245704283,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "e8288771 便携Core独立安装。QQ群边界、预算保留引用、原C先观察3项从安装模块通过。",
     "群聊同预算本地释放可选历史，保护本轮来源及验证引用。关联105项通过。",
     "QQ群暂停与恢复在原账本按平台/绑定/群读取。同群重启保存，33异群干扰无效；保留私聊发出的处理限制。",
     "e714497d 便携Core离线安装/预检；群聊观察后承接和原归因从安装模块2项通过。",
     "原QQ群聊C可只观察，保留下一轮引用，无额外RENDER或发送目标。93相关通过；原a83b8035只读解码新记录，普通模型契约一致。",
     "a83b8035 便携Core独立安装从包内模块通过群聊归因、关系范围2项及原C关系选择1项。",
     "QQ原读回到INTERPRET/C/RENDER分开区分发言者、近期引用与点名。跨群/撤回不解析；未绑定群成员不继承私聊关系，主体性格保留。129相关通过。",
-    "6cb9d774 固定Core/侧车独立离线安装，4项安装专项通过，复用原Web/APK并核对联合包。",
-    "V2.1持续语境首个差额：生成空草稿后仍承接已入队纠正，45回归；吸收PR38后端分P时长/QQ离线及撤回保留，55回归。"
+    "6cb9d774 固定Core/侧车独立离线安装，4项安装专项通过，复用原Web/APK并核对联合包。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -44,6 +44,8 @@
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision370 安装证据指纹锚：`32af96d2d5c79b846e165555e6f6d462b6ea6aa25e5c39ebfaa6c5e86d21f618`。
 
 A revision369 证据指纹锚：`efcd7ceaec5f410f24be04560f632767066ce40a98219ea9861b4fa43851ae75`。
 

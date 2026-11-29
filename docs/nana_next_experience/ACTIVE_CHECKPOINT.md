@@ -1,3 +1,7 @@
+## 当前接续 群聊边界与上下文预算安装复验 revision370
+
+固定 e8288771 可独立离线安装。群边界、经核实引用和原C观察3项从安装模块通过。真实模型及QQ实际账户使用未验，正式发布与多端版本待统一节点。 [证据](evidence/group-history-context-budget-20261129/README.md)
+
 ## 当前接续 群边界与同预算引用保留 revision369
 
 群聊对话边界按原会话来源读，重启保留。原预算下可选历史让位给主体和已核实引用，没有额外模型请求。105项相关通过，已接续匹配Core安装。 [回执](evidence/group-history-context-budget-20261129/README.md)
