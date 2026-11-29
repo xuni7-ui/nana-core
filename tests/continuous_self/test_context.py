@@ -73,6 +73,59 @@ def test_remote_privacy_filter_and_complete_conflict_bundle(cognitive):
         ObservationCoverage(scope="synthetic-home", start_us=100, end_us=200, status="FULL", dropped_count=1)
 
 
+def test_dialogue_uses_sourced_relationship_links_without_hydrating_unrelated_history(cognitive, monkeypatch):
+    from nana_core.continuity.commitments import CommitmentCandidate, CommitmentService
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.projects import ProjectContent, ProjectService
+
+    store, memory, authority = cognitive
+    listed = add(memory, evidence(memory, "link", "Synthetic shared work"), "Synthetic shared work",
+                 kind=MemoryType.RELATIONAL)
+    unrelated = [
+        add(memory, evidence(memory, f"dialogue-old-{number}", f"Unrelated episode {number}"),
+            f"Unrelated episode {number}", kind=MemoryType.EPISODIC)
+        for number in range(24)
+    ]
+    commitments = CommitmentService(store, authority)
+    promise = commitments.propose(CommitmentCandidate(
+        entity_id="synthetic-sister", scope="synthetic-home", description="Review the synthetic report",
+        support_memory_ids=(listed,)))
+    commitments.transition(promise, "ADOPTED", expected_revision=1, authority=authority)
+    ProjectService(store, authority).save(
+        project_id="synthetic-project", entity_id="synthetic-sister", scope="synthetic-home",
+        content=ProjectContent(goal="Synthetic goal", current_state="Initial review"),
+        source_memory_ids=(listed,), expected_revision=0, authority=authority)
+
+    changes = []
+    read = MemoryService.read
+
+    def monitored(self, memory_id, **kwargs):
+        if memory_id in unrelated:
+            changes.append(memory_id)
+        return read(self, memory_id, **kwargs)
+
+    monkeypatch.setattr(MemoryService, "read", monitored)
+    package = ContextAssembler(store, authority).assemble(
+        request(task_privacy_class="PERSONAL"), policy(), pinned_only=True, conversation_topic="review",
+    )
+    links = next(block for block in package.blocks if block.kind == "RELATIONSHIP_LINKS")
+    assert json.loads(links.data_json) == {
+        "entity_id": "synthetic-sister", "adopted_commitment_ids": [promise],
+        "shared_project_ids": ["synthetic-project"],
+    }
+    assert len(changes) == 0
+    assert not any(block.kind in {"COMMITMENT", "PROJECT"} for block in package.blocks)
+    memory.forget(listed, authority)
+    replacement = ContextAssembler(store, authority).assemble(
+        request(task_privacy_class="PERSONAL"), policy(), pinned_only=True, conversation_topic="review",
+    )
+    links = next(block for block in replacement.blocks if block.kind == "RELATIONSHIP_LINKS")
+    assert json.loads(links.data_json) == {
+        "entity_id": "synthetic-sister", "adopted_commitment_ids": [], "shared_project_ids": [],
+    }
+    assert not changes
+
+
 def test_bounded_retrieval_and_hidden_counterevidence_never_loaded(cognitive, monkeypatch):
     store, memory, authority = cognitive
     for i in range(4):

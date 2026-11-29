@@ -19,7 +19,7 @@ from .identity import CanonicalIdentity, IdentityService
 from .memory import MemoryService, is_user_note
 from .projects import ProjectService, ProjectState
 from .records import RecordService
-from .relationships import RelationshipView, relationship_view
+from .relationships import RelationshipView, relationship_links, relationship_view
 
 
 class ObservationCoverage(DTO):
@@ -291,7 +291,7 @@ class ContextAssembler:
         relationship_entity = self.store.identity['identity_id'] if group else request.entity_id
         capabilities, limitations = tuple(capabilities), tuple(limitations)
         frame = None
-        if source_only:
+        if source_only or pinned_only:
             basis_token = state_token(self.store)
             identity = IdentityService(self.store, self.authority).current()
         else:
@@ -486,12 +486,18 @@ class ContextAssembler:
                     candidates.append((937.0,ContextBlock(block_id='private-internal:'+rid,kind='PRIVATE_INTERNAL_STATE',
                         data_json=canonical(thought),source_record_ids=(rid,),
                         source_memory_ids=RecordService(self.store).support(rid))))
-        if frame is not None:
-            # No duplicate relationship prose; it is supplied as individual memory blocks.
+        if not source_only:
+            if frame is None:
+                commitments, projects = relationship_links(self.store, relationship_entity, scopes=request.scopes,
+                                                            privacy_classes=privacy)
+            else:
+                commitments = frame.relationship.adopted_commitment_ids
+                projects = frame.relationship.shared_project_ids
             candidates.append((900.0, ContextBlock(block_id="relationship", kind="RELATIONSHIP_LINKS", data_json=canonical({
-                "entity_id": frame.relationship.entity_id,
-                "adopted_commitment_ids": frame.relationship.adopted_commitment_ids,
-                "shared_project_ids": frame.relationship.shared_project_ids}))))
+                "entity_id": relationship_entity,
+                "adopted_commitment_ids": commitments,
+                "shared_project_ids": projects}))))
+        if frame is not None:
             for promise in frame.active_commitments:
                 row = self.store.one("commitments", promise.commitment_id)
                 data = promise.model_dump(mode="json") if promise.support_current else {

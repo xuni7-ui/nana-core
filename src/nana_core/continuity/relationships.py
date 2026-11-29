@@ -16,6 +16,30 @@ class RelationshipView(DTO):
     shared_project_ids: tuple[str, ...]
 
 
+def relationship_links(store, entity_id, *, scopes, privacy_classes):
+    """Resolve current commitment and project links without reading unrelated history."""
+    if not scopes or not privacy_classes:
+        return (), ()
+    store.ensure_privacy_current()
+    records = RecordService(store)
+    scope_slots = ','.join('?' for _ in scopes)
+    privacy_slots = ','.join('?' for _ in privacy_classes)
+    visible_ids = []
+    for table, id_column, states in (
+        ('commitments', 'commitment_id', ('ADOPTED', 'ACTIVE')),
+        ('projects', 'project_id', ('ACTIVE', 'PAUSED')),
+    ):
+        rows = store.db.execute(
+            f"SELECT s.{id_column},s.record_id FROM {table} s "
+            "JOIN continuity_records r ON r.record_id=s.record_id "
+            f"WHERE s.entity_id=? AND s.state IN (?,?) AND r.lifecycle='ACTIVE' "
+            f"AND r.scope IN ({scope_slots}) AND r.privacy_class IN ({privacy_slots}) ORDER BY s.rowid",
+            (entity_id, *states, *scopes, *privacy_classes),
+        )
+        visible_ids.append(tuple(object_id for object_id, record_id in rows if records.current_support(record_id)))
+    return tuple(visible_ids)
+
+
 def relationship_view(store, entity_id, *, scopes, privacy_classes):
     memory = MemoryService(store)
     # Select authorized metadata once, then reserve each established family a
@@ -43,15 +67,7 @@ def relationship_view(store, entity_id, *, scopes, privacy_classes):
     relational = [memory.read(row[0]) for row in rows]
     def selected(prefix):
         return tuple(r["text"] for r in relational if (r["predicate_key"] or "").startswith(prefix))
-    records = RecordService(store)
-    def visible(row):
-        record = store.one("continuity_records", row["record_id"])
-        return (record["lifecycle"] == "ACTIVE" and record["scope"] in scopes
-            and record["privacy_class"] in privacy_classes and records.current_support(row["record_id"]))
-    commitments = tuple(r["commitment_id"] for r in store.all("commitments") if r["entity_id"] == entity_id
-        and r["state"] in {"ADOPTED", "ACTIVE"} and visible(r))
-    projects = tuple(r["project_id"] for r in store.all("projects") if r["entity_id"] == entity_id
-        and r["state"] in {"ACTIVE", "PAUSED"} and visible(r))
+    commitments, projects = relationship_links(store, entity_id, scopes=scopes, privacy_classes=privacy_classes)
     return RelationshipView(entity_id=entity_id, memory_ids=tuple(r["memory_id"] for r in relational),
         shared_history=tuple(r["text"] for r in relational if r["memory_type"] == "EPISODIC"),
         known_preferences=selected("preference."), interaction_norms=selected("relationship.norm"),
