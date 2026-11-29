@@ -1,0 +1,22 @@
+FFF.                                                                     [100%]
+=================================== FAILURES ===================================
+_ test_release_preserves_pending_method_until_a_compatible_owner_can_read_it[schedule] _
+tests/first_life_android_v2/test_supervisor.py:225: in test_release_preserves_pending_method_until_a_compatible_owner_can_read_it
+    with pytest.raises(ApiError, match='INCOMPATIBLE_PENDING_METHOD_CONTRACT'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ApiError
+_ test_release_preserves_pending_method_until_a_compatible_owner_can_read_it[queue] _
+tests/first_life_android_v2/test_supervisor.py:225: in test_release_preserves_pending_method_until_a_compatible_owner_can_read_it
+    with pytest.raises(ApiError, match='INCOMPATIBLE_PENDING_METHOD_CONTRACT'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ApiError
+_ test_release_preserves_pending_method_until_a_compatible_owner_can_read_it[late-schedule] _
+tests/first_life_android_v2/test_supervisor.py:225: in test_release_preserves_pending_method_until_a_compatible_owner_can_read_it
+    with pytest.raises(ApiError, match='INCOMPATIBLE_PENDING_METHOD_CONTRACT'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ApiError
+=========================== short test summary info ============================
+FAILED tests/first_life_android_v2/test_supervisor.py::test_release_preserves_pending_method_until_a_compatible_owner_can_read_it[schedule]
+FAILED tests/first_life_android_v2/test_supervisor.py::test_release_preserves_pending_method_until_a_compatible_owner_can_read_it[queue]
+FAILED tests/first_life_android_v2/test_supervisor.py::test_release_preserves_pending_method_until_a_compatible_owner_can_read_it[late-schedule]
+3 failed, 1 passed, 9 deselected in 0.98s
