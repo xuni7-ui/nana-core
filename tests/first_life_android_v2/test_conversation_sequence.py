@@ -57,6 +57,64 @@ def test_unanswered_sequence_has_individual_c_and_one_source_bound_reply(tmp_pat
         assert not app.runtime.store.db.execute("SELECT 1 FROM artifacts WHERE instr(CAST(payload AS TEXT),'SYNTHETIC part')>0").fetchone()
 
 
+@pytest.mark.parametrize('explicit_override',[False,True])
+def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,explicit_override):
+    from datetime import datetime, timezone
+    from nana_core.life.surfaces import SurfaceBinding
+    from nana_core.life.config import load_config, update_config
+    from nana_core.life.memory_notes import save
+    from nana_core.presence.authority import VirtualClock
+    from tests.independent_life.conftest import initialize
+    from tests.independent_life.test_note_recall import supplied_notes, render_from_supplied_sources
+
+    home = tmp_path / 'home'
+    initialize(home, active=0)
+    config = load_config(home)
+    binding = SurfaceBinding(binding_id='nana.space',platform='cloud.local',surface='chat.direct',adapter='shadow.local')
+    update_config(home, config.model_copy(update={'revision':config.revision+1,'timezone':'Asia/Shanghai',
+                                                   'surface_bindings':(binding,)}),
+                  expected_revision=config.revision)
+    midnight = datetime(2026, 11, 14, 15, 59, 59, tzinfo=timezone.utc)
+    clock = VirtualClock(int(midnight.timestamp()) * 1_000_000)
+
+    def meaning(request):
+        text = request['role_input']['dialogue']['text']
+        if text == 'What did I save yesterday?':
+            clock.advance(2_000_000)
+        return {'recall_saved_note': True}
+
+    with (relay(home,'CHAT',meaning_builder=meaning,renderer=render_from_supplied_sources,
+                recall_query_terms=('ORION',),context_limit=32768) as (router,calls),
+          LifeApplication(home,clock=clock,router=router) as app):
+        app.pause()
+        wanted = save(app, text='SYNTHETIC ORION yesterday note.', privacy='PROJECT',
+                      request_id='sequence.note.earlier')['memory_id']
+        clock.advance(2_000_000)
+        current = save(app, text='SYNTHETIC ORION current day note.', privacy='PROJECT',
+                       request_id='sequence.note.later')['memory_id']
+        subject_id = app.runtime.identity_id
+        request = sequence()
+        request['observations'] = request['observations'][:2]
+        request['observations'][0]['text'] = 'What did I save yesterday?'
+        request['observations'][1]['text'] = ('What ORION note did I save today?' if explicit_override
+                                             else 'Just the ORION note, please.')
+        result = dispatch(app,request)
+        assert result['coalesced'] and result['results'][0]['render_state']=='DEFERRED_TO_CONTINUATION'
+        reply = result['results'][-1]
+        assert reply['judgment'] == 'WATCH'
+        assert [note['memory_id'] for note in supplied_notes(calls[-1])] == [current if explicit_override else wanted]
+        assert calls[-1]['role_input']['dialogue']['communication_purpose']['respond_to_memory_ids'] == [
+            row['message_memory_id'] for row in result['results']]
+
+        later = dispatch(app,{'operation':'surface','observation':{
+            'binding_id':'nana.space','event_id':'separate-note-question','thread_id':'same-recipient',
+            'text':'What did I save about ORION?','privacy_class':'PROJECT'}})
+        assert later['judgment'] == 'ASK'
+        assert [call['cognitive_role'] for call in calls] == ['INTERPRET','INTERPRET','SOCIAL','INTERPRET','SOCIAL']
+        assert app.runtime.identity_id == subject_id
+        assert not app.runtime.store.all('actions')
+
+
 @pytest.mark.parametrize('field,value',[('thread_id','other'),('privacy_class','PUBLIC'),('topic','other')])
 def test_sequence_cannot_mix_recipient_or_source_scope(tmp_path,field,value):
     home,_,_=owned(tmp_path)

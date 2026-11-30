@@ -372,6 +372,26 @@ class LifeApplication:
             from .memory_notes import note_recording_window
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             window=note_recording_window(text,self.config.timezone,observed_at_us=observed_at_us)
+            if window is None and _respond_to and recipient_context is not None:
+                # Covered unanswered inputs can carry a date into the same
+                # reply. Bind relative days to that input's original receipt.
+                for turn in reversed(self._recent):
+                    if (turn.message_memory_id not in _respond_to or turn.speaker != 'USER'
+                            or turn.recipient_context != recipient_context or turn.topic != topic
+                            or turn.privacy_class != privacy or turn.group_message is not None):
+                        continue
+                    try:
+                        source = memory.read(turn.message_memory_id)
+                    except CoreError as exc:
+                        if exc.code not in {'MEMORY_UNAVAILABLE','MEMORY_NOT_CURRENT','EVIDENCE_UNAVAILABLE'}:
+                            raise
+                        continue
+                    if (source['entity_id'] != r.config.entity_id or source['scope'] != r.config.scopes[0]
+                            or source['privacy_class'] != privacy):
+                        continue
+                    window=note_recording_window(turn.text,self.config.timezone,observed_at_us=source['observed_time_us'])
+                    if window is not None:
+                        break
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
                 (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=window)
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
