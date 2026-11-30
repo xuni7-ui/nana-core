@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 395,
-  "as_of_us": 1796062967927401,
+  "revision": 396,
+  "as_of_us": 1796082935862062,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "较早仍有效的关系边界在97条更新经历后继续参与原C判断。保留近期未解冲突，过期、隐私、明确撤回与擦除均复验。104项相关、最终4项定向。",
     "原C已选检索学习但G未建作业时，重启优先恢复该配置。两次交接只建一个作业、只保留原C周期，原G独立评价通过。定向7项、相关24项。",
     "原队列已有因果支持的检索学习提议先于普通较新配置恢复。16条合格记录挤占反例通过，同主体仍由C作出选择、原G完成独立评价，41项通过。",
     "同作用域未完成原G笔记学习优先恢复配置，16条更新检查点时同ID完成。40项源码、固定a4ea3867独立离线安装16项，含跨午夜和冷副本撤回。",
     "检索学习配置在恢复上限前排除不匹配实体与不支持的评价配置。两组16条反例后，原C仍能接续唯一待判断学习机会，原G独立评价。46项通过。",
     "同一未答会话按收件顺序采纳中英简短日期纠正，仅拒绝旧日期则澄清。69项Core及跨午夜队列2项、HTTP2项。Space软件精修归B，A交接固定制品和契约。",
     "原G从安装槽迁移到两个未见源码，基线1/4及0/5，实际4/4及5/5。原C按情境分享或安静，同主体重启保留撤回和退役。零外部动作。",
-    "连续消息使用首次收件日，显式新日覆盖，独立回话重新定范围。源码77项、另有23项owner回归和固定1123fc51便携安装5项。",
-    "b6f82f86同源联合候选双槽离线安装、原Core17/HTTP12/侧车39、单主体实际停机回退及待处理项通过。复用3255024固定Web与签名APK。"
+    "连续消息使用首次收件日，显式新日覆盖，独立回话重新定范围。源码77项、另有23项owner回归和固定1123fc51便携安装5项。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,14 +33,14 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/durable-relational-boundary-20261130/README.md",
     "docs/nana_next_experience/evidence/chosen-note-study-recovery-20261130/README.md",
     "docs/nana_next_experience/evidence/queued-note-study-recovery-20261130/README.md",
     "docs/nana_next_experience/evidence/unfinished-study-recovery-20261130/README.md",
     "docs/nana_next_experience/evidence/note-study-recovery-eligibility-20261130/README.md",
     "docs/nana_next_experience/evidence/continued-date-corrections-20261130/README.md",
     "docs/nana_next_experience/evidence/installed-learning-transfer-20261130/README.md",
-    "docs/nana_next_experience/evidence/unanswered-date-scope-20261130/README.md",
-    "docs/nana_next_experience/evidence/integrated-b6f82f86-20261130/README.md"
+    "docs/nana_next_experience/evidence/unanswered-date-scope-20261130/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
