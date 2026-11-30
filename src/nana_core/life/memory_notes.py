@@ -23,6 +23,8 @@ _DATE_BEFORE_SAVE = re.compile(r"^\s*(?:(?:那天|当天)\s*)?(?:(?:我|你)\s*)
 _ENGLISH_SAVE = r"\b(?:sav(?:e|ed)|writ(?:e|ten)|wrote|record(?:ed)?|add(?:ed)?)"
 _DATE_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+on\s*$", re.I)
 _SPAN_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(from|between)\s*$", re.I)
+_RELATIVE_DAY_BEFORE_SAVE = re.compile(r"今天|昨天")
+_RELATIVE_DAY_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(today|yesterday)\b", re.I)
 
 
 def _explicit_recording_span(text, first, last):
@@ -37,7 +39,18 @@ def _explicit_recording_span(text, first, last):
             and _DATE_BEFORE_SAVE.match(suffix) is not None)
 
 
-def note_recording_window(text, timezone):
+def _relative_recording_offset(text):
+    offsets = {
+        1 if match.group() == "昨天" else 0
+        for match in _RELATIVE_DAY_BEFORE_SAVE.finditer(text)
+        if _DATE_BEFORE_SAVE.match(text[match.end():match.end()+24])
+    }
+    offsets.update(1 if match.group(1).lower() == "yesterday" else 0
+                   for match in _RELATIVE_DAY_AFTER_SAVE.finditer(text))
+    return next(iter(offsets)) if len(offsets) == 1 else None
+
+
+def note_recording_window(text, timezone, *, observed_at_us=None):
     """Resolve an explicit recording date or inclusive span to a UTC interval."""
     matches = [(match, tuple(map(int, re.findall(r"[0-9]+", match.group()))))
                for match in _NOTE_DATE.finditer(text)]
@@ -47,6 +60,15 @@ def note_recording_window(text, timezone):
         dates = {fields for match, fields in matches
                  if _DATE_BEFORE_SAVE.match(text[match.end():match.end()+24])
                  or _DATE_AFTER_SAVE.search(text[max(0, match.start()-32):match.start()])}
+        if not dates and observed_at_us is not None:
+            offset = _relative_recording_offset(text)
+            if offset is not None:
+                try:
+                    observed = EPOCH + timedelta(microseconds=observed_at_us)
+                    recording_day = observed.astimezone(ZoneInfo(timezone)).date() - timedelta(days=offset)
+                    dates.add((recording_day.year, recording_day.month, recording_day.day))
+                except (ValueError, OverflowError):
+                    return (0, 0)
         if len(dates) != 1:
             return None
         first = last = next(iter(dates))

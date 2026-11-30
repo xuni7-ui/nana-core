@@ -341,7 +341,8 @@ class LifeApplication:
         from ..continuity.contracts import PENDING_LOCAL_RECEIPT
         body=PENDING_LOCAL_RECEIPT
         old=r.store.db.execute("SELECT observed_time_us FROM continuity_evidence WHERE source_namespace='recorded.local.message' AND source_reference=?",(reference,)).fetchone()
-        eid=memory.capture(EvidenceInput(provenance=Provenance(domain='LOCAL_INTERACTION_METADATA',source_namespace='recorded.local.message',source_reference=reference,source_kind='DIRECT_OBSERVATION'),text=body,privacy_class=privacy,observed_time_us=old[0] if old else surface.observed_at_us if surface else r.clock.utc_now_us()))
+        observed_at_us=old[0] if old else surface.observed_at_us if surface else r.clock.utc_now_us()
+        eid=memory.capture(EvidenceInput(provenance=Provenance(domain='LOCAL_INTERACTION_METADATA',source_namespace='recorded.local.message',source_reference=reference,source_kind='DIRECT_OBSERVATION'),text=body,privacy_class=privacy,observed_time_us=observed_at_us))
         mid=memory.add(MemoryCandidate(entity_id=r.config.entity_id,scope=r.config.scopes[0],memory_type=MemoryType.EPISODIC,epistemic_kind='OBSERVATION',source_evidence_id=eid,text=body,derived_from=tuple(support_memory_ids)))
         if retain_shared_life:
             from ..continuity.person_self import retain_input
@@ -370,8 +371,9 @@ class LifeApplication:
             from ..continuity.world_loop.cognition import allowed_for_request
             from .memory_notes import note_recording_window
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
+            window=note_recording_window(text,self.config.timezone,observed_at_us=observed_at_us)
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
-                (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=note_recording_window(text,self.config.timezone))
+                (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=window)
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
             text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,

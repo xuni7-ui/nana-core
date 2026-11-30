@@ -262,6 +262,49 @@ def test_explicit_date_can_supply_recall_scope_without_inventing_keywords(tmp_pa
         assert len(calls) == 6
 
 
+def test_relative_recall_uses_the_recording_day_when_the_question_arrived(tmp_path):
+    from datetime import datetime, timezone
+
+    home = tmp_path / "home"
+    cfg = initialize(home, active=0)
+    update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1, "timezone": "Asia/Shanghai"}),
+                  expected_revision=cfg.revision)
+    before_midnight = datetime(2026, 11, 14, 15, 59, 59, tzinfo=timezone.utc)
+    clock = VirtualClock(int(before_midnight.timestamp()) * 1_000_000)
+
+    def meaning(request):
+        if request["role_input"]["dialogue"]["text"] == "What did I save today?":
+            clock.advance(2_000_000)
+        return {"recall_saved_note": True}
+
+    with (relay(home, "CHAT", renderer=render_from_supplied_sources, meaning_builder=meaning,
+                context_limit=32768) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        first = save(app, text="SYNTHETIC earlier local day note.", privacy="PROJECT",
+                     request_id="relative.first")["memory_id"]
+        arrival = app.chat("What did I save today?", topic="relative-today",
+                           message_id="relative.first-question", privacy="PROJECT")
+        assert arrival["judgment"] == "WATCH"
+        assert [row["memory_id"] for row in supplied_notes(calls[-1])] == [first]
+
+        next_note = save(app, text="SYNTHETIC new local day note.", privacy="PROJECT",
+                         request_id="relative.next")["memory_id"]
+        yesterday = app.chat("我昨天保存的笔记写了什么？", topic="relative-yesterday",
+                             message_id="relative.second-question", privacy="PROJECT")
+        assert yesterday["judgment"] == "WATCH"
+        assert [row["memory_id"] for row in supplied_notes(calls[-1])] == [first]
+        today = app.chat("我今天保存的笔记写了什么？", topic="relative-today-new",
+                         message_id="relative.third-question", privacy="PROJECT")
+        assert today["judgment"] == "WATCH"
+        assert [row["memory_id"] for row in supplied_notes(calls[-1])] == [next_note]
+
+        about = app.chat("What did I save about yesterday?", topic="relative-event",
+                         message_id="relative.event-question", privacy="PROJECT")
+        assert about["judgment"] == "ASK" and not supplied_notes(calls[-1])
+        assert len(calls) == 8
+
+
 @pytest.mark.parametrize(
     "term,statement,correction",
     [
