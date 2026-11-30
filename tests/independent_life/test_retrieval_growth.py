@@ -154,15 +154,28 @@ def test_pause_and_personal_notes_do_not_create_a_study(tmp_path):
         assert not app.runtime.store.all("experiences")
 
 
-@pytest.mark.parametrize('later_checkpoint',[None,'different-entity','unsupported-profile','eligible'])
-def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_path,later_checkpoint):
+@pytest.mark.parametrize(('later_checkpoint','selected_before_restart'),[
+    (None,False),('different-entity',False),('unsupported-profile',False),('eligible',False),('eligible',True),
+])
+def test_restart_recovers_the_original_proposal_or_choice_without_minting_lesson(tmp_path,monkeypatch,later_checkpoint,
+                                                                                 selected_before_restart):
     home = tmp_path / "home"
     initialize(home, active=0)
     clock = VirtualClock()
     with LifeApplication(home, clock=clock) as app:
         notes(app)
-        offered = app.runtime.work.note_retrieval_growth.slice("project-work")
+        growth = app.runtime.work.note_retrieval_growth
+        offered = growth.slice("project-work")
         assert offered['note_retrieval'] == 'OFFERED_TO_C'
+        prior_cycle = None
+        if selected_before_restart:
+            # Stop the original C → G handoff after committing C's choice.
+            with monkeypatch.context() as patch:
+                patch.setattr(growth.service(),'after_cycle',lambda *_: None)
+                prior_cycle = app.runtime.step()['cycle']
+            assert prior_cycle.intention.behavior == 'LEARN'
+            assert app.runtime.store.one('runtime_queue',offered['queue_id'])['state'] == 'DONE'
+            assert app.runtime.store.one('subject_intentions',prior_cycle.intention_id)['state'] == 'PENDING'
         assert not app.runtime.store.all("lessons")
         assert not app.runtime.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
         identity = app.runtime.identity_id
@@ -192,6 +205,14 @@ def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_
             assert len(app.runtime.work.open_learning.specs) == 16
         else:
             assert restored == {original_key}
+        if prior_cycle:
+            growth = app.runtime.work.note_retrieval_growth
+            assert not app.runtime.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
+            growth.slice('project-work')
+            growth.slice('project-work')
+            cycles = app.runtime.store.db.execute('SELECT cycle_id FROM subject_cycles WHERE subject_event_id=?',
+                                                 (prior_cycle.event_id,)).fetchall()
+            assert [cycle[0] for cycle in cycles] == [prior_cycle.cycle_id]
         advance(app)
         assert selected(app)[1] == "UNICODE_WORDS"
         records = RecordService(app.runtime.store)

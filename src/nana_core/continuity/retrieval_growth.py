@@ -402,12 +402,14 @@ class NoteRetrievalGrowth:
         scope_slots = ','.join('?' for _ in scopes)
         privacy_slots = ','.join('?' for _ in privacy)
         profile_slots = ','.join('?' for _ in QUALIFICATION_SCOPES)
+        pending_args = (r.clock.utc_now_us(), r.config.entity_id, *privacy)
         # RUNTIME_WORK preserves the proposed spec before queued C runs.
         # Filter other entities and unsupported evaluators before the bound.
         # OPEN_LEARNING remains G's authoritative job/trial state.
-        # Restore unfinished jobs first, then proposals still queued for C.
+        # Restore unfinished jobs first, then proposals queued for C and
+        # committed choices that are still waiting for G to create the job.
         rows = r.store.db.execute(
-            "WITH queued_note_studies AS MATERIALIZED ("
+            "WITH pending_note_studies AS MATERIALIZED ("
             "SELECT e.scope, CASE WHEN json_valid(CAST(cue.payload AS TEXT)) "
             "THEN json_extract(CAST(cue.payload AS TEXT), '$.program_id') END AS target_id "
             "FROM runtime_queue q CROSS JOIN subject_events e ON e.subject_event_id=q.subject_event_id "
@@ -416,7 +418,17 @@ class NoteRetrievalGrowth:
             "WHERE q.state IN ('READY','DEFERRED') AND q.source_key LIKE 'local.note-retrieval.%' "
             "AND (q.expires_at_us IS NULL OR q.expires_at_us>?) AND e.entity_id=? "
             "AND m.scope=e.scope AND m.entity_id=e.entity_id AND m.lifecycle='ACTIVE' "
-            f"AND m.assessment IN ('CURRENT','UNASSESSED') AND m.privacy_class IN ({privacy_slots})) "
+            f"AND m.assessment IN ('CURRENT','UNASSESSED') AND m.privacy_class IN ({privacy_slots}) "
+            "UNION ALL SELECT i.scope, json_extract(CAST(choice.payload AS TEXT), '$.proposed_program_id') "
+            "FROM subject_intentions i CROSS JOIN subject_events e ON e.subject_event_id=i.subject_event_id "
+            "CROSS JOIN subject_cycles c ON c.subject_event_id=e.subject_event_id "
+            "CROSS JOIN continuity_records cycle ON cycle.record_id=c.record_id "
+            "CROSS JOIN artifacts choice ON choice.artifact_id=cycle.payload_artifact_id "
+            "WHERE i.state='PENDING' AND i.expires_at_us>? AND e.entity_id=? "
+            "AND e.source_key LIKE 'local.note-retrieval.%' AND i.scope=e.scope AND cycle.scope=i.scope "
+            f"AND cycle.lifecycle='ACTIVE' AND cycle.privacy_class IN ({privacy_slots}) "
+            "AND json_extract(CAST(choice.payload AS TEXT), '$.intention_id')=i.intention_id "
+            "AND json_extract(CAST(choice.payload AS TEXT), '$.intention.behavior')='LEARN') "
             "SELECT r.* FROM continuity_records r CROSS JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
             "WHERE r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.target_id LIKE 'learn.note-retrieval.%' "
             f"AND r.scope IN ({scope_slots}) AND r.privacy_class IN ({privacy_slots}) "
@@ -426,9 +438,9 @@ class NoteRetrievalGrowth:
             "WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
             "AND work.scope=r.scope AND work.target_id=r.target_id AND work.lifecycle='ACTIVE' "
             f"AND work.privacy_class IN ({privacy_slots})) DESC, "
-            "EXISTS (SELECT 1 FROM queued_note_studies q WHERE q.scope=r.scope AND q.target_id=r.target_id) DESC, "
+            "EXISTS (SELECT 1 FROM pending_note_studies q WHERE q.scope=r.scope AND q.target_id=r.target_id) DESC, "
             "r.rowid DESC LIMIT 16",
-            (r.clock.utc_now_us(), r.config.entity_id, *privacy,
+            (*pending_args, *pending_args,
              *scopes, *privacy, r.config.entity_id, *QUALIFICATION_SCOPES, *privacy),
         ).fetchall()
         from .open_agency.learning import LearningSpec
