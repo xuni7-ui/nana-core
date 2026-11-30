@@ -99,6 +99,7 @@ interface MockState {
   delayConfirmation?: boolean;
   confirmationRoute?: Route;
   capabilities?: Record<string, unknown>;
+  providerStatus?: Record<string, unknown>;
   roles?: string[];
   history?: Record<string, unknown>;
   historyWatermark?: string;
@@ -223,6 +224,7 @@ async function installMock(page: Page): Promise<MockState> {
       return ok({
         roles: state.roles || ["READER", "CONVERSATION", "MANAGER", "HOST_ADMIN"],
         host,
+        ...(state.providerStatus ? {provider:state.providerStatus} : {}),
         csrf: "TEST_ONLY_NOT_SECRET_CSRF_BOUNDARY_00000000",
       });
     if (path === "conversation/history") return ok({...state.history, privacy_watermark: state.historyWatermark || state.watermark});
@@ -1662,11 +1664,13 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-for(const scenario of ['catalog','catalog-auth','lost-bind'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,native_secret_binding:true,
-    durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind'};
+    durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind',
+    provider_runtime_configuration:scenario==='host-blocked'};
   const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0,catalogReads=0;
+  let hostAuthorized=false,runtimeWrites=0;
   const commands:Record<string,unknown>[]=[];
   await page.addInitScript(({subject,loseBind})=>{
     const w=window as unknown as Record<string,any>;
@@ -1683,9 +1687,10 @@ for(const scenario of ['catalog','catalog-auth','lost-bind'] as const) test(`SYN
         const op=options.operation;
         const path=op==='bootstrap'?'bootstrap':op==='view'?'views/'+options.data.page:
           op==='providers.credentials'?'providers/credentials':op==='providers.command'?'providers/commands':
-          op==='providers.models'?'providers/models?'+new URLSearchParams(options.data).toString():'';
+          op==='providers.models'?'providers/models?'+new URLSearchParams(options.data).toString():
+          op==='providers.runtime'||op==='providers.runtime.status'?'providers/runtime':'';
         if(!path)throw new Error('CAPABILITY_UNAVAILABLE');
-        const response=await fetch('/api/nana-space/v2/'+path,op==='providers.command'
+        const response=await fetch('/api/nana-space/v2/'+path,op==='providers.command'||op==='providers.runtime'
           ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(options.data)} : {});
         if(!response.ok)throw new Error((await response.json()).code || 'REQUEST_REJECTED');
         return response.json();
@@ -1699,9 +1704,25 @@ for(const scenario of ['catalog','catalog-auth','lost-bind'] as const) test(`SYN
     expect(binds).toBe(1);
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER']);
     if(scenario==='catalog-auth')return route.fulfill({status:502,json:{code:'PROVIDER_CATALOG_AUTH'}});
+    if(scenario==='host-blocked' && !hostAuthorized)
+      return route.fulfill({status:403,json:{code:'PROVIDER_HOST_NOT_AUTHORIZED'}});
     const provider=saved.providers.find(p=>p.provider_profile_id.startsWith('provider.next-'))!;
     return route.fulfill({status:200,json:envelope(state,{provider_profile_id:provider.provider_profile_id,
       profile_revision:1,models:['fixture.discovered'],truncated:false,qualification:'NOT_ESTABLISHED',inference_calls:0})});
+  });
+  await page.route(`**${API}providers/runtime`,route=>{
+    if(route.request().method()==='POST'){
+      const body=route.request().postDataJSON();
+      expect(body).toMatchObject({consent:true,configuration_revision:3,
+        provider_profile_id:saved.providers.at(-1)!.provider_profile_id});
+      runtimeWrites++;hostAuthorized=true;state.revision++;
+      return route.fulfill({status:200,json:envelope(state,{receipt_id:body.client_request_id,
+        state:'VERIFIED',dispatch_happened:true,result:{runtime_applied:false,restart_required:true,network_calls:0}})});
+    }
+    return route.fulfill({status:200,json:envelope(state,{configuration_revision:hostAuthorized?4:3,
+      can_configure:true,provider_hosts:hostAuthorized?['api.deepseek.com']:[],
+      profiles:saved.providers.map(p=>({...p,profile_revision:p.revision,host:new URL(p.base_url).hostname,
+        per_call_reserved_cost_micro:1000}))})});
   });
   await page.route(`**${API}views/settings`,route=>route.fulfill({status:200,json:envelope(state,
     {...viewData(state,'settings'),provider_settings:{...saved,revision}})}));
@@ -1728,7 +1749,24 @@ for(const scenario of ['catalog','catalog-auth','lost-bind'] as const) test(`SYN
   }
   await expect(setup.getByLabel('模型名称',{exact:true})).toBeEnabled();
   expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER']);
-  if(scenario==='catalog'){
+  if(scenario==='host-blocked'){
+    const runtime=page.getByRole('region',{name:'模型运行预算'});
+    await setup.getByRole('button',{name:'前往授权此服务商',exact:true}).click();
+    await expect(runtime).toBeFocused();
+    await expect(runtime.getByLabel('连接服务商')).toHaveValue(saved.providers.at(-1)!.provider_profile_id);
+    const save=runtime.getByRole('button',{name:'保存运行预算',exact:true});
+    await expect(save).toBeDisabled();
+    expect(runtimeWrites).toBe(0);
+    await runtime.getByRole('checkbox',{name:/我允许向 api\.deepseek\.com/}).check();
+    await save.click();
+    await expect.poll(()=>runtimeWrites).toBe(1);
+    await runtime.getByRole('button',{name:'返回模型向导',exact:true}).click();
+    await expect(setup).toBeFocused();
+    expect(catalogReads).toBe(1);
+    await setup.getByRole('button',{name:'检查模型目录连接',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('目录连接成功');
+  }
+  if(scenario==='catalog'||scenario==='host-blocked'){
     await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
     await setup.getByRole('button',{name:'保存并设为对话模型',exact:true}).click();
     await expect(setup).toContainText('模型和路由已保存');
@@ -1741,8 +1779,22 @@ for(const scenario of ['catalog','catalog-auth','lost-bind'] as const) test(`SYN
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
   }
   expect(binds).toBe(1);
-  expect(catalogReads).toBe(scenario==='lost-bind'?0:1);
+  expect(catalogReads).toBe(scenario==='lost-bind'?0:scenario==='host-blocked'?2:1);
   await noHorizontalOverflow(page);
+});
+
+test("Model status distinguishes saved default, Core fallback, and local readiness",async({page})=>{
+  const state=await installMock(page);
+  state.providerStatus={readiness:{state:"READY_LOCAL_GATES",
+    route:{operation:"COGNITION",model_profile_id:"runtime-old",remote_model_id:"fixture-running",selection:"FALLBACK"},
+    budget:{calls_last_day:3,limits:{calls_per_day:8}}}};
+  await open(page,"models");
+  const status=page.getByRole("region",{name:"对话模型运行状态"});
+  await expect(status).toContainText("已保存的默认模型：fixture-text");
+  await expect(status).toContainText("Core 检查的模型：fixture-running（备用）");
+  await expect(status).toContainText("等待真实回复确认");
+  await expect(status).toContainText("3 / 8 次");
+  expect(state.requests.filter(request=>request.method!=="GET")).toHaveLength(0);
 });
 
 test('SYNTHETIC simple model setup checks catalog only when requested and reports its limits',async({page})=>{

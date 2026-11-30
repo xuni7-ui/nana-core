@@ -15,11 +15,12 @@ interface Props {
   catalogReadAfter?: number;
   catalogWaitSeconds?: number;
   catalog?: ModelCatalogPage;
+  onRequestHostAccess?: () => void;
 }
 
 export function ModelSetup({
   disabled, canBindCredential = false, phase = "NEW", savedDraft, onNew,
-  onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0, catalog,
+  onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0, catalog, onRequestHostAccess,
 }: Props) {
   const [draft, setDraft] = useState<ProviderDraft>(() => savedDraft ?? newProviderDraft("deepseek"));
   const [status, setStatus] = useState("");
@@ -47,7 +48,7 @@ export function ModelSetup({
   };
 
   return (
-    <section className="next-setup v3-card">
+    <section className="next-setup v3-card" id="model-setup" tabIndex={-1} aria-label="模型配置向导">
       <h2>选择适合的认知模型</h2>
       <form onSubmit={(event) => {
         event.preventDefault();
@@ -110,6 +111,11 @@ export function ModelSetup({
         </button>
       </form>
       <div className="next-setup-actions">
+        {choosing && onRequestHostAccess && (
+          <button type="button" className="v3-button" disabled={disabled} onClick={onRequestHostAccess}>
+            前往授权此服务商
+          </button>
+        )}
         {(phase === "SAVED" || choosing) && onTest && (
           <button type="button" className="v3-button" disabled={disabled || catalogWaitSeconds > 0}
             onClick={() => { if (Date.now() >= catalogReadAfter) void onTest(setStatus); }}>

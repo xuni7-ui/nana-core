@@ -69,6 +69,7 @@ import { ChatPane, type Turn } from "./v3/ChatPane";
 import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
 import { readModelCatalog, type ModelCatalogPage } from "../data/model-catalog";
 import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
+import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
 import { DataConsole } from "./next/DataConsole";
 import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
 import { providerCommand, modelCommand, routeCommand } from "../data/provider-commands";
@@ -239,6 +240,8 @@ export function LiveSpace() {
   const modelSetupPending = useRef<number | null>(null);
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
   const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalogPage>();
+  const [modelSetupHostBlocked,setModelSetupHostBlocked] = useState(false);
+  const [runtimeSetupTarget,setRuntimeSetupTarget] = useState<{ id: string; visit: number }>();
   const [modelSetupGeneration,setModelSetupGeneration] = useState(0);
   // The BFF rate limit is shared by both model setup surfaces.
   const catalogRequestPending = useRef<object | null>(null);
@@ -261,6 +264,8 @@ export function LiveSpace() {
   const clearModelSetup = useCallback(() => {
     modelSetupProgress.current=null;setModelSetupPhase("NEW");
     setModelSetupCatalog(undefined);
+    setModelSetupHostBlocked(false);
+    setRuntimeSetupTarget(undefined);
     catalogRequestPending.current=null;setCatalogReading(false);
     setModelSetupGeneration(value=>value+1);
   }, []);
@@ -1146,6 +1151,7 @@ export function LiveSpace() {
     progress.catalog=undefined;setModelSetupCatalog(undefined);
     try {
       const catalog=await readSetupCatalog(progress,revision,current);
+      setModelSetupHostBlocked(false);
       progress.catalog=catalog;setModelSetupCatalog(catalog);
       setStatus(!catalog.models.length ? "目录未列出模型，可以手动填写。"
         : catalog.truncated ? "已读取部分模型。可选择列表中的模型，或手动填写。"
@@ -1153,6 +1159,7 @@ export function LiveSpace() {
     } catch(error) {
       current();
       if(error instanceof V2Error)noteCatalogCooldown(error.retryAfterMs);
+      setModelSetupHostBlocked(error instanceof V2Error && error.code==="PROVIDER_HOST_NOT_AUTHORIZED");
       setStatus(explain(error)+" 可手动填写并保存，当前默认模型保持不变。");
     }
   };
@@ -1493,6 +1500,17 @@ export function LiveSpace() {
   const providerData = bootstrap ? object(object(bootstrap.data).provider || {}) : {};
   const rawReadiness = providerData.readiness;
   const providerReadyCode = rawReadiness && typeof rawReadiness === "object" && !Array.isArray(rawReadiness) && typeof object(rawReadiness).state === "string" ? String(object(rawReadiness).state) : undefined;
+  const runtimeSettings=providerRuntime ? object(providerRuntime) : undefined;
+  const setupProviderId=modelSetupProgress.current?.pid;
+  const canRequestSetupAccess=admin && healthy && modelSetupHostBlocked &&
+    bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings?.can_configure===true &&
+    setupProviderId && Array.isArray(runtimeSettings.profiles) &&
+    runtimeSettings.profiles.some(profile=>profile?.provider_profile_id===setupProviderId);
+  const focusModelSection = (id: string) => requestAnimationFrame(() => {
+    const section=document.getElementById(id);
+    section?.focus({preventScroll:true});
+    section?.scrollIntoView({block:"start"});
+  });
   const go = (p: Destination) => {
     if (p !== pageName.current) {
       pageName.current = p;
@@ -1977,9 +1995,22 @@ export function LiveSpace() {
               />
             )}
             {page === "models" && (
-              <><ModelSetup catalog={modelSetupCatalog} catalogReadAfter={catalogReadAfter} catalogWaitSeconds={catalogWaitSeconds} disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true} canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true} key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft} onNew={clearModelSetup} onSetup={setupModel} onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}/>
-                {admin && bootstrap?.capabilities.provider_runtime_configuration===true && Boolean(providerRuntime) &&
-                  <ProviderRuntimeSettings key={JSON.stringify([object(providerRuntime).configuration_revision,object(providerRuntime).profiles])} data={providerRuntime}
+              <>{healthy && <ProviderRouteStatus settings={data.provider_settings} provider={providerData}/>}
+                <ModelSetup catalog={modelSetupCatalog} catalogReadAfter={catalogReadAfter}
+                catalogWaitSeconds={catalogWaitSeconds}
+                disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true}
+                canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true}
+                key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft}
+                onNew={clearModelSetup} onSetup={setupModel}
+                onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}
+                onRequestHostAccess={canRequestSetupAccess && setupProviderId ? () => {
+                  setRuntimeSetupTarget(previous=>({id:setupProviderId,visit:(previous?.visit ?? 0)+1}));
+                  focusModelSection("provider-runtime-settings");
+                } : undefined}/>
+                {admin && bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings &&
+                  <ProviderRuntimeSettings key={JSON.stringify([runtimeSettings.configuration_revision,runtimeSettings.profiles,runtimeSetupTarget?.visit])}
+                    data={runtimeSettings} preferredProviderId={runtimeSetupTarget?.id}
+                    onBackToSetup={runtimeSetupTarget ? () => focusModelSection("model-setup") : undefined}
                     disabled={busy || !healthy} onSave={saveProviderRuntime}/>}
                 <ModelCenter
                 key={`${bootstrap?.run_generation || "offline"}:${privacy.current}:${healthy}`}
