@@ -39,7 +39,8 @@ def test_current_agreements_still_shape_care_after_newer_unadopted_or_archived_w
     from nana_core.continuity.projects import ProjectContent,ProjectService
     from nana_core.presence.fixtures import memory
 
-    with fresh(tmp_path/'subject/self.db') as r:
+    path=tmp_path/'subject/self.db'
+    with fresh(path) as r:
         promises=CommitmentService(r.store,r.authority)
         projects=ProjectService(r.store,r.authority)
         promise_source=memory(r,'continuing-agreement','Synthetic continuing agreement')
@@ -67,6 +68,14 @@ def test_current_agreements_still_shape_care_after_newer_unadopted_or_archived_w
         decision=r.subject.run(request(r,'when-current')).relational_decision
         assert decision.response.retained_care and decision.response.warmth=='HIGH'
         assert promise_ref in decision.response.reason_refs and project_ref in decision.response.reason_refs
+        identity,config,clock=r.identity_id,r.config,r.clock.source
+
+    clock.advance(14*DAY)
+    with NanaRuntime(path,config,clock=clock) as r:
+        assert r.identity_id==identity
+        carried=r.subject.run(request(r,'after-two-weeks')).relational_decision
+        assert carried.response.retained_care and carried.response.warmth=='HIGH'
+        assert promise_ref in carried.response.reason_refs and project_ref in carried.response.reason_refs
         MemoryService(r.store,r.authority).forget(promise_source,r.authority)
         later=r.subject.run(request(r,'after-withdrawal')).relational_decision
         assert not later.response.retained_care and later.response.warmth=='MODERATE'

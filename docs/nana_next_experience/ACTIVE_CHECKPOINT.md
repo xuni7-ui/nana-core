@@ -1,3 +1,7 @@
+## 当前 停机与虚拟14日后关系依据的复验 revision398
+
+ec2719c7安装槽原C关心在停机与虚拟14日后保持，撤回承诺来源后调整，独立项目保留。1项安装跨时复验。 下一段继承原S8/S10迁移及存储，正式真实资格按09。 [证据](evidence/durable-agreements-core-install-20261130/README.md)
+
 ## 当前 有效承诺影响后续 C 与同源 Core 安装 revision397
 
 关系投影先筛当前承诺和项目，原C保留有来源的关心，撤回后回应调整。36项相关。固定ec2719c7离线安装12项，含边界及三段学习恢复。 Space软件精修由B。 [证据](evidence/durable-agreements-core-install-20261130/README.md)
