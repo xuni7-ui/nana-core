@@ -489,7 +489,20 @@ class MemoryService:
             memory_from="memories m"+hint
             parameters=[]
             rows=None
-            if short:
+            if not terms:
+                # A full result among the newest rowids is already the exact
+                # newest-first result. Sparse dates still use the full query.
+                recent = db.execute(
+                    "SELECT m.memory_id FROM memories m NOT INDEXED "
+                    "CROSS JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+                    "CROSS JOIN artifacts a ON a.artifact_id=m.payload_artifact_id "
+                    "WHERE m.rowid > (SELECT coalesce(max(rowid),0) - 512 FROM memories) AND "
+                    + where + USER_NOTE_QUALIFICATION + " ORDER BY m.rowid DESC LIMIT ?",
+                    (*args, limit),
+                ).fetchall()
+                if len(recent) == limit:
+                    rows = recent
+            elif short:
                 prefix,memory_from,parameters,posting=self._short_note_candidates(where,args,coverage_hint,terms)
                 rows=self._broad_note_matches(prefix,memory_from,parameters,posting,where,args,match,terms,limit)
             elif accelerated:

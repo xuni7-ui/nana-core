@@ -73,6 +73,38 @@ def test_invalid_query_is_rejected_before_reading_memory(tmp_path):
                 )
 
 
+def test_date_only_note_recall_stops_when_recent_matches_fill_the_limit(tmp_path):
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        original_time = clock.utc_now_us()
+        old = save(app, text="SYNTHETIC older note in a different time range.", privacy="PROJECT",
+                   request_id="early.date-only")["memory_id"]
+        clock.advance(2_000_000)
+        for index in range(520):
+            save(app, text=f"SYNTHETIC later retained note {index}", privacy="PROJECT",
+                 request_id=f"date-noise.{index}")
+        latest = [save(app, text=f"SYNTHETIC last date note {index}", privacy="PROJECT",
+                       request_id=f"latest.date-only.{index}")["memory_id"] for index in range(4)]
+        memory = MemoryService(app.runtime.store)
+        args = dict(entity_ids=("project-user",), scopes=("project-work",), privacy_classes=("PROJECT",), terms=())
+        statements = []
+        db = app.runtime.store.db
+        db.set_trace_callback(statements.append)
+        try:
+            found = memory.literal_notes(**args, event_window_us=(original_time, clock.utc_now_us()+1))
+            assert [row["memory_id"] for row in found] == latest[::-1]
+            assert not any("visible AS MATERIALIZED" in sql for sql in statements)
+
+            statements.clear()
+            old_only = memory.literal_notes(**args, event_window_us=(original_time, original_time+1))
+            assert [row["memory_id"] for row in old_only] == [old]
+            assert any("visible AS MATERIALIZED" in sql for sql in statements)
+        finally:
+            db.set_trace_callback(None)
+
+
 def test_literal_gram_accelerator_keeps_partial_legacy_long_and_erasure_paths(tmp_path):
     from nana_core.continuity.memory import NOTE_GRAM_COMPLETE, NOTE_GRAM_PREFIX
     home = tmp_path / 'home'; initialize(home, active=0)
