@@ -69,9 +69,12 @@ def relationship_influence(store,entity_id,*,scope,privacy_classes):
         trusts.append(facet(assessment,[r['record_id'] for r in support],[r['record_id'] for r in counter],domain))
     projects=[];promises=[]
     for table,states,out in (('projects',('ACTIVE','PAUSED'),projects),('commitments',('ADOPTED','ACTIVE'),promises)):
-        for r in store.db.execute('SELECT * FROM '+table+' WHERE entity_id=? AND scope=? ORDER BY updated_at_us DESC LIMIT 64',(entity_id,scope)):
-            rr=store.one('continuity_records',r['record_id'])
-            if r['state'] in states and rr['privacy_class'] in allowed and records.current_support(r['record_id']) and rr['lifecycle']=='ACTIVE':out.append(r['record_id'])
+        links=store.db.execute(
+            f"SELECT link.record_id FROM {table} link JOIN continuity_records r ON r.record_id=link.record_id "
+            "WHERE link.entity_id=? AND link.scope=? AND link.state IN (?,?) "
+            f"AND r.scope=link.scope AND r.lifecycle='ACTIVE' AND r.privacy_class IN ({marks}) "
+            "ORDER BY link.updated_at_us DESC,link.rowid LIMIT 64",(entity_id,scope,*states,*allowed))
+        out.extend(row['record_id'] for row in links if records.current_support(row['record_id']))
     recent=[r['record_id'] for r,d in events if 0<=now-r['occurred_at_us']<=7*86_400_000_000]
     shared=tuple(promises+projects)
     view=RelationshipInfluenceView(entity_id=entity_id,scope=scope,as_of_us=now,state_token=token,

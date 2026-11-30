@@ -32,6 +32,48 @@ def request(r,key):
             behavior_domain='SOCIAL_NEW_CONTACTS',duration_us=DAY))
 
 
+def test_current_agreements_still_shape_care_after_newer_unadopted_or_archived_work(tmp_path):
+    from nana_core.continuity.autonomy.relationships import relationship_influence
+    from nana_core.continuity.commitments import CommitmentCandidate,CommitmentService
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.projects import ProjectContent,ProjectService
+    from nana_core.presence.fixtures import memory
+
+    with fresh(tmp_path/'subject/self.db') as r:
+        promises=CommitmentService(r.store,r.authority)
+        projects=ProjectService(r.store,r.authority)
+        promise_source=memory(r,'continuing-agreement','Synthetic continuing agreement')
+        project_source=memory(r,'continuing-project','Synthetic shared project still in progress')
+        other_source=memory(r,'inactive-work','Synthetic separate proposals and retired records')
+        def propose(text,source):
+            return promises.propose(CommitmentCandidate(entity_id='observer',scope='world',
+                description=text,support_memory_ids=(source,)))
+        def project(key,source,state):
+            projects.save(project_id=key,entity_id='observer',scope='world',state=state,
+                content=ProjectContent(goal='Synthetic research',current_state=state),
+                source_memory_ids=(source,),expected_revision=0,authority=r.authority)
+        agreement=propose('Synthetic active agreement',promise_source)
+        promises.transition(agreement,'ADOPTED',expected_revision=1,authority=r.authority)
+        project('shared-work',project_source,'ACTIVE')
+        r.clock.source.advance(1_000_000)
+        for i in range(65):
+            propose(f'Synthetic unadopted proposal {i}',other_source)
+            project(f'archived-work-{i}',other_source,'ARCHIVED')
+        promise_ref=r.store.one('commitments',agreement)['record_id']
+        project_ref=r.store.one('projects','shared-work')['record_id']
+        influence=relationship_influence(r.store,'observer',scope='world',privacy_classes=('PERSONAL',))
+        assert influence.shared_commitment_relevance.support_refs==(promise_ref,project_ref)
+        assert influence.care_salience.assessment=='SALIENT'
+        decision=r.subject.run(request(r,'when-current')).relational_decision
+        assert decision.response.retained_care and decision.response.warmth=='HIGH'
+        assert promise_ref in decision.response.reason_refs and project_ref in decision.response.reason_refs
+        MemoryService(r.store,r.authority).forget(promise_source,r.authority)
+        later=r.subject.run(request(r,'after-withdrawal')).relational_decision
+        assert not later.response.retained_care and later.response.warmth=='MODERATE'
+        assert promise_ref not in later.response.reason_refs and project_ref in later.response.reason_refs
+        assert not r.store.all('actions') and not r.store.all('grants')
+
+
 class ConsiderExistingWish:
     descriptor='synthetic-original-C-current-motive-not-a-relationship-rule'
     def __init__(self):self.seen=[]
