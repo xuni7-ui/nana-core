@@ -1,6 +1,6 @@
-## 当前接续 复盘反馈与联合候选 revision388
+## 当前接续 复盘反馈与联合候选 revision389
 
-固定 b6f82f86 联合包已解包、离线双槽安装，Core、HTTP、侧车及同主体停机回退实测通过。Web 与 Android 复用固定 3255024 制品。后继 1123fc51 处理连续消息的日期回忆范围，完成源码验证。真实 Provider、手机、平台、自然度、跨日、实际灾备及正式签发待验。原 A–H 以 PROJECT_BRAIN/09 和 ACTIVE 为准。 [安装证据](evidence/integrated-b6f82f86-20261130/README.md) · [接续证据](evidence/unanswered-date-scope-20261130/README.md)
+固定 b6f82f86 联合包已解包、离线双槽安装，Core、HTTP、侧车及同主体停机回退实测通过。Web 与 Android 复用固定 3255024 制品。后继 1123fc51 处理连续消息的日期回忆范围，完成源码、受控跨午夜和单独便携Core安装验证。真实 Provider、手机、平台、自然度、跨日、实际灾备及正式签发待验。原 A–H 以 PROJECT_BRAIN/09 和 ACTIVE 为准。 [安装证据](evidence/integrated-b6f82f86-20261130/README.md) · [接续证据](evidence/unanswered-date-scope-20261130/README.md)
 
 ## 当前接续 受控联合候选与原G-D-C验证 revision357
 

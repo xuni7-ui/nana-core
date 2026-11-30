@@ -1,0 +1,4 @@
+Core, context and socket control loaded from verified install slot
+.....                                                                    [100%]
+5 passed, 48 deselected in 6.06s
+Installed Core modules imported: 159

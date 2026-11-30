@@ -14,11 +14,11 @@ from tests.independent_life.test_dialogue import relay
 
 
 @contextmanager
-def running_owner(home, router, *, coalesce_continuations=False):
+def running_owner(home, router, *, coalesce_continuations=False, clock=None):
     ready=threading.Event();stop=threading.Event();state={};errors=[]
     def run():
         try:
-            with LifeApplication(home,router=router) as app, ControlServer(app,coalesce_continuations=coalesce_continuations) as control:
+            with LifeApplication(home,router=router,clock=clock) as app, ControlServer(app,coalesce_continuations=coalesce_continuations) as control:
                 app.pause();state.update(control=control,identity=app.runtime.identity_id);ready.set()
                 while not stop.is_set() and not app.runtime.stop_requested:
                     control.poll();app.runtime.step();stop.wait(.005)
@@ -64,6 +64,75 @@ def wait_pending(control,count):
         if len(control.pending_inputs)==count:return
         time.sleep(.01)
     assert len(control.pending_inputs)==count
+
+
+def test_queued_date_recall_uses_parent_receipt_across_midnight(tmp_path,monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from nana_core.life.memory_notes import save
+    from nana_core.presence import cli as runtime_cli
+    from nana_core.presence.authority import VirtualClock
+    from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
+
+    home, binding, _ = owned(tmp_path)
+    setup(home)
+    config = load_config(home)
+    update_config(home, config.model_copy(update={'revision':config.revision+1,'timezone':'Asia/Shanghai'}),
+                  expected_revision=config.revision)
+    end_of_day = (datetime.now(timezone.utc) + timedelta(days=2)).replace(hour=15,minute=59,second=59,microsecond=0)
+    boundary_us = int(end_of_day.timestamp()) * 1_000_000
+    clock = VirtualClock(boundary_us - 86_400_000_000)
+    monkeypatch.setattr(runtime_cli, 'Clock', lambda: clock)
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        save(app, text='SYNTHETIC ORION previous day.', privacy='PROJECT', request_id='ipc.note.earlier')
+    clock.advance(86_400_000_000)
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        wanted = save(app, text='SYNTHETIC ORION local arrival day.', privacy='PROJECT',
+                      request_id='ipc.note.arrival-day')['memory_id']
+
+    blocked = threading.Event()
+    release = threading.Event()
+    first_text = 'What did I save today?'
+
+    def meaning(request):
+        if request['role_input']['dialogue']['text'] == first_text:
+            blocked.set()
+            assert release.wait(5)
+        return {'recall_saved_note': True}
+
+    with (relay(home, 'CHAT', meaning_builder=meaning, renderer=render_from_supplied_sources,
+                recall_query_terms=('ORION',), context_limit=32768) as (router, calls),
+          running_owner(home, router, coalesce_continuations=True, clock=clock) as state):
+        first, first_done, first_worker = launch(home, message('date-parent', first_text))
+        child_worker = None
+        try:
+            assert blocked.wait(3), first
+            clock.advance(2_000_000)
+            child_command = message('date-child', 'Just the ORION note, please.')
+            child, child_done, child_worker = launch(home, child_command)
+            wait_pending(state['control'], 1)
+            release.set()
+            assert first_done.wait(5) and child_done.wait(5)
+            assert first['response']['ok'] and child['response']['ok']
+            root = first['response']['result']
+            follow = child['response']['result']
+            assert root['render_state'] == 'DEFERRED_TO_CONTINUATION'
+            assert follow['judgment'] == 'WATCH'
+            assert follow['respond_to_memory_ids'] == [root['message_memory_id'], follow['message_memory_id']]
+            assert [call['cognitive_role'] for call in calls] == ['INTERPRET','INTERPRET','SOCIAL']
+            assert [note['memory_id'] for note in supplied_notes(calls[-1])] == [wanted]
+        finally:
+            release.set()
+            first_worker.join(5)
+            if child_worker:
+                child_worker.join(5)
+    assert state['identity'] == binding.subject_id and state['actions'] == 0
+    with sqlite3.connect((home/'subject/self.db').as_uri()+'?mode=ro', uri=True) as db:
+        observed = [db.execute('SELECT observed_time_us FROM memories WHERE memory_id=?', (mid,)).fetchone()[0]
+                    for mid in follow['respond_to_memory_ids']]
+    assert observed == [boundary_us, boundary_us + 2_000_000]
 
 
 @pytest.mark.parametrize('enabled',[False,True])
