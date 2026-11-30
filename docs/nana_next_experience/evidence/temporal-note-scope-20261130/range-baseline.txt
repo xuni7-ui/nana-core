@@ -1,0 +1,30 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_ test_explicit_recording_range_binds_original_c_to_both_local_dates[\u6211\u4ece2026\u5e7411\u670814\u65e5\u52302026\u5e7411\u670815\u65e5\u4fdd\u5b58\u7684 ORION \u7b14\u8bb0\u5199\u4e86\u4ec0\u4e48\uff1f-\u6211\u4ece2026\u5e7411\u670815\u65e5\u52302026\u5e7411\u670814\u65e5\u4fdd\u5b58\u7684 ORION \u7b14\u8bb0\u5199\u4e86\u4ec0\u4e48\uff1f] _
+tests/independent_life/test_note_recall.py:215: in test_explicit_recording_range_binds_original_c_to_both_local_dates
+    assert picked["judgment"] == "ASK"
+E   AssertionError: assert 'WATCH' == 'ASK'
+E
+E     - ASK
+E     + WATCH
+_ test_explicit_recording_range_binds_original_c_to_both_local_dates[What ORION notes did I save from 2026-11-14 through 2026-11-15?-What ORION notes did I save from 2026-11-15 through 2026-11-14?] _
+tests/independent_life/test_note_recall.py:216: in test_explicit_recording_range_binds_original_c_to_both_local_dates
+    assert {first, last, outside}.intersection(records.support(picked["cycle_record_id"])) == {first, last}
+E   AssertionError: assert {'12ae2c28-0e...169590e4553c'} == {'b8bd716c-42...169590e4553c'}
+E
+E     Extra items in the left set:
+E     '12ae2c28-0e0b-4bad-ae47-2654b61982be'
+E     Use -v to get more diff
+_ test_explicit_recording_range_binds_original_c_to_both_local_dates[What ORION notes did I save between 2026-11-14 and 2026-11-15?-What ORION notes did I save between 2026-11-15 and 2026-11-14?] _
+tests/independent_life/test_note_recall.py:216: in test_explicit_recording_range_binds_original_c_to_both_local_dates
+    assert {first, last, outside}.intersection(records.support(picked["cycle_record_id"])) == {first, last}
+E   AssertionError: assert {'0318bbd5-95...26cbffacd6ad'} == {'0318bbd5-95...85de520a19bc'}
+E
+E     Extra items in the left set:
+E     '377a9d10-2e4d-4b4f-bb86-26cbffacd6ad'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_note_recall.py::test_explicit_recording_range_binds_original_c_to_both_local_dates[\u6211\u4ece2026\u5e7411\u670814\u65e5\u52302026\u5e7411\u670815\u65e5\u4fdd\u5b58\u7684 ORION \u7b14\u8bb0\u5199\u4e86\u4ec0\u4e48\uff1f-\u6211\u4ece2026\u5e7411\u670815\u65e5\u52302026\u5e7411\u670814\u65e5\u4fdd\u5b58\u7684 ORION \u7b14\u8bb0\u5199\u4e86\u4ec0\u4e48\uff1f]
+FAILED tests/independent_life/test_note_recall.py::test_explicit_recording_range_binds_original_c_to_both_local_dates[What ORION notes did I save from 2026-11-14 through 2026-11-15?-What ORION notes did I save from 2026-11-15 through 2026-11-14?]
+FAILED tests/independent_life/test_note_recall.py::test_explicit_recording_range_binds_original_c_to_both_local_dates[What ORION notes did I save between 2026-11-14 and 2026-11-15?-What ORION notes did I save between 2026-11-15 and 2026-11-14?]
+3 failed, 21 deselected in 2.36s

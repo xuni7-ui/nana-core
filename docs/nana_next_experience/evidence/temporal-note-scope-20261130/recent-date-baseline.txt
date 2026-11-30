@@ -1,0 +1,10 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____ test_date_only_note_recall_stops_when_recent_matches_fill_the_limit ______
+tests/independent_life/test_note_lookup_bounds.py:98: in test_date_only_note_recall_stops_when_recent_matches_fill_the_limit
+    assert not any("visible AS MATERIALIZED" in sql for sql in statements)
+E   assert not True
+E    +  where True = any(<generator object test_date_only_note_recall_stops_when_recent_matches_fill_the_limit.<locals>.<genexpr> at 0x7f6c340cee90>)
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_note_lookup_bounds.py::test_date_only_note_recall_stops_when_recent_matches_fill_the_limit
+1 failed, 5 deselected in 0.75s

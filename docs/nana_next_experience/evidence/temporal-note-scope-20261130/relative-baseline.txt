@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____ test_relative_recall_uses_the_recording_day_when_the_question_arrived _____
+tests/independent_life/test_note_recall.py:288: in test_relative_recall_uses_the_recording_day_when_the_question_arrived
+    assert arrival["judgment"] == "WATCH"
+E   AssertionError: assert 'ASK' == 'WATCH'
+E
+E     - WATCH
+E     + ASK
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_note_recall.py::test_relative_recall_uses_the_recording_day_when_the_question_arrived
+1 failed, 25 deselected in 0.89s

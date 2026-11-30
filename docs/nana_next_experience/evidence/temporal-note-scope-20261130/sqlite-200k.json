@@ -1,0 +1,33 @@
+{
+  "synthetic_headers": 200000,
+  "distinct_recording_days": 200,
+  "probe_rowids": 512,
+  "real_model_calls": 0,
+  "sqlite": "3.53.1",
+  "results": {
+    "old-day": {
+      "baseline_p50_ms": 28.074,
+      "candidate_p50_ms": 28.692,
+      "used_only_probe": false,
+      "same_result": true
+    },
+    "current-day": {
+      "baseline_p50_ms": 27.049,
+      "candidate_p50_ms": 0.048,
+      "used_only_probe": true,
+      "same_result": true
+    },
+    "whole-year": {
+      "baseline_p50_ms": 135.999,
+      "candidate_p50_ms": 0.04,
+      "used_only_probe": true,
+      "same_result": true
+    },
+    "absent-day": {
+      "baseline_p50_ms": 26.748,
+      "candidate_p50_ms": 26.279,
+      "used_only_probe": false,
+      "same_result": true
+    }
+  }
+}
