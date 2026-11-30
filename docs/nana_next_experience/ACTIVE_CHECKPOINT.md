@@ -1,3 +1,7 @@
+## 当前 检索学习重启资格筛选 revision392
+
+检索学习配置在恢复上限前排除不匹配实体与不支持的评价配置。两组16条反例后，原C仍能接续唯一待判断学习机会，原G独立评价。46项通过。 固定源码4bf334e0。Space 软件精修由 B 接续。 [Core证据](evidence/note-study-recovery-eligibility-20261130/README.md) · [Space交接](CODEX_B_QUEUE.md)
+
 ## 当前 原会话简短日期纠正与 Space 交接 revision391
 
 同一未答会话按收件顺序采纳中英简短日期纠正，仅拒绝旧日期则澄清。69项Core及跨午夜队列2项、HTTP2项。Space软件精修归B，A交接固定制品和契约。 当前业务源码0fb200ef。后续Core工作继续按原A–H。 [Core证据](evidence/continued-date-corrections-20261130/README.md) · [Space交接](CODEX_B_QUEUE.md)

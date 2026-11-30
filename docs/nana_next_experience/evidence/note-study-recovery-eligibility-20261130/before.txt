@@ -1,0 +1,22 @@
+.FF                                                                      [100%]
+=================================== FAILURES ===================================
+_ test_restart_before_c_judgment_recovers_proposal_without_minting_lesson[different-entity] _
+tests/independent_life/test_retrieval_growth.py:189: in test_restart_before_c_judgment_recovers_proposal_without_minting_lesson
+    assert set(app.runtime.work.note_retrieval_growth.restored_specs) == {original_key}
+E   AssertionError: assert set() == {'learn.note-...5863f6de7b14'}
+E
+E     Extra items in the right set:
+E     'learn.note-retrieval.9ff6c688f8595863f6de7b14'
+E     Use -v to get more diff
+_ test_restart_before_c_judgment_recovers_proposal_without_minting_lesson[unsupported-profile] _
+tests/independent_life/test_retrieval_growth.py:189: in test_restart_before_c_judgment_recovers_proposal_without_minting_lesson
+    assert set(app.runtime.work.note_retrieval_growth.restored_specs) == {original_key}
+E   AssertionError: assert set() == {'learn.note-...6491538281c4'}
+E
+E     Extra items in the right set:
+E     'learn.note-retrieval.d2b24bc91b386491538281c4'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_retrieval_growth.py::test_restart_before_c_judgment_recovers_proposal_without_minting_lesson[different-entity]
+FAILED tests/independent_life/test_retrieval_growth.py::test_restart_before_c_judgment_recovers_proposal_without_minting_lesson[unsupported-profile]
+2 failed, 1 passed, 11 deselected in 0.67s
