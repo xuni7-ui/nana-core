@@ -405,14 +405,18 @@ class NoteRetrievalGrowth:
         # RUNTIME_WORK preserves the proposed spec before queued C runs.
         # Filter other entities and unsupported evaluators before the bound.
         # OPEN_LEARNING remains G's authoritative job/trial state.
+        # Restore unfinished jobs first so an older job keeps its exact spec.
         rows = r.store.db.execute(
             "SELECT r.* FROM continuity_records r CROSS JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
             "WHERE r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.target_id LIKE 'learn.note-retrieval.%' "
             f"AND r.scope IN ({scope_slots}) AND r.privacy_class IN ({privacy_slots}) "
             "AND json_extract(CAST(a.payload AS TEXT), '$.entity_id')=? "
             f"AND json_extract(CAST(a.payload AS TEXT), '$.kind') IN ({profile_slots}) "
-            "ORDER BY r.rowid DESC LIMIT 16",
-            (*scopes, *privacy, r.config.entity_id, *QUALIFICATION_SCOPES),
+            "ORDER BY EXISTS (SELECT 1 FROM jobs j JOIN continuity_records work ON work.record_id=j.record_id "
+            "WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
+            "AND work.scope=r.scope AND work.target_id=r.target_id AND work.lifecycle='ACTIVE' "
+            f"AND work.privacy_class IN ({privacy_slots})) DESC, r.rowid DESC LIMIT 16",
+            (*scopes, *privacy, r.config.entity_id, *QUALIFICATION_SCOPES, *privacy),
         ).fetchall()
         from .open_agency.learning import LearningSpec
 

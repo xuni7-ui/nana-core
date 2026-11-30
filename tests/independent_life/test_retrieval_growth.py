@@ -191,6 +191,38 @@ def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_
         assert selected(app)[1] == "UNICODE_WORDS"
 
 
+def test_unfinished_note_study_recovers_ahead_of_newer_eligible_checkpoints(tmp_path):
+    home = tmp_path / 'home'
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        notes(app)
+        growth = app.runtime.work.note_retrieval_growth
+        assert growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+        app.runtime.step()
+        store = app.runtime.store
+        identity = app.runtime.identity_id
+        job = store.db.execute("SELECT * FROM jobs WHERE work_kind='LEARNING'").fetchone()
+        assert job['state'] == 'WAITING'
+        records = RecordService(store)
+        key = records.read(job['record_id'])['target_id']
+        checkpoint = store.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=?", (key,)).fetchone()[0]
+        body = records.read(checkpoint)['payload']
+        with store.transaction('fixture.newer_note_checkpoints') as tx:
+            for i in range(16):
+                later = f'learn.note-retrieval.fixture.{i}'
+                records.create(tx,kind='RUNTIME_WORK',scope='project-work',target_id=later,
+                    records=(checkpoint,),payload={**body,'spec':{**body['spec'],'learning_key':later}})
+
+    with LifeApplication(home, clock=clock) as app:
+        assert app.runtime.identity_id == identity
+        advance(app)
+        jobs = [row for row in app.runtime.store.all('jobs') if row['work_kind'] == 'LEARNING']
+        assert [(row['job_id'],row['state']) for row in jobs] == [(job['job_id'],'DONE')]
+        assert selected(app)[1] == 'UNICODE_WORDS'
+        assert not app.runtime.store.all('cognitive_requests')
+
+
 def test_later_verified_reuse_settles_original_s3_need_and_counterexample_reopens_it(tmp_path):
     home = tmp_path / "home"
     initialize(home, active=0)
