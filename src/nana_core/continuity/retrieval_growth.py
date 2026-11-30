@@ -405,8 +405,18 @@ class NoteRetrievalGrowth:
         # RUNTIME_WORK preserves the proposed spec before queued C runs.
         # Filter other entities and unsupported evaluators before the bound.
         # OPEN_LEARNING remains G's authoritative job/trial state.
-        # Restore unfinished jobs first so an older job keeps its exact spec.
+        # Restore unfinished jobs first, then proposals still queued for C.
         rows = r.store.db.execute(
+            "WITH queued_note_studies AS MATERIALIZED ("
+            "SELECT e.scope, CASE WHEN json_valid(CAST(cue.payload AS TEXT)) "
+            "THEN json_extract(CAST(cue.payload AS TEXT), '$.program_id') END AS target_id "
+            "FROM runtime_queue q CROSS JOIN subject_events e ON e.subject_event_id=q.subject_event_id "
+            "CROSS JOIN memories m ON m.memory_id=json_extract(q.cause_json, '$[0].reference_id') "
+            "CROSS JOIN artifacts cue ON cue.artifact_id=m.payload_artifact_id "
+            "WHERE q.state IN ('READY','DEFERRED') AND q.source_key LIKE 'local.note-retrieval.%' "
+            "AND (q.expires_at_us IS NULL OR q.expires_at_us>?) AND e.entity_id=? "
+            "AND m.scope=e.scope AND m.entity_id=e.entity_id AND m.lifecycle='ACTIVE' "
+            f"AND m.assessment IN ('CURRENT','UNASSESSED') AND m.privacy_class IN ({privacy_slots})) "
             "SELECT r.* FROM continuity_records r CROSS JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
             "WHERE r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.target_id LIKE 'learn.note-retrieval.%' "
             f"AND r.scope IN ({scope_slots}) AND r.privacy_class IN ({privacy_slots}) "
@@ -415,8 +425,11 @@ class NoteRetrievalGrowth:
             "ORDER BY EXISTS (SELECT 1 FROM jobs j JOIN continuity_records work ON work.record_id=j.record_id "
             "WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
             "AND work.scope=r.scope AND work.target_id=r.target_id AND work.lifecycle='ACTIVE' "
-            f"AND work.privacy_class IN ({privacy_slots})) DESC, r.rowid DESC LIMIT 16",
-            (*scopes, *privacy, r.config.entity_id, *QUALIFICATION_SCOPES, *privacy),
+            f"AND work.privacy_class IN ({privacy_slots})) DESC, "
+            "EXISTS (SELECT 1 FROM queued_note_studies q WHERE q.scope=r.scope AND q.target_id=r.target_id) DESC, "
+            "r.rowid DESC LIMIT 16",
+            (r.clock.utc_now_us(), r.config.entity_id, *privacy,
+             *scopes, *privacy, r.config.entity_id, *QUALIFICATION_SCOPES, *privacy),
         ).fetchall()
         from .open_agency.learning import LearningSpec
 

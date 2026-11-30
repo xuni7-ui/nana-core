@@ -154,7 +154,7 @@ def test_pause_and_personal_notes_do_not_create_a_study(tmp_path):
         assert not app.runtime.store.all("experiences")
 
 
-@pytest.mark.parametrize('later_checkpoint',[None,'different-entity','unsupported-profile'])
+@pytest.mark.parametrize('later_checkpoint',[None,'different-entity','unsupported-profile','eligible'])
 def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_path,later_checkpoint):
     home = tmp_path / "home"
     initialize(home, active=0)
@@ -176,7 +176,7 @@ def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_
             if later_checkpoint == 'different-entity':
                 records.memory.entity('other-reader','PERSON')
                 source = {**source,'entity_id':'other-reader'}
-            else:
+            elif later_checkpoint == 'unsupported-profile':
                 source = {**source,'kind':'future-note-evaluator'}
             with app.runtime.store.transaction('fixture.other_note_checkpoints') as tx:
                 for i in range(16):
@@ -186,9 +186,17 @@ def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_
     with LifeApplication(home, clock=clock) as app:
         assert app.runtime.identity_id == identity
         assert not app.runtime.store.all("lessons")
-        assert set(app.runtime.work.note_retrieval_growth.restored_specs) == {original_key}
+        restored = set(app.runtime.work.note_retrieval_growth.restored_specs)
+        if later_checkpoint == 'eligible':
+            assert original_key in restored
+            assert len(app.runtime.work.open_learning.specs) == 16
+        else:
+            assert restored == {original_key}
         advance(app)
         assert selected(app)[1] == "UNICODE_WORDS"
+        records = RecordService(app.runtime.store)
+        jobs = [row for row in app.runtime.store.all('jobs') if row['work_kind']=='LEARNING']
+        assert [(records.read(row['record_id'])['target_id'],row['state']) for row in jobs] == [(original_key,'DONE')]
 
 
 def test_unfinished_note_study_recovers_ahead_of_newer_eligible_checkpoints(tmp_path):
