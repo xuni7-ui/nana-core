@@ -1,4 +1,6 @@
 """One C attention component: sourced check opportunities, no background loop."""
+from itertools import chain
+
 from pydantic import Field
 from ...contracts import DTO
 from ...storage import digest
@@ -177,18 +179,32 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
             f"AND r.privacy_class IN ({privacy_slots}) "
             "AND NOT EXISTS (SELECT 1 FROM subject_reflections f WHERE f.experience_id=e.experience_id) ")
         params=(scope,*loop.privacy_classes)
-        batch=[]
+        priority=[]
         nominated_id=None
         if store.schema_target>=13:
             # Give a current attributed opinion one slot in the original batch.
             # Leave the remaining slots chronological and the eventual choice to C.
-            recent=store.db.execute(unreflected+"AND e.task_class='interaction.expression' "
-                "ORDER BY e.created_at_us DESC,e.rowid DESC LIMIT 16",params)
+            # Standalone expression reviews can still enter ordinary learning.
+            # Only a review linked to this counterpart's turn competes here.
+            attributed = (
+                "AND e.task_class='interaction.expression' AND EXISTS ("
+                "SELECT 1 FROM memories v CROSS JOIN artifacts va ON va.artifact_id=v.payload_artifact_id "
+                "CROSS JOIN continuity_records f ON f.record_id=CASE WHEN json_valid(CAST(va.payload AS TEXT)) "
+                "THEN json_extract(CAST(va.payload AS TEXT),'$.sample_record_id') END "
+                "CROSS JOIN artifacts a ON a.artifact_id=f.payload_artifact_id "
+                "WHERE v.memory_id=e.verification_memory_id AND v.scope=r.scope AND f.scope=r.scope "
+                f"AND v.privacy_class IN ({privacy_slots}) AND f.privacy_class IN ({privacy_slots}) "
+                "AND v.lifecycle='ACTIVE' AND f.lifecycle='ACTIVE' "
+                "AND json_extract(CAST(a.payload AS TEXT),'$.communication_attribution.entity_id')=?"
+                ") "
+            )
+            recent=store.db.execute(unreflected+attributed+"ORDER BY e.created_at_us DESC,e.rowid DESC LIMIT 16",
+                (*params,*loop.privacy_classes,*loop.privacy_classes,entity_id))
             for row in recent:
                 feedback=feedback_continuation(store,row['experience_id'],scope=scope,entity_id=entity_id,privacy_classes=loop.privacy_classes)
                 if not feedback or len(feedback['memory_ids'])>32:continue
                 if has_schedules and store.db.execute('SELECT 1 FROM runtime_schedules WHERE dedupe_key=?',(feedback['key'],)).fetchone():continue
-                batch.append((row,feedback))
+                priority.append((row,feedback))
                 nominated_id=row['experience_id']
                 break
         ordinary=unreflected
@@ -197,9 +213,12 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
             # Expression feedback can receive a different key after a readback.
             ordinary+=("AND (e.task_class='interaction.expression' OR NOT EXISTS ("
                 "SELECT 1 FROM runtime_schedules s WHERE s.dedupe_key='reflection-' || e.experience_id)) ")
-        batch.extend((row,None) for row in store.db.execute(ordinary+
-            "AND e.experience_id IS NOT ? ORDER BY e.created_at_us LIMIT ?",(*params,nominated_id,32-len(batch))))
-        for row,feedback in batch:
+        pending = store.db.execute(ordinary+"AND e.experience_id IS NOT ? ORDER BY e.created_at_us",
+                                   (*params,nominated_id))
+        offered = 0
+        for row,feedback in chain(priority, ((row,None) for row in pending)):
+            if offered >= 32:
+                break
             if not loop.visible(row['record_id'],scope):continue
             if store.db.execute('SELECT 1 FROM subject_reflections WHERE experience_id=?',(row['experience_id'],)).fetchone():continue
             if feedback is None and row['task_class']=='interaction.expression':
@@ -212,16 +231,23 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
                 # Enrich this scan's unqueued private candidate, rather than
                 # allocating both a routine revisit and the actual new cause.
                 if ref is not None:result=[item for item in result if item.key!='private-thought.'+ref.record_id]
+                if not schedule_pending(feedback['key']):
+                    continue
                 result.append(AttentionOpportunity(key=feedback['key'],source_kind='EXPERIENCE',source_id=row['experience_id'],
                     scope=scope,entity_id=entity_id,due_at_us=max(row['created_at_us']+quiet_window_us,quiet_since_us+quiet_window_us),
                     memory_ids=feedback['memory_ids'],event_type='REFLECTION_EVENT',wake_trigger='REFLECTION_TRIGGER',
                     task_class='private.feedback.review',reflection_experience_id=row['experience_id'],private_thought_ref=ref,
                     priority=3 if row['experience_id']==nominated_id else 2))
+                offered += 1
                 continue
-            result.append(AttentionOpportunity(key='reflection-'+row['experience_id'],source_kind='EXPERIENCE',source_id=row['experience_id'],
+            key = 'reflection-' + row['experience_id']
+            if not schedule_pending(key):
+                continue
+            result.append(AttentionOpportunity(key=key,source_kind='EXPERIENCE',source_id=row['experience_id'],
                 scope=scope,entity_id=entity_id,due_at_us=max(row['created_at_us']+quiet_window_us,quiet_since_us+quiet_window_us),
                 memory_ids=records.support(row['record_id']),event_type='REFLECTION_EVENT',wake_trigger='REFLECTION_TRIGGER',
                 task_class=row['task_class'],reflection_experience_id=row['experience_id'],priority=2))
+            offered += 1
     available=(*result,*growth_results)
     if has_schedules:
         available=[item for item in available if schedule_pending(item.key)]

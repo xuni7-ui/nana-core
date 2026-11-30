@@ -31,10 +31,47 @@ def wording(request):
     return 'SYNTHETIC listening method' if choice and choice['approach']=='LISTEN' else 'SYNTHETIC ordinary-chat method'
 
 
-@pytest.mark.parametrize('choice',['revise','revise-after-hidden-history','revise-with-ordinary-backlog','rest','source-race','revise-current','rest-current-revision','learn','rest-future'])
+def test_already_scheduled_expression_reviews_leave_room_for_new_reflection(tmp_path):
+    home = tmp_path / 'home'
+    initialize(home)
+    clock = VirtualClock()
+
+    def reflections(app):
+        return {row['dedupe_key']: row['schedule_id']
+                for row in app.runtime.store.all('runtime_schedules')
+                if row['dedupe_key'].startswith('reflection-')}
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        service = LanguageService(runtime.store, runtime.authority)
+        for index in range(33):
+            sample = LanguageSample(sample_id=f'backlog-sample-{index}', review_target='corpus-example',
+                mode='CASUAL', context='SYNTHETIC standalone example', candidate_response='SYNTHETIC response',
+                human_judgment='PARTIAL', provenance='PROJECT_SYNTHETIC', observed_at_us=clock.utc_now_us())
+            review_id = service.record(sample, scope='project-work', entity_id='project-user',
+                                       privacy='PROJECT', authority=runtime.authority)
+            service.experience(review_id, runtime.authority)
+        identity = runtime.identity_id
+        runtime.refresh_attention()
+        runtime._watch_sources()
+        first = reflections(app)
+        assert len(first) == 32
+
+    with LifeApplication(home, clock=clock) as app:
+        assert app.runtime.identity_id == identity
+        app.runtime.refresh_attention()
+        app.runtime._watch_sources()
+        second = reflections(app)
+        assert len(second) == 33
+        assert all(second[key] == schedule_id for key, schedule_id in first.items())
+        assert not app.runtime.store.all('cognitive_requests')
+        assert not app.runtime.store.all('actions')
+
+
+@pytest.mark.parametrize('choice',['revise','revise-after-hidden-history','revise-with-ordinary-backlog','revise-with-expression-backlog','rest','source-race','revise-current','rest-current-revision','learn','rest-future'])
 def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_choice(tmp_path,choice):
     home=tmp_path/'home';initialize(home);clock=VirtualClock();feedback=[];self_requests=[]
-    revises=choice in {'revise','revise-after-hidden-history','revise-with-ordinary-backlog','revise-current'}
+    revises=choice in {'revise','revise-after-hidden-history','revise-with-ordinary-backlog','revise-with-expression-backlog','revise-current'}
     def inner(request):
         self_requests.append(request);context=json.loads(request['context_json']);manifest=context['manifest']
         frame=next(json.loads(b['data_json']) for b in context['blocks'] if b['kind']=='SUBJECT_APPRAISAL')
@@ -58,7 +95,7 @@ def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_ch
     with relay(home,'CHAT',meaning_builder=meaning,renderer=wording,subject_builder=inner,context_limit=65536) as (router,requests):
         with LifeApplication(home,clock=clock,router=router) as app:
             hidden=[]
-            if choice in {'revise-after-hidden-history','revise-with-ordinary-backlog'}:
+            if choice in {'revise-after-hidden-history','revise-with-ordinary-backlog','revise-with-expression-backlog'}:
                 is_hidden=choice=='revise-after-hidden-history'
                 r=app.runtime;memory=MemoryService(r.store);experience=ExperienceService(r.store,r.authority)
                 for index in range(32):
@@ -86,6 +123,16 @@ def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_ch
             sample=LanguageSample(sample_id='explicit-own-method-opinion',review_target=before['exchange_record_id'],mode='CASUAL',context='SYNTHETIC exact retained local conversation',candidate_response=before['text'],human_judgment='REJECTED',exact_feedback='SYNTHETIC ordinary chat would suit this conversation better.',reason_tags=('TOO_FORMAL',),provenance='PROJECT_SYNTHETIC',observed_at_us=clock.utc_now_us())
             review=service.record(sample,scope='project-work',entity_id='project-user',privacy='PROJECT',authority=app.runtime.authority,exchange_record_id=before['exchange_record_id'])
             eid=service.experience(review,app.runtime.authority);feedback.append(app.runtime.store.one('experiences',eid)['result_memory_id'])
+            if choice == 'revise-with-expression-backlog':
+                clock.advance(SECOND)
+                for index in range(17):
+                    example = LanguageSample(sample_id=f'unbound-example-{index}', review_target='corpus-example',
+                        mode='CASUAL', context='SYNTHETIC written example without a conversation receipt',
+                        candidate_response='SYNTHETIC standalone expression for evaluation',
+                        human_judgment='PARTIAL', provenance='PROJECT_SYNTHETIC', observed_at_us=clock.utc_now_us())
+                    sample_id = service.record(example, scope='project-work', entity_id='project-user',
+                                               privacy='PROJECT', authority=app.runtime.authority)
+                    service.experience(sample_id, app.runtime.authority)
             assert len(requests)==2 and not app.runtime.store.all('lessons')
         # Keep the original shared cooldown and method window, not a test-only
         # lowered threshold. A stopped writer is not a surviving 601s lease.
@@ -93,7 +140,7 @@ def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_ch
         config=load_config(home);update_config(home,config.model_copy(update={'revision':config.revision+1,'provider_background_cognition':True,'provider_context_tokens':32768}),expected_revision=config.revision)
         with LifeApplication(home,clock=clock,router=router) as app:
             assert app.runtime.identity_id==identity
-            if choice=='revise-with-ordinary-backlog':
+            if choice in {'revise-with-ordinary-backlog','revise-with-expression-backlog'}:
                 opportunities=app.runtime.subject.background_opportunities(entity_id='project-user',
                     now_us=clock.utc_now_us(),quiet_since_us=clock.utc_now_us()-2*SECOND,quiet_window_us=SECOND)
                 reflections=[item for item in opportunities if item.reflection_experience_id is not None]
