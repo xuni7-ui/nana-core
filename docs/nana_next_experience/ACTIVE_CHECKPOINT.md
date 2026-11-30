@@ -1,3 +1,7 @@
+## 当前 原 C 队列学习机会保留 revision394
+
+原队列已有因果支持的检索学习提议先于普通较新配置恢复。16条合格记录挤占反例通过，同主体仍由C作出选择、原G完成独立评价，41项通过。 固定源码37b34410。独立包 a4ea3867 早于本增量。 后续继续核对 C 已选择但 G 尚未建作业的恢复范围。 [证据](evidence/queued-note-study-recovery-20261130/README.md)
+
 ## 当前 未完成检索学习与同源 Core 安装 revision393
 
 同作用域未完成原G笔记学习优先恢复配置，16条更新检查点时同ID完成。40项源码、固定a4ea3867独立离线安装16项，含跨午夜和冷副本撤回。 Space交接仍在原队列。 [Core证据](evidence/unfinished-study-recovery-20261130/README.md)
