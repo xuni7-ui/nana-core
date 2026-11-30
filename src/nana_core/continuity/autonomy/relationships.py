@@ -13,26 +13,47 @@ def relationship_influence(store,entity_id,*,scope,privacy_classes):
     marks=','.join('?' for _ in allowed)
     rows=store.db.execute("SELECT e.* FROM relationship_events e JOIN continuity_records r ON r.record_id=e.record_id WHERE e.to_entity_id=? AND r.scope=? AND r.privacy_class IN ("+marks+") AND r.lifecycle='ACTIVE' ORDER BY e.occurred_at_us DESC,e.rowid DESC LIMIT 97",(entity_id,scope,*allowed)).fetchall()
     hidden=store.db.execute("SELECT 1 FROM relationship_events e JOIN continuity_records r ON r.record_id=e.record_id WHERE e.to_entity_id=? AND r.scope=? AND r.lifecycle='ACTIVE' AND r.privacy_class NOT IN ("+marks+") LIMIT 1",(entity_id,scope,*allowed)).fetchone()
-    coverage='PARTIAL' if len(rows)>96 or hidden else 'FULL' if rows else 'UNKNOWN';events=[]
-    for raw in reversed(rows[:96]):
+    coverage='PARTIAL' if len(rows)>96 or hidden else 'FULL' if rows else 'UNKNOWN'
+    def current_event(raw):
         r=dict(raw)
-        if not records.current_support(r['record_id']):continue
+        if not records.current_support(r['record_id']):return None
         body=records.read(r['record_id'])['payload']
         try:d=RelationshipDetails.model_validate_json(json.dumps(body.get('details',{})))
-        except ValueError:continue
-        if d.valid_until_us is not None and now>=d.valid_until_us:continue
-        events.append((r,d))
+        except ValueError:return None
+        return (r,d) if d.valid_until_us is None or now<d.valid_until_us else None
+    events=[item for raw in reversed(rows[:96]) if (item:=current_event(raw)) is not None]
     # Normalized revision refs survive erasure without retaining private prose.
     # An erased later interpretation cannot resurrect an old boundary version.
     superseded=superseded_boundary_ids(store,entity_id,tuple(r['relationship_event_id'] for r,_ in events if r['relation_kind']=='BOUNDARY'))
     events=[(r,d) for r,d in events if r['relationship_event_id'] not in superseded]
     boundaries=[r for r,d in events if r['relation_kind']=='BOUNDARY' and d.boundary_state!='WITHDRAWN']
+    if len(rows)>96 and not boundaries:
+        # A live boundary still applies when later shared history fills the
+        # window. Recover one source without displacing a conflict or repair.
+        candidates=store.db.execute(
+            "SELECT e.* FROM relationship_events e CROSS JOIN continuity_records r ON r.record_id=e.record_id "
+            "CROSS JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+            "WHERE e.to_entity_id=? AND r.scope=? AND r.lifecycle='ACTIVE' "
+            f"AND r.privacy_class IN ({marks}) AND e.relation_kind='BOUNDARY' AND e.relation_effect IS NOT 'WITHDRAWN' "
+            "AND e.relationship_event_id NOT IN (SELECT related_event_id FROM relationship_events "
+            "WHERE to_entity_id=? AND relation_kind='BOUNDARY' AND related_event_id IS NOT NULL "
+            "AND relation_effect IN ('WITHDRAWN','SUPERSEDES')) "
+            "AND (json_extract(CAST(a.payload AS TEXT),'$.details.valid_until_us') IS NULL "
+            "OR json_extract(CAST(a.payload AS TEXT),'$.details.valid_until_us')>?) "
+            "ORDER BY e.occurred_at_us DESC,e.rowid DESC LIMIT 96",(entity_id,scope,*allowed,entity_id,now))
+        for raw in candidates:
+            item=current_event(raw)
+            if item and item[1].boundary_state!='WITHDRAWN':
+                boundaries.append(item[0])
+                break
     conflicts=[(r,d) for r,d in events if r['relation_kind']=='CONFLICT']
     repaired={d.target_event_id for r,d in events if r['relation_kind']=='REPAIR' and any(c['relationship_event_id']==d.target_event_id and cd.domain==d.domain and c['occurred_at_us']<=r['occurred_at_us'] for c,cd in conflicts)}
     unresolved=[r for r,d in conflicts if r['relationship_event_id'] not in repaired]
-    refs=tuple(r['record_id'] for r,d in events)
+    event_refs=tuple(r['record_id'] for r,_ in events)
+    boundary_refs=tuple(r['record_id'] for r in boundaries)
+    refs=tuple(dict.fromkeys((*event_refs,*boundary_refs)))
     def facet(assessment,support=(),counter=(),domain='interaction'):
-        if coverage=='PARTIAL' and not counter:assessment='UNKNOWN'
+        if coverage=='PARTIAL' and not counter and assessment!='EXPLICIT':assessment='UNKNOWN'
         return RelationshipFacet(domain=domain,assessment=assessment,support_refs=tuple(dict.fromkeys(support)),counter_refs=tuple(dict.fromkeys(counter)),
             coverage=coverage,confidence='CONTESTED' if counter else 'SOURCE_BACKED' if support and assessment!='UNKNOWN' else 'INSUFFICIENT')
     history=[r for r,d in events if r['relation_kind'] in {'SHARED_HISTORY','SHARED_PROJECT','SHARED_JOKE'}]
@@ -56,7 +77,7 @@ def relationship_influence(store,entity_id,*,scope,privacy_classes):
     view=RelationshipInfluenceView(entity_id=entity_id,scope=scope,as_of_us=now,state_token=token,
         familiarity=facet('FAMILIAR' if familiar else 'ACQUAINTED' if history else 'UNKNOWN',[r['record_id'] for r in history]),trust=tuple(trusts),
         care_salience=facet('SALIENT' if promises or recent else 'BACKGROUND' if history else 'UNKNOWN',(*promises,*recent)),
-        boundary_salience=facet('EXPLICIT' if boundaries else 'UNKNOWN',[r['record_id'] for r in boundaries]),
+        boundary_salience=facet('EXPLICIT' if boundaries else 'UNKNOWN',boundary_refs),
         repair_tension=facet('UNRESOLVED' if unresolved else 'RESOLVED' if conflicts else 'UNKNOWN',[r['record_id'] for r,d in events if r['relation_kind']=='REPAIR'],[r['record_id'] for r in unresolved]),
         interaction_latitude=facet('LIMITED' if boundaries or unresolved else 'CONTEXTUAL' if familiar and any(r['relation_kind']=='SHARED_JOKE' for r,d in events) else 'UNKNOWN',refs,[r['record_id'] for r in (*boundaries,*unresolved)]),
         shared_commitment_relevance=facet('CURRENT' if shared else 'UNKNOWN',shared),source_record_ids=tuple(dict.fromkeys((*refs,*shared))))
