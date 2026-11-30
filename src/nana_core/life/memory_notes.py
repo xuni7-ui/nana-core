@@ -6,7 +6,7 @@ No model call, Grant, execution permission or new memory authority is created.
 """
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from ..contracts import CoreError
@@ -20,24 +20,42 @@ from ..migration.source_safety import safe_payload
 
 _NOTE_DATE = re.compile(r"(?<![0-9])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日)(?![0-9T])")
 _DATE_BEFORE_SAVE = re.compile(r"^\s*(?:(?:那天|当天)\s*)?(?:(?:我|你)\s*)?(?:保存|记下|写下|录入|存下)")
-_DATE_AFTER_SAVE = re.compile(r"\b(?:sav(?:e|ed)|writ(?:e|ten)|wrote|record(?:ed)?|add(?:ed)?)\s+on\s*$", re.I)
+_ENGLISH_SAVE = r"\b(?:sav(?:e|ed)|writ(?:e|ten)|wrote|record(?:ed)?|add(?:ed)?)"
+_DATE_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+on\s*$", re.I)
+_SPAN_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(from|between)\s*$", re.I)
+
+
+def _explicit_recording_span(text, first, last):
+    prefix = text[max(0, first.start()-32):first.start()]
+    connector = text[first.end():last.start()].strip().lower()
+    english = _SPAN_AFTER_SAVE.search(prefix)
+    if english:
+        return (connector == "and" if english.group(1).lower() == "between"
+                else connector in {"to", "through"})
+    suffix = text[last.end():last.end()+24].lstrip().removeprefix("期间")
+    return (connector in {"到", "至"} and prefix.rstrip().endswith(("从", "在"))
+            and _DATE_BEFORE_SAVE.match(suffix) is not None)
 
 
 def note_recording_window(text, timezone):
-    """Resolve one explicit recording date; an invalid date has an empty interval."""
-    dates = {
-        tuple(map(int, re.findall(r"[0-9]+", match.group())))
-        for match in _NOTE_DATE.finditer(text)
-        if _DATE_BEFORE_SAVE.match(text[match.end():match.end()+24])
-        or _DATE_AFTER_SAVE.search(text[max(0, match.start()-32):match.start()])
-    }
-    if len(dates) != 1:
-        return None
+    """Resolve an explicit recording date or inclusive span to a UTC interval."""
+    matches = [(match, tuple(map(int, re.findall(r"[0-9]+", match.group()))))
+               for match in _NOTE_DATE.finditer(text)]
+    if len(matches) == 2 and _explicit_recording_span(text, matches[0][0], matches[1][0]):
+        first, last = matches[0][1], matches[1][1]
+    else:
+        dates = {fields for match, fields in matches
+                 if _DATE_BEFORE_SAVE.match(text[match.end():match.end()+24])
+                 or _DATE_AFTER_SAVE.search(text[max(0, match.start()-32):match.start()])}
+        if len(dates) != 1:
+            return None
+        first = last = next(iter(dates))
+    if first > last:
+        return (0, 0)
     try:
-        day = date(*next(iter(dates)))
         zone = ZoneInfo(timezone)
-        start = datetime(day.year, day.month, day.day, tzinfo=zone)
-        end = start + timedelta(days=1)
+        start = datetime(*first, tzinfo=zone)
+        end = datetime(*last, tzinfo=zone) + timedelta(days=1)
         microsecond = timedelta(microseconds=1)
         return (start - EPOCH) // microsecond, (end - EPOCH) // microsecond
     except (ValueError, OverflowError):

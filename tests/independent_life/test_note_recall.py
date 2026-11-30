@@ -176,6 +176,58 @@ def test_explicit_recording_date_scopes_original_c_recall_before_the_result_limi
         assert len(calls) == 8
 
 
+@pytest.mark.parametrize("question,reverse", [
+    ("我从2026年11月14日到2026年11月15日保存的 ORION 笔记写了什么？",
+     "我从2026年11月15日到2026年11月14日保存的 ORION 笔记写了什么？"),
+    ("What ORION notes did I save from 2026-11-14 through 2026-11-15?",
+     "What ORION notes did I save from 2026-11-15 through 2026-11-14?"),
+    ("What ORION notes did I save between 2026-11-14 and 2026-11-15?",
+     "What ORION notes did I save between 2026-11-15 and 2026-11-14?"),
+], ids=["zh-from-to", "en-from-through", "en-between"])
+def test_explicit_recording_range_binds_original_c_to_both_local_dates(tmp_path, question, reverse):
+    from datetime import datetime, timezone
+    from nana_core.continuity.records import RecordService
+
+    home = tmp_path / "home"
+    cfg = initialize(home, active=0)
+    update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1, "timezone": "Asia/Shanghai"}),
+                  expected_revision=cfg.revision)
+
+    def seed(day, hour, minute, second, label):
+        instant = datetime(2026, 11, day, hour, minute, second, tzinfo=timezone.utc)
+        clock = VirtualClock(int(instant.timestamp()) * 1_000_000)
+        with LifeApplication(home, clock=clock) as app:
+            app.pause()
+            mid = save(app, text=f"SYNTHETIC ORION {label}.", privacy="PROJECT",
+                       request_id=f"range.{label}")["memory_id"]
+            return mid, clock, app.runtime.identity_id
+
+    first, _, identity = seed(14, 15, 59, 59, "first")
+    last, _, _ = seed(15, 15, 59, 59, "last")
+    outside, clock, _ = seed(15, 16, 0, 0, "outside")
+    with (relay(home, "CHAT", renderer=render_from_supplied_sources, recall_query_terms=("ORION",),
+                meaning_builder=lambda _: {"recall_saved_note": True}, context_limit=32768) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        assert app.runtime.identity_id == identity
+        records = RecordService(app.runtime.store)
+        picked = app.chat(question, topic="range", message_id="range.valid", privacy="PROJECT")
+        assert picked["judgment"] == "ASK"
+        assert {first, last, outside}.intersection(records.support(picked["cycle_record_id"])) == {first, last}
+
+        app.forget(last)
+        rest = app.chat(question, topic="range-current", message_id="range.withdrawn", privacy="PROJECT")
+        assert rest["judgment"] == "WATCH"
+        assert records.support(rest["cycle_record_id"]).count(first) == 1
+        assert [row["memory_id"] for row in supplied_notes(calls[-1])] == [first]
+
+        invalid = app.chat(reverse, topic="range-invalid", message_id="range.invalid", privacy="PROJECT")
+        assert invalid["judgment"] == "ASK"
+        assert not {first, last, outside}.intersection(records.support(invalid["cycle_record_id"]))
+        assert not supplied_notes(calls[-1])
+        assert len(calls) == 6 and not app.runtime.store.all("actions")
+
+
 @pytest.mark.parametrize(
     "term,statement,correction",
     [
