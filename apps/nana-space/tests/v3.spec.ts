@@ -879,6 +879,25 @@ test("SYNTHETIC web login connects without persisting the password", async ({pag
   await noHorizontalOverflow(page);
 });
 
+test("Product navigation searches across the three spaces and opens the existing model center", async ({page}) => {
+  await installMock(page);
+  await open(page);
+  if (page.viewportSize()!.width < 700) await page.getByRole("button", {name:"打开导航"}).click();
+  const nav = page.getByRole("navigation", {name:"产品空间"});
+  for (const title of ["共同生活空间", "专业控制中心", "奈奈自主工作台"]) {
+    await expect(nav.getByText(title, {exact:true})).toBeVisible();
+  }
+  const search = page.getByRole("searchbox", {name:"查找功能"});
+  await search.fill("没有这个功能");
+  await expect(nav.getByRole("status")).toHaveText("没有匹配的功能");
+  await search.fill("API KEY");
+  await expect(nav.getByRole("button")).toHaveCount(1);
+  await nav.getByRole("button", {name:"模型中心"}).click();
+  await expect(page).toHaveURL(/#models$/);
+  await expect(page.locator("main h1")).toContainText("模型中心");
+  await noHorizontalOverflow(page);
+});
+
 test("Daily chat: message area owns the screen and options remain reachable", async ({page}) => {
   await installMock(page); await open(page); await go(page, "chat", "chat");
   const log = page.getByRole("log", {name:"当前会话"});
@@ -1643,12 +1662,13 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-test('SYNTHETIC native setup recovers lost binding reply without resubmitting the secret',async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
-  state.capabilities={provider_configuration_write:true,native_secret_binding:true,durable_provider_binding:true};
-  const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0;
+  state.capabilities={provider_configuration_write:true,native_secret_binding:true,
+    durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind'};
+  const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0,catalogReads=0;
   const commands:Record<string,unknown>[]=[];
-  await page.addInitScript(({subject})=>{
+  await page.addInitScript(({subject,loseBind})=>{
     const w=window as unknown as Record<string,any>;
     w.androidBridge={};
     w.Capacitor={PluginHeaders:[{name:'NanaHost',methods:['status','launchRoute','call','bindProviderCredential'].map(name=>({name,rtype:'promise'}))}],
@@ -1656,20 +1676,33 @@ test('SYNTHETIC native setup recovers lost binding reply without resubmitting th
         if(method==='status')return {paired:true,subject_id:subject};
         if(method==='launchRoute')return {page:'models'};
         if(method==='bindProviderCredential'){
-          await fetch('/synthetic-bind',{method:'POST'});
-          throw new Error('NETWORK_OR_EXECUTION_UNKNOWN');
+          const response=await fetch('/synthetic-bind',{method:'POST'});
+          if(loseBind)throw new Error('NETWORK_OR_EXECUTION_UNKNOWN');
+          return response.json();
         }
         const op=options.operation;
         const path=op==='bootstrap'?'bootstrap':op==='view'?'views/'+options.data.page:
-          op==='providers.credentials'?'providers/credentials':op==='providers.command'?'providers/commands':'';
+          op==='providers.credentials'?'providers/credentials':op==='providers.command'?'providers/commands':
+          op==='providers.models'?'providers/models?'+new URLSearchParams(options.data).toString():'';
         if(!path)throw new Error('CAPABILITY_UNAVAILABLE');
         const response=await fetch('/api/nana-space/v2/'+path,op==='providers.command'
           ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(options.data)} : {});
-        if(!response.ok)throw new Error('REQUEST_REJECTED');
+        if(!response.ok)throw new Error((await response.json()).code || 'REQUEST_REJECTED');
         return response.json();
       }};
-  },{subject:SUBJECT});
-  await page.route('**/synthetic-bind',route=>{binds++;return route.fulfill({status:200,body:'ok'});});
+  },{subject:SUBJECT,loseBind:scenario==='lost-bind'});
+  await page.route('**/synthetic-bind',route=>{
+    binds++;return route.fulfill({status:200,json:envelope(state,{state:'BOUND_IN_HOST_VAULT'})});
+  });
+  await page.route(`**${API}providers/models?*`,route=>{
+    catalogReads++;
+    expect(binds).toBe(1);
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER']);
+    if(scenario==='catalog-auth')return route.fulfill({status:502,json:{code:'PROVIDER_CATALOG_AUTH'}});
+    const provider=saved.providers.find(p=>p.provider_profile_id.startsWith('provider.next-'))!;
+    return route.fulfill({status:200,json:envelope(state,{provider_profile_id:provider.provider_profile_id,
+      profile_revision:1,models:['fixture.discovered'],truncated:false,qualification:'NOT_ESTABLISHED',inference_calls:0})});
+  });
   await page.route(`**${API}views/settings`,route=>route.fulfill({status:200,json:envelope(state,
     {...viewData(state,'settings'),provider_settings:{...saved,revision}})}));
   await page.route(`**${API}providers/credentials`,route=>route.fulfill({status:200,json:envelope(state,{
@@ -1684,14 +1717,31 @@ test('SYNTHETIC native setup recovers lost binding reply without resubmitting th
     return route.fulfill({status:200,json:envelope(state,{receipt_id:body.client_request_id,state:'VERIFIED',dispatch_happened:true})});
   });
   await open(page,'models');const setup=page.locator('.next-setup');
-  await setup.getByRole('button',{name:'保存并设为对话模型'}).click();
-  const recover=setup.getByRole('button',{name:'核验现有凭据并继续'});
-  await expect(recover).toBeVisible();expect(binds).toBe(1);expect(commands).toHaveLength(2);
-  await recover.click();await expect(setup).toContainText('绑定回执未确认');
-  expect(binds).toBe(1);expect(commands).toHaveLength(2);
-  available=true;await recover.click();
-  await expect(setup).toContainText('原绑定回执及密钥正确性仍未确认');
-  expect(binds).toBe(1);expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+  await expect(setup.getByLabel('模型名称',{exact:true})).toHaveCount(0);
+  await setup.getByRole('button',{name:'继续，绑定 API Key'}).click();
+  if(scenario==='lost-bind'){
+    const recover=setup.getByRole('button',{name:'核验现有凭据并继续'});
+    await expect(recover).toBeVisible();expect(binds).toBe(1);expect(commands).toHaveLength(1);
+    await recover.click();await expect(recover).toBeEnabled();
+    expect(binds).toBe(1);expect(commands).toHaveLength(1);
+    available=true;await recover.click();
+  }
+  await expect(setup.getByLabel('模型名称',{exact:true})).toBeEnabled();
+  expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER']);
+  if(scenario==='catalog'){
+    await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
+    await setup.getByRole('button',{name:'保存并设为对话模型',exact:true}).click();
+    await expect(setup).toContainText('模型和路由已保存');
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+    expect(commands[1].model).toMatchObject({remote_model_id:'fixture.discovered'});
+  }else{
+    await setup.getByLabel('模型名称',{exact:true}).fill('fixture.manual');
+    await setup.getByRole('button',{name:'保存模型，保留当前默认',exact:true}).click();
+    await expect(setup.getByRole('status')).toHaveText('供应商与模型已保存。当前默认模型保持不变。');
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
+  }
+  expect(binds).toBe(1);
+  expect(catalogReads).toBe(scenario==='lost-bind'?0:1);
   await noHorizontalOverflow(page);
 });
 

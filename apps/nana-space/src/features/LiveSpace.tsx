@@ -54,6 +54,7 @@ import {
   destinations,
   destination,
   sourcePage,
+  navigationSpaces,
   type Destination,
 } from "./v3/navigation";
 import {
@@ -66,7 +67,7 @@ import {
 } from "./v3/LifeViews";
 import { ChatPane, type Turn } from "./v3/ChatPane";
 import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
-import { readModelCatalog } from "../data/model-catalog";
+import { readModelCatalog, type ModelCatalogPage } from "../data/model-catalog";
 import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
 import { DataConsole } from "./next/DataConsole";
 import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
@@ -189,6 +190,7 @@ function text(v: unknown) {
 type ModelSetupProgress = {
   draft: ProviderDraft; suffix: string; pid: string; mid: string; step: number;
   pendingId?: string; providerRevision?: number; credentialBound: boolean; bindingUncertain: boolean; credentialRecovered?: boolean;
+  nativeSetup: boolean; modelSelected?: boolean; activateAfterSave?: boolean; catalog?: ModelCatalogPage;
 };
 export function LiveSpace() {
   const client = useRef(new V2Client());
@@ -236,6 +238,7 @@ export function LiveSpace() {
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
   const modelSetupPending = useRef<number | null>(null);
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
+  const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalogPage>();
   const [modelSetupGeneration,setModelSetupGeneration] = useState(0);
   // The BFF rate limit is shared by both model setup surfaces.
   const catalogRequestPending = useRef<object | null>(null);
@@ -257,6 +260,7 @@ export function LiveSpace() {
   };
   const clearModelSetup = useCallback(() => {
     modelSetupProgress.current=null;setModelSetupPhase("NEW");
+    setModelSetupCatalog(undefined);
     catalogRequestPending.current=null;setCatalogReading(false);
     setModelSetupGeneration(value=>value+1);
   }, []);
@@ -266,6 +270,7 @@ export function LiveSpace() {
   const [browsing, setBrowsing] = useState(false);
   const [notice, setNotice] = useState("");
   const [settingsSearch, setSettingsSearch] = useState("");
+  const [navigationSearch, setNavigationSearch] = useState("");
   const [styleDraft, setStyleDraft] = useState<string[]>([]);
   const [latency, setLatency] = useState<number | null>(null);
   const navRef = useRef<HTMLElement>(null),
@@ -594,7 +599,7 @@ export function LiveSpace() {
       }
       if (e.key === "Tab" && aside) {
         const entries = Array.from(
-          aside.querySelectorAll<HTMLElement>("button:not(:disabled),a[href]"),
+          aside.querySelectorAll<HTMLElement>("button:not(:disabled),a[href],input:not(:disabled)"),
         );
         const first = entries[0],
           last = entries.at(-1);
@@ -1124,14 +1129,52 @@ export function LiveSpace() {
       if (version === sessionVersion.current) setBusy(false);
     }
   };
+  const readSetupCatalog = async (progress: ModelSetupProgress, revision: number, current: () => void) => {
+    const response=await client.current.providerModels(progress.pid,revision);
+    current();
+    const data=object(response.data);
+    if(data.provider_profile_id!==progress.pid || data.profile_revision!==revision)
+      throw new V2Error("PROVIDER_CONFIG_REVISION_CONFLICT");
+    let catalog;
+    try {catalog=readModelCatalog(data);} catch {throw new V2Error("PROVIDER_CATALOG_FORMAT");}
+    noteCatalogCooldown(catalog.retryAfterMs);
+    return catalog;
+  };
+  const chooseSetupCatalog = async (
+    progress: ModelSetupProgress, revision: number, current: () => void, setStatus: (s:string) => void,
+  ) => {
+    progress.catalog=undefined;setModelSetupCatalog(undefined);
+    try {
+      const catalog=await readSetupCatalog(progress,revision,current);
+      progress.catalog=catalog;setModelSetupCatalog(catalog);
+      setStatus(!catalog.models.length ? "目录未列出模型，可以手动填写。"
+        : catalog.truncated ? "已读取部分模型。可选择列表中的模型，或手动填写。"
+        : "目录连接成功。请选择模型，也可手动填写。");
+    } catch(error) {
+      current();
+      if(error instanceof V2Error)noteCatalogCooldown(error.retryAfterMs);
+      setStatus(explain(error)+" 可手动填写并保存，当前默认模型保持不变。");
+    }
+  };
   const setupModel = async (draft: ProviderDraft, setStatus: (s: string) => void) => {
     const version=sessionVersion.current;
     if(busy || writePending.current || modelSetupPending.current===version)return;
+    const existing=modelSetupProgress.current;
+    if(modelSetupPhase==="CHOOSE_MODEL"){
+      if(!existing?.nativeSetup || existing.step!==1 || !existing.credentialBound)return;
+      const selected={...existing.draft,modelId:draft.modelId.trim()};
+      try {modelCommand(selected,existing.pid,existing.mid,0);}
+      catch(error){setStatus(explain(error));return;}
+      existing.draft=selected;
+      existing.modelSelected=true;
+      existing.activateAfterSave=existing.catalog?.models.includes(selected.modelId)===true;
+    }
     modelSetupPending.current=version;writePending.current=true;setBusy(true);
     if(!modelSetupProgress.current){
       const suffix=crypto.randomUUID().replaceAll("-", "").slice(0,16);
       modelSetupProgress.current={draft:{...draft},suffix,pid:"provider.next-"+suffix,
-        mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false};
+        mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false,
+        nativeSetup:isNative() && bootstrap?.capabilities.native_secret_binding===true};
     }
     const progress=modelSetupProgress.current;
     const currentStep=()=>{
@@ -1178,16 +1221,9 @@ export function LiveSpace() {
             throw new V2Error("PROVIDER_SETUP_CHANGED");
           progress.providerRevision=profile.revision;
         }
-        if(progress.step===2){
-          const model=settings.models.find(m=>m.id===mid);
-          if(!model || !model.enabled || model.providerId!==pid || model.remoteModel!==progress.draft.modelId
-            || model.operations.length!==1 || model.operations[0]!==progress.draft.operation
-            || model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)throw new V2Error("PROVIDER_SETUP_CHANGED");
-          if(!isNative() || b.capabilities.native_secret_binding!==true || profile?.revision===undefined){
-            progress.step=3;setModelSetupPhase("SAVED");
-            setStatus("供应商与模型已保存。请使用已授权手机绑定凭据，再手动选择默认模型；当前路由未变。");
-            await refresh();return;
-          }
+        if(progress.step===1 && progress.nativeSetup && !progress.modelSelected){
+          if(!isNative() || b.capabilities.native_secret_binding!==true || profile?.revision===undefined)
+            throw new V2Error("CAPABILITY_UNAVAILABLE");
           if(!progress.credentialBound){
             const credentials=b.capabilities.durable_provider_binding===true?await client.current.providerCredentials():null;currentStep();
             const vault=vaultMetadata(credentials?.data);
@@ -1205,6 +1241,27 @@ export function LiveSpace() {
               if(e instanceof Error && e.message==="SECRET_INPUT_CANCELLED")progress.bindingUncertain=false;
               throw e;
             }
+          }
+          setModelSetupPhase("CHOOSE_MODEL");
+          if(b.capabilities.provider_model_discovery===true && Date.now()>=catalogReadAfter){
+            setStatus("正在读取服务商目录…");
+            await chooseSetupCatalog(progress,profile.revision,currentStep,setStatus);
+          }else{
+            setStatus("宿主凭据已就绪。可以手动填写模型名称，当前默认模型保持不变。");
+          }
+          await refresh();return;
+        }
+        if(progress.step===2){
+          const model=settings.models.find(m=>m.id===mid);
+          if(!model || !model.enabled || model.providerId!==pid || model.remoteModel!==progress.draft.modelId
+            || model.operations.length!==1 || model.operations[0]!==progress.draft.operation
+            || model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)throw new V2Error("PROVIDER_SETUP_CHANGED");
+          if(!progress.activateAfterSave || !progress.credentialBound || b.capabilities.native_secret_binding!==true){
+            progress.step=3;setModelSetupPhase("SAVED");
+            setStatus(progress.nativeSetup
+              ? "供应商与模型已保存。当前默认模型保持不变。"
+              : "供应商与模型已保存。请使用已授权手机绑定凭据，再手动选择默认模型；当前路由未变。");
+            await refresh();return;
           }
         }
         const step=progress.step;
@@ -1242,7 +1299,10 @@ export function LiveSpace() {
   };
   const testSetupCatalog = async (setStatus: (s:string) => void) => {
     const version=sessionVersion.current,progress=modelSetupProgress.current;
-    if(!progress || progress.step!==3 || busy || writePending.current || catalogRequestPending.current)return;
+    const choosing=modelSetupPhase==="CHOOSE_MODEL";
+    if(!progress || (progress.step!==3 && !(choosing && progress.step===1)) ||
+       busy || writePending.current || catalogRequestPending.current)return;
+    if(choosing){progress.catalog=undefined;setModelSetupCatalog(undefined);}
     writePending.current=true;setBusy(true);
     const current=()=>{
       if(version!==sessionVersion.current || modelSetupProgress.current!==progress)
@@ -1261,23 +1321,21 @@ export function LiveSpace() {
          profile.timeoutMs!==expected.default_timeout_ms ||
          (progress.providerRevision!==undefined && profile.revision!==progress.providerRevision))
         throw new V2Error("PROVIDER_SETUP_CHANGED");
+      if(choosing){
+        await chooseSetupCatalog(progress,profile.revision,current,setStatus);
+        return;
+      }
       const model=settings.models.find(m=>m.id===progress.mid);
       if(!model || !model.enabled || model.providerId!==progress.pid || model.remoteModel!==progress.draft.modelId ||
          model.operations.length!==1 || model.operations[0]!==progress.draft.operation ||
          model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)
         throw new V2Error("PROVIDER_SETUP_CHANGED");
-      const response=await client.current.providerModels(progress.pid,profile.revision);current();
-      const data=object(response.data);
-      if(data.provider_profile_id!==progress.pid || data.profile_revision!==profile.revision)
-        throw new V2Error("PROVIDER_CONFIG_REVISION_CONFLICT");
-      let catalog;
-      try {catalog=readModelCatalog(data);} catch {throw new V2Error("PROVIDER_CATALOG_FORMAT");}
+      const catalog=await readSetupCatalog(progress,profile.revision,current);
       setStatus(catalog.models.includes(progress.draft.modelId)
         ? "已读取服务商目录并找到所选模型；能否实际对话仍需使用时验证。"
         : catalog.truncated
           ? "已读取部分目录，尚未找到所选模型；可继续手动确认，实际对话仍需使用时验证。"
           : "已读取服务商目录，但未列出所选模型；请核对模型名称，实际可用性尚未验证。");
-      noteCatalogCooldown(catalog.retryAfterMs);
       return catalog.retryAfterMs;
     } catch(error) {
       if(version===sessionVersion.current){
@@ -1443,6 +1501,7 @@ export function LiveSpace() {
     location.hash = p;
     setPage(p);
     setNav(false);
+    setNavigationSearch("");
     setSnapshot(null);
     setBackupStatus(null);
     setBiliSnapshot(null);
@@ -1472,14 +1531,9 @@ export function LiveSpace() {
       {prefs.theme === "light" ? <Sun size={18} /> : <Moon size={18} />}
     </button>
   );
-  const navGroups: [string, Destination[]][] = [
-    ["日常相伴", ["home", "chat", "memories", "room"]],
-    ["主体的世界", ["journal", "world", "bilibili", "goals", "growth"]],
-    ["空间管理", ["models", "devices", "backup", "runtime", "settings"]],
-  ];
-  const navLinks = navGroups.map(([name, pages]) => (
-    <div className="v3-nav-group" key={name}>
-      <span>{name}</span>
+  const navLinks = navigationSpaces(navigationSearch).map(({ title, pages }) => (
+    <div className="v3-nav-group" key={title}>
+      <span>{title}</span>
       {pages.map((p) => {
         const Icon = v3Icons[p];
         return (
@@ -1560,7 +1614,14 @@ export function LiveSpace() {
             className={`v3-dot ${hostState.process_ready && healthy ? "online" : ""}`}
           />
         </div>
-        <nav>{navLinks}</nav>
+        <label className="v3-search v3-destination-search">
+          <Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="查找功能" placeholder="查找功能"
+            value={navigationSearch} onChange={(event) => setNavigationSearch(event.target.value)} />
+        </label>
+        <nav aria-label="产品空间">
+          {navLinks.length ? navLinks : <p className="v3-muted" role="status">没有匹配的功能</p>}
+        </nav>
         <div className="v3-sidebar-bottom">
           <span>✦</span>
           <p>
@@ -1916,7 +1977,7 @@ export function LiveSpace() {
               />
             )}
             {page === "models" && (
-              <><ModelSetup catalogReadAfter={catalogReadAfter} catalogWaitSeconds={catalogWaitSeconds} disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true} canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true} key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft} onNew={clearModelSetup} onSetup={setupModel} onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}/>
+              <><ModelSetup catalog={modelSetupCatalog} catalogReadAfter={catalogReadAfter} catalogWaitSeconds={catalogWaitSeconds} disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true} canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true} key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft} onNew={clearModelSetup} onSetup={setupModel} onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}/>
                 {admin && bootstrap?.capabilities.provider_runtime_configuration===true && Boolean(providerRuntime) &&
                   <ProviderRuntimeSettings key={JSON.stringify([object(providerRuntime).configuration_revision,object(providerRuntime).profiles])} data={providerRuntime}
                     disabled={busy || !healthy} onSave={saveProviderRuntime}/>}

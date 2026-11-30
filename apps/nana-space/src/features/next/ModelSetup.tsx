@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { newProviderDraft, modelSetupPresets, type ProviderDraft } from "../../data/provider-center";
+import type { ModelCatalogPage } from "../../data/model-catalog";
 
-export type ModelSetupPhase = "NEW" | "RESUME" | "VERIFY" | "SAVED" | "BINDING_UNKNOWN";
+export type ModelSetupPhase = "NEW" | "CHOOSE_MODEL" | "RESUME" | "VERIFY" | "SAVED" | "BINDING_UNKNOWN";
 
 interface Props {
   disabled: boolean;
@@ -13,16 +14,21 @@ interface Props {
   onTest?: (status: (message: string) => void) => Promise<number | undefined>;
   catalogReadAfter?: number;
   catalogWaitSeconds?: number;
+  catalog?: ModelCatalogPage;
 }
 
 export function ModelSetup({
   disabled, canBindCredential = false, phase = "NEW", savedDraft, onNew,
-  onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0,
+  onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0, catalog,
 }: Props) {
   const [draft, setDraft] = useState<ProviderDraft>(() => savedDraft ?? newProviderDraft("deepseek"));
   const [status, setStatus] = useState("");
   const preset = modelSetupPresets.find((item) => item.id === draft.preset);
   const locked = disabled || phase !== "NEW";
+  const choosing = phase === "CHOOSE_MODEL";
+  const showModel = choosing || !canBindCredential || phase === "SAVED";
+  const modelId = draft.modelId.trim();
+  const availableInCatalog = catalog?.models.includes(modelId) === true;
   const address = (
     <label>
       API 地址
@@ -32,7 +38,8 @@ export function ModelSetup({
     </label>
   );
   const submitLabels: Record<ModelSetupPhase, string> = {
-    NEW: canBindCredential ? "保存并设为对话模型" : "保存模型配置",
+    NEW: canBindCredential ? "继续，绑定 API Key" : "保存模型配置",
+    CHOOSE_MODEL: availableInCatalog ? "保存并设为对话模型" : "保存模型，保留当前默认",
     RESUME: "继续配置",
     VERIFY: "核验并继续配置",
     BINDING_UNKNOWN: "核验现有凭据并继续",
@@ -59,15 +66,27 @@ export function ModelSetup({
             ))}
           </select>
         </label>
-        <label>
+        {choosing && Boolean(catalog?.models.length) && (
+          <label>
+            服务商模型目录
+            <select disabled={disabled} value={availableInCatalog ? modelId : ""}
+              onChange={(event) => {
+                if (event.target.value) setDraft({ ...draft, modelId: event.target.value });
+              }}>
+              <option value="">请选择，或在下方手动填写</option>
+              {catalog?.models.map((id) => <option key={id} value={id}>{id}</option>)}
+            </select>
+          </label>
+        )}
+        {showModel && <label>
           模型名称
-          <input required disabled={locked} autoCapitalize="none" spellCheck={false}
+          <input required disabled={disabled || (!choosing && phase !== "NEW")} autoCapitalize="none" spellCheck={false}
             value={draft.modelId} placeholder="填写服务商提供的 Model ID"
             onChange={(event) => setDraft({ ...draft, modelId: event.target.value })} />
-        </label>
-        {draft.preset === "deepseek" && phase === "NEW" && (
+        </label>}
+        {draft.preset === "deepseek" && (choosing || (!canBindCredential && phase === "NEW")) && (
           <div className="next-setup-credential">
-            <button type="button" className="v3-button soft" disabled={locked}
+            <button type="button" className="v3-button soft" disabled={disabled}
               aria-pressed={draft.modelId === "deepseek-flash"}
               onClick={() => setDraft({ ...draft, modelId: "deepseek-flash" })}>
               使用 DeepSeek Flash
@@ -82,7 +101,8 @@ export function ModelSetup({
           </details>
         ) : <div className="next-setup-address">{address}</div>}
         <small className="next-setup-credential">
-          {canBindCredential ? "保存过程中会打开手机安全输入框，请在该窗口粘贴 API Key。"
+          {choosing ? "目录用于核对连接与模型名称。手填目录外的模型时，当前默认模型保持不变。"
+            : canBindCredential ? "手机安全窗口会打开，请在该窗口粘贴 API Key。"
             : "可先保存服务商和模型。API Key 需要在已授权手机上绑定，然后再选择默认模型。"}
         </small>
         <button type="submit" className="v3-button primary" disabled={disabled || phase === "SAVED"}>
@@ -90,7 +110,7 @@ export function ModelSetup({
         </button>
       </form>
       <div className="next-setup-actions">
-        {phase === "SAVED" && onTest && (
+        {(phase === "SAVED" || choosing) && onTest && (
           <button type="button" className="v3-button" disabled={disabled || catalogWaitSeconds > 0}
             onClick={() => { if (Date.now() >= catalogReadAfter) void onTest(setStatus); }}>
             {catalogWaitSeconds > 0 ? `${catalogWaitSeconds} 秒后可再次检查` : "检查模型目录连接"}
