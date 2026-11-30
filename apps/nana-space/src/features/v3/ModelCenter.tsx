@@ -132,9 +132,8 @@ export function ModelCenter({
     <div className="v3-model-center">
       <div className="v3-section-top">
         <div>
-          <span className="v3-eyebrow">INTELLIGENCE, YOUR WAY</span>
-          <h2>认知资源各有所长，主体保持连续。</h2>
-          <p>为每一种能力选择合适的资源。模型可替换，身份与经历持续。</p>
+          <h2>现有服务商与高级设置</h2>
+          <p>管理模型列表、凭据和能力路由。</p>
         </div>
         <button
           className="button primary"
