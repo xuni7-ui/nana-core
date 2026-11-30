@@ -892,14 +892,49 @@ test("Daily chat: message area owns the screen and options remain reachable", as
   await page.getByRole("button", {name:"搜索对话",exact:true}).click();
   await expect(page.getByLabel("搜索当前对话")).toBeVisible();
   await page.getByRole("button", {name:"收起搜索",exact:true}).click();
-  await page.getByLabel("输入消息").focus();
+  const composer = page.getByLabel("输入消息");
+  if (page.viewportSize()!.width < 900) await composer.tap();
+  else await composer.click();
+  await expect(composer).toBeFocused();
   if (page.viewportSize()!.width < 900) {
-    await expect(page.getByRole("navigation",{name:"移动端导航"})).toBeHidden();
+    await expect(page.getByRole("navigation",{name:"移动端导航"})).toBeVisible();
     await page.setViewportSize({width:page.viewportSize()!.width,height:480});
     await expect(page.locator("html")).toHaveAttribute("data-nana-short-viewport", "");
+    await expect(page.getByRole("navigation",{name:"移动端导航"})).toBeHidden();
+    await expect(composer).toBeFocused();
     await expect(page.getByRole("button",{name:"发送",exact:true})).toBeVisible();
     expect((await log.boundingBox())!.height).toBeGreaterThan(130);
   }
+});
+
+test("Daily chat: a transient read failure preserves an editable draft without dispatch", async ({page}) => {
+  const state = await installMock(page);
+  await open(page);
+  await go(page, "chat", "chat");
+  const composer = page.getByLabel("输入消息");
+  await composer.fill("断线前的草稿");
+  await page.route(`**${API}bootstrap`, route => route.abort("failed"), {times:1});
+  await page.getByRole("button", {name:"刷新真实状态"}).click();
+  await expect(page.getByText("可以先写草稿。连接恢复后才能发送。")).toBeVisible();
+  await expect(composer).toHaveValue("断线前的草稿");
+  await composer.click();
+  await expect(composer).toBeFocused();
+  await composer.fill("稍后再发的草稿");
+  await expect(composer).toHaveValue("稍后再发的草稿");
+  await expect(page.getByRole("button", {name:"发送", exact:true})).toBeDisabled();
+  await composer.press("Control+Enter");
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
+  await page.getByRole("button", {name:"重新读取状态"}).click();
+  await expect(page.getByRole("button", {name:"发送", exact:true})).toBeEnabled();
+  await expect(composer).toHaveValue("稍后再发的草稿");
+
+  await page.route(`**${API}bootstrap`, route => route.abort("failed"), {times:1});
+  await page.getByRole("button", {name:"刷新真实状态"}).click();
+  await expect(composer).toHaveValue("稍后再发的草稿");
+  state.watermark = "fixture-privacy-2";
+  await page.getByRole("button", {name:"重新读取状态"}).click();
+  await expect(composer).toHaveValue("");
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
 });
 
 test("SYNTHETIC model catalog: explicit list read fills draft and registers only the chosen model", async ({page}) => {
@@ -1511,9 +1546,13 @@ test('SYNTHETIC provider presets: both editors fill known endpoints and manual r
       ['deepseek','https://api.deepseek.com']]){
     await setup.getByRole('combobox',{name:'服务商',exact:true}).selectOption(id);
     await advanced.getByRole('combobox',{name:'供应商预设',exact:true}).selectOption(id);
+    await expect(setup.getByLabel('API 地址',{exact:true})).toBeHidden();
+    await setup.getByText('修改 API 地址',{exact:true}).click();
     await expect(setup.getByLabel('API 地址',{exact:true})).toHaveValue(url);
     await expect(advanced.getByLabel('已确认的 Base URL',{exact:true})).toHaveValue(url);
   }
+  await setup.getByRole('button',{name:'使用 DeepSeek Flash',exact:true}).click();
+  await expect(setup.getByLabel('模型名称',{exact:true})).toHaveValue('deepseek-flash');
   await setup.getByLabel('API 地址',{exact:true}).fill('https://custom.example/v1');
   await expect(setup.getByLabel('API 地址',{exact:true})).toHaveValue('https://custom.example/v1');
   await setup.getByRole('combobox',{name:'服务商',exact:true}).selectOption('qwen');
@@ -1564,6 +1603,7 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   const setup=page.locator('.next-setup');
   if(scenario==='ANTHROPIC'){
     await setup.getByRole('combobox',{name:'服务商',exact:true}).selectOption({label:'Anthropic'});
+    await setup.getByText('修改 API 地址',{exact:true}).click();
     await expect(setup.getByLabel('API 地址',{exact:true})).toHaveValue('https://api.anthropic.com/v1');
     await setup.getByLabel('模型名称',{exact:true}).fill('synthetic-native-model');
   }

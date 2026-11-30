@@ -324,7 +324,7 @@ export function LiveSpace() {
     document.title = productName;
     return () => { document.title = previous; };
   }, [productName]);
-  const fail = useCallback((e: unknown) => {
+  const fail = useCallback((e: unknown, keepUnsentDraft = false) => {
     setError(explain(e));
     setSnapshot(null);
     setPairOffer("");
@@ -332,11 +332,13 @@ export function LiveSpace() {
     setOfferBusy(false);
     setDevices([]);
     setTurns([]);
-    privacy.current = "";
     bodyGeneration.current++;
     clearQueuedInputs();
-    setDraft("");
-    setPersonalDraft(false);
+    if (!keepUnsentDraft) {
+      privacy.current = "";
+      setDraft("");
+      setPersonalDraft(false);
+    }
     setRememberDraft(false);
     setRememberConnection(false);
     setReceipt(null);
@@ -484,7 +486,9 @@ export function LiveSpace() {
         seq === readVersion.current &&
         pageVersion === routeVersion.current
       ) {
-        fail(e);
+        const transient = e instanceof V2Error &&
+          ["CONNECTION_LOST", "NETWORK_OR_EXECUTION_UNKNOWN"].includes(e.code);
+        fail(e, transient);
         throw e;
       }
     }
@@ -620,8 +624,10 @@ export function LiveSpace() {
       document.documentElement.style.setProperty("--v3-viewport", `${height}px`);
     };
     update();
+    window.addEventListener("resize", update);
     viewport?.addEventListener("resize", update);
     return () => {
+      window.removeEventListener("resize", update);
       viewport?.removeEventListener("resize", update);
       document.documentElement.style.removeProperty("--v3-viewport");
       document.documentElement.removeAttribute("data-nana-short-viewport");
@@ -1858,6 +1864,7 @@ export function LiveSpace() {
                 queuedCount={waitingInputs}
                 cancelQueued={cancelQueuedInput}
                 allowed={conversation}
+                draftEditable={!connected || roles.includes("CONVERSATION")}
                 send={(retain, privacyClass) => void send(retain, privacyClass)}
                 readiness={providerReadyCode}
                 streaming={prefs.streamReplies}

@@ -13,7 +13,6 @@ import {
   Volume2,
 } from "lucide-react";
 import { SubjectAvatar } from "../../avatar/SubjectAvatar";
-import { Blank } from "./LifeViews";
 import { readinessLabel } from "../../data/readiness";
 import { transcribe, readAloud, stopSpeech } from "../../data/speech";
 import { memoryUseModes, reviewableResponse, type FeedbackChoice, type MemoryUseSource } from "../../data/feedback";
@@ -82,6 +81,7 @@ export function ChatPane({
   verify,
   busy,
   allowed,
+  draftEditable,
   notice,
   readiness,
   configure,
@@ -118,6 +118,7 @@ export function ChatPane({
   verify: (id: string) => void;
   busy: boolean;
   allowed: boolean;
+  draftEditable: boolean;
   notice: (s: string) => void;
   readiness?: string;
   configure?: () => void;
@@ -405,6 +406,11 @@ export function ChatPane({
         <div ref={end} />
       </div>
       <div className="v3-composer-wrap">
+        {!allowed && (
+          <p className="v3-draft-status" id="chat-draft-status" role="status">
+            {draftEditable ? "可以先写草稿。连接恢复后才能发送。" : "这台设备没有会话权限，请核对设备授权。"}
+          </p>
+        )}
         {attachment && (
           <div className="v3-attachment">
             {attachment.url ? (
@@ -428,19 +434,18 @@ export function ChatPane({
           className="live-composer v3-composer"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!scopeAllowed) return;
+            if (!allowed || !scopeAllowed || (busy && !canQueue) || !draft.trim()) return;
             send(remember, personal ? "PERSONAL" : "PROJECT");
 
           }}
         >
           <textarea
             aria-label="输入消息"
-            placeholder={
-              allowed ? "这一刻，想聊些什么？" : "连接已有主体后，开始聊天"
-            }
+            aria-describedby={allowed ? undefined : "chat-draft-status"}
+            placeholder={allowed ? "这一刻，想聊些什么？" : "先写下想说的话"}
             value={draft}
             maxLength={2048}
-            disabled={!allowed}
+            disabled={!draftEditable}
             onChange={(e) => onDraft(e.target.value)}
             onCompositionStart={() => {
               composing.current = true;
@@ -452,10 +457,11 @@ export function ChatPane({
               if (
                 e.key === "Enter" &&
                 (e.ctrlKey || e.metaKey) &&
+                !e.nativeEvent.isComposing &&
                 !composing.current
               ) {
                 e.preventDefault();
-                if (!scopeAllowed) return;
+                if (!allowed || !scopeAllowed || (busy && !canQueue) || !draft.trim()) return;
                 send(remember, personal ? "PERSONAL" : "PROJECT");
 
               }
@@ -540,13 +546,6 @@ export function ChatPane({
           e.target.value = "";
         }}
       />
-      {!allowed && (
-        <span className="v3-sr-only">
-          <Blank title="尚未获得会话权限">
-            请先连接，或检查这台设备的聊天权限。
-          </Blank>
-        </span>
-      )}
     </section>
   );
 }
