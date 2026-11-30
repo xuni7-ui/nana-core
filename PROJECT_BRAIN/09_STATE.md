@@ -7,40 +7,40 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 386,
-  "as_of_us": 1796004297041848,
+  "revision": 387,
+  "as_of_us": 1796023973092160,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "b6f82f86同源联合候选双槽离线安装、原Core17/HTTP12/侧车39、单主体实际停机回退及待处理项通过。复用3255024固定Web与签名APK。",
+    "未归因表达材料先分出原D优先意见额度，已排复盘亦让出后续调度。17个未归因意见挤占、33条续排与77项源码回归通过。",
     "按真实到达时间支持中英今天/昨天，绝对闭区间和日期无关键词走原C来源及撤回。固定dd512ed1便携安装14项通过。",
     "原无关键词日期检索先检查最近512行号，满额则直接返回，稀疏日期走原完整查询。20万合成多日期同结果，49项相关通过。",
     "原D在计入额度前排除已安排的承诺、项目和交流方法。同主体重开后65条与33条场景补齐，无重排或新增SELF调用。72相关通过。",
     "原D先筛到期、周期或阻塞资格再限额，正常Runtime恢复三种受挤占调度，同主体重开无重复。47相关与3日历复验。",
     "明确无效保存日期直接澄清，不扩大原笔记范围。上一安装两个反例、后继39相关通过。",
-    "f6496ac8受控联合包独立解出并执行手册，兼容双槽、复用Web及Android签名；原Core7、HTTP4、带Pillow的同源侧车39通过。",
-    "普通对话直接投影原有效承诺/项目链接，无关经历正文24至0，撤回保留；79相关与1撤回补证。",
-    "单一明确保存日期先限定原笔记范围，原C与G按同日期选择，撤回后不借同名次日笔记作答。63相关通过。"
+    "f6496ac8受控联合包独立解出并执行手册，兼容双槽、复用Web及Android签名；原Core7、HTTP4、带Pillow的同源侧车39通过。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
     "原G WORDLIKE/TEXT仍独立16/32；两码点1k/10k/100k有限literal本批资格，旧20万144/144与2timeout历史不动；原有界旧库补项小样本5项已复验；大批未索引、更广语义学习及实际日期分布性能、Core-Iris活索引绑定/长期迁移及匹配安装回退仍待。",
     "流式重放和主库/副本来源关联撤回已受控。现有冷副本可丢弃可重建索引并安全删除来源。主库冷物理驱逐、跨归档引用及实际灾备仍待。",
     "完整模型特定请求Token/费用/超时及更多协议/产品待；失败响应数字计量已有，真实Provider用量/费用仍待。原生目录受控、c79297c编译验签，真实手机及最终签发待。",
-    "初始有界方法可给C一次自愿私念机会，原反馈修订/后续交流保留；多倾向/情感意义、G独立未见迁移仍待。待处理method_ref已有旧读取器拒选及兼容双槽安装证据；固定dd512ed1便携包已含无效日、区间、相对日和原D补齐，联合版f6496ac8较早，原A–H/最终产品/模型/自然度/长期继承。",
+    "初始有界方法可给C一次自愿私念机会，原反馈修订/后续交流保留；多倾向/情感意义、G独立未见迁移仍待。待处理method_ref已有旧读取器拒选及兼容双槽安装证据；新联合b6f82f86含时间范围、原D续排及有源反馈增量，原A–H/最终产品/模型/自然度/长期继承。",
     "2026-11-22续办实核当前源码、/tmp联合候选和近期日志仍在。2026-11-17曾重建并失去旧安装，本批不沿用旧20万统计作为新性能或生产验收。",
-    "CURRENT仍266272a/409。最新受控联合候选f6496ac8已独立安装双槽和当前关系/G/S10，复用固定客户端。真实模型、平台、真机、跨日和生产待。",
+    "CURRENT仍266272a/409。最新受控联合候选b6f82f86已独立双槽安装和当前Core/HTTP/侧车回归，复用固定客户端。真实模型、平台、真机、跨日和生产待。",
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/integrated-b6f82f86-20261130/README.md",
     "docs/nana_next_experience/evidence/temporal-note-scope-20261130/README.md",
     "docs/nana_next_experience/evidence/unallocated-attention-20261130/README.md",
     "docs/nana_next_experience/evidence/scheduled-attention-eligibility-20261129/README.md",
     "docs/nana_next_experience/evidence/integrated-f6496ac8-20261129/README.md",
     "docs/nana_next_experience/evidence/dated-note-recall-20261129/README.md",
     "docs/nana_next_experience/evidence/pending-method-rollback-20261129/README.md",
-    "docs/nana_next_experience/evidence/feedback-continuity-20261129/README.md",
-    "docs/nana_next_experience/evidence/sourced-dialogue-recall-20261129/README.md"
+    "docs/nana_next_experience/evidence/feedback-continuity-20261129/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->

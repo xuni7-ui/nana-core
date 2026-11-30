@@ -1,0 +1,12 @@
+{
+  "client_source": "325502482afd18f1e3137ea183d3927c2c02bce4",
+  "client_input_diff": false,
+  "reused_assets": {
+    "nana-web-3255024.tar.gz": "791bd1a818e39bc113590aab10b80b70622dcd774224c162e078b966d5f3f79b",
+    "android/nana-space-3255024-debug.apk": "19f1a3cb383ec65351509bdc3bafa58df85cccf9761ce4061e4c8cc9412f5482",
+    "nanalink/config.example.json": "9990dbbf10ed7dfe60192f6723431993b9a1e9d59da42e96207427e756ed96e0",
+    "nanalink/requirements-nanalink.lock": "f65720613486b26c71071139eb9bc2a9f81a939f65618bb9e2d21229fb8986b4"
+  },
+  "matching_wheel_files": 323,
+  "core_source": "b6f82f8692c6fed6f8f5359580350d41dd56166e"
+}

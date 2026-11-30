@@ -1,0 +1,1 @@
+Installed current -> old decoder refused before stop -> actual prior -> actual current; original identity, lineage and pending schedule preserved; zero model requests and actions.
