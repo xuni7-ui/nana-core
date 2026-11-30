@@ -1,3 +1,7 @@
+## 当前 固定安装原G迁移与原C后续选择 revision390
+
+原G从安装槽迁移到两个未见源码，基线1/4及0/5，实际4/4及5/5。原C按情境分享或安静，同主体重启保留撤回和退役。零外部动作。 跨技能和真实人际效果仍待。 [证据](evidence/installed-learning-transfer-20261130/README.md)
+
 ## 当前 连续消息中的日期回忆范围及便携验证 revision389
 
 同一未回复会话沿用真实到达日，明确新日期覆盖，独立发问重新定范围。固定源码1123fc51。77项相关、23项owner/socket及新便携Core安装5项。b6f82f86是原双槽联合候选；1123fc51另有单独Core安装。按原A–H继续。 [证据](evidence/unanswered-date-scope-20261130/README.md)
