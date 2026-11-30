@@ -401,14 +401,18 @@ class NoteRetrievalGrowth:
             return
         scope_slots = ','.join('?' for _ in scopes)
         privacy_slots = ','.join('?' for _ in privacy)
-        # RUNTIME_WORK preserves the frozen proposed spec before queued C runs;
-        # limit recovery to records the current host can use. OPEN_LEARNING
-        # remains original G's authoritative job/trial state.
+        profile_slots = ','.join('?' for _ in QUALIFICATION_SCOPES)
+        # RUNTIME_WORK preserves the proposed spec before queued C runs.
+        # Filter other entities and unsupported evaluators before the bound.
+        # OPEN_LEARNING remains G's authoritative job/trial state.
         rows = r.store.db.execute(
-            "SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' "
-            "AND lifecycle='ACTIVE' AND target_id LIKE 'learn.note-retrieval.%' "
-            f"AND scope IN ({scope_slots}) AND privacy_class IN ({privacy_slots}) ORDER BY rowid DESC LIMIT 16",
-            (*scopes, *privacy),
+            "SELECT r.* FROM continuity_records r CROSS JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+            "WHERE r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.target_id LIKE 'learn.note-retrieval.%' "
+            f"AND r.scope IN ({scope_slots}) AND r.privacy_class IN ({privacy_slots}) "
+            "AND json_extract(CAST(a.payload AS TEXT), '$.entity_id')=? "
+            f"AND json_extract(CAST(a.payload AS TEXT), '$.kind') IN ({profile_slots}) "
+            "ORDER BY r.rowid DESC LIMIT 16",
+            (*scopes, *privacy, r.config.entity_id, *QUALIFICATION_SCOPES),
         ).fetchall()
         from .open_agency.learning import LearningSpec
 

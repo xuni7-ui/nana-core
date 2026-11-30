@@ -154,19 +154,39 @@ def test_pause_and_personal_notes_do_not_create_a_study(tmp_path):
         assert not app.runtime.store.all("experiences")
 
 
-def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_path):
+@pytest.mark.parametrize('later_checkpoint',[None,'different-entity','unsupported-profile'])
+def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_path,later_checkpoint):
     home = tmp_path / "home"
     initialize(home, active=0)
     clock = VirtualClock()
     with LifeApplication(home, clock=clock) as app:
         notes(app)
-        app.runtime.work.note_retrieval_growth.slice("project-work")
+        offered = app.runtime.work.note_retrieval_growth.slice("project-work")
+        assert offered['note_retrieval'] == 'OFFERED_TO_C'
         assert not app.runtime.store.all("lessons")
         assert not app.runtime.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
         identity = app.runtime.identity_id
+        row = app.runtime.store.db.execute(
+            "SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'learn.note-retrieval.%'"
+        ).fetchone()
+        original_key = row['target_id']
+        if later_checkpoint:
+            records = RecordService(app.runtime.store)
+            source = records.read(row['record_id'])['payload']
+            if later_checkpoint == 'different-entity':
+                records.memory.entity('other-reader','PERSON')
+                source = {**source,'entity_id':'other-reader'}
+            else:
+                source = {**source,'kind':'future-note-evaluator'}
+            with app.runtime.store.transaction('fixture.other_note_checkpoints') as tx:
+                for i in range(16):
+                    key = f'learn.note-retrieval.fixture.{i}'
+                    records.create(tx,kind='RUNTIME_WORK',scope='project-work',target_id=key,
+                        records=(row['record_id'],),payload={**source,'spec':{**source['spec'],'learning_key':key}})
     with LifeApplication(home, clock=clock) as app:
         assert app.runtime.identity_id == identity
         assert not app.runtime.store.all("lessons")
+        assert set(app.runtime.work.note_retrieval_growth.restored_specs) == {original_key}
         advance(app)
         assert selected(app)[1] == "UNICODE_WORDS"
 
