@@ -1,3 +1,7 @@
+## 当前 未完成检索学习与同源 Core 安装 revision393
+
+同作用域未完成原G笔记学习优先恢复配置，16条更新检查点时同ID完成。40项源码、固定a4ea3867独立离线安装16项，含跨午夜和冷副本撤回。 Space交接仍在原队列。 [Core证据](evidence/unfinished-study-recovery-20261130/README.md)
+
 ## 当前 检索学习重启资格筛选 revision392
 
 检索学习配置在恢复上限前排除不匹配实体与不支持的评价配置。两组16条反例后，原C仍能接续唯一待判断学习机会，原G独立评价。46项通过。 固定源码4bf334e0。Space 软件精修由 B 接续。 [Core证据](evidence/note-study-recovery-eligibility-20261130/README.md) · [Space交接](CODEX_B_QUEUE.md)
