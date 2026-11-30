@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_current_agreements_still_shape_care_after_newer_unadopted_or_archived_work _
+tests/person_self/test_relational_cognitive_choice.py:65: in test_current_agreements_still_shape_care_after_newer_unadopted_or_archived_work
+    assert influence.shared_commitment_relevance.support_refs==(promise_ref,project_ref)
+E   AssertionError: assert () == ('61ed1bfd-5f...160f1fac664c')
+E
+E     Right contains 2 more items, first extra item: '61ed1bfd-5f82-43b6-89cc-7e9c87890414'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/person_self/test_relational_cognitive_choice.py::test_current_agreements_still_shape_care_after_newer_unadopted_or_archived_work
+1 failed, 21 deselected in 0.32s

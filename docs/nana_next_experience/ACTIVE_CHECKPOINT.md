@@ -1,3 +1,7 @@
+## 当前 有效承诺影响后续 C 与同源 Core 安装 revision397
+
+关系投影先筛当前承诺和项目，原C保留有来源的关心，撤回后回应调整。36项相关。固定ec2719c7离线安装12项，含边界及三段学习恢复。 Space软件精修由B。 [证据](evidence/durable-agreements-core-install-20261130/README.md)
+
 ## 当前 长期关系的有效边界 revision396
 
 较早仍有效的关系边界在97条更新经历后继续参与原C判断。保留近期未解冲突，过期、隐私、明确撤回与擦除均复验。104项相关、最终4项定向。 固定源码146b1827。 [证据](evidence/durable-relational-boundary-20261130/README.md)
