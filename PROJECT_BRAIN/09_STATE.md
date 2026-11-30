@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 387,
-  "as_of_us": 1796023973092160,
+  "revision": 388,
+  "as_of_us": 1796024350702659,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "同一未回复序列保留原到达日及来源，新日期可覆盖，独立新问题重新定范围。原C按单条笔记作答，77项相关通过。",
     "b6f82f86同源联合候选双槽离线安装、原Core17/HTTP12/侧车39、单主体实际停机回退及待处理项通过。复用3255024固定Web与签名APK。",
     "未归因表达材料先分出原D优先意见额度，已排复盘亦让出后续调度。17个未归因意见挤占、33条续排与77项源码回归通过。",
     "按真实到达时间支持中英今天/昨天，绝对闭区间和日期无关键词走原C来源及撤回。固定dd512ed1便携安装14项通过。",
     "原无关键词日期检索先检查最近512行号，满额则直接返回，稀疏日期走原完整查询。20万合成多日期同结果，49项相关通过。",
     "原D在计入额度前排除已安排的承诺、项目和交流方法。同主体重开后65条与33条场景补齐，无重排或新增SELF调用。72相关通过。",
     "原D先筛到期、周期或阻塞资格再限额，正常Runtime恢复三种受挤占调度，同主体重开无重复。47相关与3日历复验。",
-    "明确无效保存日期直接澄清，不扩大原笔记范围。上一安装两个反例、后继39相关通过。",
-    "f6496ac8受控联合包独立解出并执行手册，兼容双槽、复用Web及Android签名；原Core7、HTTP4、带Pillow的同源侧车39通过。"
+    "明确无效保存日期直接澄清，不扩大原笔记范围。上一安装两个反例、后继39相关通过。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,14 +33,14 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/unanswered-date-scope-20261130/README.md",
     "docs/nana_next_experience/evidence/integrated-b6f82f86-20261130/README.md",
     "docs/nana_next_experience/evidence/temporal-note-scope-20261130/README.md",
     "docs/nana_next_experience/evidence/unallocated-attention-20261130/README.md",
     "docs/nana_next_experience/evidence/scheduled-attention-eligibility-20261129/README.md",
     "docs/nana_next_experience/evidence/integrated-f6496ac8-20261129/README.md",
     "docs/nana_next_experience/evidence/dated-note-recall-20261129/README.md",
-    "docs/nana_next_experience/evidence/pending-method-rollback-20261129/README.md",
-    "docs/nana_next_experience/evidence/feedback-continuity-20261129/README.md"
+    "docs/nana_next_experience/evidence/pending-method-rollback-20261129/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
