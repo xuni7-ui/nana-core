@@ -1,3 +1,7 @@
+## 当前 原会话简短日期纠正与 Space 交接 revision391
+
+同一未答会话按收件顺序采纳中英简短日期纠正，仅拒绝旧日期则澄清。69项Core及跨午夜队列2项、HTTP2项。Space软件精修归B，A交接固定制品和契约。 当前业务源码0fb200ef。后续Core工作继续按原A–H。 [Core证据](evidence/continued-date-corrections-20261130/README.md) · [Space交接](CODEX_B_QUEUE.md)
+
 ## 当前 固定安装原G迁移与原C后续选择 revision390
 
 原G从安装槽迁移到两个未见源码，基线1/4及0/5，实际4/4及5/5。原C按情境分享或安静，同主体重启保留撤回和退役。零外部动作。 跨技能和真实人际效果仍待。 [证据](evidence/installed-learning-transfer-20261130/README.md)
