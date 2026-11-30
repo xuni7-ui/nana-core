@@ -434,6 +434,13 @@ export class V2Client {
       ? await this.nativeCall({operation:"providers.runtime.status",data:{}})
       : await this.request("providers/runtime"));
   }
+  async providerCandidateReadiness(providerId: string, modelId: string, revision: number): Promise<Envelope> {
+    const candidate={provider_profile_id:providerId,model_profile_id:modelId,configuration_revision:revision};
+    const query=new URLSearchParams({...candidate,configuration_revision:String(revision)});
+    return this.accept(isNative()
+      ? await this.nativeCall({operation:"providers.candidate-readiness",data:candidate})
+      : await this.request(`providers/candidate-readiness?${query}`));
+  }
   async providerModels(providerId: string, revision: number, afterId?: string): Promise<Envelope> {
     if (afterId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}$/.test(afterId))
       throw new V2Error("PROVIDER_CATALOG_QUERY_REQUIRED");

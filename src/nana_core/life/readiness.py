@@ -70,23 +70,30 @@ def budget(app, snapshot, *, calls=1):
     return report
 
 
-def provider_readiness(app, *, privacy="PROJECT", operation="COGNITION"):
+def provider_readiness(app, *, privacy="PROJECT", operation="COGNITION", candidate=None):
     result = {"operation": operation, "privacy_class": privacy, "state": "UNKNOWN",
               "network_calls": 0, "live_check": "LIVE_PROVIDER_CHECK_NOT_AUTHORIZED",
               "qualification": "NOT_ESTABLISHED_BY_READINESS", "dispatch_happened": False,
               "budget_limits": budget_limits(app.config)}
+    if candidate is not None:
+        result["candidate"] = candidate
     try:
         authority = ProviderConfigurationAuthority()
         config = ProviderConfigService(app.home / "providers.json", authority)
         document = config.load()
         result["configuration_revision"] = document.revision
-        if not document.providers or not document.models or not document.routes:
+        if candidate is not None and candidate["configuration_revision"] != document.revision:
+            raise CoreError("PROVIDER_CONFIG_REVISION_CONFLICT")
+        if not document.providers or not document.models or (candidate is None and not document.routes):
             raise CoreError("PROVIDER_UNCONFIGURED")
         if app.router is None:
             raise CoreError("RUNTIME_PROVIDER_UNBOUND")
         from ..presence.resources import resource_state
 
-        result["unresolved_calls"] = resource_state(app.runtime.store, app.runtime.config).unresolved_calls
+        resources = resource_state(app.runtime.store, app.runtime.config)
+        result["unresolved_calls"] = resources.unresolved_calls
+        if candidate is not None and resources.unresolved_live_calls:
+            raise CoreError("UNRESOLVED_PROVIDER_CALL_NO_RETRY")
         if app.session is not None and sum(w.is_alive() for w in app.session._workers) >= 2:
             raise CoreError("PROVIDER_WORKER_BOUND_PRE_DISPATCH")
         snapshot = app.router.inspect(RouteRequest(
@@ -95,7 +102,11 @@ def provider_readiness(app, *, privacy="PROJECT", operation="COGNITION"):
             cost_ceiling=app.config.provider_cost_ceiling_micro,
             context_limit=app.config.provider_context_tokens,
             output_limit=app.config.provider_output_tokens,
+            exact_provider_profile_id=candidate["provider_profile_id"] if candidate else None,
+            exact_model_profile_id=candidate["model_profile_id"] if candidate else None,
         ), app.policy)
+        if candidate is not None and snapshot.config_revision != candidate["configuration_revision"]:
+            raise CoreError("PROVIDER_CONFIG_REVISION_CONFLICT")
         result["route"] = snapshot.model_dump(mode="json")
         result["budget"] = budget_report(app, snapshot, calls=2 if operation == "COGNITION" else 1)
         if result["budget"]["block_reason"]:

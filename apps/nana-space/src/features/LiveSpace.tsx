@@ -68,6 +68,7 @@ import {
 import { ChatPane, type Turn } from "./v3/ChatPane";
 import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
 import { readModelCatalog, type ModelCatalogPage } from "../data/model-catalog";
+import { readinessLabel } from "../data/readiness";
 import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
 import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
 import { DataConsole } from "./next/DataConsole";
@@ -134,6 +135,7 @@ const reasons: Record<string, string> = {
   PROVIDER_CATALOG_BOUND: "服务商列表超出单次读取范围，请手动填写模型名称。",
   PROVIDER_CATALOG_QUERY_REQUIRED: "模型分页信息无效，请重新读取列表。",
   PROVIDER_RUNTIME_CONFIGURATION_DISABLED: "宿主尚未开放运行预算设置。",
+  PROVIDER_CANDIDATE_READINESS_UNAVAILABLE: "当前 Core 无法核对候选模型的运行条件。",
   LIFE_CONFIG_REVISION_CONFLICT: "运行配置已变化，请刷新核对后重新选择。",
   PROVIDER_RUNTIME_PROFILE_UNSUPPORTED: "请选择已启用且具有当前协议适配的远程服务商。",
   PROVIDER_CATALOG_MODEL_INVALID: "模型列表包含不兼容项目，已停止读取；可以手动填写模型名称。",
@@ -192,6 +194,7 @@ type ModelSetupProgress = {
   draft: ProviderDraft; suffix: string; pid: string; mid: string; step: number;
   pendingId?: string; providerRevision?: number; credentialBound: boolean; bindingUncertain: boolean; credentialRecovered?: boolean;
   nativeSetup: boolean; modelSelected?: boolean; activateAfterSave?: boolean; catalog?: ModelCatalogPage;
+  checkBeforeActivation: boolean; approvedPreflightRevision?: number;
 };
 export function LiveSpace() {
   const client = useRef(new V2Client());
@@ -239,6 +242,7 @@ export function LiveSpace() {
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
   const modelSetupPending = useRef<number | null>(null);
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
+  const [modelSetupCandidateReady,setModelSetupCandidateReady] = useState(false);
   const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalogPage>();
   const [modelSetupHostBlocked,setModelSetupHostBlocked] = useState(false);
   const [runtimeSetupTarget,setRuntimeSetupTarget] = useState<{ id: string; visit: number }>();
@@ -264,6 +268,7 @@ export function LiveSpace() {
   const clearModelSetup = useCallback(() => {
     modelSetupProgress.current=null;setModelSetupPhase("NEW");
     setModelSetupCatalog(undefined);
+    setModelSetupCandidateReady(false);
     setModelSetupHostBlocked(false);
     setRuntimeSetupTarget(undefined);
     catalogRequestPending.current=null;setCatalogReading(false);
@@ -1167,6 +1172,7 @@ export function LiveSpace() {
     const version=sessionVersion.current;
     if(busy || writePending.current || modelSetupPending.current===version)return;
     const existing=modelSetupProgress.current;
+    const approvedRevision=modelSetupPhase==="REVIEW_MODEL" ? existing?.approvedPreflightRevision : undefined;
     if(modelSetupPhase==="CHOOSE_MODEL"){
       if(!existing?.nativeSetup || existing.step!==1 || !existing.credentialBound)return;
       const selected={...existing.draft,modelId:draft.modelId.trim()};
@@ -1181,7 +1187,8 @@ export function LiveSpace() {
       const suffix=crypto.randomUUID().replaceAll("-", "").slice(0,16);
       modelSetupProgress.current={draft:{...draft},suffix,pid:"provider.next-"+suffix,
         mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false,
-        nativeSetup:isNative() && bootstrap?.capabilities.native_secret_binding===true};
+        nativeSetup:isNative() && bootstrap?.capabilities.native_secret_binding===true,
+        checkBeforeActivation:bootstrap?.capabilities.provider_candidate_readiness===true};
     }
     const progress=modelSetupProgress.current;
     const currentStep=()=>{
@@ -1269,6 +1276,43 @@ export function LiveSpace() {
               ? "供应商与模型已保存。当前默认模型保持不变。"
               : "供应商与模型已保存。请使用已授权手机绑定凭据，再手动选择默认模型；当前路由未变。");
             await refresh();return;
+          }
+          if(progress.checkBeforeActivation || b.capabilities.provider_candidate_readiness===true){
+            progress.checkBeforeActivation=true;
+            progress.approvedPreflightRevision=undefined;
+            setModelSetupCandidateReady(false);
+            setStatus("正在查看候选模型的授权和预算…");
+            try {
+              const checked=object((await client.current.providerCandidateReadiness(pid,mid,settings.revision)).data);
+              currentStep();
+              const binding=object(checked.candidate);
+              if(binding.provider_profile_id!==pid || binding.model_profile_id!==mid ||
+                 binding.configuration_revision!==settings.revision ||
+                 checked.dispatch_happened!==false || checked.network_calls!==0)
+                throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
+              if(checked.state==="READY_LOCAL_GATES"){
+                const route=object(checked.route);
+                if(checked.configuration_revision!==settings.revision || route.config_revision!==settings.revision ||
+                   route.provider_profile_id!==pid || route.model_profile_id!==mid || route.selection!=="EXACT_MODEL")
+                  throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
+                if(approvedRevision!==settings.revision){
+                  progress.approvedPreflightRevision=settings.revision;
+                  setModelSetupCandidateReady(true);
+                  setModelSetupPhase("REVIEW_MODEL");
+                  setStatus("本地授权与预算已核对。可设为默认模型，真实生成仍待确认。");
+                  return;
+                }
+              }else{
+                setModelSetupPhase("REVIEW_MODEL");
+                setStatus(readinessLabel(checked.state)+"。候选已保存，当前默认模型保持不变。");
+                return;
+              }
+            }catch(error){
+              currentStep();
+              setModelSetupPhase("REVIEW_MODEL");
+              setStatus(explain(error)+" 候选已保存，当前默认模型保持不变。");
+              return;
+            }
           }
         }
         const step=progress.step;
@@ -2001,6 +2045,8 @@ export function LiveSpace() {
                 disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true}
                 canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true}
                 key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft}
+                checkBeforeActivation={bootstrap?.capabilities.provider_candidate_readiness===true}
+                candidateReady={modelSetupCandidateReady}
                 onNew={clearModelSetup} onSetup={setupModel}
                 onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}
                 onRequestHostAccess={canRequestSetupAccess && setupProviderId ? () => {

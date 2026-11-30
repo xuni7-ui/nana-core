@@ -1664,13 +1664,14 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,native_secret_binding:true,
     durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind',
-    provider_runtime_configuration:scenario==='host-blocked'};
+    provider_runtime_configuration:scenario==='host-blocked',provider_candidate_readiness:scenario==='preflight'};
   const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0,catalogReads=0;
   let hostAuthorized=false,runtimeWrites=0;
+  let preflightReady=false,preflights=0;
   const commands:Record<string,unknown>[]=[];
   await page.addInitScript(({subject,loseBind})=>{
     const w=window as unknown as Record<string,any>;
@@ -1688,6 +1689,7 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked'] as c
         const path=op==='bootstrap'?'bootstrap':op==='view'?'views/'+options.data.page:
           op==='providers.credentials'?'providers/credentials':op==='providers.command'?'providers/commands':
           op==='providers.models'?'providers/models?'+new URLSearchParams(options.data).toString():
+          op==='providers.candidate-readiness'?'providers/candidate-readiness?'+new URLSearchParams(options.data).toString():
           op==='providers.runtime'||op==='providers.runtime.status'?'providers/runtime':'';
         if(!path)throw new Error('CAPABILITY_UNAVAILABLE');
         const response=await fetch('/api/nana-space/v2/'+path,op==='providers.command'||op==='providers.runtime'
@@ -1698,6 +1700,19 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked'] as c
   },{subject:SUBJECT,loseBind:scenario==='lost-bind'});
   await page.route('**/synthetic-bind',route=>{
     binds++;return route.fulfill({status:200,json:envelope(state,{state:'BOUND_IN_HOST_VAULT'})});
+  });
+  await page.route(`**${API}providers/candidate-readiness?*`,route=>{
+    preflights++;
+    const query=new URL(route.request().url()).searchParams;
+    const candidate={provider_profile_id:saved.providers.at(-1)!.provider_profile_id,
+      model_profile_id:saved.models.at(-1)!.model_profile_id,configuration_revision:revision};
+    expect(query.get('provider_profile_id')).toBe(candidate.provider_profile_id);
+    expect(query.get('model_profile_id')).toBe(candidate.model_profile_id);
+    expect(query.get('configuration_revision')).toBe(String(revision));
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
+    return route.fulfill({status:200,json:envelope(state,{candidate,configuration_revision:revision,
+      network_calls:0,dispatch_happened:false,state:preflightReady?'READY_LOCAL_GATES':'PROVIDER_DAILY_BUDGET',
+      ...(preflightReady?{route:{...candidate,config_revision:revision,selection:'EXACT_MODEL'}}:{})})});
   });
   await page.route(`**${API}providers/models?*`,route=>{
     catalogReads++;
@@ -1766,7 +1781,21 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked'] as c
     await setup.getByRole('button',{name:'检查模型目录连接',exact:true}).click();
     await expect(setup.getByRole('status')).toContainText('目录连接成功');
   }
-  if(scenario==='catalog'||scenario==='host-blocked'){
+  if(scenario==='preflight'){
+    await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
+    await setup.getByRole('button',{name:'保存候选并预检',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('当前默认模型保持不变');
+    expect(preflights).toBe(1);
+    preflightReady=true;
+    await setup.getByRole('button',{name:'重新预检候选',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('真实生成仍待确认');
+    expect(preflights).toBe(2);
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
+    await setup.getByRole('button',{name:'设为默认对话模型',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('模型和路由已保存');
+    expect(preflights).toBe(3);
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+  }else if(scenario==='catalog'||scenario==='host-blocked'){
     await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
     await setup.getByRole('button',{name:'保存并设为对话模型',exact:true}).click();
     await expect(setup).toContainText('模型和路由已保存');

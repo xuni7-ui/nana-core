@@ -2,7 +2,7 @@ import { useState } from "react";
 import { newProviderDraft, modelSetupPresets, type ProviderDraft } from "../../data/provider-center";
 import type { ModelCatalogPage } from "../../data/model-catalog";
 
-export type ModelSetupPhase = "NEW" | "CHOOSE_MODEL" | "RESUME" | "VERIFY" | "SAVED" | "BINDING_UNKNOWN";
+export type ModelSetupPhase = "NEW" | "CHOOSE_MODEL" | "REVIEW_MODEL" | "RESUME" | "VERIFY" | "SAVED" | "BINDING_UNKNOWN";
 
 interface Props {
   disabled: boolean;
@@ -16,18 +16,21 @@ interface Props {
   catalogWaitSeconds?: number;
   catalog?: ModelCatalogPage;
   onRequestHostAccess?: () => void;
+  checkBeforeActivation?: boolean;
+  candidateReady?: boolean;
 }
 
 export function ModelSetup({
   disabled, canBindCredential = false, phase = "NEW", savedDraft, onNew,
   onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0, catalog, onRequestHostAccess,
+  checkBeforeActivation = false, candidateReady = false,
 }: Props) {
   const [draft, setDraft] = useState<ProviderDraft>(() => savedDraft ?? newProviderDraft("deepseek"));
   const [status, setStatus] = useState("");
   const preset = modelSetupPresets.find((item) => item.id === draft.preset);
   const locked = disabled || phase !== "NEW";
   const choosing = phase === "CHOOSE_MODEL";
-  const showModel = choosing || !canBindCredential || phase === "SAVED";
+  const showModel = choosing || !canBindCredential || phase === "SAVED" || phase === "REVIEW_MODEL";
   const modelId = draft.modelId.trim();
   const availableInCatalog = catalog?.models.includes(modelId) === true;
   const address = (
@@ -40,7 +43,10 @@ export function ModelSetup({
   );
   const submitLabels: Record<ModelSetupPhase, string> = {
     NEW: canBindCredential ? "继续，绑定 API Key" : "保存模型配置",
-    CHOOSE_MODEL: availableInCatalog ? "保存并设为对话模型" : "保存模型，保留当前默认",
+    CHOOSE_MODEL: availableInCatalog
+      ? checkBeforeActivation ? "保存候选并预检" : "保存并设为对话模型"
+      : "保存模型，保留当前默认",
+    REVIEW_MODEL: candidateReady ? "设为默认对话模型" : "重新预检候选",
     RESUME: "继续配置",
     VERIFY: "核验并继续配置",
     BINDING_UNKNOWN: "核验现有凭据并继续",
@@ -122,7 +128,7 @@ export function ModelSetup({
             {catalogWaitSeconds > 0 ? `${catalogWaitSeconds} 秒后可再次检查` : "检查模型目录连接"}
           </button>
         )}
-        {(phase === "SAVED" || phase === "RESUME") && onNew && (
+        {(phase === "SAVED" || phase === "RESUME" || phase === "REVIEW_MODEL") && onNew && (
           <button type="button" className="v3-button" disabled={disabled} onClick={onNew}>新建另一组配置</button>
         )}
       </div>
