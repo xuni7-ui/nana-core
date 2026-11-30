@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 384,
-  "as_of_us": 1795985707492458,
+  "revision": 385,
+  "as_of_us": 1796003531026197,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原D在计入额度前排除已安排的承诺、项目和交流方法。同主体重开后65条与33条场景补齐，无重排或新增SELF调用。72相关通过。",
     "原D先筛到期、周期或阻塞资格再限额，正常Runtime恢复三种受挤占调度，同主体重开无重复。47相关与3日历复验。",
     "明确无效保存日期直接澄清，不扩大原笔记范围。上一安装两个反例、后继39相关通过。",
     "f6496ac8受控联合包独立解出并执行手册，兼容双槽、复用Web及Android签名；原Core7、HTTP4、带Pillow的同源侧车39通过。",
     "普通对话直接投影原有效承诺/项目链接，无关经历正文24至0，撤回保留；79相关与1撤回补证。",
     "单一明确保存日期先限定原笔记范围，原C与G按同日期选择，撤回后不借同名次日笔记作答。63相关通过。",
     "453e0cc4同源便携Core离线安装及预检，旧7ec解码不兼容时拒选，实际3f6双槽回退并返回保留身份和待处理项。38相关及2项独立安装测试通过。",
-    "036b541c同源便携Core 313文件独立离线安装及预检；反馈闭环、独立学习、撤回和跨端摘要8项从安装槽通过。",
-    "新留存对话按实际表达来源接受反馈，原C自然呼应可撤回；跨端仅用批准摘要，保存的原话按收件会话投影。160相关、13接口及旧安装回读通过。"
+    "036b541c同源便携Core 313文件独立离线安装及预检；反馈闭环、独立学习、撤回和跨端摘要8项从安装槽通过。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,14 +33,14 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/unallocated-attention-20261130/README.md",
     "docs/nana_next_experience/evidence/scheduled-attention-eligibility-20261129/README.md",
     "docs/nana_next_experience/evidence/integrated-f6496ac8-20261129/README.md",
     "docs/nana_next_experience/evidence/dated-note-recall-20261129/README.md",
     "docs/nana_next_experience/evidence/pending-method-rollback-20261129/README.md",
     "docs/nana_next_experience/evidence/feedback-continuity-20261129/README.md",
     "docs/nana_next_experience/evidence/sourced-dialogue-recall-20261129/README.md",
-    "docs/nana_next_experience/evidence/recall-visibility-probe-20261129/README.md",
-    "docs/nana_next_experience/evidence/bound-media-context-20261129/README.md"
+    "docs/nana_next_experience/evidence/recall-visibility-probe-20261129/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
