@@ -74,6 +74,62 @@ def test_background_checks_are_not_displaced_by_undated_commitments_or_unblocked
         assert not reopened.store.all('actions')
 
 
+@pytest.mark.parametrize("kind", ["deadline", "calendar", "project"])
+def test_existing_schedules_leave_attention_slots_for_later_sources(subject, kind):
+    from nana_core.continuity.commitments import CommitmentCandidate
+    from nana_core.continuity.projects import ProjectContent, ProjectService
+    from nana_core.presence.fixtures import memory
+
+    path, clock = subject.store.path, subject.clock
+    subject.store.close()
+    subject.store.close = lambda: None
+    config = RuntimeConfig(schema_target=9, scopes=("lab",), entity_id="person-a")
+
+    def scheduled(runtime):
+        result = {}
+        for row in runtime.store.all("runtime_schedules"):
+            payload = json.loads(row["template_json"])
+            cause = payload.get("event", payload)["causes"][0]
+            if cause["kind"] in {"COMMITMENT", "PROJECT"}:
+                result[cause["reference_id"]] = row["schedule_id"]
+        return result
+
+    with NanaRuntime(path, config, clock=clock) as runtime:
+        source = memory(runtime, "scheduling-cap", "Synthetic support for the checks")
+        promises = CommitmentService(runtime.store, runtime.authority)
+        projects = ProjectService(runtime.store, runtime.authority)
+        source_ids = []
+        for index in range(65):
+            if kind == "project":
+                item = f"synthetic-blocked-{index}"
+                projects.save(project_id=item, entity_id="person-a", scope="lab",
+                              content=ProjectContent(goal="Synthetic goal", current_state="Started",
+                                                     blockers=("Waiting on evidence",)),
+                              source_memory_ids=(source,), expected_revision=0, authority=runtime.authority)
+            else:
+                timing = ({"recurrence": RecurrenceSpec(timezone="UTC", hour=1, minute=0)}
+                          if kind == "calendar" else {"due_at_us": runtime.clock.utc_now_us() + HOUR})
+                item = promises.propose(CommitmentCandidate(entity_id="person-a", scope="lab",
+                            description=f"Synthetic {kind} {index}", support_memory_ids=(source,), **timing))
+                promises.transition(item, "ADOPTED", expected_revision=1, authority=runtime.authority)
+            source_ids.append(item)
+
+        runtime.refresh_attention()
+        runtime.step()
+        first = scheduled(runtime)
+        assert len(first) == 64
+        identity = runtime.identity_id
+
+    with NanaRuntime(path, config, clock=clock) as reopened:
+        assert reopened.identity_id == identity
+        reopened.refresh_attention()
+        reopened.step()
+        second = scheduled(reopened)
+        assert set(second) == set(source_ids)
+        assert all(second[ref] == key for ref, key in first.items())
+        assert not reopened.store.all("actions")
+
+
 def test_positive_request_propose_not_adopt_and_negotiate(subject):
  r=subject
  recurrence=RecurrenceSpec(timezone='UTC',hour=23,minute=0)

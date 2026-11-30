@@ -138,6 +138,54 @@ def test_initial_method_selection_is_read_only_scoped_indexed_and_rejects_replac
         assert len(requests)==calls==84 and store.snapshot()==snapshot and store.db.total_changes==writes
 
 
+def test_scheduled_methods_leave_room_for_another_retained_conversation(tmp_path):
+    home = tmp_path / 'home'
+    initialize(home)
+    clock = VirtualClock()
+    config = load_config(home)
+    update_config(home, config.model_copy(update={
+        'revision': config.revision + 1, 'provider_calls_per_day': 128,
+        'provider_calls_per_hour': 128, 'per_provider_calls_per_day': 128,
+        'provider_context_tokens': 32768, 'provider_background_cognition': True,
+    }), expected_revision=config.revision)
+
+    def schedules(app):
+        return {row['dedupe_key']: row['schedule_id']
+                for row in app.runtime.store.all('runtime_schedules')
+                if row['dedupe_key'].startswith('communication-method.')}
+
+    def meaning(_request):
+        return {'communication_proposal': {'approach': 'LISTEN', 'detail': 'BRIEF',
+                'follow_up': 'NONE', 'strategy_duration_seconds': 3600}}
+
+    with relay(home, 'VENT', meaning_builder=meaning, renderer=wording, context_limit=65536) as (router, requests):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for index in range(33):
+                app.chat('SYNTHETIC a distinct retained conversation', topic=f'method-{index}',
+                         privacy='PERSONAL', retain_shared_life=True, message_id=f'method-{index}')
+            identity = app.runtime.identity_id
+
+        clock.advance(601 * SECOND)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            assert app.runtime.identity_id == identity
+            app.pause(False)
+            app.runtime.refresh_attention()
+            app.runtime._watch_sources()
+            first = schedules(app)
+            assert len(first) == 32
+
+        with LifeApplication(home, clock=clock, router=router) as app:
+            assert app.runtime.identity_id == identity
+            app.pause(False)
+            app.runtime.refresh_attention()
+            app.runtime._watch_sources()
+            second = schedules(app)
+            assert len(second) == 33
+            assert all(second[key] == schedule_id for key, schedule_id in first.items())
+            assert len(requests) == 66 and all(request['cognitive_role'] != 'SELF' for request in requests)
+
+
 @pytest.mark.parametrize('ablated',[False,True])
 def test_initial_c_reuses_only_the_bound_interpretation_as_a_historical_hint(tmp_path,monkeypatch,ablated):
     from nana_core.continuity.subject import context_fit

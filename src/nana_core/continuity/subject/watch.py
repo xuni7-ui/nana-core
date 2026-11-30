@@ -34,6 +34,12 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
     result=[];growth_results=[]
     privacy_slots=','.join('?' for _ in loop.privacy_classes) or 'NULL'
     has_schedules='runtime_schedules' in getattr(store,'keys',{})
+
+    def schedule_pending(key):
+        return not has_schedules or not store.db.execute(
+            "SELECT 1 FROM runtime_schedules WHERE dedupe_key=?", (key,),
+        ).fetchone()
+
     for scope in loop.scopes:
         from .growth_life import opportunities,availability
         recipient,recipient_refs=availability(store,entity_id,scope=scope,privacy_classes=loop.privacy_classes)
@@ -77,41 +83,56 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
             marks=','.join('?' for _ in loop.privacy_classes)
             query="SELECT record_id FROM continuity_records WHERE scope=? AND record_kind='INTENTION' AND target_id GLOB 'communication-strategy.*' AND lifecycle='ACTIVE' AND created_at_us>? AND privacy_class IN ("+marks+") ORDER BY created_at_us DESC,record_id"
             for head in store.db.execute(query,(scope,floor,*loop.privacy_classes)):
+                key = 'communication-method.' + head['record_id']
+                if not schedule_pending(key):
+                    continue
                 method=method_consideration(store,head['record_id'],scope=scope,entity_id=entity_id,privacy_classes=loop.privacy_classes)
                 if method is None or not method['memory_ids'] or len(method['memory_ids'])>32:continue
-                result.append(AttentionOpportunity(key='communication-method.'+head['record_id'],source_kind='MEMORY',source_id=method['input_memory_id'],
+                result.append(AttentionOpportunity(key=key,source_kind='MEMORY',source_id=method['input_memory_id'],
                     scope=scope,entity_id=entity_id,due_at_us=max(method['strategy']['created_at_us']+quiet_window_us,quiet_since_us+quiet_window_us),
                     memory_ids=method['memory_ids'],event_type='SELF_EVENT',wake_trigger='SELF_TRIGGER',task_class='interaction.method.consider',
                     communication_method_record_id=head['record_id']))
                 method_count+=1
                 if method_count==32:break
         # Only a due time, recurrence or blocker can generate these checks.
-        # Qualify those lanes before capping the active history.
+        # A previously enrolled revision must also leave room for a new one.
         timing = "c.due_at_us IS NOT NULL"
-        if store.schema_target >= 9:
-            timing += " OR json_type(CAST(a.payload AS TEXT),'$.recurrence')='object'"
+        recurrence = ("json_type(CAST(a.payload AS TEXT),'$.recurrence')='object'"
+                      if store.schema_target >= 9 else "0")
+        voluntary = ("json_type(CAST(a.payload AS TEXT),'$.voluntary')='object'"
+                     if store.schema_target >= 10 else "0")
         commitments = store.db.execute(
-            "SELECT c.* FROM commitments c JOIN continuity_records r ON r.record_id=c.record_id "
+            f"SELECT c.*, ({recurrence}) AS has_recurrence, ({voluntary}) AS has_voluntary "
+            "FROM commitments c JOIN continuity_records r ON r.record_id=c.record_id "
             "LEFT JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
             "WHERE c.scope=? AND r.scope=c.scope AND r.lifecycle='ACTIVE' AND c.state IN ('ADOPTED','ACTIVE') "
-            f"AND r.privacy_class IN ({privacy_slots}) AND ({timing}) "
-            "ORDER BY c.due_at_us,c.updated_at_us,c.rowid LIMIT 64", (scope,*loop.privacy_classes),
+            f"AND r.privacy_class IN ({privacy_slots}) AND ({timing} OR {recurrence}) "
+            "ORDER BY c.due_at_us,c.updated_at_us,c.rowid", (scope,*loop.privacy_classes),
         )
+        start = len(result)
         for row in commitments:
+            if len(result) - start >= 64:
+                break
+            revision_key = digest([row['commitment_id'],row['revision']])
+            calendar_key = 'calendar-' + revision_key
+            check_calendar = row['has_recurrence'] and schedule_pending(calendar_key)
+            key = 'commitment-' + revision_key
+            due_at = row['due_at_us']
+            check_deadline = due_at is not None and schedule_pending(key)
+            revisit_deferral = due_at is not None and now_us >= due_at and row['has_voluntary']
+            if not (check_calendar or check_deadline or revisit_deferral):
+                continue
             if not loop.visible(row['record_id'],scope):continue
             body=records.read(row['record_id'])['payload'] if store.schema_target>=9 else {}
-            if body.get('recurrence'):
+            if check_calendar:
                 from ...storage import canonical
                 calendar=RecurrenceSpec.model_validate_json(canonical(body['recurrence']))
-                result.append(AttentionOpportunity(key='calendar-'+digest([row['commitment_id'],row['revision']]),source_kind='COMMITMENT',source_id=row['commitment_id'],source_revision=row['revision'],
+                result.append(AttentionOpportunity(key=calendar_key,source_kind='COMMITMENT',source_id=row['commitment_id'],source_revision=row['revision'],
                     scope=scope,entity_id=entity_id,due_at_us=calendar.next_after(row['updated_at_us']),memory_ids=records.support(row['record_id']),event_type='GOAL_EVENT',wake_trigger='GOAL_TRIGGER',priority=2,
                     task_class='commitment.calendar_check',calendar=calendar,commitment_check_id=row['commitment_id']))
-            if row['due_at_us'] is not None:
+            if (check_deadline or revisit_deferral) and len(result) - start < 64:
                 terms=body.get('voluntary') if store.schema_target>=10 else None
-                revision_key=digest([row['commitment_id'],row['revision']])
-                key='commitment-'+revision_key
-                due_at=row['due_at_us']
-                if terms and now_us>=due_at:
+                if revisit_deferral:
                     from ..relational.accommodation import deferred_review
                     from ..relational.projections import social_capacity_available
                     postponed=deferred_review(store,row,privacy_classes=loop.privacy_classes)
@@ -124,6 +145,9 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
                         else:
                             key='commitment-expiry-'+revision_key
                             due_at=terms['end_us']
+                        check_deadline = schedule_pending(key)
+                if not check_deadline:
+                    continue
                 result.append(AttentionOpportunity(key=key,
                     source_kind='COMMITMENT',source_id=row['commitment_id'],source_revision=row['revision'],scope=scope,entity_id=row['entity_id'] if terms else entity_id,
                     task_class='relational.accommodation.review' if terms else None,commitment_check_id=row['commitment_id'] if terms else None,
@@ -133,13 +157,19 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
             "JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
             "WHERE p.scope=? AND r.scope=p.scope AND r.lifecycle='ACTIVE' AND p.state='ACTIVE' "
             f"AND r.privacy_class IN ({privacy_slots}) AND json_array_length(CAST(a.payload AS TEXT),'$.blockers')>0 "
-            "ORDER BY p.updated_at_us DESC,p.rowid LIMIT 64", (scope,*loop.privacy_classes),
+            "ORDER BY p.updated_at_us DESC,p.rowid", (scope,*loop.privacy_classes),
         )
+        start = len(result)
         for row in projects:
+            if len(result) - start >= 64:
+                break
+            key = 'project-' + digest([row['project_id'],row['revision']])
+            if not schedule_pending(key):
+                continue
             if not loop.visible(row['record_id'],scope):continue
             payload=records.read(row['record_id'])['payload']
             if not payload.get('blockers'):continue
-            result.append(AttentionOpportunity(key='project-'+digest([row['project_id'],row['revision']]),source_kind='PROJECT',source_id=row['project_id'],source_revision=row['revision'],
+            result.append(AttentionOpportunity(key=key,source_kind='PROJECT',source_id=row['project_id'],source_revision=row['revision'],
                 scope=scope,entity_id=entity_id,due_at_us=max(row['updated_at_us']+quiet_window_us,quiet_since_us+quiet_window_us),
                 memory_ids=records.support(row['record_id']),event_type='PROJECT_EVENT',wake_trigger='GOAL_TRIGGER',priority=2))
         unreflected=("SELECT e.* FROM experiences e JOIN continuity_records r ON r.record_id=e.record_id "
@@ -194,5 +224,5 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
                 task_class=row['task_class'],reflection_experience_id=row['experience_id'],priority=2))
     available=(*result,*growth_results)
     if has_schedules:
-        available=[item for item in available if not store.db.execute('SELECT 1 FROM runtime_schedules WHERE dedupe_key=?',(item.key,)).fetchone()]
+        available=[item for item in available if schedule_pending(item.key)]
     return tuple(available[:64])
