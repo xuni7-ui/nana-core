@@ -57,8 +57,15 @@ def test_unanswered_sequence_has_individual_c_and_one_source_bound_reply(tmp_pat
         assert not app.runtime.store.db.execute("SELECT 1 FROM artifacts WHERE instr(CAST(payload AS TEXT),'SYNTHETIC part')>0").fetchone()
 
 
-@pytest.mark.parametrize('explicit_override',[False,True])
-def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,explicit_override):
+@pytest.mark.parametrize(('followups','expected'),[
+    (('Just the ORION note, please.',),'yesterday'),
+    (('What ORION note did I save today?',),'today'),
+    (('Not yesterday, today.',),'today'),
+    (('今天，不是昨天。',),'today'),
+    (('Actually, today.','Just the ORION note, please.'),'today'),
+    (('Not yesterday.',),'unclear'),
+])
+def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,followups,expected):
     from datetime import datetime, timezone
     from nana_core.life.surfaces import SurfaceBinding
     from nana_core.life.config import load_config, update_config
@@ -94,23 +101,24 @@ def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,
                        request_id='sequence.note.later')['memory_id']
         subject_id = app.runtime.identity_id
         request = sequence()
-        request['observations'] = request['observations'][:2]
-        request['observations'][0]['text'] = 'What did I save yesterday?'
-        request['observations'][1]['text'] = ('What ORION note did I save today?' if explicit_override
-                                             else 'Just the ORION note, please.')
+        texts = ('What did I save yesterday?',*followups)
+        request['observations'] = request['observations'][:len(texts)]
+        for item,text in zip(request['observations'],texts,strict=True):
+            item['text'] = text
         result = dispatch(app,request)
         assert result['coalesced'] and result['results'][0]['render_state']=='DEFERRED_TO_CONTINUATION'
         reply = result['results'][-1]
-        assert reply['judgment'] == 'WATCH'
-        assert [note['memory_id'] for note in supplied_notes(calls[-1])] == [current if explicit_override else wanted]
+        assert reply['judgment'] == ('ASK' if expected=='unclear' else 'WATCH')
+        expected_notes = {'today':[current],'yesterday':[wanted],'unclear':[]}
+        assert [note['memory_id'] for note in supplied_notes(calls[-1])] == expected_notes[expected]
         assert calls[-1]['role_input']['dialogue']['communication_purpose']['respond_to_memory_ids'] == [
             row['message_memory_id'] for row in result['results']]
 
         later = dispatch(app,{'operation':'surface','observation':{
             'binding_id':'nana.space','event_id':'separate-note-question','thread_id':'same-recipient',
-            'text':'What did I save about ORION?','privacy_class':'PROJECT'}})
+            'text':'Today.','privacy_class':'PROJECT'}})
         assert later['judgment'] == 'ASK'
-        assert [call['cognitive_role'] for call in calls] == ['INTERPRET','INTERPRET','SOCIAL','INTERPRET','SOCIAL']
+        assert [call['cognitive_role'] for call in calls] == ['INTERPRET']*len(texts)+['SOCIAL','INTERPRET','SOCIAL']
         assert app.runtime.identity_id == subject_id
         assert not app.runtime.store.all('actions')
 
