@@ -442,7 +442,8 @@ class MemoryService:
         self._fresh()
         if (
             type(terms) is not tuple
-            or not 1 <= len(terms) <= 8
+            or len(terms) > 8
+            or (not terms and event_window_us is None)
             or any(type(t) is not str or not 2 <= len(t) <= 64 for t in terms)
             or type(limit) is not int
             or not 1 <= limit <= 4
@@ -458,7 +459,7 @@ class MemoryService:
                 raise CoreError("INVALID_NOTE_RECALL_QUERY")
             where += " AND m.event_time_us>=? AND m.event_time_us<?"
             args.extend(event_window_us)
-        match = " OR ".join("instr(lower(CAST(a.payload AS TEXT)),lower(?))>0" for _ in terms)
+        match = " OR ".join("instr(lower(CAST(a.payload AS TEXT)),lower(?))>0" for _ in terms) or "1"
         deadline = time.monotonic() + timeout_ms / 1000
         db = self.store.db
         if db.in_transaction:
@@ -476,7 +477,7 @@ class MemoryService:
         # Two-codepoint queries reuse prefix grams plus one payload end key.
         # Missing/legacy cache entries retain exact scanning, never false absence.
         grams=tuple(dict.fromkeys(NOTE_GRAM_PREFIX+t.casefold()[:3] for t in terms))
-        accelerated=bool(term_index and all(len(t.casefold())>=3 for t in terms))
+        accelerated=bool(terms and term_index and all(len(t.casefold())>=3 for t in terms))
         short=bool(term_index and any(len(t.casefold())==2 for t in terms) and all(len(t.casefold())>=2 for t in terms))
         coverage=db.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name='memory_note_gram_coverage'").fetchone()
         if coverage and coverage[0]!=REBUILDABLE_LOOKUP_INDEXES['memory_note_gram_coverage']:

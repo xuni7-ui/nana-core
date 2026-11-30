@@ -228,6 +228,40 @@ def test_explicit_recording_range_binds_original_c_to_both_local_dates(tmp_path,
         assert len(calls) == 6 and not app.runtime.store.all("actions")
 
 
+def test_explicit_date_can_supply_recall_scope_without_inventing_keywords(tmp_path):
+    from datetime import datetime, timezone
+    from nana_core.continuity.records import RecordService
+
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    start = datetime(2026, 11, 14, 23, 59, 59, tzinfo=timezone.utc)
+    clock = VirtualClock(int(start.timestamp()) * 1_000_000)
+    with (relay(home, "CHAT", renderer=render_from_supplied_sources, context_limit=32768,
+                meaning_builder=lambda _: {"recall_saved_note": True}) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        inside = save(app, text="SYNTHETIC plan with no keyword in the question.", privacy="PROJECT",
+                      request_id="date-only.inside")["memory_id"]
+        clock.advance(2_000_000)
+        outside = save(app, text="SYNTHETIC next date other plan.", privacy="PROJECT",
+                       request_id="date-only.outside")["memory_id"]
+        records = RecordService(app.runtime.store)
+
+        question = "What did I save on 2026-11-14?"
+        chosen = app.chat(question, topic="date-only", message_id="date-only.question", privacy="PROJECT")
+        assert chosen["judgment"] == "WATCH"
+        assert {inside, outside}.intersection(records.support(chosen["cycle_record_id"])) == {inside}
+        assert [row["memory_id"] for row in supplied_notes(calls[-1])] == [inside]
+
+        no_scope = app.chat("What did I save?", topic="no-scope", message_id="date-only.unscoped", privacy="PROJECT")
+        assert no_scope["judgment"] == "ASK" and not supplied_notes(calls[-1])
+        app.forget(inside)
+        withdrawn = app.chat(question, topic="date-only", message_id="date-only.withdrawn", privacy="PROJECT")
+        assert withdrawn["judgment"] == "ASK" and not supplied_notes(calls[-1])
+        assert outside not in records.support(withdrawn["cycle_record_id"])
+        assert len(calls) == 6
+
+
 @pytest.mark.parametrize(
     "term,statement,correction",
     [

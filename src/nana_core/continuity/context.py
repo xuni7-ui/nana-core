@@ -240,7 +240,7 @@ def self_frame(store, authority, *, entity_id, scopes, privacy_classes, capabili
 
 
 def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, event_window_us=None):
-    if not terms:
+    if not terms and event_window_us is None:
         return [], (), None
     if event_window_us == (0, 0):
         return [], (), 'NOTE_RECALL_INVALID_RECORDING_DATE'
@@ -248,7 +248,7 @@ def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, e
         notes = MemoryService(store).literal_notes(entity_ids=(entity_id,), scopes=scopes,
                                                    privacy_classes=privacy, terms=terms,
                                                    event_window_us=event_window_us)
-        if not notes and 'PROJECT' in privacy:
+        if not notes and terms and 'PROJECT' in privacy:
             from .retrieval_growth import recall_with_qualified_method
             notes, lesson_refs = recall_with_qualified_method(
                 store, authority, entity_id, scopes, privacy, terms, event_window_us=event_window_us)
@@ -311,7 +311,7 @@ class ContextAssembler:
         note_terms=tuple(t for t in request.query_terms if 2<=len(t)<=64)[:8]
         if saved_note_selection is not None and (not pinned_only or source_only or conversation_topic is None):
             raise CoreError('DIALOGUE_NOTE_SELECTION_ROLE_REQUIRED')
-        if pinned_only and conversation_topic is not None and note_terms:
+        if pinned_only and conversation_topic is not None and (note_terms or saved_note_selection is not None):
             if saved_note_selection is None:
                 notes, note_strategy_refs, recall_gap = search_saved_notes(
                     self.store, self.authority, relationship_entity, request.scopes, privacy, note_terms)
