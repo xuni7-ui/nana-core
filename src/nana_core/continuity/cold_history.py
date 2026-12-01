@@ -51,6 +51,16 @@ def _same_body_binding(snapshot, current):
     return dict(snapshot,confidence=current['confidence'],updated_at_us=current['updated_at_us']) == current
 
 
+def _check_artifacts(db):
+    # A valid SQLite file can still contain a wrong body or a nonempty erasure
+    # marker. Stream the original checksums without loading the whole archive.
+    for checksum, payload, completeness in db.execute('SELECT sha256,payload,completeness FROM artifacts'):
+        valid = (isinstance(payload, bytes) and digest(payload)==checksum
+                 if completeness=='COMPLETE' else payload is None and checksum=='')
+        if not valid:
+            raise CoreError('COLD_HISTORY_ARTIFACT_INTEGRITY')
+
+
 def _check_dependencies(db):
     """SQLite FK checks do not cover polymorphic source IDs."""
     for table,kind,parent,key in (
@@ -102,6 +112,7 @@ class ColdHistoryService:
             if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok' or db.execute('PRAGMA foreign_key_check').fetchone():
                 raise CoreError('COLD_HISTORY_INTEGRITY')
             _check_dependencies(db)
+            _check_artifacts(db)
             cutoff=db.execute('SELECT max(seq) FROM events').fetchone()[0]
             last=db.execute('SELECT event_id,data_json FROM events WHERE seq=?',(cutoff,)).fetchone()
             identity=db.execute('SELECT identity_id FROM identities').fetchone()[0]

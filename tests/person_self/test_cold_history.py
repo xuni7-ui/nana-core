@@ -146,6 +146,42 @@ def test_cross_snapshot_sources_and_withdrawal_stay_linked(app,tmp_path):
         with pytest.raises(CoreError,match='SOURCE_UNAVAILABLE'):view.memory(source_id)
 
 
+@pytest.mark.parametrize('payload,completeness',[
+    (b'SYNTHETIC bytes with the old digest','COMPLETE'),
+    (None,'COMPLETE'),
+    (b'SYNTHETIC rejected tombstone body','UNAVAILABLE'),
+])
+def test_snapshot_refuses_inconsistent_artifacts_before_sealing(app,tmp_path,payload,completeness):
+    mid=source(app,'bad-archive-artifact','SYNTHETIC original archive bytes')
+    store,authority=app.runtime.store,app.runtime.authority
+    artifact=store.one('memories',mid)['payload_artifact_id']
+    store.db.execute('UPDATE artifacts SET payload=?,completeness=? WHERE artifact_id=?',
+                     (payload,completeness,artifact))
+    assert store.db.execute('PRAGMA quick_check').fetchone()[0]=='ok'
+    assert not store.db.execute('PRAGMA foreign_key_check').fetchone()
+    dest=tmp_path/'bad-artifact'/'history.sqlite'
+    with pytest.raises(CoreError,match='COLD_HISTORY_ARTIFACT_INTEGRITY'):
+        ColdHistoryService(store,authority).create(dest,authority=authority)
+    assert not dest.with_name(dest.name+'.cold.json').exists()
+
+
+def test_snapshot_can_seal_after_a_legitimate_source_withdrawal(app,tmp_path):
+    withdrawn=source(app,'erased-before-sealing','SYNTHETIC erased material')
+    retained=source(app,'retained-before-sealing','SYNTHETIC independently retained material')
+    app.forget(withdrawn)
+    store,authority=app.runtime.store,app.runtime.authority
+    service=ColdHistoryService(store,authority)
+    sealed=service.create(tmp_path/'cold'/'after-withdrawal.sqlite',authority=authority)
+    with closing(sqlite3.connect(sealed['path'])) as db:
+        artifact=store.one('memories',withdrawn)['payload_artifact_id']
+        assert db.execute('SELECT sha256,payload,completeness FROM artifacts WHERE artifact_id=?',
+                          (artifact,)).fetchone()==('',None,'UNAVAILABLE')
+    view=service.open(sealed['path'],scopes=('project-work',),privacy_classes=('PROJECT',),entity_ids=('project-user',))
+    assert view.memory(retained)['text']=='SYNTHETIC independently retained material'
+    with pytest.raises(CoreError,match='COLD_HISTORY_SOURCE_UNAVAILABLE'):
+        view.memory(withdrawn)
+
+
 @pytest.mark.parametrize('table,parent_kind', [('memory_dependencies','MEMORY'),('record_dependencies','RECORD')])
 def test_snapshot_refuses_polymorphic_dangling_sources_even_when_sqlite_fk_passes(app,tmp_path,table,parent_kind):
     from uuid import uuid4
