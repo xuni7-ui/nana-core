@@ -7,6 +7,7 @@ be recreated, never silently resealed or read as current facts.
 """
 import fcntl
 import hashlib
+from itertools import zip_longest
 import json
 import os
 from pathlib import Path
@@ -49,6 +50,20 @@ def _same_body_binding(snapshot, current):
     # Confidence is assessed in the live Store. Its timestamp and value can
     # change while the archived body, provenance and read scope stay fixed.
     return dict(snapshot,confidence=current['confidence'],updated_at_us=current['updated_at_us']) == current
+
+
+def _check_artifacts(snapshot, live):
+    # The archive's checksum alone cannot bind its bytes to the live source.
+    archived = snapshot.execute('SELECT artifact_id,sha256,completeness,payload FROM artifacts ORDER BY artifact_id')
+    originals = live.execute('SELECT artifact_id,sha256,completeness FROM artifacts ORDER BY artifact_id')
+    for copy, original in zip_longest(archived, originals):
+        if copy is None or original is None or copy[:3] != tuple(original):
+            raise CoreError('COLD_HISTORY_ARTIFACT_SOURCE_MISMATCH')
+        _, checksum, completeness, payload = copy
+        valid = (isinstance(payload, bytes) and digest(payload)==checksum
+                 if completeness=='COMPLETE' else payload is None and checksum=='')
+        if not valid:
+            raise CoreError('COLD_HISTORY_ARTIFACT_INTEGRITY')
 
 
 def _check_dependencies(db):
@@ -102,6 +117,7 @@ class ColdHistoryService:
             if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok' or db.execute('PRAGMA foreign_key_check').fetchone():
                 raise CoreError('COLD_HISTORY_INTEGRITY')
             _check_dependencies(db)
+            _check_artifacts(db,self.store.db)
             cutoff=db.execute('SELECT max(seq) FROM events').fetchone()[0]
             last=db.execute('SELECT event_id,data_json FROM events WHERE seq=?',(cutoff,)).fetchone()
             identity=db.execute('SELECT identity_id FROM identities').fetchone()[0]

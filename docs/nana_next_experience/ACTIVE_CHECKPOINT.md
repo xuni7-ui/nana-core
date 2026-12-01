@@ -1,3 +1,23 @@
+## 当前 便携服务端网关与跨端来源复验 revision407
+
+固定bb1f8e63服务端安装槽通过12项网关、原owner与跨端来源复验。合成B站→手机HTTP同主体延续，跨级隔离和撤回生效。 重用同一313文件包。B接收新增服务端证据。下一依原09继续主库物理归档闭包、原S8/S10独立迁移与真实体验资格。 [证据](evidence/installed-gateway-continuity-20261201/README.md)
+
+## 当前 原 G 同项目按来源级别复用及固定 Core 安装 revision406
+
+原C选择同项目时，原G按来源的实际隐私级别复用作业。原PERSONAL完成后重启，PROJECT仍能独立完成，同级去重。39项相关、固定bb1f8e63离线安装20项。 同包复验冷档案来源绑定、撤回和负迁移。下一继续原S8/S10更广实际材料和主库物理归档原依赖闭包；真实Provider和多端真机资格按09。 [证据](evidence/learning-job-reuse-privacy-20261201/README.md)
+
+## 当前 冷副本与主库的正文来源绑定 revision405
+
+冷档案封存逐条对齐主库正文ID、摘要与完整状态。副本正文与摘要同改且SQLite检查通过时仍拒绝封存，保留主库正文。27项相关。 前一离线包为de8b55e8。下一存储缺口是物理驱逐后的位置绑定、跨档案依赖、撤回和恢复。 [证据](evidence/cold-live-artifact-binding-20261201/README.md)
+
+## 当前 便携备份低内存摘要与同源安装 revision404
+
+便携普通备份流式摘要，冷备份复用封存摘要。两种51 MB合成样本摘要一致，Python分配峰值约51→17 MB。37项相关、固定de8b55e8离线安装18项。 高收益范围限于备份摘要内存，单次冷备份样本耗时增加。下一存储缺口是主库物理驱逐、跨归档依赖及异机恢复。已有S10迁移与冷档案撤回同槽复验。 [证据](evidence/portable-backup-digest-20261201/README.md)
+
+## 当前 冷档案封存核对原正文与撤回标记 revision403
+
+冷档案新增封存前逐条校验原正文摘要与空撤回标记。三种SQLite结构检查不能发现的错误均拒绝封存，合法撤回后仍可封存。24项相关。 固定源码3fc6737c。 [证据](evidence/cold-artifact-integrity-20261201/README.md)
+
 ## 当前 原 C 按有效话题边界判断与同源安装 revision402
 
 话题期待先筛有效期，原C到期后只用当前边界，65条过期记录不能挤掉有效边界。源码69项。3adda033独立离线安装18项，含冷档案更正与S10。 Space 软件仍由 B。 [证据](evidence/topic-boundary-expiration-20261201/README.md)

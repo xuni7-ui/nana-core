@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 402,
-  "as_of_us": 1796122413081248,
+  "revision": 407,
+  "as_of_us": 1796142869885485,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "固定bb1f8e63服务端安装槽通过12项网关、原owner与跨端来源复验。合成B站→手机HTTP同主体延续，跨级隔离和撤回生效。",
+    "原C选择同项目时，原G按来源的实际隐私级别复用作业。原PERSONAL完成后重启，PROJECT仍能独立完成，同级去重。39项相关、固定bb1f8e63离线安装20项。",
+    "冷档案封存逐条对齐主库正文ID、摘要与完整状态。副本正文与摘要同改且SQLite检查通过时仍拒绝封存，保留主库正文。27项相关。",
+    "便携普通备份流式摘要，冷备份复用封存摘要。两种51 MB合成样本摘要一致，Python分配峰值约51→17 MB。37项相关、固定de8b55e8离线安装18项。",
+    "冷档案新增封存前逐条校验原正文摘要与空撤回标记。三种SQLite结构检查不能发现的错误均拒绝封存，合法撤回后仍可封存。24项相关。",
     "话题期待先筛有效期，原C到期后只用当前边界，65条过期记录不能挤掉有效边界。源码69项。3adda033独立离线安装18项，含冷档案更正与S10。",
     "同源冷档案正文可与主库最新可信度合用。正文、时间来源与权限按原绑定校验，更正后旧正文不可读。20项相关。",
-    "已开启冷档案视图遇未合并SQLite日志即拒读，合并后按原指纹核验。19项相关。固定41142d84独立离线安装11项，覆盖冷档案撤回及S10分类与迁移。",
-    "原G以当前作业分类同时约束已学提名策略和迁移反例。PROJECT走原提议器，PERSONAL仍可复用原策略并通过留出与迁移。61项相关。",
-    "ec2719c7安装槽原C关心在停机与虚拟14日后保持，撤回承诺来源后调整，独立项目保留。1项安装跨时复验。",
-    "关系投影先筛当前承诺和项目，原C保留有来源的关心，撤回后回应调整。36项相关。固定ec2719c7离线安装12项，含边界及三段学习恢复。",
-    "较早仍有效的关系边界在97条更新经历后继续参与原C判断。保留近期未解冲突，过期、隐私、明确撤回与擦除均复验。104项相关、最终4项定向。",
-    "原C已选检索学习但G未建作业时，重启优先恢复该配置。两次交接只建一个作业、只保留原C周期，原G独立评价通过。定向7项、相关24项。"
+    "已开启冷档案视图遇未合并SQLite日志即拒读，合并后按原指纹核验。19项相关。固定41142d84独立离线安装11项，覆盖冷档案撤回及S10分类与迁移。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,14 +33,14 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/installed-gateway-continuity-20261201/README.md",
+    "docs/nana_next_experience/evidence/learning-job-reuse-privacy-20261201/README.md",
+    "docs/nana_next_experience/evidence/cold-live-artifact-binding-20261201/README.md",
+    "docs/nana_next_experience/evidence/portable-backup-digest-20261201/README.md",
+    "docs/nana_next_experience/evidence/cold-artifact-integrity-20261201/README.md",
     "docs/nana_next_experience/evidence/topic-boundary-expiration-20261201/README.md",
     "docs/nana_next_experience/evidence/cold-live-confidence-20261201/README.md",
-    "docs/nana_next_experience/evidence/cold-journal-integrity-20261201/README.md",
-    "docs/nana_next_experience/evidence/meta-learning-job-privacy-20261201/README.md",
-    "docs/nana_next_experience/evidence/durable-agreements-core-install-20261130/README.md",
-    "docs/nana_next_experience/evidence/durable-relational-boundary-20261130/README.md",
-    "docs/nana_next_experience/evidence/chosen-note-study-recovery-20261130/README.md",
-    "docs/nana_next_experience/evidence/queued-note-study-recovery-20261130/README.md"
+    "docs/nana_next_experience/evidence/cold-journal-integrity-20261201/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->

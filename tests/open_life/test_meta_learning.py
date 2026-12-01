@@ -87,6 +87,50 @@ def test_meta_selection_stays_within_each_learning_jobs_privacy(tmp_path):
         assert not r.store.all('cognitive_requests') and not r.store.all('actions')
 
 
+def test_previous_learning_jobs_are_reused_only_within_the_same_privacy(tmp_path):
+    from nana_core.continuity.subject.opportunities import ConcernCue
+    from nana_core.presence.runtime import NanaRuntime
+
+    path = tmp_path / 'self.db'
+    spec = number_learning()
+
+    def learn(runtime, key, privacy):
+        cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP', topic_key=key,
+                         program_id=spec.learning_key, possible_behaviors=('LEARN',))
+        source = capture(runtime, key, cue.model_dump_json(), predicate='concern.' + key, privacy=privacy)
+        send(runtime, key, (source,), privacy_class=privacy)
+        cycle = runtime.step()['cycle']
+        assert cycle.proposed_program_id == spec.learning_key and cycle.intention.behavior == 'LEARN'
+        runtime.drain(24)
+
+    def jobs(runtime):
+        return runtime.store.db.execute(
+            "SELECT j.job_id,j.state,r.privacy_class FROM jobs j "
+            "JOIN continuity_records r ON r.record_id=j.record_id "
+            "WHERE j.work_kind='LEARNING' ORDER BY j.rowid"
+        ).fetchall()
+
+    with fresh(path, schema_target=13) as runtime:
+        runtime.work.configure_open_learning((spec,))
+        learn(runtime, 'personal-first', 'PERSONAL')
+        original, = jobs(runtime)
+        assert tuple(original)[1:] == ('DONE', 'PERSONAL')
+        config, clock, identity = runtime.config, runtime.clock.source, runtime.identity_id
+
+    with NanaRuntime(path, config, clock=clock) as runtime:
+        assert runtime.identity_id == identity
+        runtime.work.configure_open_learning((spec,))
+        learn(runtime, 'project-first', 'PROJECT')
+        personal, project = jobs(runtime)
+        assert tuple(personal) == tuple(original)
+        assert tuple(project)[1:] == ('DONE', 'PROJECT')
+        assert project['job_id'] != personal['job_id']
+        learn(runtime, 'project-again', 'PROJECT')
+        assert [tuple(row) for row in jobs(runtime)] == [tuple(personal), tuple(project)]
+        assert len(runtime.store.all('lessons')) == 2
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
+
+
 @pytest.mark.parametrize('reviewed', [False, True])
 def test_runtime_owned_reflection_can_propose_a_strategy_for_independent_review(tmp_path, reviewed):
     from nana_core.presence.runtime import NanaRuntime

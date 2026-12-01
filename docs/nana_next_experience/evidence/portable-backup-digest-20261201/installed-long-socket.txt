@@ -1,0 +1,22 @@
+Backup, cold history, privacy and learning loaded from the installed Core
+FF................                                                       [100%]
+=================================== FAILURES ===================================
+___ test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[False] ____
+/workspace/nana-next-refinement-work/tests/portable_cloud_runtime/test_runtime.py:101: in test_portable_backup_uses_a_bounded_digest_and_stays_quarantined
+    home=tmp_path/'backup-source';identity=initialize(root,home)['identity_id']
+                                           ^^^^^^^^^^^^^^^^^^^^^
+core/src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: UNIX_SOCKET_PATH_TOO_LONG
+____ test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[True] ____
+/workspace/nana-next-refinement-work/tests/portable_cloud_runtime/test_runtime.py:101: in test_portable_backup_uses_a_bounded_digest_and_stays_quarantined
+    home=tmp_path/'backup-source';identity=initialize(root,home)['identity_id']
+                                           ^^^^^^^^^^^^^^^^^^^^^
+core/src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: UNIX_SOCKET_PATH_TOO_LONG
+=========================== short test summary info ============================
+FAILED ../../workspace/nana-next-refinement-work/tests/portable_cloud_runtime/test_runtime.py::test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[False]
+FAILED ../../workspace/nana-next-refinement-work/tests/portable_cloud_runtime/test_runtime.py::test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[True]
+2 failed, 16 passed, 22 deselected in 1.99s
+Installed Core modules imported: 148
