@@ -45,6 +45,12 @@ def _require_checkpointed(path):
             raise CoreError('COLD_HISTORY_UNCHECKPOINTED')
 
 
+def _same_body_binding(snapshot, current):
+    # Confidence is assessed in the live Store. Its timestamp and value can
+    # change while the archived body, provenance and read scope stay fixed.
+    return dict(snapshot,confidence=current['confidence'],updated_at_us=current['updated_at_us']) == current
+
+
 def _check_dependencies(db):
     """SQLite FK checks do not cover polymorphic source IDs."""
     for table,kind,parent,key in (
@@ -172,7 +178,7 @@ class ColdHistoryView:
             quarantine=db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
             if not quarantine or quarantine[0]!='true':raise CoreError('COLD_HISTORY_NOT_QUARANTINED')
             row=db.execute('SELECT * FROM memories WHERE memory_id=?',(memory_id,)).fetchone()
-            if not row or dict(row)!=live:raise CoreError('COLD_HISTORY_SOURCE_CHANGED')
+            if not row or not _same_body_binding(row,live):raise CoreError('COLD_HISTORY_SOURCE_CHANGED')
             artifact=db.execute('SELECT * FROM artifacts WHERE artifact_id=?',(live['payload_artifact_id'],)).fetchone()
             expected=self.store.db.execute('SELECT sha256,completeness FROM artifacts WHERE artifact_id=?',(live['payload_artifact_id'],)).fetchone()
             if (not artifact or not expected or artifact['completeness']!='COMPLETE' or expected['completeness']!='COMPLETE'
@@ -182,10 +188,11 @@ class ColdHistoryView:
             original=self.store.event(live['event_id'])
             if (not event or event['seq']>self.seal['cutoff'] or event['seq']!=original['seq']
                     or digest(event['data_json'])!=digest(original['data_json'])):raise CoreError('COLD_HISTORY_EVENT_BINDING')
-            self._current(memory_id)
+            current=self._current(memory_id)
+            if not _same_body_binding(live,current):raise CoreError('COLD_HISTORY_SOURCE_CHANGED')
             _require_checkpointed(self.path)
             if _signature(self.path)!=self.signature:raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
-            return {**live,'text':artifact['payload'].decode(),'read_from':'MANAGED_COLD_HISTORY_V1',
+            return {**current,'text':artifact['payload'].decode(),'read_from':'MANAGED_COLD_HISTORY_V1',
                 'event_cutoff':self.seal['cutoff'],'current_authority':'LIVE_STORE','execution_authority':False}
         except BlockingIOError:raise CoreError('COLD_HISTORY_BUSY') from None
         finally:

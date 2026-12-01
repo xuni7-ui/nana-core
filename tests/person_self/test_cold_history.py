@@ -6,6 +6,7 @@ import pytest
 from nana_core.actions import OperatorAuthority
 from nana_core.contracts import CoreError
 from nana_core.continuity.cold_history import ColdHistoryService
+from nana_core.continuity.memory import MemoryService
 from .test_dream_recall import source
 
 
@@ -47,6 +48,28 @@ def test_cold_view_checks_current_scope_correction_and_tamper(app,tmp_path):
     with pytest.raises(CoreError,match='CHANGED_RECREATE'):service.open(path,**kwargs)
 
 
+def test_cold_body_can_use_a_new_live_confidence_without_resealing(app,tmp_path):
+    mid=source(app,'cold-confidence','SYNTHETIC unchanged source text',predicate_key='cold.confidence')
+    store,authority=app.runtime.store,app.runtime.authority
+    service=ColdHistoryService(store,authority)
+    sealed=service.create(tmp_path/'cold'/'confidence.sqlite',authority=authority)
+    kwargs=dict(scopes=('project-work',),privacy_classes=('PROJECT',),entity_ids=('project-user',))
+    view=service.open(sealed['path'],**kwargs)
+    original=view.memory(mid)
+    app.clock.advance(1_000_000)
+    MemoryService(store,authority).assess_confidence(mid,0.35,authority)
+    for reader in (view,service.open(sealed['path'],**kwargs)):
+        current=reader.memory(mid)
+        assert current['text']==original['text'] and current['confidence']==0.35
+        assert current['updated_at_us']>original['updated_at_us']
+        assert current['source_evidence_id']==original['source_evidence_id']
+        assert current['payload_artifact_id']==original['payload_artifact_id']
+    source(app,'cold-confidence-correction','SYNTHETIC corrected source text',
+           predicate_key='cold.confidence',correction_of=mid)
+    with pytest.raises(CoreError,match='COLD_HISTORY_SOURCE_UNAVAILABLE'):
+        view.memory(mid)
+
+
 def test_cold_creation_reuses_existing_owner_pause_and_authority(app,tmp_path):
     service=ColdHistoryService(app.runtime.store,app.runtime.authority)
     with pytest.raises(CoreError,match='UNAUTHENTICATED_OPERATOR'):
@@ -85,7 +108,6 @@ def test_preopened_cold_view_refuses_uncheckpointed_changes(app,tmp_path):
 def test_same_original_subject_reopens_cold_history_after_restart(app,tmp_path):
     from nana_core.life.application import LifeApplication
     from nana_core.continuity import ContinuityStore
-    from nana_core.continuity.memory import MemoryService
     mid=source(app,'cold-restart','SYNTHETIC remembered across a restart')
     authority=app.runtime.authority
     sealed=ColdHistoryService(app.runtime.store,authority).create(tmp_path/'cold'/'restart.sqlite',authority=authority)
