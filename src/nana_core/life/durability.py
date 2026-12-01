@@ -9,7 +9,7 @@ from pathlib import Path
 from ..contracts import CoreError,DTO
 from pydantic import Field,model_validator
 from typing import Literal
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 
 MB=1024*1024
 HOUR=3_600_000_000
@@ -81,7 +81,7 @@ def read_window(path):
             if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):raise ValueError()
             raw=f.read(4097)
         if len(raw)>4096:raise ValueError()
-        return StorageWindow.model_validate_json(json.dumps(json.loads(raw,object_pairs_hook=_json_object)))
+        return StorageWindow.model_validate_json(json.dumps(json.loads(raw,object_pairs_hook=unique_object)))
     except (OSError,ValueError):raise CoreError('STORAGE_MONITOR_INVALID') from None
 
 

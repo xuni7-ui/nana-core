@@ -1,7 +1,7 @@
 """Finite local IPC frames. A dribbling peer cannot renew the total deadline."""
 import json
 import time
-from ..privacy import _json_object
+from ...json_support import unique_object
 
 
 def receive_object(conn, *, limit, seconds):
@@ -16,7 +16,7 @@ def receive_object(conn, *, limit, seconds):
         raw+=part
         if len(raw)>limit:raise ValueError('IPC_FRAME_BOUND')
     if not raw.endswith(b'\n') or b'\n' in raw[:-1]:raise ValueError('IPC_SINGLE_FRAME_REQUIRED')
-    try:value=json.loads(raw,object_pairs_hook=_json_object)
+    try:value=json.loads(raw,object_pairs_hook=unique_object)
     except (RecursionError,UnicodeError):raise ValueError('IPC_INVALID_JSON') from None
     if type(value) is not dict:raise ValueError('IPC_OBJECT_REQUIRED')
     return value

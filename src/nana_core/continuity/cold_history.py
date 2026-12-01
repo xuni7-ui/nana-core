@@ -16,7 +16,8 @@ import stat
 from ..actions import OperatorAuthority
 from ..contracts import CoreError
 from ..storage import digest
-from .privacy import _atomic, _json_object
+from ..json_support import unique_object
+from .privacy import _atomic
 from .store import REBUILDABLE_LOOKUP_INDEXES
 
 
@@ -123,7 +124,7 @@ class ColdHistoryService:
         seal_path=Path(str(path)+'.cold.json');_signature(seal_path)
         with open(seal_path,encoding='utf-8') as stream:raw=stream.read(16385)
         if len(raw)>16384:raise CoreError('COLD_HISTORY_SEAL_INVALID')
-        try:seal=json.loads(raw,object_pairs_hook=_json_object)
+        try:seal=json.loads(raw,object_pairs_hook=unique_object)
         except ValueError:raise CoreError('COLD_HISTORY_SEAL_INVALID') from None
         if (seal.get('format')!='MANAGED_COLD_HISTORY_V1' or seal.get('identity_id')!=self.store.identity['identity_id']
                 or seal.get('schema')!=self.store.schema_target or seal.get('main_history_evicted') is not False):

@@ -8,7 +8,7 @@ from pathlib import Path,PurePosixPath
 from typing import Literal
 from pydantic import Field,model_validator
 from ..contracts import DTO,CoreError
-from .privacy import _json_object
+from ..json_support import unique_object
 
 START=b'<!-- CORE_PROJECT_CURRENT_STATE_V1 -->'
 END=b'<!-- /CORE_PROJECT_CURRENT_STATE_V1 -->'
@@ -70,7 +70,7 @@ class ProjectStateSource:
    if end<0:raise ValueError()
    raw=prefix[begin+len(START):end].strip()
    if len(raw)>8192:raise ValueError()
-   state=ProjectCurrentState.model_validate_json(json.dumps(json.loads(raw,object_pairs_hook=_json_object)))
+   state=ProjectCurrentState.model_validate_json(json.dumps(json.loads(raw,object_pairs_hook=unique_object)))
    if state.scope!=b.scope or state.privacy_class!=b.privacy_class:raise ValueError()
    if state.as_of_us>now_us or now_us-state.as_of_us>b.max_age_us:raise CoreError('PROJECT_CURRENT_STATE_STALE')
   except CoreError:raise

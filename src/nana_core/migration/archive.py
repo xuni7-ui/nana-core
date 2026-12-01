@@ -14,7 +14,7 @@ import sqlite3
 from pathlib import Path
 
 from ..contracts import CoreError
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 from .source_safety import SECRET_NAMES, safe_payload as _safe_payload
 from ..life.live_api.contracts import Binding
 from ..storage import digest
@@ -91,7 +91,7 @@ def source_rows(path):
                 except UnicodeError:
                     return
                 try:
-                    row = json.loads(line, object_pairs_hook=_json_object)
+                    row = json.loads(line, object_pairs_hook=unique_object)
                 except ValueError:
                     row = {"text": line.rstrip("\n")}
                 _safe_payload(row)
@@ -103,7 +103,7 @@ def source_rows(path):
     except UnicodeError:
         return  # Unrecognized binary is fully preserved, never fabricated as text.
     try:
-        value = json.loads(text, object_pairs_hook=_json_object)
+        value = json.loads(text, object_pairs_hook=unique_object)
     except ValueError:
         value = [{"text": line} for line in text.splitlines()]
     _safe_payload(value)
@@ -229,7 +229,7 @@ def _checked_archive(archive, *, private_authorized=False, expected_manifest_sha
     if expected_manifest_sha256 is not None and manifest_hash != expected_manifest_sha256:
         raise CoreError("LEGACY_MANIFEST_HASH_MISMATCH")
     try:
-        manifest = json.loads(path.read_text(), object_pairs_hook=_json_object)
+        manifest = json.loads(path.read_text(), object_pairs_hook=unique_object)
         if (manifest["contract"] != "nana-legacy-source-archive/v1"
                 or type(manifest["synthetic"]) is not bool or type(manifest["files"]) is not dict
                 or not 1 <= len(manifest["files"]) <= 512):
@@ -255,7 +255,7 @@ def _checked_archive(archive, *, private_authorized=False, expected_manifest_sha
         if marker.exists() or marker.is_symlink():
             marker = safe_file(root, "withdrawn/" + source)
             try:
-                value = json.loads(marker.read_text(), object_pairs_hook=_json_object)
+                value = json.loads(marker.read_text(), object_pairs_hook=unique_object)
             except (ValueError, UnicodeError):
                 raise CoreError("LEGACY_WITHDRAWAL_INVALID") from None
             if value != {"manifest_sha256": manifest_hash, "source_id": source, "state": "WITHDRAWN"}:

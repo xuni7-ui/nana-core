@@ -7,7 +7,7 @@ from pydantic import Field,model_validator,model_serializer
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 from ..contracts import DTO,CoreError
 from ..continuity.project_work.port import ProjectMaterial
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 from .surfaces import SurfaceBinding
 from ..continuity.current_state import ProjectStateBinding
 from ..continuity.hands.browser import BrowserEndpoint
@@ -159,7 +159,7 @@ def load_config(home):
             if info.st_mode&0o077:raise CoreError('LIFE_CONFIG_PRIVATE_MODE_REQUIRED')
             raw=stream.read(65537)
         if len(raw)>65536:raise ValueError()
-        obj=json.loads(raw,object_pairs_hook=_json_object)
+        obj=json.loads(raw,object_pairs_hook=unique_object)
         return LifeConfig.model_validate_json(json.dumps(obj))
     except (OSError,ValueError):raise CoreError('LIFE_CONFIG_INVALID') from None
 

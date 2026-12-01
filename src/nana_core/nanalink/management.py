@@ -7,7 +7,7 @@ The host supplies factories and pins BEFORE starting this control surface.
 import asyncio
 import copy
 from ..contracts import CoreError
-from ..life.live_api.state import AtomicDocument
+from ..storage.atomic_document import AtomicDocument
 from .sdk import AdapterRegistry
 
 

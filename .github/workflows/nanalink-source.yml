@@ -9,6 +9,8 @@ on:
       - src/nana_core/continuity/context.py
       - src/nana_core/continuity/context_contracts.py
       - src/nana_core/continuity/context_budget.py
+      - src/nana_core/json_support.py
+      - src/nana_core/storage/atomic_document.py
       - src/nana_core/continuity/subject/loop.py
       - src/nana_core/continuity/world_loop/cognition.py
       - tests/person_self/test_nanalink_media_choice.py

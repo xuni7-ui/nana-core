@@ -269,9 +269,9 @@ class Supervisor:
                     raw = stream.read(65537)
                 if len(raw) > 65536:
                     raise ValueError()
-                from ...continuity.privacy import _json_object
+                from ...json_support import unique_object
 
-                metadata = json.loads(raw, object_pairs_hook=_json_object)
+                metadata = json.loads(raw, object_pairs_hook=unique_object)
                 supported = metadata.get("secret_binding_contract", 1)
             elif self.binding.realm == Realm.DEVELOPMENT:
                 from .. import secret_binding
@@ -309,10 +309,10 @@ class Supervisor:
         try:
             manifest = Path(release.root) / 'runtime.json'
             if manifest.is_file():
-                from ...continuity.privacy import _json_object
+                from ...json_support import unique_object
                 if manifest.resolve() != manifest or manifest.stat().st_size > 65536:
                     raise ValueError()
-                metadata = json.loads(manifest.read_bytes(), object_pairs_hook=_json_object)
+                metadata = json.loads(manifest.read_bytes(), object_pairs_hook=unique_object)
             elif self.binding.realm == Realm.DEVELOPMENT and Path(release.root).resolve() == Path(__file__).resolve().parents[4]:
                 # Only this exact working-tree decoder, never another directory
                 # or an imported module from a newer interpreter on sys.path.

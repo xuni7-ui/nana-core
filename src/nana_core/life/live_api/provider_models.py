@@ -14,7 +14,7 @@ import urllib.request
 from urllib.parse import urlsplit, urlencode
 
 from ...continuity.provider_config import ProviderConfigService, ProviderConfigurationAuthority
-from ...continuity.privacy import _json_object
+from ...json_support import unique_object
 from ...continuity.world_loop.cognition import _NoRedirect
 from ...contracts import CoreError
 from ..config import load_config
@@ -65,7 +65,7 @@ def read_catalog(profile, credential, *, after_id=None):
                 raw=response.read(262145-total_bytes)
                 total_bytes+=len(raw)
                 if total_bytes>262144:raise ApiError('PROVIDER_CATALOG_BOUND',502)
-            value=json.loads(raw,object_pairs_hook=_json_object)
+            value=json.loads(raw,object_pairs_hook=unique_object)
             rows=value.get('data') if type(value) is dict else None
             if type(rows) is not list or len(rows)>2048:raise ApiError('PROVIDER_CATALOG_FORMAT',502)
             for row in rows:

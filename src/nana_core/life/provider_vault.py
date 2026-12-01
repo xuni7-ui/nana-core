@@ -21,7 +21,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from ..contracts import CoreError
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 from .secret_binding import MemorySecretResolver, _ENVELOPE, _sealed_fd, _vault_document
 
 LIMIT = 128 * 1024
@@ -128,7 +128,7 @@ class DurableSecretResolver(MemorySecretResolver):
             value, nonce, ciphertext = _vault_document(document)
             raw = self.__aes.decrypt(nonce, ciphertext,
                                      AAD + value["revision"].to_bytes(8, "big"))
-            values = json.loads(raw, object_pairs_hook=_json_object)
+            values = json.loads(raw, object_pairs_hook=unique_object)
             if type(values) is not dict or len(values) > 12:
                 raise ValueError()
             self._validate_values(values)

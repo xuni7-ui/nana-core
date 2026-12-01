@@ -7,14 +7,14 @@ No callback sees reasoning content, tool calls, credentials or response headers.
 import json
 import time
 from ...contracts import CoreError
-from ..privacy import _json_object
+from ...json_support import unique_object
 
 
 def json_object(raw):
     def reject(_):
         raise ValueError("nonfinite JSON")
 
-    return json.loads(raw, object_pairs_hook=_json_object, parse_constant=reject)
+    return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject)
 
 
 class DraftPrefix:

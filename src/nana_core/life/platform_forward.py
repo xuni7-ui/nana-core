@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 from ..contracts import CoreError
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 from .provider import ExplicitFDResolver
 
 
@@ -74,7 +74,7 @@ def forward(base, platform, channel, message_id, resolver, reference, *, backend
             body = response.read(4097)
             if response.status != 202 or len(body) > 4096:
                 raise ValueError()
-            result = json.loads(body, object_pairs_hook=_json_object)
+            result = json.loads(body, object_pairs_hook=unique_object)
             state = result.get("state")
             if state not in {"QUEUED_NOT_JUDGED", "ALREADY_QUEUED_NOT_DELIVERED"}:
                 raise ValueError()
@@ -102,7 +102,7 @@ def main():
         raw = sys.stdin.buffer.read(16385)
         if len(raw) > 16384:
             raise CoreError("PLATFORM_FORWARD_INPUT_BOUND")
-        event = json.loads(raw, object_pairs_hook=_json_object)
+        event = json.loads(raw, object_pairs_hook=unique_object)
         if type(event) is not dict or "message_id" not in event:
             raise CoreError("PLATFORM_FORWARD_METADATA_INVALID")
         if args.secret_fd is not None:

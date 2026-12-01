@@ -156,9 +156,9 @@ class MediaSession:
             raise CoreError('MEDIA_PROPOSAL_INVALID')
         if isinstance(result,MediaProposal):
             import json
-            from .privacy import _json_object
+            from ..json_support import unique_object
             try:
-                if canonical(json.loads(result.result_json,object_pairs_hook=_json_object))!=result.result_json:
+                if canonical(json.loads(result.result_json,object_pairs_hook=unique_object))!=result.result_json:
                     raise ValueError()
             except (ValueError,TypeError):raise CoreError('MEDIA_PROPOSAL_INVALID') from None
         return result
