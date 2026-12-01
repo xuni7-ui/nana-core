@@ -1,3 +1,7 @@
+## 当前 原 G 已学策略遵守作业分类 revision399
+
+原G以当前作业分类同时约束已学提名策略和迁移反例。PROJECT走原提议器，PERSONAL仍可复用原策略并通过留出与迁移。61项相关。 固定源码85893f9c。 [证据](evidence/meta-learning-job-privacy-20261201/README.md)
+
 ## 当前 停机与虚拟14日后关系依据的复验 revision398
 
 ec2719c7安装槽原C关心在停机与虚拟14日后保持，撤回承诺来源后调整，独立项目保留。1项安装跨时复验。 下一段继承原S8/S10迁移及存储，正式真实资格按09。 [证据](evidence/durable-agreements-core-install-20261130/README.md)
