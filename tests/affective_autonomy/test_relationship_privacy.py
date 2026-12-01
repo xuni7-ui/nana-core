@@ -89,6 +89,39 @@ def test_live_boundary_survives_later_shared_history_until_its_explicit_withdraw
  assert not r.store.all('actions')
 
 
+def test_expired_topic_boundary_does_not_keep_restraining_a_later_c_cycle(subject):
+ from .test_governance import TARGET
+ r=subject
+ spec=SocialExpectationSpec(topic='restricted-resource',expectation='EXPLICITLY_FORBIDDEN',resource_ref=TARGET.resource)
+ original=relate(r,'resource-boundary','BOUNDARY',social_expectation=spec)
+ expires=r.clock.utc_now_us()+1_000_000
+ revise=relate(r,'bounded-revision','BOUNDARY',social_expectation=spec,valid_until_us=expires,
+               supersedes_event_id=original['relationship_event_id'])
+ before=proposed(r,'before-expiry')
+ assert before.evaluation.normative=='RESTRAINED' and before.evaluation.wanted
+ r.clock.advance(1_000_000)
+ assert view(r).boundary_salience.assessment=='UNKNOWN'
+ after=proposed(r,'at-expiry')
+ assert after.evaluation.normative=='ENDORSED'
+ assert original['record_id'] not in view(r).source_record_ids and revise['record_id'] not in view(r).source_record_ids
+ assert r.subject.result(r.store.one('subject_cycles',before.cycle_id)).evaluation==before.evaluation
+ assert not r.store.all('actions') and not r.store.all('grants')
+
+
+def test_expired_expectations_do_not_hide_a_current_topic_boundary(subject):
+ from .test_governance import TARGET
+ r=subject
+ bound=SocialExpectationSpec(topic='restricted-resource',expectation='EXPLICITLY_FORBIDDEN',resource_ref=TARGET.resource)
+ relate(r,'still-restricted','BOUNDARY',social_expectation=bound)
+ expires=r.clock.utc_now_us()+1_000_000
+ for index in range(65):
+  relate(r,'temporary-expectation-'+str(index),'NORM',valid_until_us=expires,
+         social_expectation=bound.model_copy(update={'expectation':'OPEN'}))
+ r.clock.advance(1_000_000)
+ assert proposed(r,'after-temporary-expectations').evaluation.normative=='RESTRAINED'
+ assert not r.store.all('actions') and not r.store.all('grants')
+
+
 def test_social_boundary_is_not_manager_and_secret_never_enters_context(subject):
  r=subject
  spec=SocialExpectationSpec(topic='private-topic',expectation='EXPLICITLY_PRIVATE',timing='ON_REQUEST')

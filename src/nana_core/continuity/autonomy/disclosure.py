@@ -17,16 +17,19 @@ def superseded_boundary_ids(store, entity_id, event_ids):
     )
     return {row[0] for row in rows}
 
-def _matching_expectations(store, eligible, parameters, path, topic, resource):
+def _matching_expectations(store, eligible, parameters, path, topic, resource, *, as_of_us=None):
     # Only inspect payloads inside the approved scope. Invalid legacy text is
     # skipped, and each matching artifact is still verified by its service.
     payload = 'CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN CAST(a.payload AS TEXT) END'
+    lifetime = '' if as_of_us is None else f"AND COALESCE(json_extract({payload}, '$.details.valid_until_us') > ?, 1) "
+    lifetime_args = () if as_of_us is None else (as_of_us,)
     return store.db.execute(
         f'WITH eligible AS MATERIALIZED ({eligible}) '
         'SELECT v.* FROM eligible v JOIN artifacts a ON a.artifact_id=v.payload_artifact_id '
-        f'WHERE json_extract({payload}, ?)=? OR json_extract({payload}, ?)=? '
+        f'WHERE (json_extract({payload}, ?)=? OR json_extract({payload}, ?)=?) '
+        + lifetime +
         'ORDER BY v.match_time DESC,v.ordinal DESC LIMIT 64',
-        (*parameters, f'{path}.topic', topic, f'{path}.resource_ref', resource or None),
+        (*parameters, f'{path}.topic', topic, f'{path}.resource_ref', resource or None, *lifetime_args),
     ).fetchall()
 
 def expectation(store,*,scope,entity_id,topic,privacy_classes,resource=None):
@@ -58,7 +61,7 @@ def expectation(store,*,scope,entity_id,topic,privacy_classes,resource=None):
             f"WHERE r.scope=? AND e.to_entity_id=? AND r.privacy_class IN ({marks}) "
             "AND r.lifecycle='ACTIVE' AND e.relation_kind IN ('BOUNDARY','NORM') "
             "AND e.relation_effect IS NOT 'WITHDRAWN'",
-            parameters, '$.details.social_expectation', topic, resource)
+            parameters, '$.details.social_expectation', topic, resource, as_of_us=store.clock.utc_now_us())
         superseded=superseded_boundary_ids(store,entity_id,tuple(row['relationship_event_id'] for row in visible))
         for r in visible:
             if r['relationship_event_id'] in superseded:continue
