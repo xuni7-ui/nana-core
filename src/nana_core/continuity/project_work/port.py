@@ -71,10 +71,19 @@ class ProjectMaterialPort:
         self.permitted_privacy = ('PROJECT',)
         for m in self.materials.values():read_material(self.root, m)
 
-    def skill_for(self,method):
-        rid=getattr(self,'skill_bindings',{}).get(method)
+    def skill_for(self, method):
+        bindings = getattr(self, 'skill_bindings', {})
+        rid = bindings.get(method)
         if rid:
-            self.code_skills.require_current(rid)
+            try:
+                self.code_skills.require_current(rid)
+            except CoreError as exc:
+                if exc.code not in {'RECORD_UNAVAILABLE', 'SKILL_NOT_ACTIVE', 'CURRENT_REALM_REVIEW_REQUIRED'}:
+                    raise
+                # This optional compiled skill lost its qualification. The
+                # planner can still use the separately qualified method.
+                bindings.pop(method)
+                return None
         return rid
 
     def _valid(self, inv):
