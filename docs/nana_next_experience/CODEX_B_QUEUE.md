@@ -10,6 +10,8 @@ B 接手 Nana Space 软件精修，包括 Web、Android 和使用体验。A 继�
 - **服务端兼容基线**为 `b6f82f86` 联合候选，复用固定客户端，两槽离线安装、原网关本地 HTTP、侧车和停机回退有实测。后继 `1123fc51` 另有 Core 单独安装记录，包含跨午夜回忆。真实手机、真实 Provider、平台和生产仍待验收。 [联合安装回执](evidence/integrated-b6f82f86-20261130/README.md) · [Core 后继回执](evidence/unanswered-date-scope-20261130/README.md)
 - **连续消息契约**由原网关和 Core 管理。能力开关是 `conversation_continuation`。子请求沿已认证的原会话提交 `continuation_of`，原请求收到 `DEFERRED_TO_CONTINUATION` 时文本为 `null`，最终回复以 `respond_to_memory_ids` 标明实际覆盖的输入。客户端按已验证回执呈现。查询或原样复交同一请求时沿用该请求键。 [请求字段](../../src/nana_core/life/live_api/contracts.py) · [原行为验证](../../tests/first_life_android_v2/test_http_continuation.py)
 
+- **2026-12-01 服务端接续**。固定 Core `bb1f8e63` 已独立离线安装。原网关和发布槽 owner 通过 12 项合成跨端、连续消息、反馈、隐私撤回复验。客户端兼容入口按上述连续消息契约。此版供 B 用作后端验证基线，现有客户端制品继续按原资格使用。 [构建与摘要](evidence/learning-job-reuse-privacy-20261201/README.md) · [网关证据](evidence/installed-gateway-continuity-20261201/README.md)
+
 ## 历史工程记录
 
 - **已完成并继承**：A的通用客户端文案与有界原生模型目录读取；PR11/12/13仓库焕新；原连续输入、凭据/Vault、预算、UNKNOWN与路由。不重复治理或另做同类实现。

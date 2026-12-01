@@ -1,3 +1,7 @@
+## 当前 便携服务端网关与跨端来源复验 revision407
+
+固定bb1f8e63服务端安装槽通过12项网关、原owner与跨端来源复验。合成B站→手机HTTP同主体延续，跨级隔离和撤回生效。 重用同一313文件包。B接收新增服务端证据。下一依原09继续主库物理归档闭包、原S8/S10独立迁移与真实体验资格。 [证据](evidence/installed-gateway-continuity-20261201/README.md)
+
 ## 当前 原 G 同项目按来源级别复用及固定 Core 安装 revision406
 
 原C选择同项目时，原G按来源的实际隐私级别复用作业。原PERSONAL完成后重启，PROJECT仍能独立完成，同级去重。39项相关、固定bb1f8e63离线安装20项。 同包复验冷档案来源绑定、撤回和负迁移。下一继续原S8/S10更广实际材料和主库物理归档原依赖闭包；真实Provider和多端真机资格按09。 [证据](evidence/learning-job-reuse-privacy-20261201/README.md)
