@@ -1686,7 +1686,7 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','pagination'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,native_secret_binding:true,
     durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind',
@@ -1744,6 +1744,15 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     if(scenario==='host-blocked' && !hostAuthorized)
       return route.fulfill({status:403,json:{code:'PROVIDER_HOST_NOT_AUTHORIZED'}});
     const provider=saved.providers.find(p=>p.provider_profile_id.startsWith('provider.next-'))!;
+    if(scenario==='pagination'){
+      const afterId=new URL(route.request().url()).searchParams.get('after_id');
+      expect(afterId).toBe(catalogReads===1?null:'fixture.discovered');
+      const pageData=catalogReads===1 ? {models:['fixture.discovered'],truncated:true,next_after_id:'fixture.discovered',retry_after_ms:1500}
+        : catalogReads===2 ? {models:['fixture.wrong-page'],truncated:false}
+        : {models:['fixture.discovered','fixture.later'],truncated:false,continued_after_id:afterId};
+      return route.fulfill({status:200,json:envelope(state,{provider_profile_id:provider.provider_profile_id,
+        profile_revision:1,qualification:'NOT_ESTABLISHED',inference_calls:0,...pageData})});
+    }
     return route.fulfill({status:200,json:envelope(state,{provider_profile_id:provider.provider_profile_id,
       profile_revision:1,models:['fixture.discovered'],truncated:false,qualification:'NOT_ESTABLISHED',inference_calls:0})});
   });
@@ -1803,6 +1812,25 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     await setup.getByRole('button',{name:'检查模型目录连接',exact:true}).click();
     await expect(setup.getByRole('status')).toContainText('目录连接成功');
   }
+  if(scenario==='pagination'){
+    const next=setup.getByRole('button',{name:'读取下一页模型',exact:true});
+    const catalog=setup.getByRole('combobox',{name:'服务商模型目录',exact:true});
+    await catalog.selectOption('fixture.discovered');
+    await expect(next).toBeDisabled();
+    await expect(setup.getByRole('status')).toContainText('已读取部分模型');
+    await next.click();
+    await expect(setup.getByRole('status')).toContainText('已读取的模型仍可选');
+    await expect(catalog).toHaveValue('fixture.discovered');
+    await expect(catalog.locator('option[value="fixture.wrong-page"]')).toHaveCount(0);
+    await next.click();
+    await expect(next).toHaveCount(0);
+    await expect(catalog.locator('option[value="fixture.discovered"]')).toHaveCount(1);
+    await catalog.selectOption('fixture.later');
+    await setup.getByRole('button',{name:'保存并设为对话模型',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('模型和路由已保存');
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+    expect(commands[1].model).toMatchObject({remote_model_id:'fixture.later'});
+  }
   if(scenario==='preflight'){
     await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
     await setup.getByRole('button',{name:'保存候选并预检',exact:true}).click();
@@ -1823,14 +1851,14 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     await expect(setup).toContainText('模型和路由已保存');
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
     expect(commands[1].model).toMatchObject({remote_model_id:'fixture.discovered'});
-  }else{
+  }else if(scenario!=='pagination'){
     await setup.getByLabel('模型名称',{exact:true}).fill('fixture.manual');
     await setup.getByRole('button',{name:'保存模型，保留当前默认',exact:true}).click();
     await expect(setup.getByRole('status')).toHaveText('供应商与模型已保存。当前默认模型保持不变。');
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
   }
   expect(binds).toBe(1);
-  expect(catalogReads).toBe(scenario==='lost-bind'?0:scenario==='host-blocked'?2:1);
+  expect(catalogReads).toBe(scenario==='lost-bind'?0:scenario==='host-blocked'?2:scenario==='pagination'?3:1);
   await noHorizontalOverflow(page);
 });
 

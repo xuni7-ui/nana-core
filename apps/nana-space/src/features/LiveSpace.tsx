@@ -67,7 +67,7 @@ import {
 } from "./v3/LifeViews";
 import { ChatPane, type Turn } from "./v3/ChatPane";
 import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
-import { readModelCatalog, type ModelCatalogPage } from "../data/model-catalog";
+import { mergeModelCatalog, readModelCatalog, type ModelCatalog } from "../data/model-catalog";
 import { readinessLabel } from "../data/readiness";
 import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
 import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
@@ -196,7 +196,7 @@ function text(v: unknown) {
 type ModelSetupProgress = {
   draft: ProviderDraft; suffix: string; pid: string; mid: string; step: number;
   pendingId?: string; providerRevision?: number; credentialBound: boolean; bindingUncertain: boolean; credentialRecovered?: boolean;
-  nativeSetup: boolean; modelSelected?: boolean; activateAfterSave?: boolean; catalog?: ModelCatalogPage;
+  nativeSetup: boolean; modelSelected?: boolean; activateAfterSave?: boolean; catalog?: ModelCatalog;
   checkBeforeActivation: boolean; approvedPreflightRevision?: number;
 };
 export function LiveSpace() {
@@ -251,7 +251,7 @@ export function LiveSpace() {
   const modelSetupPending = useRef<number | null>(null);
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
   const [modelSetupCandidateReady,setModelSetupCandidateReady] = useState(false);
-  const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalogPage>();
+  const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalog>();
   const [modelSetupHostBlocked,setModelSetupHostBlocked] = useState(false);
   const [runtimeSetupTarget,setRuntimeSetupTarget] = useState<{ id: string; visit: number }>();
   const [modelSetupGeneration,setModelSetupGeneration] = useState(0);
@@ -1171,8 +1171,8 @@ export function LiveSpace() {
       if (version === sessionVersion.current){writePending.current=false;setBusy(false);}
     }
   };
-  const readSetupCatalog = async (progress: ModelSetupProgress, revision: number, current: () => void) => {
-    const response=await client.current.providerModels(progress.pid,revision);
+  const readSetupCatalog = async (progress: ModelSetupProgress, revision: number, current: () => void, afterId?: string) => {
+    const response=await client.current.providerModels(progress.pid,revision,afterId);
     current();
     const data=object(response.data);
     if(data.provider_profile_id!==progress.pid || data.profile_revision!==revision)
@@ -1184,10 +1184,12 @@ export function LiveSpace() {
   };
   const chooseSetupCatalog = async (
     progress: ModelSetupProgress, revision: number, current: () => void, setStatus: (s:string) => void,
+    afterId?: string,
   ) => {
-    progress.catalog=undefined;setModelSetupCatalog(undefined);
+    if(afterId===undefined){progress.catalog=undefined;setModelSetupCatalog(undefined);}
     try {
-      const catalog=await readSetupCatalog(progress,revision,current);
+      const page=await readSetupCatalog(progress,revision,current,afterId);
+      const catalog=mergeModelCatalog(progress.catalog,page,revision,afterId);
       setModelSetupHostBlocked(false);
       progress.catalog=catalog;setModelSetupCatalog(catalog);
       setStatus(!catalog.models.length ? "目录未列出模型，可以手动填写。"
@@ -1196,8 +1198,13 @@ export function LiveSpace() {
     } catch(error) {
       current();
       if(error instanceof V2Error)noteCatalogCooldown(error.retryAfterMs);
-      setModelSetupHostBlocked(error instanceof V2Error && error.code==="PROVIDER_HOST_NOT_AUTHORIZED");
-      setStatus(explain(error)+" 可手动填写并保存，当前默认模型保持不变。");
+      const code=error instanceof V2Error ? error.code : undefined;
+      setModelSetupHostBlocked(code==="PROVIDER_HOST_NOT_AUTHORIZED");
+      if(code==="PROVIDER_HOST_NOT_AUTHORIZED" || code==="PROVIDER_CATALOG_AUTH" || code==="PROVIDER_CONFIG_REVISION_CONFLICT"){
+        progress.catalog=undefined;setModelSetupCatalog(undefined);
+      }
+      const message=error instanceof Error && !(error instanceof V2Error) ? error.message : explain(error);
+      setStatus(message+(progress.catalog ? " 已读取的模型仍可选，也可手动填写。" : " 可手动填写并保存，当前默认模型保持不变。"));
     }
   };
   const setupModel = async (draft: ProviderDraft, setStatus: (s: string) => void) => {
@@ -1371,19 +1378,19 @@ export function LiveSpace() {
       if(version===sessionVersion.current){setBusy(false);writePending.current=false;}
     }
   };
-  const testSetupCatalog = async (setStatus: (s:string) => void) => {
+  const testSetupCatalog = async (setStatus: (s:string) => void, afterId?: string) => {
     const version=sessionVersion.current,progress=modelSetupProgress.current;
     const choosing=modelSetupPhase==="CHOOSE_MODEL";
     if(!progress || (progress.step!==3 && !(choosing && progress.step===1)) ||
-       busy || writePending.current || catalogRequestPending.current)return;
-    if(choosing){progress.catalog=undefined;setModelSetupCatalog(undefined);}
+       busy || writePending.current || catalogRequestPending.current || Date.now()<catalogReadAfter ||
+       (afterId!==undefined && (!choosing || progress.catalog?.nextAfterId!==afterId)))return;
     writePending.current=true;setBusy(true);
     const current=()=>{
       if(version!==sessionVersion.current || modelSetupProgress.current!==progress)
         throw new V2Error("SESSION_REVOKED");
     };
     try {
-      setStatus("正在读取服务商模型目录；不会生成回复…");
+      setStatus(afterId===undefined ? "正在读取服务商模型目录；不会生成回复…" : "正在读取下一页模型…");
       const bootstrap=await fresh();current();
       if(bootstrap.capabilities.provider_model_discovery!==true)throw new V2Error("CAPABILITY_UNAVAILABLE");
       const settings=readProviderSettings((await client.current.view("settings")).data.provider_settings);current();
@@ -1396,7 +1403,7 @@ export function LiveSpace() {
          (progress.providerRevision!==undefined && profile.revision!==progress.providerRevision))
         throw new V2Error("PROVIDER_SETUP_CHANGED");
       if(choosing){
-        await chooseSetupCatalog(progress,profile.revision,current,setStatus);
+        await chooseSetupCatalog(progress,profile.revision,current,setStatus,afterId);
         return;
       }
       const model=settings.models.find(m=>m.id===progress.mid);
@@ -1414,7 +1421,12 @@ export function LiveSpace() {
     } catch(error) {
       if(version===sessionVersion.current){
         if(error instanceof V2Error)noteCatalogCooldown(error.retryAfterMs);
-        if(modelSetupProgress.current===progress)setStatus(explain(error));
+        if(modelSetupProgress.current===progress){
+          if(choosing && error instanceof V2Error && error.code==="PROVIDER_SETUP_CHANGED"){
+            progress.catalog=undefined;setModelSetupCatalog(undefined);
+          }
+          setStatus(explain(error));
+        }
       }
     } finally {
       if(version===sessionVersion.current){writePending.current=false;setBusy(false);}

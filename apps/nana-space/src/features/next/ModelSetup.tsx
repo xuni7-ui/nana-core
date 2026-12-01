@@ -11,7 +11,7 @@ interface Props {
   savedDraft?: ProviderDraft;
   onNew?: () => void;
   onSetup: (draft: ProviderDraft, status: (message: string) => void) => Promise<void>;
-  onTest?: (status: (message: string) => void) => Promise<number | undefined>;
+  onTest?: (status: (message: string) => void, afterId?: string) => Promise<number | undefined>;
   catalogReadAfter?: number;
   catalogWaitSeconds?: number;
   catalog?: ModelCatalogPage;
@@ -126,6 +126,12 @@ export function ModelSetup({
           <button type="button" className="v3-button" disabled={disabled || catalogWaitSeconds > 0}
             onClick={() => { if (Date.now() >= catalogReadAfter) void onTest(setStatus); }}>
             {catalogWaitSeconds > 0 ? `${catalogWaitSeconds} 秒后可再次检查` : "检查模型目录连接"}
+          </button>
+        )}
+        {choosing && catalog?.nextAfterId && onTest && (
+          <button type="button" className="v3-button" disabled={disabled || catalogWaitSeconds > 0}
+            onClick={() => { if (Date.now() >= catalogReadAfter) void onTest(setStatus, catalog.nextAfterId); }}>
+            读取下一页模型
           </button>
         )}
         {(phase === "SAVED" || phase === "RESUME" || phase === "REVIEW_MODEL") && onNew && (
