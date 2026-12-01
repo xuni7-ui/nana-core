@@ -224,12 +224,16 @@ class ContextAssembler:
             row=memory_service.read(mid)
             if not any(m['memory_id']==mid for m in memories):memories.append(row)
         retrieval_total = memory_service.query_count(**memory_query)
-        retrieval = (len(memories), retrieval_total)
         coverage = self._coverage(request.scopes)
+        policy_digest = digest(policy.model_dump(mode="json"))
+        request_digest = digest(request.model_dump(mode="json"))
+        input_limit = request.max_input_tokens - request.output_reserve_tokens
+        retrieval = (len(memories), retrieval_total)
 
         def package_for(selected, omitted, conflicts):
-            return self._package(
-                identity, basis_token, request, policy, coverage, retrieval, selected, omitted, conflicts
+            return self._estimate_package(
+                identity, basis_token, policy_digest, request_digest, input_limit, coverage,
+                retrieval, selected, omitted, conflicts,
             )
 
         candidates = []
@@ -740,6 +744,8 @@ class ContextAssembler:
             raise CoreError("INSUFFICIENT_CONTRADICTION_CONTEXT")
         if state_token(self.store) != basis_token:
             raise CoreError("STATE_CHANGED_DURING_ASSEMBLY")
+        payload = package.model_dump(mode="json", exclude={"content_digest"})
+        package = package.model_copy(update={"content_digest": digest(payload)})
         self._issued.append(package.content_digest)
         return package
 
@@ -756,16 +762,21 @@ class ContextAssembler:
         return tuple(by_scope.get(s, ObservationCoverage(scope=s, start_us=0,
             end_us=self.store.clock.utc_now_us(), status="UNKNOWN")) for s in scopes)
 
-    def _package(self, identity, basis_token, request, policy, coverage, retrieval, selected, omitted, conflicts):
+    def _estimate_package(
+        self, identity, basis_token, policy_digest, request_digest, input_limit, coverage,
+        retrieval, selected, omitted, conflicts,
+    ):
+        # Selection probes use the same digest-width placeholder as final measurement.
+        # Only the package admitted by assemble is sealed and issued.
         manifest = ContextManifest(identity_id=identity.identity_id, identity_revision=identity.revision,
             state_token=basis_token,
             event_cutoff=self.store.db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0],
-            as_of_us=self.store.clock.utc_now_us(), policy_digest=digest(policy.model_dump(mode="json")),
-            request_digest=digest(request.model_dump(mode="json")), coverage=coverage,
+            as_of_us=self.store.clock.utc_now_us(), policy_digest=policy_digest,
+            request_digest=request_digest, coverage=coverage,
             selected_ids=tuple(b.block_id for b in selected), omitted_ids=tuple(omitted[:16]),
             omitted_total=len(omitted),omitted_tail_digest=digest(omitted[16:]) if len(omitted)>16 else None,conflicts=conflicts,
             counter=self.counter.descriptor, input_tokens=0,
-            input_limit=request.max_input_tokens - request.output_reserve_tokens,
+            input_limit=input_limit,
             retrieval_candidate_count=retrieval[0], retrieval_total_visible=retrieval[1])
         package = ContextPackage(manifest=manifest, blocks=tuple(selected), content_digest="0" * 64)
         for _ in range(8):
@@ -773,8 +784,7 @@ class ContextAssembler:
             if tokens == package.manifest.input_tokens:
                 break
             package = package.model_copy(update={"manifest": package.manifest.model_copy(update={"input_tokens": tokens})})
-        payload = package.model_dump(mode="json", exclude={"content_digest"})
-        return package.model_copy(update={"content_digest": digest(payload)})
+        return package
 
     def validate(self, package, request, policy):
         if package.content_digest not in self._issued:
