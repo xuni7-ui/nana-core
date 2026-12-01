@@ -127,8 +127,31 @@ test("V3 real Core provider configuration, model route and backup receipt projec
   const restart = page.getByRole("button", {name:"重启并核验同一身份", exact:true});
   await expect(restart).toBeEnabled();
   const beforeRestart = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
+  let restartId = "";
+  let restartWrites = 0;
+  let restartReads = 0;
+  page.on("request", observed => {
+    const path = new URL(observed.url()).pathname;
+    if (observed.method() === "POST" && path.endsWith("/host/operations")) restartWrites++;
+    if (restartId && observed.method() === "GET" && path.endsWith(`/receipts/${restartId}`)) restartReads++;
+  });
+  // Exercise the real Core operation, then simulate loss of its reply in the browser.
+  await page.route("**/api/nana-space/v2/host/operations", async route => {
+    restartId = route.request().postDataJSON().idempotency_key;
+    const response = await route.fetch();
+    expect((await response.json()).data).toMatchObject({receipt_id:restartId, operation:"RESTART", state:"VERIFIED"});
+    await route.abort("failed");
+  }, {times:1});
   page.once("dialog", dialog => void dialog.accept());
   await restart.click();
+  const pendingHost = page.getByRole("region", {name:"待核验宿主操作",exact:true});
+  await expect(pendingHost).toBeVisible();
+  await expect(pendingHost).toContainText(restartId);
+  await pendingHost.getByRole("button", {name:"核验宿主回执",exact:true}).click();
+  await expect(pendingHost).toHaveCount(0);
+  await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
+  expect(restartWrites).toBe(1);
+  expect(restartReads).toBe(1);
   await expect.poll(async () => {
     const response = await page.request.get("/api/nana-space/v2/bootstrap");
     return response.ok() ? (await response.json()).owner_epoch : -1;

@@ -31,7 +31,6 @@ import {
 import type {
   Envelope,
   CommandRequest,
-  HostRequest,
   MessageRequest,
   ProviderCommand,
 } from "../data/v2.generated";
@@ -103,6 +102,11 @@ type ChatInput = {id: ReturnType<typeof crypto.randomUUID>; input: string; retai
   privacyClass: "PROJECT" | "PERSONAL"; version: number; bodyVersion: number; draftVersion: number; expiresAt: number};
 type ActiveChat = {owner: object; item: ChatInput; admitted: boolean; claimed: boolean;
   stopped: boolean; pending: Promise<void> | null; requireModel: boolean};
+const hostControlLabels = {
+  START: "启动原主体", STOP: "停止 Core", RESTART: "重启并核验同一身份", BACKUP: "一致性备份",
+};
+type HostControl = keyof typeof hostControlLabels;
+type HostRecovery = {id: string; operation: HostControl; checking: boolean; error?: string};
 const v3Descriptions: Partial<Record<Destination, string>> = {
   memories: "那些被记住的片刻，每一条都值得有来处。",
   models: "认知资源可以更换，主体身份与经历保持连续。",
@@ -284,6 +288,7 @@ export function LiveSpace() {
     setModelSetupGeneration(value=>value+1);
   }, []);
   const [receipt, setReceipt] = useState<Record<string, unknown> | null>(null);
+  const [hostRecovery, setHostRecovery] = useState<HostRecovery[]>([]);
   const [notifications, setNotifications] =
     useState("未请求系统通知权限；后台推送未资格");
   const [browsing, setBrowsing] = useState(false);
@@ -371,7 +376,10 @@ export function LiveSpace() {
     setSharedSnapshot(null);
     setCredentialStatus(null);
     setProviderRuntime(null);
-    if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code))clearModelSetup();
+    if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)){
+      clearModelSetup();
+      setHostRecovery([]);
+    }
   }, [clearQueuedInputs,clearModelSetup]);
   const accept = useCallback((b: Envelope) => {
     if (current.current?.capabilities.shared_life_retention === true && b.capabilities.shared_life_retention !== true) {
@@ -1013,7 +1021,7 @@ export function LiveSpace() {
     const receipt=object(response.data);setReceipt(receipt);await refresh();
     return {id,state:String(receipt.state)};
   };
-  const host = async (operation: HostRequest["operation"]) => {
+  const host = async (operation: HostControl) => {
     if (
       (busy && operation !== "STOP") || priorityPending.current ||
       !window.confirm(
@@ -1026,6 +1034,10 @@ export function LiveSpace() {
     if (priority) { priorityPending.current=true; setPriorityBusy(true); }
     else setBusy(true);
     const version = sessionVersion.current;
+    const id = crypto.randomUUID();
+    let submitted = false;
+    const recover = () => setHostRecovery(current => [...current.slice(-7),
+      {id, operation, checking:false}]);
     try {
       const b = await fresh();
       const confirmation = await client.current.confirm({
@@ -1033,19 +1045,52 @@ export function LiveSpace() {
         expected_revision: b.revision,
       });
       if (version !== sessionVersion.current) return;
+      submitted = true;
       const r = await client.current.write("host.operation", {
-        ...writeBase(b),
+        ...writeBase(b, id),
         operation,
         confirmation_id: confirmation,
       });
       if (version !== sessionVersion.current) return;
-      setReceipt(object(r.data));
-      await refresh();
+      const value = object(r.data);
+      if(value.receipt_id!==id || value.operation!==operation || typeof value.dispatch_happened!=="boolean")
+        throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      if(value.state==="UNKNOWN" || value.state==="REQUESTED" || value.state==="ADMITTED" || value.state==="RUNNING") recover();
+      else if(!["VERIFIED","REJECTED","FAILED","REVOKED"].includes(String(value.state)))throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      setReceipt(value);
+      await refresh().catch(() => {});
     } catch (e) {
-      if (version === sessionVersion.current) fail(e);
+      if(version!==sessionVersion.current)return;
+      if(submitted && (!(e instanceof V2Error) || !/SESSION|IDENTITY|CONTRACT|SCOPE|STALE_RUN_NO_REPLAY/.test(e.code))){
+        recover();
+        setNotice("宿主操作的结果待确认，请核验原请求编号。");
+      }else fail(e);
     } finally {
       if (priority) { priorityPending.current=false; setPriorityBusy(false); }
       else if (version === sessionVersion.current) setBusy(false);
+    }
+  };
+  const verifyHostRecovery = async (entry: HostRecovery) => {
+    if(entry.checking)return;
+    const version=sessionVersion.current;
+    const mark = (checking: boolean, error?: string) => setHostRecovery(current => current.map(row =>
+      row.id===entry.id ? {...row,checking,error} : row));
+    mark(true);
+    try {
+      const value=object((await client.current.receipt(entry.id)).data);
+      if(version!==sessionVersion.current)return;
+      if(value.receipt_id!==entry.id || value.operation!==entry.operation || typeof value.dispatch_happened!=="boolean")
+        throw new V2Error("RESULT_UNVERIFIED");
+      if(!["VERIFIED","REJECTED","FAILED","REVOKED"].includes(String(value.state))){
+        mark(false,"宿主回执的结果仍待确认。");
+        return;
+      }
+      setHostRecovery(current => current.filter(row => row.id!==entry.id));
+      setReceipt(value);
+    }catch(error){
+      if(version!==sessionVersion.current)return;
+      if(error instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(error.code))fail(error);
+      else mark(false,"暂时无法读取原回执，请稍后再次核验。");
     }
   };
   const bindProvider = async (providerId: string, revision: number) => {
@@ -1490,6 +1535,7 @@ export function LiveSpace() {
     setRememberDraft(false);
     setRememberConnection(false);
     setReceipt(null);
+    setHostRecovery([]);
     setBackupStatus(null);
     setBiliSnapshot(null);
     setSharedSnapshot(null);
@@ -1651,21 +1697,14 @@ export function LiveSpace() {
   ));
   const controls = (
     <div className="v3-actions">
-      {(["START", "STOP", "RESTART", "BACKUP"] as const).map((op) => (
+      {(Object.keys(hostControlLabels) as HostControl[]).map((op) => (
         <button
           key={op}
           className="v3-button soft"
           disabled={priorityBusy || (busy && op !== "STOP") || !admin || !healthy}
           onClick={() => void host(op)}
         >
-          {
-            {
-              START: "启动原主体",
-              STOP: "停止 Core",
-              RESTART: "重启并核验同一身份",
-              BACKUP: "一致性备份",
-            }[op]
-          }
+          {hostControlLabels[op]}
         </button>
       ))}
     </div>
@@ -2695,9 +2734,24 @@ export function LiveSpace() {
                 )}
               </div>
             )}
+            {admin && hostRecovery.length > 0 && page !== "chat" && (
+              <section className="v3-card" aria-label="待核验宿主操作">
+                <h2>待核验宿主操作</h2>
+                {hostRecovery.map(entry => (
+                  <div key={entry.id}>
+                    <dl className="v3-facts"><div><dt>{hostControlLabels[entry.operation]}</dt><dd>{entry.id}</dd></div></dl>
+                    <button className="v3-button soft" disabled={!healthy || entry.checking}
+                      onClick={() => void verifyHostRecovery(entry)}>
+                      {entry.checking ? "正在核验…" : "核验宿主回执"}
+                    </button>
+                    {entry.error && <p role="status">{entry.error}</p>}
+                  </div>
+                ))}
+              </section>
+            )}
             {receipt && page !== "chat" && (
               <details className="live-receipt v3-technical">
-                <summary>最近操作 · {({VERIFIED:"已完成", UNKNOWN:"待确认", REJECTED:"未执行", REQUESTED:"处理中"} as Record<string,string>)[String(receipt.state)] || "查看详情"}</summary>
+                <summary>最近操作 · {({VERIFIED:"已完成", UNKNOWN:"待确认", REJECTED:"未执行", FAILED:"执行失败", REVOKED:"已撤回", REQUESTED:"处理中"} as Record<string,string>)[String(receipt.state)] || "查看详情"}</summary>
                 <button
                   className="button"
                   disabled={busy}
