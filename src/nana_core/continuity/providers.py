@@ -8,7 +8,7 @@ from pydantic import Field, model_validator
 from ..contracts import DTO, CoreError
 from ..storage import canonical, digest
 from .cognition import ContinuityModelPort
-from .context import ContextPolicy
+from .context_contracts import ContextPolicy
 from .memory import MemoryService
 from .revision import state_token
 from .extensions import NAME_PATTERN

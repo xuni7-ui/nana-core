@@ -9,7 +9,7 @@ from pydantic import Field
 from ..contracts import CoreError, DTO
 from ..storage import digest
 from .extensions import SurfaceEnvelope
-from .context import ContextPolicy
+from .context_contracts import ContextPolicy
 from .records import RecordService
 from .memory import MemoryService
 from .revision import state_token

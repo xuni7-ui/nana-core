@@ -26,27 +26,28 @@ class EventTransport:
         if self.closed:
             return 'CANCELLED'
         event = Event.model_validate_json(event.model_dump_json())
-        if event.key in self.seen:
-            if self.seen[event.key] != event.raw_sha256:
+        event_key = event.key
+        if event_key in self.seen:
+            if self.seen[event_key] != event.raw_sha256:
                 raise CoreError('NANALINK_EVENT_ID_COLLISION')
             self.metrics['duplicate'] += 1
             return 'DUPLICATE'
-        count = self.counts.get(event.account.key, 0)
+        account_key = event.account.key
+        count = self.counts.get(account_key, 0)
         if self.size >= self.capacity or count >= self.per_account:
             self.metrics['rejected'] += 1
             return 'BACKPRESSURE'
         self._ticket += 1
         self.queues.setdefault(event.ordering_key, deque()).append((self._ticket, event))
         self.size += 1
-        self.counts[event.account.key] = count + 1
-        self.seen[event.key] = event.raw_sha256
-        # Pending identities are never evicted; dedupe >= capacity.
-        pending = {e.key for q in self.queues.values() for _, e in q}
-        for key in tuple(self.seen):
-            if len(self.seen) <= self.dedupe:
-                break
-            if key not in pending:
-                del self.seen[key]
+        self.counts[account_key] = count + 1
+        self.seen[event_key] = event.raw_sha256
+        if len(self.seen) > self.dedupe:
+            # There is at least one completed identity when the dedupe window
+            # exceeds capacity. Evict the oldest one and preserve queued events.
+            pending = {queued.key for queue in self.queues.values() for _, queued in queue}
+            expired = next(key for key in self.seen if key not in pending)
+            del self.seen[expired]
         self.metrics['accepted'] += 1
         return 'QUEUED'
 
@@ -63,22 +64,24 @@ class EventTransport:
         if not self.queues[key]:
             del self.queues[key]
         self.size -= 1
-        self.counts[event.account.key] -= 1
-        if self.counts[event.account.key] == 0:
-            del self.counts[event.account.key]
+        account_key = event.account.key
+        self.counts[account_key] -= 1
+        if self.counts[account_key] == 0:
+            del self.counts[account_key]
+        event_key = event.key
         try:
             result = await handler(event)
             receipt = OperationReceipt.model_validate(result.model_dump())
-            if receipt.operation_id != event.key:
+            if receipt.operation_id != event_key:
                 # A different operation's receipt cannot attest this event.
                 # It may already have had an effect, so never dispatch again.
-                receipt = OperationReceipt(operation_id=event.key, outcome=Outcome.UNKNOWN,
+                receipt = OperationReceipt(operation_id=event_key, outcome=Outcome.UNKNOWN,
                                            reason='RECEIPT_BINDING_MISMATCH_NO_RETRY')
         except asyncio.CancelledError:
             self.metrics['unknown'] += 1
             raise
         except Exception:
-            receipt = OperationReceipt(operation_id=event.key, outcome=Outcome.UNKNOWN,
+            receipt = OperationReceipt(operation_id=event_key, outcome=Outcome.UNKNOWN,
                                        reason='CORE_COMPLETION_UNKNOWN_NO_RETRY')
         finally:
             self._draining = False

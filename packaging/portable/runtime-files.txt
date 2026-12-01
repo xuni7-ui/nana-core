@@ -26,6 +26,8 @@ src/nana_core/continuity/cognition.py
 src/nana_core/continuity/cold_history.py
 src/nana_core/continuity/commitments.py
 src/nana_core/continuity/context.py
+src/nana_core/continuity/context_contracts.py
+src/nana_core/continuity/context_budget.py
 src/nana_core/continuity/contracts.py
 src/nana_core/continuity/controlled_world/__init__.py
 src/nana_core/continuity/controlled_world/projects.py
