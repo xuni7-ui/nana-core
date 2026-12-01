@@ -6,7 +6,7 @@
 
 工程目标是让奈奈拥有自己的判断、兴趣与生活，并与人形成长期共同经历。学习与自进化服务于这些生活：经历必须能影响后续选择，成长必须有独立验证、来源和回退。
 
-**现役开发分支：`dev/nana-core-next-experience-codex`。** 当前继续 Next Experience 与十域精修；最新实现、资格差额和任务以 [当前状态](PROJECT_BRAIN/09_STATE.md) 为准。
+源码开发与包交付分别追踪。Next Experience 与十域精修见[当前状态](PROJECT_BRAIN/09_STATE.md)，可安装制品见[交付索引](docs/guides/deliveries.md)。
 
 ## 核心架构
 
@@ -48,7 +48,7 @@ flowchart TD
 获取现役源码，使用 Python 3.12；实际 Python 的 SQLite 绑定须 **>=3.51.3**，支持 JSON/FTS5。
 
 ```sh
-git clone --filter=blob:none --single-branch --branch dev/nana-core-next-experience-codex https://github.com/xuni7-ui/nana-core.git
+git clone --filter=blob:none --single-branch https://github.com/xuni7-ui/nana-core.git
 cd nana-core
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements-core-dev.lock
@@ -89,6 +89,6 @@ PYTHONPATH=src .venv/bin/python -m pytest -q \
 
 早期宿主、目录和建仓记录已移至[历史 README](docs/archive/repository/README-before-20261111.md)。[发布变更](CHANGELOG.md) · [安全报告](SECURITY.md) · [原创许可与第三方来源](LICENSES_AND_PROVENANCE.md)。
 
-GitHub 的 `main` 目前保留早期 AstrBot 工程记录。原创许可、正式分支更新与公开发布由维护者决定。
+持续开发从 `dev/nana-core-next-experience-codex` 开始。公开交付、版本资格与授权由维护者确认。
 
 第三方来源与许可见 [LICENSES_AND_PROVENANCE.md](LICENSES_AND_PROVENANCE.md)。仓库不承载生产凭据或私人生活资料；真实平台、私人数据、付费模型与生产动作遵守各自授权。
