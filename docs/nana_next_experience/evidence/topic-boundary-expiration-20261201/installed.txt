@@ -1,0 +1,4 @@
+Cold history, topic disclosure and original G loaded from the install slot
+..................                                                       [100%]
+18 passed, 17 deselected in 4.12s
+Installed Core modules imported: 141. Checkout supplied one synthetic fixture.

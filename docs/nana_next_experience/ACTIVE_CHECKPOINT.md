@@ -1,3 +1,7 @@
+## 当前 原 C 按有效话题边界判断与同源安装 revision402
+
+话题期待先筛有效期，原C到期后只用当前边界，65条过期记录不能挤掉有效边界。源码69项。3adda033独立离线安装18项，含冷档案更正与S10。 Space 软件仍由 B。 [证据](evidence/topic-boundary-expiration-20261201/README.md)
+
 ## 当前 冷档案与主库现行可信度 revision401
 
 同源冷档案正文可与主库最新可信度合用。正文、时间来源与权限按原绑定校验，更正后旧正文不可读。20项相关。 固定源码a0972671。 [证据](evidence/cold-live-confidence-20261201/README.md)

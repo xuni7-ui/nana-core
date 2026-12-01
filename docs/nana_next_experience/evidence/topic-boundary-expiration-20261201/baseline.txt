@@ -1,0 +1,20 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+____ test_expired_topic_boundary_does_not_keep_restraining_a_later_c_cycle _____
+tests/affective_autonomy/test_relationship_privacy.py:105: in test_expired_topic_boundary_does_not_keep_restraining_a_later_c_cycle
+    assert after.evaluation.normative=='ENDORSED'
+E   AssertionError: assert 'RESTRAINED' == 'ENDORSED'
+E
+E     - ENDORSED
+E     + RESTRAINED
+________ test_expired_expectations_do_not_hide_a_current_topic_boundary ________
+tests/affective_autonomy/test_relationship_privacy.py:121: in test_expired_expectations_do_not_hide_a_current_topic_boundary
+    assert proposed(r,'after-temporary-expectations').evaluation.normative=='RESTRAINED'
+E   AssertionError: assert 'ENDORSED' == 'RESTRAINED'
+E
+E     - RESTRAINED
+E     + ENDORSED
+=========================== short test summary info ============================
+FAILED tests/affective_autonomy/test_relationship_privacy.py::test_expired_topic_boundary_does_not_keep_restraining_a_later_c_cycle
+FAILED tests/affective_autonomy/test_relationship_privacy.py::test_expired_expectations_do_not_hide_a_current_topic_boundary
+2 failed, 4 deselected in 1.41s
