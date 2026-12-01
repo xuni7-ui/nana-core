@@ -99,7 +99,7 @@ const v3Icons = {
   settings: Settings,
 };
 type ChatInput = {id: ReturnType<typeof crypto.randomUUID>; input: string; retain: boolean;
-  privacyClass: "PROJECT" | "PERSONAL"; version: number; bodyVersion: number; expiresAt: number};
+  privacyClass: "PROJECT" | "PERSONAL"; version: number; bodyVersion: number; draftVersion: number; expiresAt: number};
 type ActiveChat = {owner: object; item: ChatInput; admitted: boolean; claimed: boolean;
   stopped: boolean; pending: Promise<void> | null; requireModel: boolean};
 const v3Descriptions: Partial<Record<Destination, string>> = {
@@ -180,6 +180,9 @@ function explain(e: unknown) {
     `未完成：${/^[A-Z_]{1,96}$/.test(code) ? code : "连接或结果未知"}`
   );
 }
+function isConnectionReadFailure(e: unknown) {
+  return e instanceof V2Error && ["CONNECTION_LOST", "NETWORK_OR_EXECUTION_UNKNOWN"].includes(e.code);
+}
 function route(): Destination {
   return destination(location.hash.slice(1));
 }
@@ -219,6 +222,11 @@ export function LiveSpace() {
   useEffect(() => { writePending.current = busy; }, [busy]);
   const [nav, setNav] = useState(false);
   const [draft, setDraft] = useState("");
+  const draftVersion = useRef(0);
+  const editDraft = (value: string) => {
+    draftVersion.current++;
+    setDraft(value);
+  };
   const [personalDraft, setPersonalDraft] = useState(false);
   const [rememberDraft, setRememberDraft] = useState(false);
   // Opt-in for this authenticated connection only; never persisted on the device.
@@ -501,9 +509,7 @@ export function LiveSpace() {
         seq === readVersion.current &&
         pageVersion === routeVersion.current
       ) {
-        const transient = e instanceof V2Error &&
-          ["CONNECTION_LOST", "NETWORK_OR_EXECUTION_UNKNOWN"].includes(e.code);
-        fail(e, transient);
+        fail(e, isConnectionReadFailure(e));
         throw e;
       }
     }
@@ -782,7 +788,7 @@ export function LiveSpace() {
     if (!draft.trim() || ((busy || writePending.current) && !chatDrain.current) || chatInputs.current.length >= 4) return;
     const owner = chatDrain.current || {};
     const queued = {id: crypto.randomUUID(), input: draft.trim(), retain, privacyClass,
-      version: sessionVersion.current, bodyVersion: bodyGeneration.current,
+      version: sessionVersion.current, bodyVersion: bodyGeneration.current, draftVersion: ++draftVersion.current,
       expiresAt: performance.now() + 20 * 60_000};
     chatInputs.current.push(queued);
     setWaitingInputs(chatInputs.current.length);
@@ -867,6 +873,14 @@ export function LiveSpace() {
           if (active) {active.admitted=false;await active.pending;}
           if (version !== sessionVersion.current || bodyVersion !== bodyGeneration.current) break;
           if (e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)) {fail(e);break;}
+          if (!dispatched && isConnectionReadFailure(e) && item.draftVersion === draftVersion.current) {
+            setDraft(input);
+            setPersonalDraft(privacyClass === "PERSONAL");
+            setError("暂时无法连接宿主，未发送的草稿已恢复。");
+            clearQueuedInputs(true);
+            setTurns(xs => xs.filter(turn => turn.id !== id));
+            break;
+          }
           setError(explain(e));clearQueuedInputs(true);
           setTurns(xs=>xs.map(t=>inFlight.some(m=>m.id===t.id)
             ? {id:t.id,input:"",state:!dispatched?"REJECTED":t.id===receiptId?"UNKNOWN":"GROUP_PENDING",
@@ -1990,7 +2004,7 @@ export function LiveSpace() {
                 longFeedback={bootstrap?.capabilities.long_reply_feedback===true}
                 onVerifyFeedback={verifyLanguageFeedback}
                 draft={draft}
-                onDraft={setDraft}
+                onDraft={editDraft}
                 busy={busy}
                 canQueue={chatDrain.current !== null && waitingInputs < 4}
                 queuedCount={waitingInputs}

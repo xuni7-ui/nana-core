@@ -958,6 +958,28 @@ test("Daily chat: a transient read failure preserves an editable draft without d
   expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
 });
 
+test("Daily chat: a failed connection check returns the unsent message to the composer", async ({page}) => {
+  const state = await installMock(page);
+  await open(page);
+  await go(page, "chat", "chat");
+  const composer = page.getByLabel("输入消息");
+  const send = page.getByRole("button", {name:"发送", exact:true});
+  await composer.fill("还没有发出的话");
+  await page.route(`**${API}bootstrap`, route => route.abort("failed"), {times:1});
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText("草稿已恢复");
+  await expect(composer).toHaveValue("还没有发出的话");
+  await expect(send).toBeDisabled();
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
+
+  await page.getByRole("button", {name:"重新读取状态"}).click();
+  await expect(send).toBeEnabled();
+  await expect(composer).toHaveValue("还没有发出的话");
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
+  await send.click();
+  await expect.poll(() => state.requests.filter(request => request.method === "POST").length).toBe(1);
+});
+
 test("SYNTHETIC model catalog: explicit list read fills draft and registers only the chosen model", async ({page}) => {
   const state = await installMock(page);
   state.catalogEnabled = true;
