@@ -1,3 +1,7 @@
+## 当前 冷档案封存核对原正文与撤回标记 revision403
+
+冷档案新增封存前逐条校验原正文摘要与空撤回标记。三种SQLite结构检查不能发现的错误均拒绝封存，合法撤回后仍可封存。24项相关。 固定源码3fc6737c。 [证据](evidence/cold-artifact-integrity-20261201/README.md)
+
 ## 当前 原 C 按有效话题边界判断与同源安装 revision402
 
 话题期待先筛有效期，原C到期后只用当前边界，65条过期记录不能挤掉有效边界。源码69项。3adda033独立离线安装18项，含冷档案更正与S10。 Space 软件仍由 B。 [证据](evidence/topic-boundary-expiration-20261201/README.md)
