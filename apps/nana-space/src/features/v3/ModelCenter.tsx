@@ -34,6 +34,7 @@ import {
 } from "../../data/provider-commands";
 import { credentialProfiles, vaultMetadata } from "../../data/living";
 import { mergeModelCatalog, type ModelCatalog, type ModelCatalogPage } from "../../data/model-catalog";
+import { readinessLabel } from "../../data/readiness";
 
 interface Props {
   settings: unknown;
@@ -41,7 +42,8 @@ interface Props {
   onNotice: (text: string) => void;
   canConfigure?: boolean;
   busy?: boolean;
-  onApply?: (command: ProviderCommand) => Promise<void>;
+  onApply?: (command: ProviderCommand, checkedProviderId?: string) => Promise<void>;
+  onCheckCandidate?: (providerId: string, modelId: string, revision: number) => Promise<string>;
   onBindCredential?: (providerId: string, revision: number) => Promise<void>;
   onRevokeCredential?: (providerId: string, revision: number) => Promise<void>;
   credentialStatus?: unknown;
@@ -63,6 +65,7 @@ export function ModelCenter({
   canConfigure = false,
   busy = false,
   onApply,
+  onCheckCandidate,
   onBindCredential,
   onRevokeCredential,
   credentialStatus,
@@ -97,10 +100,10 @@ export function ModelCenter({
     } catch (error) { onNotice(error instanceof Error ? error.message : "模型列表读取失败，请稍后手动重试。"); }
     finally { setDiscovering(null); }
   };
-  const apply = async (make: () => ProviderCommand) => {
+  const apply = async (make: () => ProviderCommand, checkedProviderId?: string) => {
     if (!canConfigure || busy || !onApply) return;
     try {
-      await onApply(make());
+      await onApply(make(), checkedProviderId);
       setValidation([]);
     } catch (error) {
       setValidation([
@@ -109,6 +112,25 @@ export function ModelCenter({
     }
   };
   const [validation, setValidation] = useState<string[]>([]);
+  const [candidateReview, setCandidateReview] = useState<{id:string; revision:number; state:string; error?:string}>();
+  const [candidatePending, setCandidatePending] = useState(false);
+  const currentChatRoute=view.routes.find(route=>route.operation==="COGNITION");
+  const chatCandidates=new Set(eligibleModels(view,"COGNITION").map(model=>model.id));
+  const checkSavedCandidate=async (modelId:string, providerId:string, revision:number) => {
+    if(!onCheckCandidate || candidatePending || busy)return;
+    setCandidateReview(undefined);
+    setCandidatePending(true);
+    setValidation([]);
+    try {
+      const state=await onCheckCandidate(providerId,modelId,revision);
+      setCandidateReview({id:modelId,revision,state});
+    }catch(error){
+      setCandidateReview({id:modelId,revision,state:"UNKNOWN",
+        error:error instanceof Error ? error.message : "暂时无法核对候选模型。"});
+    }finally{
+      setCandidatePending(false);
+    }
+  };
   const [routeDraft, setRouteDraft] = useState<
     Record<string, { revision?: number; primary: string; fallbacks: string[] }>
   >({});
@@ -846,7 +868,14 @@ export function ModelCenter({
             .filter((m) =>
               match(`${m.remoteModel} ${m.id} ${m.operations.join(" ")}`),
             )
-            .map((model) => (
+            .map((model) => {
+              const revision=view.revision;
+              const isDefault=currentChatRoute?.primary===model.id;
+              const eligible=revision!==undefined && Boolean(onCheckCandidate) && canConfigure &&
+                !isDefault && chatCandidates.has(model.id);
+              const review=candidateReview?.id===model.id ? candidateReview : undefined;
+              const ready=review?.state==="READY_LOCAL_GATES" && review.revision===revision;
+              return (
               <section className="v3-card" key={model.id}>
                 <div className="v3-card-heading">
                   <div>
@@ -883,8 +912,32 @@ export function ModelCenter({
                 <p className="v3-muted">
                   这是宿主声明的模型能力，不能替代当前版本的实际 Provider 资格。
                 </p>
+                {isDefault && <p className="v3-muted">已保存为默认对话模型</p>}
+                {eligible && (
+                  <div className="v3-actions">
+                    <button type="button" className="v3-button soft" disabled={busy || candidatePending}
+                      onClick={() => void checkSavedCandidate(model.id,model.providerId,revision)}>
+                      {review ? "重新预检" : "预检为默认对话模型"}
+                    </button>
+                    {ready && (
+                      <button type="button" className="v3-button primary" disabled={busy || candidatePending}
+                        onClick={() => {
+                          setCandidateReview(undefined);
+                          void apply(() => routeCommand("COGNITION",model.id,
+                            currentChatRoute?.fallbacks.filter(id=>id!==model.id) ?? [],revision,currentChatRoute),model.providerId);
+                        }}>
+                        设为默认对话模型
+                      </button>
+                    )}
+                    {review && <p className="v3-muted" role="status">
+                      {review.revision!==revision ? "宿主配置已更新，请重新预检。"
+                        : ready ? "本地授权与预算已核对，真实生成仍待确认。"
+                        : (review.error ?? readinessLabel(review.state))+"。当前默认模型保持不变。"}
+                    </p>}
+                  </div>
+                )}
               </section>
-            ))}
+            );})}
           {view.models.length === 0 && (
             <div className="v3-empty">
               <Bot size={26} />

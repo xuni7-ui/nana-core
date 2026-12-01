@@ -1094,13 +1094,29 @@ export function LiveSpace() {
       if (version === sessionVersion.current) setBusy(false);
     }
   };
-  const applyProvider = async (command: ProviderCommand) => {
-    if (busy) throw new V2Error("REQUEST_BUSY");
+  const applyProvider = async (command: ProviderCommand, checkedProviderId?: string) => {
+    if (busy || writePending.current) throw new V2Error("REQUEST_BUSY");
     const id = crypto.randomUUID(),
       version = sessionVersion.current;
+    let sent=false;
+    let blockedReason: string | undefined;
+    writePending.current=true;
     setBusy(true);
     try {
       const b = await fresh();
+      if(checkedProviderId!==undefined){
+        if(command.operation!=="SET_CAPABILITY_ROUTE" || command.route?.operation!=="COGNITION" ||
+           b.capabilities.provider_candidate_readiness!==true)
+          throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
+        const state=await client.current.providerCandidateReadiness(
+          checkedProviderId,command.route.primary_model_profile_id,command.expected_revision);
+        if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+        if(state!=="READY_LOCAL_GATES"){
+          blockedReason=readinessLabel(state);
+          throw new V2Error(state);
+        }
+      }
+      sent=true;
       const r = await client.current.write("providers.command", {
         ...writeBase(b, id),
         command,
@@ -1108,6 +1124,7 @@ export function LiveSpace() {
       if (version !== sessionVersion.current)
         throw new V2Error("SESSION_REVOKED");
       const d = object(r.data);
+      if(d.receipt_id!==id)throw new V2Error("UNKNOWN_VERIFY_ONLY");
       setReceipt(d);
       if (d.state !== "VERIFIED")
         throw new V2Error(
@@ -1120,6 +1137,7 @@ export function LiveSpace() {
       await refresh();
     } catch (e) {
       if (version === sessionVersion.current) {
+        if(!sent){setNotice(blockedReason ?? explain(e));throw e;}
         const code = e instanceof V2Error ? e.code : "UNKNOWN_VERIFY_ONLY";
         if (code === "UNKNOWN_VERIFY_ONLY")
           setReceipt({
@@ -1136,7 +1154,7 @@ export function LiveSpace() {
       }
       throw e;
     } finally {
-      if (version === sessionVersion.current) setBusy(false);
+      if (version === sessionVersion.current){writePending.current=false;setBusy(false);}
     }
   };
   const readSetupCatalog = async (progress: ModelSetupProgress, revision: number, current: () => void) => {
@@ -1283,18 +1301,9 @@ export function LiveSpace() {
             setModelSetupCandidateReady(false);
             setStatus("正在查看候选模型的授权和预算…");
             try {
-              const checked=object((await client.current.providerCandidateReadiness(pid,mid,settings.revision)).data);
+              const state=await client.current.providerCandidateReadiness(pid,mid,settings.revision);
               currentStep();
-              const binding=object(checked.candidate);
-              if(binding.provider_profile_id!==pid || binding.model_profile_id!==mid ||
-                 binding.configuration_revision!==settings.revision ||
-                 checked.dispatch_happened!==false || checked.network_calls!==0)
-                throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
-              if(checked.state==="READY_LOCAL_GATES"){
-                const route=object(checked.route);
-                if(checked.configuration_revision!==settings.revision || route.config_revision!==settings.revision ||
-                   route.provider_profile_id!==pid || route.model_profile_id!==mid || route.selection!=="EXACT_MODEL")
-                  throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
+              if(state==="READY_LOCAL_GATES"){
                 if(approvedRevision!==settings.revision){
                   progress.approvedPreflightRevision=settings.revision;
                   setModelSetupCandidateReady(true);
@@ -1304,7 +1313,7 @@ export function LiveSpace() {
                 }
               }else{
                 setModelSetupPhase("REVIEW_MODEL");
-                setStatus(readinessLabel(checked.state)+"。候选已保存，当前默认模型保持不变。");
+                setStatus(readinessLabel(state)+"。候选已保存，当前默认模型保持不变。");
                 return;
               }
             }catch(error){
@@ -2073,6 +2082,15 @@ export function LiveSpace() {
                 }
                 busy={busy}
                 onApply={applyProvider}
+                onCheckCandidate={admin && healthy && bootstrap?.capabilities.provider_candidate_readiness===true &&
+                  bootstrap.capabilities.provider_configuration_write===true ? async (pid,mid,revision) => {
+                    const version=sessionVersion.current;
+                    try {
+                      const state=await client.current.providerCandidateReadiness(pid,mid,revision);
+                      if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+                      return state;
+                    }catch(error){throw new Error(explain(error));}
+                  } : undefined}
                 credentialStatus={credentialStatus}
                 onDiscover={admin && healthy && bootstrap?.capabilities.provider_model_discovery === true ? async (id, revision, afterId) => {
                   const version = sessionVersion.current;
