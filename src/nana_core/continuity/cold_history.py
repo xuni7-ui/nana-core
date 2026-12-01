@@ -35,6 +35,16 @@ def _file_digest(path):
     return result.hexdigest()
 
 
+def _require_checkpointed(path):
+    for suffix in ('-wal','-journal'):
+        try:
+            sidecar=Path(str(path)+suffix).lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(sidecar.st_mode) or sidecar.st_size:
+            raise CoreError('COLD_HISTORY_UNCHECKPOINTED')
+
+
 def _check_dependencies(db):
     """SQLite FK checks do not cover polymorphic source IDs."""
     for table,kind,parent,key in (
@@ -116,8 +126,7 @@ class ColdHistoryService:
         before=_signature(path)
         if _file_digest(path)!=seal.get('sha256') or _signature(path)!=before:
             raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
-        if any(Path(str(path)+suffix).exists() and Path(str(path)+suffix).stat().st_size for suffix in ('-wal','-journal')):
-            raise CoreError('COLD_HISTORY_UNCHECKPOINTED')
+        _require_checkpointed(path)
         db=sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True)
         try:
             identity=db.execute('SELECT identity_id FROM identities').fetchone()
@@ -130,6 +139,7 @@ class ColdHistoryService:
                     or digest(last[2])!=digest(live['data_json']) or not quarantine or quarantine[0]!='true'):
                 raise CoreError('COLD_HISTORY_EVENT_BINDING')
         finally:db.close()
+        _require_checkpointed(path)
         if _signature(path)!=before:raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
         return ColdHistoryView(self.store,path,seal,before,tuple(scopes),tuple(privacy_classes),tuple(entity_ids))
 
@@ -154,6 +164,9 @@ class ColdHistoryView:
         db=None
         try:
             fcntl.flock(lock_fd,fcntl.LOCK_SH|fcntl.LOCK_NB)
+            # Immutable SQLite reads ignore sidecars. The main file signature
+            # alone cannot detect a journal written after the view opened.
+            _require_checkpointed(self.path)
             db=sqlite3.connect(self.path.as_uri()+'?mode=ro&immutable=1',uri=True)
             db.row_factory=sqlite3.Row
             quarantine=db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
@@ -170,6 +183,7 @@ class ColdHistoryView:
             if (not event or event['seq']>self.seal['cutoff'] or event['seq']!=original['seq']
                     or digest(event['data_json'])!=digest(original['data_json'])):raise CoreError('COLD_HISTORY_EVENT_BINDING')
             self._current(memory_id)
+            _require_checkpointed(self.path)
             if _signature(self.path)!=self.signature:raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
             return {**live,'text':artifact['payload'].decode(),'read_from':'MANAGED_COLD_HISTORY_V1',
                 'event_cutoff':self.seal['cutoff'],'current_authority':'LIVE_STORE','execution_authority':False}

@@ -57,6 +57,31 @@ def test_cold_creation_reuses_existing_owner_pause_and_authority(app,tmp_path):
     assert not (tmp_path/'running'/'self.sqlite').exists()
 
 
+def test_preopened_cold_view_refuses_uncheckpointed_changes(app,tmp_path):
+    mid=source(app,'cold-wal','SYNTHETIC original sealed text')
+    service=ColdHistoryService(app.runtime.store,app.runtime.authority)
+    sealed=service.create(tmp_path/'cold'/'journal.sqlite',authority=app.runtime.authority)
+    path=Path(sealed['path'])
+    kwargs=dict(scopes=('project-work',),privacy_classes=('PROJECT',),entity_ids=('project-user',))
+    with closing(sqlite3.connect(path,isolation_level=None)) as db:
+        assert db.execute('PRAGMA journal_mode=WAL').fetchone()[0]=='wal'
+        assert db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]==0
+        view=service.open(path,**kwargs)
+        assert view.memory(mid)['text']=='SYNTHETIC original sealed text'
+        mtime=path.stat().st_mtime_ns
+        artifact=app.runtime.store.one('memories',mid)['payload_artifact_id']
+        db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?',(b'SYNTHETIC uncheckpointed change',artifact))
+        assert Path(str(path)+'-wal').stat().st_size>0
+        assert path.stat().st_mtime_ns==mtime
+        with pytest.raises(CoreError,match='COLD_HISTORY_UNCHECKPOINTED'):
+            service.open(path,**kwargs)
+        with pytest.raises(CoreError,match='COLD_HISTORY_UNCHECKPOINTED'):
+            view.memory(mid)
+    with pytest.raises(CoreError,match='COLD_HISTORY_CHANGED_RECREATE_REQUIRED'):
+        view.memory(mid)
+    assert app.runtime.store.artifact(artifact)==b'SYNTHETIC original sealed text'
+
+
 def test_same_original_subject_reopens_cold_history_after_restart(app,tmp_path):
     from nana_core.life.application import LifeApplication
     from nana_core.continuity import ContinuityStore
