@@ -10,7 +10,7 @@ export default defineConfig({
     ["json", { outputFile: "test-results/unified-report.json" }],
   ],
   use: {
-    baseURL: "https://127.0.0.1:18445",
+    baseURL: process.env.NANA_UNIFIED_ORIGIN ?? "https://127.0.0.1:18445",
     ignoreHTTPSErrors: true,
     headless: true,
     launchOptions: {

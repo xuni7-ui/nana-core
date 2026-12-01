@@ -1,6 +1,20 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, request, type Page, type Request } from "@playwright/test";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
+const isMessageWrite = (request: Request) =>
+  /\/messages(?:\/stream)?$/.test(request.url()) && request.method() === "POST";
+async function messageReceipt(page: Page, request: Request, state: "REJECTED" | "VERIFIED") {
+  const id: string = request.postDataJSON().idempotency_key;
+  let receipt;
+  await expect.poll(async () => {
+    const response = await page.request.get(`/api/nana-space/v2/receipts/${encodeURIComponent(id)}`);
+    receipt = response.ok() ? await response.json() : undefined;
+    return receipt?.data.state;
+  }).toBe(state);
+  return receipt;
+}
+
 test("V4 real connection rejects undispatched model calls and respects a topic boundary", async ({ page }, info) => {
   const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
   await page.goto("/index.html?source=live#chat");
@@ -10,16 +24,16 @@ test("V4 real connection rejects undispatched model calls and respects a topic b
   const remember = page.getByLabel("记住这次共同经历", { exact: false });
   await expect(remember).not.toBeChecked();
   await page.getByLabel("输入消息", { exact: true }).fill("PROJECT: source-backed current progress please");
-  const receipt = page.waitForResponse(r => r.url().endsWith("/messages") && r.request().method() === "POST");
+  const receipt = page.waitForRequest(isMessageWrite);
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  const rejected = await (await receipt).json();
+  const rejected = await messageReceipt(page, await receipt, "REJECTED");
   expect(rejected.data.state).toBe("REJECTED");
   expect(rejected.data.dispatch_happened).toBe(false);
   await expect(page.getByText("这次未提交", { exact: false })).toBeVisible();
   await page.getByLabel("输入消息", { exact: true }).fill("先不聊这个话题");
-  const boundary = page.waitForResponse(r => r.url().endsWith("/messages") && r.request().method() === "POST");
+  const boundary = page.waitForRequest(isMessageWrite);
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  const respected = await (await boundary).json();
+  const respected = await messageReceipt(page, await boundary, "VERIFIED");
   expect(respected.data.state).toBe("VERIFIED");
   expect(respected.data.result.mode).toBe("RESPECT_BOUNDARY");
   await mkdir("test-results/unified-screens", { recursive: true });
@@ -109,6 +123,37 @@ test("V3 real Core provider configuration, model route and backup receipt projec
   await expect(
     page.getByText("NOT_OBSERVED", { exact: false }).first(),
   ).toBeVisible();
+  await page.goto("/index.html?source=live#runtime");
+  const restart = page.getByRole("button", {name:"重启并核验同一身份", exact:true});
+  await expect(restart).toBeEnabled();
+  const beforeRestart = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
+  page.once("dialog", dialog => void dialog.accept());
+  await restart.click();
+  await expect.poll(async () => {
+    const response = await page.request.get("/api/nana-space/v2/bootstrap");
+    return response.ok() ? (await response.json()).owner_epoch : -1;
+  }, {timeout:15000}).toBeGreaterThan(beforeRestart.owner_epoch);
+  await expect(page.locator("main")).toHaveAttribute("data-subject-id", target.subject_id);
+  await page.goto("/index.html?source=live#models");
+  await panel.locator("summary").click();
+  await expect(panel.getByLabel("文本与推理 Primary", {exact:true})).toHaveValue(`model.${suffix}`);
+
+  const otherClient = await request.newContext({baseURL:target.origin, ignoreHTTPSErrors:true});
+  try {
+    const login = await otherClient.post("/api/nana-space/v2/session", {
+      headers:{Origin:target.origin}, data:{subject_id:target.subject_id,password:"TEST_ONLY_NOT_SECRET_web_password"},
+    });
+    expect(login.ok()).toBe(true);
+    const view = await otherClient.get("/api/nana-space/v2/views/settings");
+    expect(view.ok()).toBe(true);
+    const configuration = await view.json();
+    expect(configuration.subject_id).toBe(target.subject_id);
+    expect(configuration.data.provider_settings.routes).toContainEqual(expect.objectContaining({
+      operation:"COGNITION", primary_model_profile_id:`model.${suffix}`,
+    }));
+  } finally {
+    await otherClient.dispose();
+  }
   expect(errors).toEqual([]);
   expect(
     await page.evaluate(() =>
