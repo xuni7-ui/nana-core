@@ -1,6 +1,7 @@
 """List committed source ownership or resolve Nana Core module imports."""
 
 import argparse
+import ast
 from collections import defaultdict
 import json
 from pathlib import PurePosixPath
@@ -46,7 +47,9 @@ def classify(path, runtime_files):
         return "release_assets"
     if path.endswith("/gradle-wrapper.jar"):
         return "third_party"
-    if root in {"apps", "docs", "contracts"} and path.endswith((".generated.ts", ".xml")):
+    if path == "src/nana_core/nanalink/_c4_source.py" or (
+        root in {"apps", "docs", "contracts"} and path.endswith((".generated.ts", ".xml"))
+    ):
         return "generated"
     if root == "docs" and any(part in {"evidence", "previews"} or part.endswith("_evidence") for part in parts):
         return "evidence"
@@ -110,6 +113,11 @@ def module_index(commit, target):
         "path": paths[target],
         "portable": MANIFEST_PATH in tree and paths[target] in runtime_manifest(commit),
         "imports": imports[target],
+        "definitions": [
+            {"name": node.name, "line": node.lineno}
+            for node in ast.parse(contents[paths[target]]).body
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        ],
         "imported_by": sorted(name for name, dependencies in imports.items() if target in dependencies),
     }
 

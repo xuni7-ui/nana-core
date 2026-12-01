@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { chromiumLaunchOptions } from "./scripts/playwright-browser";
 export default defineConfig({
   testDir: "./tests",
   testMatch: "v3.spec.ts",
@@ -9,10 +10,7 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:14173",
     headless: true,
-    launchOptions: {
-      executablePath: "/usr/bin/chromium",
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    },
+    launchOptions: chromiumLaunchOptions,
   },
   webServer: {
     command: "npm run preview -- --host 127.0.0.1 --port 14173",

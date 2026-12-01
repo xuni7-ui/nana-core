@@ -47,6 +47,8 @@ python3 -m tools.nana_quality.source_index --module nana_core.continuity.context
 用 `PYTHONPATH=src:. .venv/bin/python -m pytest -q <路径>` 运行定向检查，
 保证从测试启动的子进程也能导入工程。完整资格还会验证 SQLite 3.46.1 隔离、
 原生工具、受控沙箱、安装与回退。命令与固定依赖见[原回归工作流](../../.github/workflows/nana-next-qualification.yml)。
+本地查看与 CI 相同的受影响测试清单可运行
+`python3 -m tools.nana_next_experience.qualification.affected_tests --base COMMIT`。
 
 ## 扩展入口
 
