@@ -182,6 +182,32 @@ def test_snapshot_can_seal_after_a_legitimate_source_withdrawal(app,tmp_path):
         view.memory(withdrawn)
 
 
+def test_snapshot_rejects_a_self_consistent_body_that_differs_from_live_source(app,tmp_path,monkeypatch):
+    from hashlib import sha256
+
+    original = b'SYNTHETIC original text from the live store'
+    mid = source(app, 'archive-live-binding', original.decode())
+    store, authority = app.runtime.store, app.runtime.authority
+    artifact = store.one('memories', mid)['payload_artifact_id']
+    original_backup = store.backup
+
+    def altered_backup(destination):
+        original_backup(destination)
+        replacement = b'SYNTHETIC other text with a matching checksum'
+        with closing(sqlite3.connect(destination, isolation_level=None)) as db:
+            db.execute('UPDATE artifacts SET payload=?,sha256=? WHERE artifact_id=?',
+                       (replacement, sha256(replacement).hexdigest(), artifact))
+            assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            assert not db.execute('PRAGMA foreign_key_check').fetchone()
+
+    monkeypatch.setattr(store, 'backup', altered_backup)
+    destination = tmp_path / 'cold' / 'wrong-source.sqlite'
+    with pytest.raises(CoreError, match='COLD_HISTORY_ARTIFACT_SOURCE_MISMATCH'):
+        ColdHistoryService(store, authority).create(destination, authority=authority)
+    assert not destination.with_name(destination.name + '.cold.json').exists()
+    assert store.artifact(artifact) == original
+
+
 @pytest.mark.parametrize('table,parent_kind', [('memory_dependencies','MEMORY'),('record_dependencies','RECORD')])
 def test_snapshot_refuses_polymorphic_dangling_sources_even_when_sqlite_fk_passes(app,tmp_path,table,parent_kind):
     from uuid import uuid4
