@@ -428,7 +428,7 @@ class LearningService:
                 return checked_candidates[method] is None
 
             method, strategy_record = select(
-                self.store, problem, scope=head["scope"], privacy=self.privacy, candidate_allowed=candidate_allowed
+                self.store, problem, scope=head["scope"], privacy=readable, candidate_allowed=candidate_allowed
             )
             parent = None
             if method is None:
