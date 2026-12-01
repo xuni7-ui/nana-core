@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 400,
-  "as_of_us": 1796102888165717,
+  "revision": 401,
+  "as_of_us": 1796122247436119,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "同源冷档案正文可与主库最新可信度合用。正文、时间来源与权限按原绑定校验，更正后旧正文不可读。20项相关。",
     "已开启冷档案视图遇未合并SQLite日志即拒读，合并后按原指纹核验。19项相关。固定41142d84独立离线安装11项，覆盖冷档案撤回及S10分类与迁移。",
     "原G以当前作业分类同时约束已学提名策略和迁移反例。PROJECT走原提议器，PERSONAL仍可复用原策略并通过留出与迁移。61项相关。",
     "ec2719c7安装槽原C关心在停机与虚拟14日后保持，撤回承诺来源后调整，独立项目保留。1项安装跨时复验。",
     "关系投影先筛当前承诺和项目，原C保留有来源的关心，撤回后回应调整。36项相关。固定ec2719c7离线安装12项，含边界及三段学习恢复。",
     "较早仍有效的关系边界在97条更新经历后继续参与原C判断。保留近期未解冲突，过期、隐私、明确撤回与擦除均复验。104项相关、最终4项定向。",
     "原C已选检索学习但G未建作业时，重启优先恢复该配置。两次交接只建一个作业、只保留原C周期，原G独立评价通过。定向7项、相关24项。",
-    "原队列已有因果支持的检索学习提议先于普通较新配置恢复。16条合格记录挤占反例通过，同主体仍由C作出选择、原G完成独立评价，41项通过。",
-    "同作用域未完成原G笔记学习优先恢复配置，16条更新检查点时同ID完成。40项源码、固定a4ea3867独立离线安装16项，含跨午夜和冷副本撤回。"
+    "原队列已有因果支持的检索学习提议先于普通较新配置恢复。16条合格记录挤占反例通过，同主体仍由C作出选择、原G完成独立评价，41项通过。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,14 +33,14 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/cold-live-confidence-20261201/README.md",
     "docs/nana_next_experience/evidence/cold-journal-integrity-20261201/README.md",
     "docs/nana_next_experience/evidence/meta-learning-job-privacy-20261201/README.md",
     "docs/nana_next_experience/evidence/durable-agreements-core-install-20261130/README.md",
     "docs/nana_next_experience/evidence/durable-relational-boundary-20261130/README.md",
     "docs/nana_next_experience/evidence/chosen-note-study-recovery-20261130/README.md",
     "docs/nana_next_experience/evidence/queued-note-study-recovery-20261130/README.md",
-    "docs/nana_next_experience/evidence/unfinished-study-recovery-20261130/README.md",
-    "docs/nana_next_experience/evidence/note-study-recovery-eligibility-20261130/README.md"
+    "docs/nana_next_experience/evidence/unfinished-study-recovery-20261130/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->

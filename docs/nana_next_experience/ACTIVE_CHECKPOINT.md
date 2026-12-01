@@ -1,3 +1,7 @@
+## 当前 冷档案与主库现行可信度 revision401
+
+同源冷档案正文可与主库最新可信度合用。正文、时间来源与权限按原绑定校验，更正后旧正文不可读。20项相关。 固定源码a0972671。 [证据](evidence/cold-live-confidence-20261201/README.md)
+
 ## 当前 冷档案日志一致性与同源安装 revision400
 
 已开启冷档案视图遇未合并SQLite日志即拒读，合并后按原指纹核验。19项相关。固定41142d84独立离线安装11项，覆盖冷档案撤回及S10分类与迁移。 Space 软件仍由 B 接续。 [证据](evidence/cold-journal-integrity-20261201/README.md)
