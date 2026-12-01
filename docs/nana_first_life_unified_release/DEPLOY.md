@@ -1,8 +1,7 @@
 # Unified First-Life Release · 最终 V3 交接
 
 此文件取代本目录先前 Core-only/de899/V2 Web 部署指引；其历史证据和镜像保留。
-继续同一个任务及分支，不另建 Release。完整可执行交接位于仓库根
-[CLOUD_DEPLOY_HANDOFF/README.md](../../CLOUD_DEPLOY_HANDOFF/README.md)，包含全部镜像
+继续同一个任务及分支，不另建 Release。完整可执行交接见[固定 V3 交付说明](https://github.com/xuni7-ui/nana-core/blob/5a790bf32fe1e00251c4d2bc6aefdc070073d9fb/CLOUD_DEPLOY_HANDOFF/README.md)，包含全部镜像
 分片、Core、V3 Web、APK、新封条、原plan引用及独立安装工具，不要求宿主先有源码分支。
 
 Core运行源码3665d39完整继承9217e3f/7a1bce9/a07e906与ea1e225完整前端。最终镜像
