@@ -45,6 +45,13 @@
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
 
+## 独立工程重整 · NANA_REPOSITORY_REFOUNDATION
+
+[实测] 独立工作线 `dev/nana-repository-refoundation`。固定 A `5a790bf3`、B 统一候选
+`6bf6f017`、C `e004e792`、交付 `dc3806ec`。实际变更、度量、分支收口与接续见
+[工程重整记录](../docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
+A/B 原任务、CURRENT 与冻结条目由各原入口维护。
+
 A revision380 安装证据指纹锚：`1f227095a9d24cda043bbd631a3059af5f4b1ccfd6eb1c5bfa0d7a39008a0c17`。
 
 A revision379 证据指纹锚：`b24b52474594b9721d7ab11df02cfc57adbd20f2639205f85ef7a8a4300ecdaa`。

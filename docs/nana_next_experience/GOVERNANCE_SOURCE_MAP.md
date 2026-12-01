@@ -15,6 +15,30 @@
 | QQ/B站 | [PlatformRuntime](../../src/nana_core/life/platform_runtime.py) 的 qq/bilibili 入口分别调用 [QQ bridge](../../src/nana_core/life/platform_bridge.py) 与 [Bilibili workflow](../../src/nana_core/life/bilibili_runtime.py)；[shadow](../../tools/nana_cloud_surfaces/shadow.py) 是受控入口，复用旧 B站 normalize | 旧 [B站 Agent](../../src/bili_agent/bili_agent.py) 及事件泵是历史独立链，不能仅凭名称断定其是否在真实宿主运行。 |
 | 构建、测试、交付 | [portable build](../../tools/nana_portable_cloud/build.py)、[runtime 白名单](../../packaging/portable/runtime-files.txt)、[包内安装说明](../../packaging/portable/docs/QUICKSTART.md)、[测试](../../tests/)、[Next Experience selector 检查](../../tools/nana_next_experience/verify_delivery.py) 的 `--current` 与[历史 handoff 检查](../../tools/nana_first_life_unified_release/check_delivery.py)；[selector 测试](../../tests/first_life_android_v2/test_delivery_consistency.py) | 前者核对复合 selector、产物及声明契约；后者校验独立 SHA256SUMS 锚定的 handoff，适用范围不同。平台要求按具体包的 runtime.json/features 核对；分别核对源码 SHA、清单、摘要、selector、安装与运行回执。 |
 
+## 十域归属与工程入口
+
+同一个 Runtime 和 ContinuityStore 提供因果连接。对外以原端口、只读投影、版本化 BFF 或工具作为入口。
+下列路径按工程重整候选核对。能力资格继续由 [Capability Matrix](../../PROJECT_BRAIN/01_CAPABILITY_MATRIX.md)维护。
+
+| 域 | 状态或契约所有者 | 检查入口 |
+|---|---|---|
+| S1 主体与身份 | [IdentityService](../../src/nana_core/continuity/identity.py)、[Store](../../src/nana_core/continuity/store.py)、[运行租约](../../src/nana_core/presence/runtime.py) | [主体迁移](../../tests/portable_subject/test_package.py) |
+| S2 记忆与经历 | [MemoryService](../../src/nana_core/continuity/memory.py)、[RecordService](../../src/nana_core/continuity/records.py)、[ExperienceService](../../src/nana_core/continuity/learning.py) | [记忆测试](../../tests/continuous_self/test_memory.py) |
+| S3 动机、情感与关系 | [原主体策略](../../src/nana_core/continuity/subject/policy.py)、[关系投影](../../src/nana_core/continuity/relationships.py) | [情感与自治](../../tests/affective_autonomy/) |
+| S4 持续运行 | [NanaRuntime](../../src/nana_core/presence/runtime.py)、[生命应用](../../src/nana_core/life/application.py) | [运行与恢复](../../tests/continuous_runtime/) |
+| S5 世界、感知与认知 | [WorldLoop](../../src/nana_core/continuity/world_loop/)、[上下文契约](../../src/nana_core/continuity/context_contracts.py)、[模型请求计量](../../src/nana_core/continuity/context_budget.py) | [世界与认知](../../tests/world_loop/) |
+| S6 判断与规划 | [SubjectLoop](../../src/nana_core/continuity/subject/loop.py)、[有界规划](../../src/nana_core/continuity/open_agency/planning.py) | [规划与恢复](../../tests/precision/) |
+| S7 行动与核验 | [Manager 约束](../../src/nana_core/continuity/autonomy/governance.py)、[ActionKernel](../../src/nana_core/actions.py)、[CapabilityPort](../../src/nana_core/ports.py) | [受控执行](../../tests/controlled_hands/) |
+| S8 跨域学习 | [学习服务](../../src/nana_core/continuity/open_agency/learning.py)、[检索学习](../../src/nana_core/continuity/retrieval_growth.py) | [开放自治回归](../../tests/open_autonomy/) |
+| S9 自扩展 | [扩展协调](../../src/nana_core/continuity/world_loop/extension.py)、[技能运行器](../../src/nana_core/continuity/open_agency/skill_runner.py) | [世界循环与自扩展](../../tests/world_loop/) |
+| S10 谱系与深层演化 | [便携主体](../../src/nana_core/continuity/portable.py)、[元学习](../../src/nana_core/continuity/open_life/meta_learning.py) | [便携迁移](../../tests/portable_subject/)与[元学习回归](../../tests/open_life/test_meta_learning.py) |
+
+共同生活经过关系、经历与原判断产生后续行为。平台经 [NanaLink](../../src/nana_core/nanalink/) 或现有
+[生命运行接线](../../src/nana_core/life/platform_runtime.py)进入同一主体。使用 [Nana Space](../../apps/nana-space/)
+管理已公开的配置和投影，功能资格查实际 BFF 与客户端。权限和恢复依旧由原 Grant、验证与来源闭包负责。
+
+查指定提交的直接导入与消费者，见[生成源码索引](../guides/development.md#找源码和既有能力)。
+
 ## 交付选择的核验入口
 
 [实测：GitHub 只读文件，2026-11-08] 交付分支提交 `5b4f589fec8ecf5deb4dc5fafd2f4193c96569b8` 的 [CURRENT-DELIVERY.json](https://github.com/xuni7-ui/nana-core/blob/5b4f589fec8ecf5deb4dc5fafd2f4193c96569b8/deliveries/nana-space-next/CURRENT-DELIVERY.json) 指向 runtime `266272a` 和 frontend `b873a4a`；对应 [server manifest](https://github.com/xuni7-ui/nana-core/blob/5b4f589fec8ecf5deb4dc5fafd2f4193c96569b8/deliveries/nana-space-next/server-409-living-266/MANIFEST.json) 与 [client manifest](https://github.com/xuni7-ui/nana-core/blob/5b4f589fec8ecf5deb4dc5fafd2f4193c96569b8/deliveries/nana-space-next/MANIFEST-409.json) 的源码字段一致。同目录的 `CURRENT-DELIVERY-409-CANDIDATE.json` 选择旧 runtime `6a32cae`，不能按名称将其当作 CURRENT。两个 manifest 的 SHA-256 与 selector 一致；从该固定 Git 提交提取 selector 所列文件后，复用 `verify_delivery.py --root <目录> --current CURRENT-DELIVERY.json` 通过复合一致性检查，APK 与 Web 的 42 个文件相同。GitHub compare 显示上述 runtime 和 frontend 提交均为当时 A HEAD `58418b4e39c7003280fc4fcb2da352ea1dc9a7bf` 的祖先，分别相距 37 和 45 个提交；这不证明后续改动已进入交付。以上是该提交的文件快照；已对该 Git 快照所列二进制产物进行校验，但未证明主机、手机或生产实际运行。后续以当时的分支 HEAD、selector、manifest、产物摘要及现场回执重新核对。

@@ -1,5 +1,7 @@
 # NanaLink · C 开发入口
 
+新适配器接入见[平台 SDK 开发指南](adapter-development.md)。
+
 当前任务/分支/下一项以 [PROJECT_BRAIN/09_STATE](../../PROJECT_BRAIN/09_STATE.md#c-workstream--nana-link-01) 为准；[继承与取舍](INHERITANCE.md) 保留旧QQ Gateway、A/B及SnowLuma许可边界。本目录不是第二本项目账本。
 
 NanaLink是原Core周围的通信基础设施：QQ与B站复用同一`Event`/`OperationReceipt`契约，仍由原`LifeApplication → SubjectLoop → Manager/Grant → ActionKernel → Verify`决定、执行并保存。RSS/Atom证明新增源不改Core；网页出版物经原记忆来源成为WORLD_EVENT机会，不能作为用户指令。未定义另一个Subject/Store/Memory/认知调度器。

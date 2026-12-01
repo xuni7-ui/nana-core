@@ -60,6 +60,7 @@ PYTHONPATH=src .venv/bin/python -m nana_core.life --help
 - **安装便携包：**[包内安装说明](packaging/portable/docs/QUICKSTART.md)。先核对归档摘要和 `runtime.json` 的平台/feature 要求。
 - **构建与交付：**[便携构建器](tools/nana_portable_cloud/build.py) 从确切 Git 提交和白名单构建，使用已准备的固定 wheel；[交付验证器](tools/nana_next_experience/verify_delivery.py)核对实际组件与 CURRENT selector。
 - **查找文档：**[文档入口](docs/README.md)区分当前指南、历史设计和版本化证据。
+- **参与开发：**[贡献指南](CONTRIBUTING.md)与[开发入口](docs/guides/development.md)提供源码查询和定向验证命令。
 - **修改前：**阅读 [AGENTS.md](AGENTS.md)、冻结总纲和当前状态；扩展已有模块，在独立分支中提交可验证的小变更。
 
 源码 Python 分发名 `nana-core-offline` 保留兼容；具体运行交付通过源码 SHA、`runtime.json` 和实际清单追溯。
@@ -86,6 +87,8 @@ PYTHONPATH=src .venv/bin/python -m pytest -q \
 | [交付索引](docs/guides/deliveries.md) | CURRENT、候选与历史版本的固定入口和核验方法。 |
 | [`materials/`](materials/) · [`patches/`](patches/) · [`upstream/`](upstream/) | 历史集成材料、上游派生补丁与来源登记，保留许可及已知消费者。 |
 
-早期宿主、目录和建仓记录已移至[历史 README](docs/archive/repository/README-before-20261111.md)。`main` 的公开发布策略由项目维护者另行决定。
+早期宿主、目录和建仓记录已移至[历史 README](docs/archive/repository/README-before-20261111.md)。[发布变更](CHANGELOG.md) · [安全报告](SECURITY.md) · [原创许可与第三方来源](LICENSES_AND_PROVENANCE.md)。
+
+GitHub 的 `main` 目前保留早期 AstrBot 工程记录。原创许可、正式分支更新与公开发布由维护者决定。
 
 第三方来源与许可见 [LICENSES_AND_PROVENANCE.md](LICENSES_AND_PROVENANCE.md)。仓库不承载生产凭据或私人生活资料；真实平台、私人数据、付费模型与生产动作遵守各自授权。

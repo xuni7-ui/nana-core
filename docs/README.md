@@ -10,6 +10,7 @@
 | 获取和核验交付 | [交付索引](guides/deliveries.md) |
 | 安装便携包 | [包内 QUICKSTART](../packaging/portable/docs/QUICKSTART.md) |
 | 使用 Web / Android | [Nana Space](../apps/nana-space/README.md) |
+| 开发和测试 | [开发指南](guides/development.md) |
 | 找到正式模块 | [源码地图](nana_next_experience/GOVERNANCE_SOURCE_MAP.md) |
 | 接续开发 | [当前检查点](nana_next_experience/ACTIVE_CHECKPOINT.md) · [开放项](nana_next_experience/STATUS_AND_REMAINING.md) |
 | 确认规范与状态 | [冻结总纲](../PROJECT_BRAIN/00_MASTER_FRAMEWORK.md) · [能力标准](../PROJECT_BRAIN/01_CAPABILITY_MATRIX.md) · [状态账本](../PROJECT_BRAIN/09_STATE.md) |

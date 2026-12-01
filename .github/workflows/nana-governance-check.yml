@@ -2,12 +2,26 @@ name: Nana governance checks
 
 on:
   pull_request:
-    branches: [dev/nana-core-next-experience-codex]
+    branches: [dev/nana-core-next-experience-codex, main]
     paths:
       - .github/workflows/nana-governance-check.yml
       - .github/workflows/nana-next-qualification.yml
+      - src/nana_core/**
+      - artifacts/**
+      - CLOUD_DEPLOY_HANDOFF/**
+      - NANA_CORE_LIVING_V4_RELEASE/**
+      - requirements-quality.lock
+      - pyproject.toml
+      - tools/nana_quality/source_index.py
       - .source-checkout
-      - docs/guides/independent-life.md
+      - docs/guides/**
+      - docs/README.md
+      - docs/nanalink/adapter-development.md
+      - docs/nana_next_experience/REPOSITORY_REFOUNDATION.md
+      - apps/nana-space/README.md
+      - CONTRIBUTING.md
+      - SECURITY.md
+      - CHANGELOG.md
       - AGENTS.md
       - README.md
       - docs/nana_next_experience/GOVERNANCE_SOURCE_MAP.md
@@ -29,15 +43,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Use source working-tree profile
-        run: git sparse-checkout set --stdin < .source-checkout
+          fetch-depth: 2
+          filter: blob:none
+      - name: Check changed Python and source asset boundaries
+        run: |
+          git diff --exit-code --name-only --diff-filter=ACMR HEAD^1 HEAD -- \
+            artifacts/ CLOUD_DEPLOY_HANDOFF/ NANA_CORE_LIVING_V4_RELEASE/
+          python3 -m venv /tmp/nana-governance-tests
+          /tmp/nana-governance-tests/bin/python -m pip install -r requirements-quality.lock
+          git diff --name-only -z --diff-filter=ACMR HEAD^1 HEAD -- \
+            ':(glob)src/nana_core/**/*.py' ':(glob)tools/nana_quality/**/*.py' \
+            ':(glob)tools/nana_portable_cloud/**/*.py' \
+            | xargs -0 -r /tmp/nana-governance-tests/bin/ruff check --select E9,F63,F7,F82
       - name: Check source navigation
         run: python3 tools/nana_next_experience/check_governance_links.py
       - name: Check portable import boundary
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/engineering_quality -p test_portable_missing_import.py
       - name: Check delivery component consistency
         run: |
-          python3 -m venv /tmp/nana-governance-tests
           pytest_requirement=$(sed -n '/^pytest==/p' requirements-core-dev.lock)
           /tmp/nana-governance-tests/bin/python -m pip install "$pytest_requirement"
           PYTHONDONTWRITEBYTECODE=1 /tmp/nana-governance-tests/bin/python -m pytest -q tests/first_life_android_v2/test_delivery_consistency.py

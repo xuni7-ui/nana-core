@@ -1,24 +1,37 @@
-"""Check local targets in the governance source map; no runtime or network access."""
+"""Check local targets in current developer and governance guides; no runtime or network access."""
 from pathlib import Path
 import re
 import sys
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
-DOCUMENT = ROOT / "docs/nana_next_experience/GOVERNANCE_SOURCE_MAP.md"
+DOCUMENTS = (
+    "README.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "apps/nana-space/README.md",
+    "docs/README.md",
+    "docs/guides/deliveries.md",
+    "docs/guides/development.md",
+    "docs/nana_next_experience/GOVERNANCE_SOURCE_MAP.md",
+    "docs/nana_next_experience/REPOSITORY_REFOUNDATION.md",
+    "docs/nanalink/adapter-development.md",
+)
 
 
 def main():
-    links = re.findall(r"\]\(([^)]+)\)", DOCUMENT.read_text(encoding="utf-8"))
     missing = []
     checked = 0
-    for link in links:
-        if "://" in link or link.startswith("#"):
-            continue
-        checked += 1
-        target = unquote(link.split("#", 1)[0])
-        if not (DOCUMENT.parent / target).exists():
-            missing.append(link)
+    for name in DOCUMENTS:
+        document = ROOT / name
+        for link in re.findall(r"\]\(([^)]+)\)", document.read_text(encoding="utf-8")):
+            if "://" in link or link.startswith("#"):
+                continue
+            checked += 1
+            target = unquote(link.split("#", 1)[0])
+            if not (document.parent / target).exists():
+                missing.append(f"{name} -> {link}")
     if missing:
         print("Missing local targets:", *missing, sep="\n")
         return 1
