@@ -860,6 +860,41 @@ test("Next Experience: authorized console reads and filters original projections
   expect(state.requests.filter(r => r.method === "POST")).toHaveLength(0);
 });
 
+test("Operation lookup verifies an exact receipt without rendering a private result", async ({page}) => {
+  const state = await installMock(page);
+  const checked: string[] = [];
+  await page.route(`**${API}receipts/*`, route => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    checked.push(id);
+    expect(route.request().method()).toBe("GET");
+    if (id === "unauthorized.fixture") return route.fulfill({status:404,json:{code:"RECEIPT_NOT_FOUND"}});
+    return route.fulfill({status:200,json:envelope(state,{
+      receipt_id:id === "wrong.fixture" ? "foreign.fixture" : id, state:"UNKNOWN",
+      dispatch_happened:true, result:{text:PRIVATE_MARKER},
+    })});
+  });
+  await open(page, "runtime");
+  const lookup = page.getByRole("region", {name:"按编号核验操作",exact:true});
+  const field = lookup.getByRole("textbox", {name:"原请求编号",exact:true});
+  const check = lookup.getByRole("button", {name:"核验原请求",exact:true});
+  await field.fill("previous.fixture");
+  await check.click();
+  await expect(lookup.getByRole("status")).toContainText("待核验");
+  await expect(lookup.getByRole("status")).toContainText("已派发");
+  await expect(lookup).not.toContainText(PRIVATE_MARKER);
+  await field.fill("wrong.fixture");
+  await check.click();
+  await expect(lookup.getByRole("status")).toContainText("未返回可核验的回执");
+  await field.fill("unauthorized.fixture");
+  await check.click();
+  await expect(lookup.getByRole("status")).toContainText("未能核验此编号");
+  expect(checked).toEqual(["previous.fixture","wrong.fixture","unauthorized.fixture"]);
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
+  await page.reload();
+  await expect(field).toHaveValue("");
+  await noHorizontalOverflow(page);
+});
+
 test("SYNTHETIC web login connects without persisting the password", async ({page}) => {
   const state=await installMock(page);state.loggedIn=false;
   let logins=0;

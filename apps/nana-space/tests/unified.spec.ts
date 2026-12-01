@@ -134,6 +134,11 @@ test("V3 real Core provider configuration, model route and backup receipt projec
     return response.ok() ? (await response.json()).owner_epoch : -1;
   }, {timeout:15000}).toBeGreaterThan(beforeRestart.owner_epoch);
   await expect(page.locator("main")).toHaveAttribute("data-subject-id", target.subject_id);
+  await page.reload();
+  const receiptLookup = page.getByRole("region", {name:"按编号核验操作",exact:true});
+  await receiptLookup.getByRole("textbox", {name:"原请求编号",exact:true}).fill(results[2].data.receipt_id);
+  await receiptLookup.getByRole("button", {name:"核验原请求",exact:true}).click();
+  await expect(receiptLookup.getByRole("status")).toContainText("已核验");
   await page.goto("/index.html?source=live#models");
   await panel.locator("summary").click();
   await expect(panel.getByLabel("文本与推理 Primary", {exact:true})).toHaveValue(`model.${suffix}`);

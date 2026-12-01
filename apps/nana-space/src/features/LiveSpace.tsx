@@ -72,6 +72,7 @@ import { readinessLabel } from "../data/readiness";
 import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
 import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
 import { DataConsole } from "./next/DataConsole";
+import { ReceiptLookup } from "./next/ReceiptLookup";
 import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
 import { providerCommand, modelCommand, routeCommand } from "../data/provider-commands";
 import "./next/experience.css";
@@ -2370,6 +2371,13 @@ export function LiveSpace() {
             {page === "runtime" && (
               <div className="v3-stack">
                 <DataConsole key={`${bootstrap?.run_generation}:${privacy.current}:${healthy}`} read={p => client.current.view(p)} connected={healthy}/>
+                <ReceiptLookup key={`${sessionVersion.current}:${bootstrap?.run_generation}:${healthy}`} connected={healthy}
+                  read={async id => {
+                    const version=sessionVersion.current;
+                    const result=await client.current.receipt(id);
+                    if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+                    return result;
+                  }}/>
                 <V3Card
                   title="持续存在，可靠地休息"
                   eyebrow="RUNTIME & GOVERNANCE"
