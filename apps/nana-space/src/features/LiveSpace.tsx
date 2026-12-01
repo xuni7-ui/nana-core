@@ -54,6 +54,7 @@ import {
   destinations,
   destination,
   sourcePage,
+  navigationSpaces,
   type Destination,
 } from "./v3/navigation";
 import {
@@ -66,8 +67,10 @@ import {
 } from "./v3/LifeViews";
 import { ChatPane, type Turn } from "./v3/ChatPane";
 import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
-import { readModelCatalog } from "../data/model-catalog";
+import { mergeModelCatalog, readModelCatalog, type ModelCatalog } from "../data/model-catalog";
+import { readinessLabel } from "../data/readiness";
 import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
+import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
 import { DataConsole } from "./next/DataConsole";
 import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
 import { providerCommand, modelCommand, routeCommand } from "../data/provider-commands";
@@ -96,7 +99,7 @@ const v3Icons = {
   settings: Settings,
 };
 type ChatInput = {id: ReturnType<typeof crypto.randomUUID>; input: string; retain: boolean;
-  privacyClass: "PROJECT" | "PERSONAL"; version: number; bodyVersion: number; expiresAt: number};
+  privacyClass: "PROJECT" | "PERSONAL"; version: number; bodyVersion: number; draftVersion: number; expiresAt: number};
 type ActiveChat = {owner: object; item: ChatInput; admitted: boolean; claimed: boolean;
   stopped: boolean; pending: Promise<void> | null; requireModel: boolean};
 const v3Descriptions: Partial<Record<Destination, string>> = {
@@ -132,6 +135,7 @@ const reasons: Record<string, string> = {
   PROVIDER_CATALOG_BOUND: "服务商列表超出单次读取范围，请手动填写模型名称。",
   PROVIDER_CATALOG_QUERY_REQUIRED: "模型分页信息无效，请重新读取列表。",
   PROVIDER_RUNTIME_CONFIGURATION_DISABLED: "宿主尚未开放运行预算设置。",
+  PROVIDER_CANDIDATE_READINESS_UNAVAILABLE: "当前 Core 无法核对候选模型的运行条件。",
   LIFE_CONFIG_REVISION_CONFLICT: "运行配置已变化，请刷新核对后重新选择。",
   PROVIDER_RUNTIME_PROFILE_UNSUPPORTED: "请选择已启用且具有当前协议适配的远程服务商。",
   PROVIDER_CATALOG_MODEL_INVALID: "模型列表包含不兼容项目，已停止读取；可以手动填写模型名称。",
@@ -176,6 +180,9 @@ function explain(e: unknown) {
     `未完成：${/^[A-Z_]{1,96}$/.test(code) ? code : "连接或结果未知"}`
   );
 }
+function isConnectionReadFailure(e: unknown) {
+  return e instanceof V2Error && ["CONNECTION_LOST", "NETWORK_OR_EXECUTION_UNKNOWN"].includes(e.code);
+}
 function route(): Destination {
   return destination(location.hash.slice(1));
 }
@@ -189,6 +196,8 @@ function text(v: unknown) {
 type ModelSetupProgress = {
   draft: ProviderDraft; suffix: string; pid: string; mid: string; step: number;
   pendingId?: string; providerRevision?: number; credentialBound: boolean; bindingUncertain: boolean; credentialRecovered?: boolean;
+  nativeSetup: boolean; modelSelected?: boolean; activateAfterSave?: boolean; catalog?: ModelCatalog;
+  checkBeforeActivation: boolean; approvedPreflightRevision?: number;
 };
 export function LiveSpace() {
   const client = useRef(new V2Client());
@@ -213,6 +222,11 @@ export function LiveSpace() {
   useEffect(() => { writePending.current = busy; }, [busy]);
   const [nav, setNav] = useState(false);
   const [draft, setDraft] = useState("");
+  const draftVersion = useRef(0);
+  const editDraft = (value: string) => {
+    draftVersion.current++;
+    setDraft(value);
+  };
   const [personalDraft, setPersonalDraft] = useState(false);
   const [rememberDraft, setRememberDraft] = useState(false);
   // Opt-in for this authenticated connection only; never persisted on the device.
@@ -236,6 +250,10 @@ export function LiveSpace() {
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
   const modelSetupPending = useRef<number | null>(null);
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
+  const [modelSetupCandidateReady,setModelSetupCandidateReady] = useState(false);
+  const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalog>();
+  const [modelSetupHostBlocked,setModelSetupHostBlocked] = useState(false);
+  const [runtimeSetupTarget,setRuntimeSetupTarget] = useState<{ id: string; visit: number }>();
   const [modelSetupGeneration,setModelSetupGeneration] = useState(0);
   // The BFF rate limit is shared by both model setup surfaces.
   const catalogRequestPending = useRef<object | null>(null);
@@ -257,6 +275,10 @@ export function LiveSpace() {
   };
   const clearModelSetup = useCallback(() => {
     modelSetupProgress.current=null;setModelSetupPhase("NEW");
+    setModelSetupCatalog(undefined);
+    setModelSetupCandidateReady(false);
+    setModelSetupHostBlocked(false);
+    setRuntimeSetupTarget(undefined);
     catalogRequestPending.current=null;setCatalogReading(false);
     setModelSetupGeneration(value=>value+1);
   }, []);
@@ -266,6 +288,7 @@ export function LiveSpace() {
   const [browsing, setBrowsing] = useState(false);
   const [notice, setNotice] = useState("");
   const [settingsSearch, setSettingsSearch] = useState("");
+  const [navigationSearch, setNavigationSearch] = useState("");
   const [styleDraft, setStyleDraft] = useState<string[]>([]);
   const [latency, setLatency] = useState<number | null>(null);
   const navRef = useRef<HTMLElement>(null),
@@ -324,7 +347,7 @@ export function LiveSpace() {
     document.title = productName;
     return () => { document.title = previous; };
   }, [productName]);
-  const fail = useCallback((e: unknown) => {
+  const fail = useCallback((e: unknown, keepUnsentDraft = false) => {
     setError(explain(e));
     setSnapshot(null);
     setPairOffer("");
@@ -332,11 +355,13 @@ export function LiveSpace() {
     setOfferBusy(false);
     setDevices([]);
     setTurns([]);
-    privacy.current = "";
     bodyGeneration.current++;
     clearQueuedInputs();
-    setDraft("");
-    setPersonalDraft(false);
+    if (!keepUnsentDraft) {
+      privacy.current = "";
+      setDraft("");
+      setPersonalDraft(false);
+    }
     setRememberDraft(false);
     setRememberConnection(false);
     setReceipt(null);
@@ -484,7 +509,7 @@ export function LiveSpace() {
         seq === readVersion.current &&
         pageVersion === routeVersion.current
       ) {
-        fail(e);
+        fail(e, isConnectionReadFailure(e));
         throw e;
       }
     }
@@ -590,7 +615,7 @@ export function LiveSpace() {
       }
       if (e.key === "Tab" && aside) {
         const entries = Array.from(
-          aside.querySelectorAll<HTMLElement>("button:not(:disabled),a[href]"),
+          aside.querySelectorAll<HTMLElement>("button:not(:disabled),a[href],input:not(:disabled)"),
         );
         const first = entries[0],
           last = entries.at(-1);
@@ -620,8 +645,10 @@ export function LiveSpace() {
       document.documentElement.style.setProperty("--v3-viewport", `${height}px`);
     };
     update();
+    window.addEventListener("resize", update);
     viewport?.addEventListener("resize", update);
     return () => {
+      window.removeEventListener("resize", update);
       viewport?.removeEventListener("resize", update);
       document.documentElement.style.removeProperty("--v3-viewport");
       document.documentElement.removeAttribute("data-nana-short-viewport");
@@ -761,7 +788,7 @@ export function LiveSpace() {
     if (!draft.trim() || ((busy || writePending.current) && !chatDrain.current) || chatInputs.current.length >= 4) return;
     const owner = chatDrain.current || {};
     const queued = {id: crypto.randomUUID(), input: draft.trim(), retain, privacyClass,
-      version: sessionVersion.current, bodyVersion: bodyGeneration.current,
+      version: sessionVersion.current, bodyVersion: bodyGeneration.current, draftVersion: ++draftVersion.current,
       expiresAt: performance.now() + 20 * 60_000};
     chatInputs.current.push(queued);
     setWaitingInputs(chatInputs.current.length);
@@ -846,6 +873,14 @@ export function LiveSpace() {
           if (active) {active.admitted=false;await active.pending;}
           if (version !== sessionVersion.current || bodyVersion !== bodyGeneration.current) break;
           if (e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)) {fail(e);break;}
+          if (!dispatched && isConnectionReadFailure(e) && item.draftVersion === draftVersion.current) {
+            setDraft(input);
+            setPersonalDraft(privacyClass === "PERSONAL");
+            setError("暂时无法连接宿主，未发送的草稿已恢复。");
+            clearQueuedInputs(true);
+            setTurns(xs => xs.filter(turn => turn.id !== id));
+            break;
+          }
           setError(explain(e));clearQueuedInputs(true);
           setTurns(xs=>xs.map(t=>inFlight.some(m=>m.id===t.id)
             ? {id:t.id,input:"",state:!dispatched?"REJECTED":t.id===receiptId?"UNKNOWN":"GROUP_PENDING",
@@ -1073,13 +1108,29 @@ export function LiveSpace() {
       if (version === sessionVersion.current) setBusy(false);
     }
   };
-  const applyProvider = async (command: ProviderCommand) => {
-    if (busy) throw new V2Error("REQUEST_BUSY");
+  const applyProvider = async (command: ProviderCommand, checkedProviderId?: string) => {
+    if (busy || writePending.current) throw new V2Error("REQUEST_BUSY");
     const id = crypto.randomUUID(),
       version = sessionVersion.current;
+    let sent=false;
+    let blockedReason: string | undefined;
+    writePending.current=true;
     setBusy(true);
     try {
       const b = await fresh();
+      if(checkedProviderId!==undefined){
+        if(command.operation!=="SET_CAPABILITY_ROUTE" || command.route?.operation!=="COGNITION" ||
+           b.capabilities.provider_candidate_readiness!==true)
+          throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
+        const state=await client.current.providerCandidateReadiness(
+          checkedProviderId,command.route.primary_model_profile_id,command.expected_revision);
+        if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+        if(state!=="READY_LOCAL_GATES"){
+          blockedReason=readinessLabel(state);
+          throw new V2Error(state);
+        }
+      }
+      sent=true;
       const r = await client.current.write("providers.command", {
         ...writeBase(b, id),
         command,
@@ -1087,6 +1138,7 @@ export function LiveSpace() {
       if (version !== sessionVersion.current)
         throw new V2Error("SESSION_REVOKED");
       const d = object(r.data);
+      if(d.receipt_id!==id)throw new V2Error("UNKNOWN_VERIFY_ONLY");
       setReceipt(d);
       if (d.state !== "VERIFIED")
         throw new V2Error(
@@ -1099,6 +1151,7 @@ export function LiveSpace() {
       await refresh();
     } catch (e) {
       if (version === sessionVersion.current) {
+        if(!sent){setNotice(blockedReason ?? explain(e));throw e;}
         const code = e instanceof V2Error ? e.code : "UNKNOWN_VERIFY_ONLY";
         if (code === "UNKNOWN_VERIFY_ONLY")
           setReceipt({
@@ -1115,17 +1168,66 @@ export function LiveSpace() {
       }
       throw e;
     } finally {
-      if (version === sessionVersion.current) setBusy(false);
+      if (version === sessionVersion.current){writePending.current=false;setBusy(false);}
+    }
+  };
+  const readSetupCatalog = async (progress: ModelSetupProgress, revision: number, current: () => void, afterId?: string) => {
+    const response=await client.current.providerModels(progress.pid,revision,afterId);
+    current();
+    const data=object(response.data);
+    if(data.provider_profile_id!==progress.pid || data.profile_revision!==revision)
+      throw new V2Error("PROVIDER_CONFIG_REVISION_CONFLICT");
+    let catalog;
+    try {catalog=readModelCatalog(data);} catch {throw new V2Error("PROVIDER_CATALOG_FORMAT");}
+    noteCatalogCooldown(catalog.retryAfterMs);
+    return catalog;
+  };
+  const chooseSetupCatalog = async (
+    progress: ModelSetupProgress, revision: number, current: () => void, setStatus: (s:string) => void,
+    afterId?: string,
+  ) => {
+    if(afterId===undefined){progress.catalog=undefined;setModelSetupCatalog(undefined);}
+    try {
+      const page=await readSetupCatalog(progress,revision,current,afterId);
+      const catalog=mergeModelCatalog(progress.catalog,page,revision,afterId);
+      setModelSetupHostBlocked(false);
+      progress.catalog=catalog;setModelSetupCatalog(catalog);
+      setStatus(!catalog.models.length ? "目录未列出模型，可以手动填写。"
+        : catalog.truncated ? "已读取部分模型。可选择列表中的模型，或手动填写。"
+        : "目录连接成功。请选择模型，也可手动填写。");
+    } catch(error) {
+      current();
+      if(error instanceof V2Error)noteCatalogCooldown(error.retryAfterMs);
+      const code=error instanceof V2Error ? error.code : undefined;
+      setModelSetupHostBlocked(code==="PROVIDER_HOST_NOT_AUTHORIZED");
+      if(code==="PROVIDER_HOST_NOT_AUTHORIZED" || code==="PROVIDER_CATALOG_AUTH" || code==="PROVIDER_CONFIG_REVISION_CONFLICT"){
+        progress.catalog=undefined;setModelSetupCatalog(undefined);
+      }
+      const message=error instanceof Error && !(error instanceof V2Error) ? error.message : explain(error);
+      setStatus(message+(progress.catalog ? " 已读取的模型仍可选，也可手动填写。" : " 可手动填写并保存，当前默认模型保持不变。"));
     }
   };
   const setupModel = async (draft: ProviderDraft, setStatus: (s: string) => void) => {
     const version=sessionVersion.current;
     if(busy || writePending.current || modelSetupPending.current===version)return;
+    const existing=modelSetupProgress.current;
+    const approvedRevision=modelSetupPhase==="REVIEW_MODEL" ? existing?.approvedPreflightRevision : undefined;
+    if(modelSetupPhase==="CHOOSE_MODEL"){
+      if(!existing?.nativeSetup || existing.step!==1 || !existing.credentialBound)return;
+      const selected={...existing.draft,modelId:draft.modelId.trim()};
+      try {modelCommand(selected,existing.pid,existing.mid,0);}
+      catch(error){setStatus(explain(error));return;}
+      existing.draft=selected;
+      existing.modelSelected=true;
+      existing.activateAfterSave=existing.catalog?.models.includes(selected.modelId)===true;
+    }
     modelSetupPending.current=version;writePending.current=true;setBusy(true);
     if(!modelSetupProgress.current){
       const suffix=crypto.randomUUID().replaceAll("-", "").slice(0,16);
       modelSetupProgress.current={draft:{...draft},suffix,pid:"provider.next-"+suffix,
-        mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false};
+        mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false,
+        nativeSetup:isNative() && bootstrap?.capabilities.native_secret_binding===true,
+        checkBeforeActivation:bootstrap?.capabilities.provider_candidate_readiness===true};
     }
     const progress=modelSetupProgress.current;
     const currentStep=()=>{
@@ -1172,16 +1274,9 @@ export function LiveSpace() {
             throw new V2Error("PROVIDER_SETUP_CHANGED");
           progress.providerRevision=profile.revision;
         }
-        if(progress.step===2){
-          const model=settings.models.find(m=>m.id===mid);
-          if(!model || !model.enabled || model.providerId!==pid || model.remoteModel!==progress.draft.modelId
-            || model.operations.length!==1 || model.operations[0]!==progress.draft.operation
-            || model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)throw new V2Error("PROVIDER_SETUP_CHANGED");
-          if(!isNative() || b.capabilities.native_secret_binding!==true || profile?.revision===undefined){
-            progress.step=3;setModelSetupPhase("SAVED");
-            setStatus("供应商与模型已保存。请使用已授权手机绑定凭据，再手动选择默认模型；当前路由未变。");
-            await refresh();return;
-          }
+        if(progress.step===1 && progress.nativeSetup && !progress.modelSelected){
+          if(!isNative() || b.capabilities.native_secret_binding!==true || profile?.revision===undefined)
+            throw new V2Error("CAPABILITY_UNAVAILABLE");
           if(!progress.credentialBound){
             const credentials=b.capabilities.durable_provider_binding===true?await client.current.providerCredentials():null;currentStep();
             const vault=vaultMetadata(credentials?.data);
@@ -1198,6 +1293,55 @@ export function LiveSpace() {
             } catch(e){
               if(e instanceof Error && e.message==="SECRET_INPUT_CANCELLED")progress.bindingUncertain=false;
               throw e;
+            }
+          }
+          setModelSetupPhase("CHOOSE_MODEL");
+          if(b.capabilities.provider_model_discovery===true && Date.now()>=catalogReadAfter){
+            setStatus("正在读取服务商目录…");
+            await chooseSetupCatalog(progress,profile.revision,currentStep,setStatus);
+          }else{
+            setStatus("宿主凭据已就绪。可以手动填写模型名称，当前默认模型保持不变。");
+          }
+          await refresh();return;
+        }
+        if(progress.step===2){
+          const model=settings.models.find(m=>m.id===mid);
+          if(!model || !model.enabled || model.providerId!==pid || model.remoteModel!==progress.draft.modelId
+            || model.operations.length!==1 || model.operations[0]!==progress.draft.operation
+            || model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)throw new V2Error("PROVIDER_SETUP_CHANGED");
+          if(!progress.activateAfterSave || !progress.credentialBound || b.capabilities.native_secret_binding!==true){
+            progress.step=3;setModelSetupPhase("SAVED");
+            setStatus(progress.nativeSetup
+              ? "供应商与模型已保存。当前默认模型保持不变。"
+              : "供应商与模型已保存。请使用已授权手机绑定凭据，再手动选择默认模型；当前路由未变。");
+            await refresh();return;
+          }
+          if(progress.checkBeforeActivation || b.capabilities.provider_candidate_readiness===true){
+            progress.checkBeforeActivation=true;
+            progress.approvedPreflightRevision=undefined;
+            setModelSetupCandidateReady(false);
+            setStatus("正在查看候选模型的授权和预算…");
+            try {
+              const state=await client.current.providerCandidateReadiness(pid,mid,settings.revision);
+              currentStep();
+              if(state==="READY_LOCAL_GATES"){
+                if(approvedRevision!==settings.revision){
+                  progress.approvedPreflightRevision=settings.revision;
+                  setModelSetupCandidateReady(true);
+                  setModelSetupPhase("REVIEW_MODEL");
+                  setStatus("本地授权与预算已核对。可设为默认模型，真实生成仍待确认。");
+                  return;
+                }
+              }else{
+                setModelSetupPhase("REVIEW_MODEL");
+                setStatus(readinessLabel(state)+"。候选已保存，当前默认模型保持不变。");
+                return;
+              }
+            }catch(error){
+              currentStep();
+              setModelSetupPhase("REVIEW_MODEL");
+              setStatus(explain(error)+" 候选已保存，当前默认模型保持不变。");
+              return;
             }
           }
         }
@@ -1234,16 +1378,19 @@ export function LiveSpace() {
       if(version===sessionVersion.current){setBusy(false);writePending.current=false;}
     }
   };
-  const testSetupCatalog = async (setStatus: (s:string) => void) => {
+  const testSetupCatalog = async (setStatus: (s:string) => void, afterId?: string) => {
     const version=sessionVersion.current,progress=modelSetupProgress.current;
-    if(!progress || progress.step!==3 || busy || writePending.current || catalogRequestPending.current)return;
+    const choosing=modelSetupPhase==="CHOOSE_MODEL";
+    if(!progress || (progress.step!==3 && !(choosing && progress.step===1)) ||
+       busy || writePending.current || catalogRequestPending.current || Date.now()<catalogReadAfter ||
+       (afterId!==undefined && (!choosing || progress.catalog?.nextAfterId!==afterId)))return;
     writePending.current=true;setBusy(true);
     const current=()=>{
       if(version!==sessionVersion.current || modelSetupProgress.current!==progress)
         throw new V2Error("SESSION_REVOKED");
     };
     try {
-      setStatus("正在读取服务商模型目录；不会生成回复…");
+      setStatus(afterId===undefined ? "正在读取服务商模型目录；不会生成回复…" : "正在读取下一页模型…");
       const bootstrap=await fresh();current();
       if(bootstrap.capabilities.provider_model_discovery!==true)throw new V2Error("CAPABILITY_UNAVAILABLE");
       const settings=readProviderSettings((await client.current.view("settings")).data.provider_settings);current();
@@ -1255,28 +1402,31 @@ export function LiveSpace() {
          profile.timeoutMs!==expected.default_timeout_ms ||
          (progress.providerRevision!==undefined && profile.revision!==progress.providerRevision))
         throw new V2Error("PROVIDER_SETUP_CHANGED");
+      if(choosing){
+        await chooseSetupCatalog(progress,profile.revision,current,setStatus,afterId);
+        return;
+      }
       const model=settings.models.find(m=>m.id===progress.mid);
       if(!model || !model.enabled || model.providerId!==progress.pid || model.remoteModel!==progress.draft.modelId ||
          model.operations.length!==1 || model.operations[0]!==progress.draft.operation ||
          model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)
         throw new V2Error("PROVIDER_SETUP_CHANGED");
-      const response=await client.current.providerModels(progress.pid,profile.revision);current();
-      const data=object(response.data);
-      if(data.provider_profile_id!==progress.pid || data.profile_revision!==profile.revision)
-        throw new V2Error("PROVIDER_CONFIG_REVISION_CONFLICT");
-      let catalog;
-      try {catalog=readModelCatalog(data);} catch {throw new V2Error("PROVIDER_CATALOG_FORMAT");}
+      const catalog=await readSetupCatalog(progress,profile.revision,current);
       setStatus(catalog.models.includes(progress.draft.modelId)
         ? "已读取服务商目录并找到所选模型；能否实际对话仍需使用时验证。"
         : catalog.truncated
           ? "已读取部分目录，尚未找到所选模型；可继续手动确认，实际对话仍需使用时验证。"
           : "已读取服务商目录，但未列出所选模型；请核对模型名称，实际可用性尚未验证。");
-      noteCatalogCooldown(catalog.retryAfterMs);
       return catalog.retryAfterMs;
     } catch(error) {
       if(version===sessionVersion.current){
         if(error instanceof V2Error)noteCatalogCooldown(error.retryAfterMs);
-        if(modelSetupProgress.current===progress)setStatus(explain(error));
+        if(modelSetupProgress.current===progress){
+          if(choosing && error instanceof V2Error && error.code==="PROVIDER_SETUP_CHANGED"){
+            progress.catalog=undefined;setModelSetupCatalog(undefined);
+          }
+          setStatus(explain(error));
+        }
       }
     } finally {
       if(version===sessionVersion.current){writePending.current=false;setBusy(false);}
@@ -1429,6 +1579,17 @@ export function LiveSpace() {
   const providerData = bootstrap ? object(object(bootstrap.data).provider || {}) : {};
   const rawReadiness = providerData.readiness;
   const providerReadyCode = rawReadiness && typeof rawReadiness === "object" && !Array.isArray(rawReadiness) && typeof object(rawReadiness).state === "string" ? String(object(rawReadiness).state) : undefined;
+  const runtimeSettings=providerRuntime ? object(providerRuntime) : undefined;
+  const setupProviderId=modelSetupProgress.current?.pid;
+  const canRequestSetupAccess=admin && healthy && modelSetupHostBlocked &&
+    bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings?.can_configure===true &&
+    setupProviderId && Array.isArray(runtimeSettings.profiles) &&
+    runtimeSettings.profiles.some(profile=>profile?.provider_profile_id===setupProviderId);
+  const focusModelSection = (id: string) => requestAnimationFrame(() => {
+    const section=document.getElementById(id);
+    section?.focus({preventScroll:true});
+    section?.scrollIntoView({block:"start"});
+  });
   const go = (p: Destination) => {
     if (p !== pageName.current) {
       pageName.current = p;
@@ -1437,6 +1598,7 @@ export function LiveSpace() {
     location.hash = p;
     setPage(p);
     setNav(false);
+    setNavigationSearch("");
     setSnapshot(null);
     setBackupStatus(null);
     setBiliSnapshot(null);
@@ -1466,14 +1628,9 @@ export function LiveSpace() {
       {prefs.theme === "light" ? <Sun size={18} /> : <Moon size={18} />}
     </button>
   );
-  const navGroups: [string, Destination[]][] = [
-    ["日常相伴", ["home", "chat", "memories", "room"]],
-    ["主体的世界", ["journal", "world", "bilibili", "goals", "growth"]],
-    ["空间管理", ["models", "devices", "backup", "runtime", "settings"]],
-  ];
-  const navLinks = navGroups.map(([name, pages]) => (
-    <div className="v3-nav-group" key={name}>
-      <span>{name}</span>
+  const navLinks = navigationSpaces(navigationSearch).map(({ title, pages }) => (
+    <div className="v3-nav-group" key={title}>
+      <span>{title}</span>
       {pages.map((p) => {
         const Icon = v3Icons[p];
         return (
@@ -1554,7 +1711,14 @@ export function LiveSpace() {
             className={`v3-dot ${hostState.process_ready && healthy ? "online" : ""}`}
           />
         </div>
-        <nav>{navLinks}</nav>
+        <label className="v3-search v3-destination-search">
+          <Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="查找功能" placeholder="查找功能"
+            value={navigationSearch} onChange={(event) => setNavigationSearch(event.target.value)} />
+        </label>
+        <nav aria-label="产品空间">
+          {navLinks.length ? navLinks : <p className="v3-muted" role="status">没有匹配的功能</p>}
+        </nav>
         <div className="v3-sidebar-bottom">
           <span>✦</span>
           <p>
@@ -1852,12 +2016,13 @@ export function LiveSpace() {
                 longFeedback={bootstrap?.capabilities.long_reply_feedback===true}
                 onVerifyFeedback={verifyLanguageFeedback}
                 draft={draft}
-                onDraft={setDraft}
+                onDraft={editDraft}
                 busy={busy}
                 canQueue={chatDrain.current !== null && waitingInputs < 4}
                 queuedCount={waitingInputs}
                 cancelQueued={cancelQueuedInput}
                 allowed={conversation}
+                draftEditable={!connected || roles.includes("CONVERSATION")}
                 send={(retain, privacyClass) => void send(retain, privacyClass)}
                 readiness={providerReadyCode}
                 streaming={prefs.streamReplies}
@@ -1909,9 +2074,24 @@ export function LiveSpace() {
               />
             )}
             {page === "models" && (
-              <><ModelSetup catalogReadAfter={catalogReadAfter} catalogWaitSeconds={catalogWaitSeconds} disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true} canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true} key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft} onNew={clearModelSetup} onSetup={setupModel} onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}/>
-                {admin && bootstrap?.capabilities.provider_runtime_configuration===true && Boolean(providerRuntime) &&
-                  <ProviderRuntimeSettings key={JSON.stringify([object(providerRuntime).configuration_revision,object(providerRuntime).profiles])} data={providerRuntime}
+              <>{healthy && <ProviderRouteStatus settings={data.provider_settings} provider={providerData}/>}
+                <ModelSetup catalog={modelSetupCatalog} catalogReadAfter={catalogReadAfter}
+                catalogWaitSeconds={catalogWaitSeconds}
+                disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true}
+                canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true}
+                key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft}
+                checkBeforeActivation={bootstrap?.capabilities.provider_candidate_readiness===true}
+                candidateReady={modelSetupCandidateReady}
+                onNew={clearModelSetup} onSetup={setupModel}
+                onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}
+                onRequestHostAccess={canRequestSetupAccess && setupProviderId ? () => {
+                  setRuntimeSetupTarget(previous=>({id:setupProviderId,visit:(previous?.visit ?? 0)+1}));
+                  focusModelSection("provider-runtime-settings");
+                } : undefined}/>
+                {admin && bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings &&
+                  <ProviderRuntimeSettings key={JSON.stringify([runtimeSettings.configuration_revision,runtimeSettings.profiles,runtimeSetupTarget?.visit])}
+                    data={runtimeSettings} preferredProviderId={runtimeSetupTarget?.id}
+                    onBackToSetup={runtimeSetupTarget ? () => focusModelSection("model-setup") : undefined}
                     disabled={busy || !healthy} onSave={saveProviderRuntime}/>}
                 <ModelCenter
                 key={`${bootstrap?.run_generation || "offline"}:${privacy.current}:${healthy}`}
@@ -1928,6 +2108,15 @@ export function LiveSpace() {
                 }
                 busy={busy}
                 onApply={applyProvider}
+                onCheckCandidate={admin && healthy && bootstrap?.capabilities.provider_candidate_readiness===true &&
+                  bootstrap.capabilities.provider_configuration_write===true ? async (pid,mid,revision) => {
+                    const version=sessionVersion.current;
+                    try {
+                      const state=await client.current.providerCandidateReadiness(pid,mid,revision);
+                      if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+                      return state;
+                    }catch(error){throw new Error(explain(error));}
+                  } : undefined}
                 credentialStatus={credentialStatus}
                 onDiscover={admin && healthy && bootstrap?.capabilities.provider_model_discovery === true ? async (id, revision, afterId) => {
                   const version = sessionVersion.current;

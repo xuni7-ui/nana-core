@@ -99,6 +99,7 @@ interface MockState {
   delayConfirmation?: boolean;
   confirmationRoute?: Route;
   capabilities?: Record<string, unknown>;
+  providerStatus?: Record<string, unknown>;
   roles?: string[];
   history?: Record<string, unknown>;
   historyWatermark?: string;
@@ -223,6 +224,7 @@ async function installMock(page: Page): Promise<MockState> {
       return ok({
         roles: state.roles || ["READER", "CONVERSATION", "MANAGER", "HOST_ADMIN"],
         host,
+        ...(state.providerStatus ? {provider:state.providerStatus} : {}),
         csrf: "TEST_ONLY_NOT_SECRET_CSRF_BOUNDARY_00000000",
       });
     if (path === "conversation/history") return ok({...state.history, privacy_watermark: state.historyWatermark || state.watermark});
@@ -858,6 +860,46 @@ test("Next Experience: authorized console reads and filters original projections
   expect(state.requests.filter(r => r.method === "POST")).toHaveLength(0);
 });
 
+test("SYNTHETIC web login connects without persisting the password", async ({page}) => {
+  const state=await installMock(page);state.loggedIn=false;
+  let logins=0;
+  await page.route(`**${API}session`,async route=>{
+    if(route.request().method()!=='POST')return route.fallback();
+    const request=route.request().postDataJSON();
+    expect(request.subject_id).toBe(SUBJECT);
+    expect(request.password).toBe('synthetic-login-password');
+    logins++;state.loggedIn=true;
+    return route.fulfill({status:200,json:envelope(state,{csrf:'TEST_ONLY_NOT_SECRET_CSRF_BOUNDARY_00000000'})});
+  });
+  await page.goto('/index.html?source=live#home');
+  await page.getByLabel('Subject ID',{exact:true}).fill(SUBJECT);
+  await page.getByLabel('会话口令',{exact:true}).fill('synthetic-login-password');
+  await page.getByRole('button',{name:'安全连接',exact:true}).click();
+  await expect(page.locator('main')).toHaveAttribute('data-subject-id',SUBJECT);
+  expect(logins).toBe(1);
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('synthetic-login-password');
+  await noHorizontalOverflow(page);
+});
+
+test("Product navigation searches across the three spaces and opens the existing model center", async ({page}) => {
+  await installMock(page);
+  await open(page);
+  if (page.viewportSize()!.width < 700) await page.getByRole("button", {name:"打开导航"}).click();
+  const nav = page.getByRole("navigation", {name:"产品空间"});
+  for (const title of ["共同生活空间", "专业控制中心", "奈奈自主工作台"]) {
+    await expect(nav.getByText(title, {exact:true})).toBeVisible();
+  }
+  const search = page.getByRole("searchbox", {name:"查找功能"});
+  await search.fill("没有这个功能");
+  await expect(nav.getByRole("status")).toHaveText("没有匹配的功能");
+  await search.fill("API KEY");
+  await expect(nav.getByRole("button")).toHaveCount(1);
+  await nav.getByRole("button", {name:"模型中心"}).click();
+  await expect(page).toHaveURL(/#models$/);
+  await expect(page.locator("main h1")).toContainText("模型中心");
+  await noHorizontalOverflow(page);
+});
+
 test("Daily chat: message area owns the screen and options remain reachable", async ({page}) => {
   await installMock(page); await open(page); await go(page, "chat", "chat");
   const log = page.getByRole("log", {name:"当前会话"});
@@ -871,14 +913,71 @@ test("Daily chat: message area owns the screen and options remain reachable", as
   await page.getByRole("button", {name:"搜索对话",exact:true}).click();
   await expect(page.getByLabel("搜索当前对话")).toBeVisible();
   await page.getByRole("button", {name:"收起搜索",exact:true}).click();
-  await page.getByLabel("输入消息").focus();
+  const composer = page.getByLabel("输入消息");
+  if (page.viewportSize()!.width < 900) await composer.tap();
+  else await composer.click();
+  await expect(composer).toBeFocused();
   if (page.viewportSize()!.width < 900) {
-    await expect(page.getByRole("navigation",{name:"移动端导航"})).toBeHidden();
+    await expect(page.getByRole("navigation",{name:"移动端导航"})).toBeVisible();
     await page.setViewportSize({width:page.viewportSize()!.width,height:480});
     await expect(page.locator("html")).toHaveAttribute("data-nana-short-viewport", "");
+    await expect(page.getByRole("navigation",{name:"移动端导航"})).toBeHidden();
+    await expect(composer).toBeFocused();
     await expect(page.getByRole("button",{name:"发送",exact:true})).toBeVisible();
     expect((await log.boundingBox())!.height).toBeGreaterThan(130);
   }
+});
+
+test("Daily chat: a transient read failure preserves an editable draft without dispatch", async ({page}) => {
+  const state = await installMock(page);
+  await open(page);
+  await go(page, "chat", "chat");
+  const composer = page.getByLabel("输入消息");
+  await composer.fill("断线前的草稿");
+  await page.route(`**${API}bootstrap`, route => route.abort("failed"), {times:1});
+  await page.getByRole("button", {name:"刷新真实状态"}).click();
+  await expect(page.getByText("可以先写草稿。连接恢复后才能发送。")).toBeVisible();
+  await expect(composer).toHaveValue("断线前的草稿");
+  await composer.click();
+  await expect(composer).toBeFocused();
+  await composer.fill("稍后再发的草稿");
+  await expect(composer).toHaveValue("稍后再发的草稿");
+  await expect(page.getByRole("button", {name:"发送", exact:true})).toBeDisabled();
+  await composer.press("Control+Enter");
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
+  await page.getByRole("button", {name:"重新读取状态"}).click();
+  await expect(page.getByRole("button", {name:"发送", exact:true})).toBeEnabled();
+  await expect(composer).toHaveValue("稍后再发的草稿");
+
+  await page.route(`**${API}bootstrap`, route => route.abort("failed"), {times:1});
+  await page.getByRole("button", {name:"刷新真实状态"}).click();
+  await expect(composer).toHaveValue("稍后再发的草稿");
+  state.watermark = "fixture-privacy-2";
+  await page.getByRole("button", {name:"重新读取状态"}).click();
+  await expect(composer).toHaveValue("");
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
+});
+
+test("Daily chat: a failed connection check returns the unsent message to the composer", async ({page}) => {
+  const state = await installMock(page);
+  await open(page);
+  await go(page, "chat", "chat");
+  const composer = page.getByLabel("输入消息");
+  const send = page.getByRole("button", {name:"发送", exact:true});
+  await composer.fill("还没有发出的话");
+  await page.route(`**${API}bootstrap`, route => route.abort("failed"), {times:1});
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText("草稿已恢复");
+  await expect(composer).toHaveValue("还没有发出的话");
+  await expect(send).toBeDisabled();
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
+
+  await page.getByRole("button", {name:"重新读取状态"}).click();
+  await expect(send).toBeEnabled();
+  await expect(composer).toHaveValue("还没有发出的话");
+  expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
+  await send.click();
+  await expect.poll(() => state.requests.filter(request => request.method === "POST").length).toBe(1);
 });
 
 test("SYNTHETIC model catalog: explicit list read fills draft and registers only the chosen model", async ({page}) => {
@@ -1167,7 +1266,8 @@ test("SYNTHETIC stream: final receipt replaces provisional text, interruption ne
   state.streamInterrupted=false;
   await page.getByLabel("输入消息").fill("SYNTHETIC independent message after UNKNOWN");
   await page.getByRole("button",{name:"发送",exact:true}).click();
-  await expect(page.getByText("SYNTHETIC 最终核验回复",{exact:true})).toBeVisible();
+  // The first turn already has identical text; wait for the new turn.
+  await expect(page.getByText("SYNTHETIC 最终核验回复",{exact:true})).toHaveCount(2);
   expect(state.requests.filter(r=>r.path==="messages/stream" && r.method==="POST")).toHaveLength(3);
   expect(new Set(state.messageBodies?.map(body=>body.client_request_id)).size).toBe(3);
   await noHorizontalOverflow(page);
@@ -1489,9 +1589,13 @@ test('SYNTHETIC provider presets: both editors fill known endpoints and manual r
       ['deepseek','https://api.deepseek.com']]){
     await setup.getByRole('combobox',{name:'服务商',exact:true}).selectOption(id);
     await advanced.getByRole('combobox',{name:'供应商预设',exact:true}).selectOption(id);
+    await expect(setup.getByLabel('API 地址',{exact:true})).toBeHidden();
+    await setup.getByText('修改 API 地址',{exact:true}).click();
     await expect(setup.getByLabel('API 地址',{exact:true})).toHaveValue(url);
     await expect(advanced.getByLabel('已确认的 Base URL',{exact:true})).toHaveValue(url);
   }
+  await setup.getByRole('button',{name:'使用 DeepSeek Flash',exact:true}).click();
+  await expect(setup.getByLabel('模型名称',{exact:true})).toHaveValue('deepseek-flash');
   await setup.getByLabel('API 地址',{exact:true}).fill('https://custom.example/v1');
   await expect(setup.getByLabel('API 地址',{exact:true})).toHaveValue('https://custom.example/v1');
   await setup.getByRole('combobox',{name:'服务商',exact:true}).selectOption('qwen');
@@ -1542,6 +1646,7 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   const setup=page.locator('.next-setup');
   if(scenario==='ANTHROPIC'){
     await setup.getByRole('combobox',{name:'服务商',exact:true}).selectOption({label:'Anthropic'});
+    await setup.getByText('修改 API 地址',{exact:true}).click();
     await expect(setup.getByLabel('API 地址',{exact:true})).toHaveValue('https://api.anthropic.com/v1');
     await setup.getByLabel('模型名称',{exact:true}).fill('synthetic-native-model');
   }
@@ -1581,12 +1686,16 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-test('SYNTHETIC native setup recovers lost binding reply without resubmitting the secret',async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','pagination'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
-  state.capabilities={provider_configuration_write:true,native_secret_binding:true,durable_provider_binding:true};
-  const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0;
+  state.capabilities={provider_configuration_write:true,native_secret_binding:true,
+    durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind',
+    provider_runtime_configuration:scenario==='host-blocked',provider_candidate_readiness:scenario==='preflight'};
+  const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0,catalogReads=0;
+  let hostAuthorized=false,runtimeWrites=0;
+  let preflightReady=false,preflights=0;
   const commands:Record<string,unknown>[]=[];
-  await page.addInitScript(({subject})=>{
+  await page.addInitScript(({subject,loseBind})=>{
     const w=window as unknown as Record<string,any>;
     w.androidBridge={};
     w.Capacitor={PluginHeaders:[{name:'NanaHost',methods:['status','launchRoute','call','bindProviderCredential'].map(name=>({name,rtype:'promise'}))}],
@@ -1594,20 +1703,73 @@ test('SYNTHETIC native setup recovers lost binding reply without resubmitting th
         if(method==='status')return {paired:true,subject_id:subject};
         if(method==='launchRoute')return {page:'models'};
         if(method==='bindProviderCredential'){
-          await fetch('/synthetic-bind',{method:'POST'});
-          throw new Error('NETWORK_OR_EXECUTION_UNKNOWN');
+          const response=await fetch('/synthetic-bind',{method:'POST'});
+          if(loseBind)throw new Error('NETWORK_OR_EXECUTION_UNKNOWN');
+          return response.json();
         }
         const op=options.operation;
         const path=op==='bootstrap'?'bootstrap':op==='view'?'views/'+options.data.page:
-          op==='providers.credentials'?'providers/credentials':op==='providers.command'?'providers/commands':'';
+          op==='providers.credentials'?'providers/credentials':op==='providers.command'?'providers/commands':
+          op==='providers.models'?'providers/models?'+new URLSearchParams(options.data).toString():
+          op==='providers.candidate-readiness'?'providers/candidate-readiness?'+new URLSearchParams(options.data).toString():
+          op==='providers.runtime'||op==='providers.runtime.status'?'providers/runtime':'';
         if(!path)throw new Error('CAPABILITY_UNAVAILABLE');
-        const response=await fetch('/api/nana-space/v2/'+path,op==='providers.command'
+        const response=await fetch('/api/nana-space/v2/'+path,op==='providers.command'||op==='providers.runtime'
           ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(options.data)} : {});
-        if(!response.ok)throw new Error('REQUEST_REJECTED');
+        if(!response.ok)throw new Error((await response.json()).code || 'REQUEST_REJECTED');
         return response.json();
       }};
-  },{subject:SUBJECT});
-  await page.route('**/synthetic-bind',route=>{binds++;return route.fulfill({status:200,body:'ok'});});
+  },{subject:SUBJECT,loseBind:scenario==='lost-bind'});
+  await page.route('**/synthetic-bind',route=>{
+    binds++;return route.fulfill({status:200,json:envelope(state,{state:'BOUND_IN_HOST_VAULT'})});
+  });
+  await page.route(`**${API}providers/candidate-readiness?*`,route=>{
+    preflights++;
+    const query=new URL(route.request().url()).searchParams;
+    const candidate={provider_profile_id:saved.providers.at(-1)!.provider_profile_id,
+      model_profile_id:saved.models.at(-1)!.model_profile_id,configuration_revision:revision};
+    expect(query.get('provider_profile_id')).toBe(candidate.provider_profile_id);
+    expect(query.get('model_profile_id')).toBe(candidate.model_profile_id);
+    expect(query.get('configuration_revision')).toBe(String(revision));
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
+    return route.fulfill({status:200,json:envelope(state,{candidate,configuration_revision:revision,
+      network_calls:0,dispatch_happened:false,state:preflightReady?'READY_LOCAL_GATES':'PROVIDER_DAILY_BUDGET',
+      ...(preflightReady?{route:{...candidate,config_revision:revision,selection:'EXACT_MODEL'}}:{})})});
+  });
+  await page.route(`**${API}providers/models?*`,route=>{
+    catalogReads++;
+    expect(binds).toBe(1);
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER']);
+    if(scenario==='catalog-auth')return route.fulfill({status:502,json:{code:'PROVIDER_CATALOG_AUTH'}});
+    if(scenario==='host-blocked' && !hostAuthorized)
+      return route.fulfill({status:403,json:{code:'PROVIDER_HOST_NOT_AUTHORIZED'}});
+    const provider=saved.providers.find(p=>p.provider_profile_id.startsWith('provider.next-'))!;
+    if(scenario==='pagination'){
+      const afterId=new URL(route.request().url()).searchParams.get('after_id');
+      expect(afterId).toBe(catalogReads===1?null:'fixture.discovered');
+      const pageData=catalogReads===1 ? {models:['fixture.discovered'],truncated:true,next_after_id:'fixture.discovered',retry_after_ms:1500}
+        : catalogReads===2 ? {models:['fixture.wrong-page'],truncated:false}
+        : {models:['fixture.discovered','fixture.later'],truncated:false,continued_after_id:afterId};
+      return route.fulfill({status:200,json:envelope(state,{provider_profile_id:provider.provider_profile_id,
+        profile_revision:1,qualification:'NOT_ESTABLISHED',inference_calls:0,...pageData})});
+    }
+    return route.fulfill({status:200,json:envelope(state,{provider_profile_id:provider.provider_profile_id,
+      profile_revision:1,models:['fixture.discovered'],truncated:false,qualification:'NOT_ESTABLISHED',inference_calls:0})});
+  });
+  await page.route(`**${API}providers/runtime`,route=>{
+    if(route.request().method()==='POST'){
+      const body=route.request().postDataJSON();
+      expect(body).toMatchObject({consent:true,configuration_revision:3,
+        provider_profile_id:saved.providers.at(-1)!.provider_profile_id});
+      runtimeWrites++;hostAuthorized=true;state.revision++;
+      return route.fulfill({status:200,json:envelope(state,{receipt_id:body.client_request_id,
+        state:'VERIFIED',dispatch_happened:true,result:{runtime_applied:false,restart_required:true,network_calls:0}})});
+    }
+    return route.fulfill({status:200,json:envelope(state,{configuration_revision:hostAuthorized?4:3,
+      can_configure:true,provider_hosts:hostAuthorized?['api.deepseek.com']:[],
+      profiles:saved.providers.map(p=>({...p,profile_revision:p.revision,host:new URL(p.base_url).hostname,
+        per_call_reserved_cost_micro:1000}))})});
+  });
   await page.route(`**${API}views/settings`,route=>route.fulfill({status:200,json:envelope(state,
     {...viewData(state,'settings'),provider_settings:{...saved,revision}})}));
   await page.route(`**${API}providers/credentials`,route=>route.fulfill({status:200,json:envelope(state,{
@@ -1622,15 +1784,152 @@ test('SYNTHETIC native setup recovers lost binding reply without resubmitting th
     return route.fulfill({status:200,json:envelope(state,{receipt_id:body.client_request_id,state:'VERIFIED',dispatch_happened:true})});
   });
   await open(page,'models');const setup=page.locator('.next-setup');
-  await setup.getByRole('button',{name:'保存并设为对话模型'}).click();
-  const recover=setup.getByRole('button',{name:'核验现有凭据并继续'});
-  await expect(recover).toBeVisible();expect(binds).toBe(1);expect(commands).toHaveLength(2);
-  await recover.click();await expect(setup).toContainText('绑定回执未确认');
-  expect(binds).toBe(1);expect(commands).toHaveLength(2);
-  available=true;await recover.click();
-  await expect(setup).toContainText('原绑定回执及密钥正确性仍未确认');
-  expect(binds).toBe(1);expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+  await expect(setup.getByLabel('模型名称',{exact:true})).toHaveCount(0);
+  await setup.getByRole('button',{name:'继续，绑定 API Key'}).click();
+  if(scenario==='lost-bind'){
+    const recover=setup.getByRole('button',{name:'核验现有凭据并继续'});
+    await expect(recover).toBeVisible();expect(binds).toBe(1);expect(commands).toHaveLength(1);
+    await recover.click();await expect(recover).toBeEnabled();
+    expect(binds).toBe(1);expect(commands).toHaveLength(1);
+    available=true;await recover.click();
+  }
+  await expect(setup.getByLabel('模型名称',{exact:true})).toBeEnabled();
+  expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER']);
+  if(scenario==='host-blocked'){
+    const runtime=page.getByRole('region',{name:'模型运行预算'});
+    await setup.getByRole('button',{name:'前往授权此服务商',exact:true}).click();
+    await expect(runtime).toBeFocused();
+    await expect(runtime.getByLabel('连接服务商')).toHaveValue(saved.providers.at(-1)!.provider_profile_id);
+    const save=runtime.getByRole('button',{name:'保存运行预算',exact:true});
+    await expect(save).toBeDisabled();
+    expect(runtimeWrites).toBe(0);
+    await runtime.getByRole('checkbox',{name:/我允许向 api\.deepseek\.com/}).check();
+    await save.click();
+    await expect.poll(()=>runtimeWrites).toBe(1);
+    await runtime.getByRole('button',{name:'返回模型向导',exact:true}).click();
+    await expect(setup).toBeFocused();
+    expect(catalogReads).toBe(1);
+    await setup.getByRole('button',{name:'检查模型目录连接',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('目录连接成功');
+  }
+  if(scenario==='pagination'){
+    const next=setup.getByRole('button',{name:'读取下一页模型',exact:true});
+    const catalog=setup.getByRole('combobox',{name:'服务商模型目录',exact:true});
+    await catalog.selectOption('fixture.discovered');
+    await expect(next).toBeDisabled();
+    await expect(setup.getByRole('status')).toContainText('已读取部分模型');
+    await next.click();
+    await expect(setup.getByRole('status')).toContainText('已读取的模型仍可选');
+    await expect(catalog).toHaveValue('fixture.discovered');
+    await expect(catalog.locator('option[value="fixture.wrong-page"]')).toHaveCount(0);
+    await next.click();
+    await expect(next).toHaveCount(0);
+    await expect(catalog.locator('option[value="fixture.discovered"]')).toHaveCount(1);
+    await catalog.selectOption('fixture.later');
+    await setup.getByRole('button',{name:'保存并设为对话模型',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('模型和路由已保存');
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+    expect(commands[1].model).toMatchObject({remote_model_id:'fixture.later'});
+  }
+  if(scenario==='preflight'){
+    await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
+    await setup.getByRole('button',{name:'保存候选并预检',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('当前默认模型保持不变');
+    expect(preflights).toBe(1);
+    preflightReady=true;
+    await setup.getByRole('button',{name:'重新预检候选',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('真实生成仍待确认');
+    expect(preflights).toBe(2);
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
+    await setup.getByRole('button',{name:'设为默认对话模型',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('模型和路由已保存');
+    expect(preflights).toBe(3);
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+  }else if(scenario==='catalog'||scenario==='host-blocked'){
+    await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
+    await setup.getByRole('button',{name:'保存并设为对话模型',exact:true}).click();
+    await expect(setup).toContainText('模型和路由已保存');
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+    expect(commands[1].model).toMatchObject({remote_model_id:'fixture.discovered'});
+  }else if(scenario!=='pagination'){
+    await setup.getByLabel('模型名称',{exact:true}).fill('fixture.manual');
+    await setup.getByRole('button',{name:'保存模型，保留当前默认',exact:true}).click();
+    await expect(setup.getByRole('status')).toHaveText('供应商与模型已保存。当前默认模型保持不变。');
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
+  }
+  expect(binds).toBe(1);
+  expect(catalogReads).toBe(scenario==='lost-bind'?0:scenario==='host-blocked'?2:scenario==='pagination'?3:1);
   await noHorizontalOverflow(page);
+});
+
+test("Saved model can be preflighted after reload and needs a fresh check before activation",async({page})=>{
+  const state=await installMock(page);
+  state.capabilities={provider_configuration_write:true,provider_candidate_readiness:true};
+  const saved=structuredClone(providerSettings);
+  const candidate={...saved.models[0],model_profile_id:"model.saved",remote_model_id:"fixture-saved"};
+  const fallback={...candidate,model_profile_id:"model.fallback",remote_model_id:"fixture-fallback"};
+  saved.models.push(candidate,fallback);
+  saved.routes[0].fallback_model_profile_ids=[fallback.model_profile_id];
+  let reads=0,allowReady=true;
+  const writes:Record<string,unknown>[]=[];
+  await page.route(`**${API}views/settings`,route=>route.fulfill({status:200,json:envelope(state,
+    {...viewData(state,"settings"),provider_settings:saved})}));
+  await page.route(`**${API}providers/candidate-readiness?*`,route=>{
+    reads++;
+    const query=new URL(route.request().url()).searchParams;
+    const bound={provider_profile_id:candidate.provider_profile_id,model_profile_id:candidate.model_profile_id,
+      configuration_revision:saved.revision};
+    expect(query.get("provider_profile_id")).toBe(bound.provider_profile_id);
+    expect(query.get("model_profile_id")).toBe(bound.model_profile_id);
+    expect(query.get("configuration_revision")).toBe(String(saved.revision));
+    return route.fulfill({status:200,json:envelope(state,{candidate:bound,configuration_revision:saved.revision,
+      network_calls:0,dispatch_happened:false,state:allowReady?"READY_LOCAL_GATES":"PROVIDER_DAILY_BUDGET",
+      ...(allowReady?{route:{...bound,config_revision:saved.revision,selection:"EXACT_MODEL"}}:{})})});
+  });
+  await page.route(`**${API}providers/commands`,route=>{
+    const body=route.request().postDataJSON();
+    writes.push(body.command);
+    saved.routes[0].primary_model_profile_id=body.command.route.primary_model_profile_id;
+    saved.revision++;state.revision++;
+    return route.fulfill({status:200,json:envelope(state,{receipt_id:body.client_request_id,state:"VERIFIED",
+      dispatch_happened:true,result:{configuration_revision:saved.revision}})});
+  });
+  const card=page.locator(".v3-provider-list > section").filter({has:page.getByRole("heading",{name:"fixture-saved",exact:true})});
+  const activate=card.getByRole("button",{name:"设为默认对话模型",exact:true});
+  const openLibrary=()=>page.getByRole("button",{name:"模型库",exact:true}).click();
+  const preflight=()=>card.getByRole("button",{name:"预检为默认对话模型",exact:true}).click();
+  await open(page,"models");await openLibrary();
+  await preflight();await expect(activate).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await page.reload();await openLibrary();
+  await expect(activate).toHaveCount(0);
+  await preflight();await expect(activate).toBeVisible();
+  allowReady=false;await activate.click();
+  await expect(page.getByText("今日调用额度已用完",{exact:true})).toBeVisible();
+  expect(writes).toHaveLength(0);
+  expect(saved.routes[0].primary_model_profile_id).toBe("a-text");
+  allowReady=true;
+  await preflight();await expect(activate).toBeVisible();
+  await activate.click();
+  await expect(card.getByText("已保存为默认对话模型",{exact:true})).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({operation:"SET_CAPABILITY_ROUTE",route:{
+    primary_model_profile_id:candidate.model_profile_id,fallback_model_profile_ids:[fallback.model_profile_id]}});
+  expect(reads).toBe(5);
+});
+
+test("Model status distinguishes saved default, Core fallback, and local readiness",async({page})=>{
+  const state=await installMock(page);
+  state.providerStatus={readiness:{state:"READY_LOCAL_GATES",
+    route:{operation:"COGNITION",model_profile_id:"runtime-old",remote_model_id:"fixture-running",selection:"FALLBACK"},
+    budget:{calls_last_day:3,limits:{calls_per_day:8}}}};
+  await open(page,"models");
+  const status=page.getByRole("region",{name:"对话模型运行状态"});
+  await expect(status).toContainText("已保存的默认模型：fixture-text");
+  await expect(status).toContainText("Core 检查的模型：fixture-running（备用）");
+  await expect(status).toContainText("等待真实回复确认");
+  await expect(status).toContainText("3 / 8 次");
+  expect(state.requests.filter(request=>request.method!=="GET")).toHaveLength(0);
 });
 
 test('SYNTHETIC simple model setup checks catalog only when requested and reports its limits',async({page})=>{

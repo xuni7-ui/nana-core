@@ -8,12 +8,19 @@ const object = (value: unknown): Record<string, unknown> =>
 const positive = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : fallback;
 
-export function ProviderRuntimeSettings({data,disabled,onSave}:{data:unknown;disabled:boolean;onSave:(input:RuntimeBudgetInput)=>Promise<void>}) {
+export function ProviderRuntimeSettings({data,disabled,onSave,preferredProviderId,onBackToSetup}:{
+  data:unknown;
+  disabled:boolean;
+  onSave:(input:RuntimeBudgetInput)=>Promise<void>;
+  preferredProviderId?:string;
+  onBackToSetup?:()=>void;
+}) {
   const settings=object(data),limits=object(settings.limits);
   const profiles=Array.isArray(settings.profiles) && settings.profiles.length<=64
     ? settings.profiles.map(object).filter(p=>p.enabled===true && p.locality==="REMOTE" && (p.protocol==="OPENAI_COMPATIBLE_CHAT" || p.protocol==="ANTHROPIC")
       && typeof p.provider_profile_id==="string" && typeof p.profile_revision==="number" && typeof p.host==="string") : [];
-  const [providerId,setProviderId]=useState(String(profiles[0]?.provider_profile_id || ""));
+  const [providerId,setProviderId]=useState(() => preferredProviderId && profiles.some(p=>p.provider_profile_id===preferredProviderId)
+    ? preferredProviderId : String(profiles[0]?.provider_profile_id || ""));
   const profile=profiles.find(p=>p.provider_profile_id===providerId);
   const [day,setDay]=useState(positive(limits.calls_per_day,12));
   const [hour,setHour]=useState(positive(limits.calls_per_hour,24));
@@ -26,7 +33,7 @@ export function ProviderRuntimeSettings({data,disabled,onSave}:{data:unknown;dis
   const ready=settings.can_configure===true && typeof settings.configuration_revision==="number" && Boolean(profile);
   const privacy=Array.isArray(settings.remote_privacy) ? [...new Set([...settings.remote_privacy,"PUBLIC","PROJECT"])] : ["PUBLIC","PROJECT"];
   const privacyLabels:Record<string,string>={PUBLIC:"公开",PROJECT:"项目",PERSONAL:"已有私人授权"};
-  return <section className="v3-card" aria-label="模型运行预算">
+  return <section className="v3-card" id="provider-runtime-settings" tabIndex={-1} aria-label="模型运行预算">
     <span className="v3-eyebrow">READY WHEN YOU CHOOSE</span><h2>运行预算与服务商连接</h2>
     <p>为已保存的服务商开放连接，并设置所有已授权模型共用的调用预算。保存后需明确重启应用；这一步不会调用模型。一次对话可能包含多次模型请求，按请求分别计入预算。</p>
     <p className="v3-muted">连接后按现有路由权限使用内容：{privacy.map(p=>privacyLabels[String(p)] || String(p)).join("、")}。已有总量限制继续生效，实际费用以服务商账单为准。</p>
@@ -57,5 +64,7 @@ export function ProviderRuntimeSettings({data,disabled,onSave}:{data:unknown;dis
       <label className="v3-check"><input type="checkbox" checked={consent} disabled={disabled || !ready} onChange={e=>setConsent(e.target.checked)}/>我允许向 {String(profile?.host || "所选服务商")} 及其他已授权模型发起计费请求，接受服务商实际计费。</label>
       <button className="v3-button primary" type="submit" disabled={disabled || !ready || !consent}>保存运行预算</button>
     </form>
+    {onBackToSetup && <button type="button" className="v3-button soft" disabled={disabled}
+      onClick={onBackToSetup}>返回模型向导</button>}
   </section>;
 }
