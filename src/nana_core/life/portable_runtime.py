@@ -415,8 +415,11 @@ def execute(root, a):
                 authority=OperatorAuthority()
                 result=ColdHistoryService(store,authority).create(a.output,authority=authority)
                 result.update(state='QUARANTINED_COLD_REVIEW_COPY',runnable=False,backup=str(a.output))
-            else:result = backup(store, a.output)
-        result.update(sha256=hashlib.sha256(a.output.read_bytes()).hexdigest(), created_at_us=time.time_ns() // 1000)
+            else:
+                result = backup(store, a.output)
+                with os.fdopen(os.open(a.output, os.O_RDONLY | os.O_NOFOLLOW), "rb") as snapshot:
+                    result["sha256"] = hashlib.file_digest(snapshot, "sha256").hexdigest()
+        result["created_at_us"] = time.time_ns() // 1000
         meta = a.output.with_name(a.output.name + ".json")
         fd = os.open(meta, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as stream:

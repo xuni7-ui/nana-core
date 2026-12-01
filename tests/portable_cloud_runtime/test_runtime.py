@@ -95,13 +95,28 @@ def test_life_config_permission_preflight_is_explicit_and_does_not_rewrite(root,
  assert load_config(home).revision>=1 and path.read_bytes()==before
 
 
-def test_optional_cold_backup_is_original_quarantined_copy_not_activation(root,tmp_path):
- home=tmp_path/'cold-source';initialize(root,home)
- identity=preflight(root,home).get('identity_id')
+@pytest.mark.parametrize('cold',[False,True])
+def test_portable_backup_uses_a_bounded_digest_and_stays_quarantined(root,tmp_path,monkeypatch,cold):
+ from hashlib import file_digest
+ home=tmp_path/'backup-source';identity=initialize(root,home)['identity_id']
  destination=tmp_path/'cold'/'history.sqlite'
- result=execute(root,A(command='backup',home=home,output=destination,cold=True))
- assert result['state']=='QUARANTINED_COLD_REVIEW_COPY' and result['runnable'] is False
- assert result['main_history_evicted'] is False and destination.with_name(destination.name+'.cold.json').exists()
+ original=Path.read_bytes
+ def read_bytes(path):
+  if path==destination:
+   pytest.fail('Loaded the entire backup into memory to calculate its checksum')
+  return original(path)
+ monkeypatch.setattr(Path,'read_bytes',read_bytes)
+ result=execute(root,A(command='backup',home=home,output=destination,cold=cold))
+ assert result['state']==('QUARANTINED_COLD_REVIEW_COPY' if cold else 'QUARANTINED_REVIEW_COPY')
+ assert result['identity_id']==identity and result['runnable'] is False
+ with destination.open('rb') as archive:
+  assert result['sha256']==file_digest(archive,'sha256').hexdigest()
+ receipt=json.loads(destination.with_name(destination.name+'.json').read_text())
+ assert receipt['sha256']==result['sha256']
+ if cold:
+  assert result['main_history_evicted'] is False
+  seal=json.loads(destination.with_name(destination.name+'.cold.json').read_text())
+  assert seal['sha256']==result['sha256']
  assert destination.with_name(destination.name+'.privacy.json').exists()
  with sqlite3.connect(destination) as db:
   assert db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()[0]=='true'
