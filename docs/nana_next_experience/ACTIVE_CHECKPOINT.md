@@ -1,3 +1,7 @@
+## 当前 原 G 同项目按来源级别复用及固定 Core 安装 revision406
+
+原C选择同项目时，原G按来源的实际隐私级别复用作业。原PERSONAL完成后重启，PROJECT仍能独立完成，同级去重。39项相关、固定bb1f8e63离线安装20项。 同包复验冷档案来源绑定、撤回和负迁移。下一继续原S8/S10更广实际材料和主库物理归档原依赖闭包；真实Provider和多端真机资格按09。 [证据](evidence/learning-job-reuse-privacy-20261201/README.md)
+
 ## 当前 冷副本与主库的正文来源绑定 revision405
 
 冷档案封存逐条对齐主库正文ID、摘要与完整状态。副本正文与摘要同改且SQLite检查通过时仍拒绝封存，保留主库正文。27项相关。 前一离线包为de8b55e8。下一存储缺口是物理驱逐后的位置绑定、跨档案依赖、撤回和恢复。 [证据](evidence/cold-live-artifact-binding-20261201/README.md)
