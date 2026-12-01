@@ -1,0 +1,4 @@
+Core learning, cold history and privacy loaded from the install slot
+...........                                                              [100%]
+11 passed, 17 deselected in 1.54s
+Installed Core modules imported: 141

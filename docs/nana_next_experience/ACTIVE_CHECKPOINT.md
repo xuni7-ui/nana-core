@@ -1,3 +1,7 @@
+## 当前 冷档案日志一致性与同源安装 revision400
+
+已开启冷档案视图遇未合并SQLite日志即拒读，合并后按原指纹核验。19项相关。固定41142d84独立离线安装11项，覆盖冷档案撤回及S10分类与迁移。 Space 软件仍由 B 接续。 [证据](evidence/cold-journal-integrity-20261201/README.md)
+
 ## 当前 原 G 已学策略遵守作业分类 revision399
 
 原G以当前作业分类同时约束已学提名策略和迁移反例。PROJECT走原提议器，PERSONAL仍可复用原策略并通过留出与迁移。61项相关。 固定源码85893f9c。 [证据](evidence/meta-learning-job-privacy-20261201/README.md)
