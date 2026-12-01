@@ -9,6 +9,7 @@ from typing import Literal, Any, Protocol
 from pydantic import Field, model_validator, model_serializer
 from ...contracts import DTO, CoreError
 from ...storage import canonical, digest, uid
+from ..memory import PRIVACY_RANK
 from ..records import RecordService
 from ..learning import ExperienceService
 from .world import ComputeArgs, METHOD_INPUT_REJECTION_CODES, transform, bounded_data
@@ -211,12 +212,30 @@ class LearningService:
         old = self.store.db.execute("SELECT * FROM jobs WHERE occurrence_key=?", ("learning:" + key,)).fetchone()
         if old:
             return old["job_id"]
+        parents = (cycle.record_id, *((experience["record_id"],) if experience else ()))
+        source_classes = []
+        for parent_id in parents:
+            parent = self.store.one("continuity_records", parent_id)
+            if not parent or parent["lifecycle"] != "ACTIVE":
+                raise CoreError("RECORD_UNAVAILABLE")
+            if parent["scope"] != event.scope:
+                raise CoreError("CROSS_SCOPE_DERIVATION")
+            source_classes.append(parent["privacy_class"])
+        for mid in self.source_memory_ids:
+            memory = self.records.memory.read(mid)
+            if memory["scope"] != event.scope or memory["privacy_class"] not in self.privacy:
+                raise CoreError("LEARNING_SOURCE_DENIED")
+            source_classes.append(memory["privacy_class"])
+        privacy = max(source_classes, key=PRIVACY_RANK.get)
         # Repeated wakes reuse current work. A completed problem may only reopen
         # after a distinct, later checked failure and the old method's withdrawal;
         # otherwise one early lesson permanently prevents future growth.
+        # A job from a different privacy class cannot stand in for this episode.
         previous = self.store.db.execute(
-            "SELECT j.* FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id WHERE j.work_kind='LEARNING' AND r.target_id=? AND r.scope=? AND r.lifecycle='ACTIVE' ORDER BY j.rowid DESC LIMIT 1",
-            (spec.learning_key, event.scope),
+            "SELECT j.* FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
+            "WHERE j.work_kind='LEARNING' AND r.target_id=? AND r.scope=? AND r.privacy_class=? "
+            "AND r.lifecycle='ACTIVE' ORDER BY j.rowid DESC LIMIT 1",
+            (spec.learning_key, event.scope, privacy),
         ).fetchone()
         reconsider = previous is not None and self._new_verified_gap(previous, experience, spec, event.scope)
         if previous and not reconsider:
@@ -263,11 +282,6 @@ class LearningService:
             >= self.max_pending
         ):
             return None
-        for mid in self.source_memory_ids:
-            m = self.records.memory.read(mid)
-            if m["scope"] != event.scope or m["privacy_class"] not in self.privacy:
-                raise CoreError("LEARNING_SOURCE_DENIED")
-        parents = (cycle.record_id, *((experience["record_id"],) if experience else ()))
         now = self.store.clock.utc_now_us()
         wid = uid()
         with self.store.transaction("open.learning_selected", {"work_id": wid, "cycle_id": cycle.cycle_id}) as tx:
@@ -413,7 +427,6 @@ class LearningService:
         if stage == "VALUE" and spec.estimated_cost_micro > self.ceiling:
             return self._terminal(job, "BLOCKED", "LEARNING_COST_CEILING")
         if stage == "HYPOTHESIZE":
-            from ..memory import PRIVACY_RANK
             from ..open_life.meta_learning import recent_transfer_counterexample, select
 
             problem = LearningProblem.from_spec(spec)
@@ -544,7 +557,6 @@ class LearningService:
                 memory.read(mid)["source_provenance"]["domain"] == "DEVELOPMENT_PROJECT"
                 for mid in dataset_sources
             )
-            from ..memory import PRIVACY_RANK
             observation_privacy=max((memory.read(mid)['privacy_class'] for mid in dataset_sources),key=PRIVACY_RANK.get,default=head['privacy_class'])
             eid = memory.capture(
                 EvidenceInput(
