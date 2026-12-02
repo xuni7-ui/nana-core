@@ -42,6 +42,37 @@ def test_bootstrap_manifest_detects_file_and_symlink_tamper(tmp_path):
  with pytest.raises(ValueError):m.verify(tmp_path)
 
 
+def test_bootstrap_resumes_pip_seed_in_an_existing_venv(tmp_path, monkeypatch):
+    import sys
+
+    source = Path(__file__).resolve().parents[2]/'packaging/portable/bootstrap.py'
+    spec = importlib.util.spec_from_file_location('portable_bootstrap', source)
+    bootstrap = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bootstrap)
+    environment = tmp_path/'.venv'
+    environment.mkdir()
+    (tmp_path/'SHA256SUMS').touch()
+    monkeypatch.setattr(bootstrap, 'ROOT', tmp_path)
+    monkeypatch.setattr(sys, 'path', sys.path.copy())
+    monkeypatch.setattr(sys, 'argv', [str(source), 'install'])
+    actual = {'python': [3, 12], 'sqlite': {'supported': True}, 'native': {'supported': True},
+              'venv': True, 'prefix': str(environment), 'pip_available': False}
+    monkeypatch.setattr(bootstrap.subprocess, 'check_output', lambda *a, **k: json.dumps(actual))
+    commands = []
+    monkeypatch.setattr(bootstrap.subprocess, 'run', lambda command, **k: commands.append(command))
+
+    bootstrap.main()
+    python = str(environment/'bin/python')
+    assert commands[0] == [python, '-I', '-m', 'ensurepip', '--upgrade', '--default-pip']
+    assert commands[1][:4] == [python, '-I', '-m', 'pip'] and '--no-index' in commands[1]
+    assert commands[2] == [python, '-I', '-m', 'pip', '--isolated', 'check']
+
+    actual['pip_available'] = True
+    commands.clear()
+    bootstrap.main()
+    assert len(commands) == 2 and all(command[:4] == [python, '-I', '-m', 'pip'] for command in commands)
+
+
 def test_member_count_rejected_before_destination_creation(tmp_path):
  p=tmp_path/'headers.tar.gz'
  with tarfile.open(p,'w:gz') as tar:
