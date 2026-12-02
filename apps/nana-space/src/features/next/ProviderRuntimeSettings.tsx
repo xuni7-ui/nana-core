@@ -8,12 +8,14 @@ const object = (value: unknown): Record<string, unknown> =>
 const positive = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : fallback;
 
-export function ProviderRuntimeSettings({data,disabled,onSave,preferredProviderId,onBackToSetup}:{
+export function ProviderRuntimeSettings({data,disabled,onSave,preferredProviderId,onBackToSetup,restartRevision,onReviewRestart}:{
   data:unknown;
   disabled:boolean;
   onSave:(input:RuntimeBudgetInput)=>Promise<void>;
   preferredProviderId?:string;
   onBackToSetup?:()=>void;
+  restartRevision?:number;
+  onReviewRestart:()=>void;
 }) {
   const settings=object(data),limits=object(settings.limits);
   const profiles=Array.isArray(settings.profiles) && settings.profiles.length<=64
@@ -38,6 +40,10 @@ export function ProviderRuntimeSettings({data,disabled,onSave,preferredProviderI
     <p>为已保存的服务商开放连接，并设置所有已授权模型共用的调用预算。保存后需明确重启应用；这一步不会调用模型。一次对话可能包含多次模型请求，按请求分别计入预算。</p>
     <p className="v3-muted">连接后按现有路由权限使用内容：{privacy.map(p=>privacyLabels[String(p)] || String(p)).join("、")}。已有总量限制继续生效，实际费用以服务商账单为准。</p>
     {!ready && <p role="status">等待已启用的供应商与宿主运行设置授权。</p>}
+    {restartRevision!==undefined && <div className="v3-actions">
+      <p role="status">已保存预算版本 {restartRevision}，等待宿主重启。</p>
+      <button type="button" className="v3-button soft" disabled={disabled} onClick={onReviewRestart}>前往宿主管理</button>
+    </div>}
     <form onSubmit={event=>{
       event.preventDefault();if(disabled || !ready || !consent || !profile)return;
       void onSave({provider_profile_id:providerId,profile_revision:Number(profile.profile_revision),
