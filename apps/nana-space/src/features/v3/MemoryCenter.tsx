@@ -66,6 +66,7 @@ export function MemoryCenter({
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<{query:string; rows:Record<string,unknown>[]} | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const searchVersion = useRef(0);
   const remoteActive = remote?.query===query;
   const cards = useMemo(
@@ -75,12 +76,14 @@ export function MemoryCenter({
   const searchAll = async () => {
     if (!onSearch || searching || !query.trim()) return;
     const version = ++searchVersion.current;
+    setRemote(null);
+    setSearchError("");
     setSearching(true);
     try {
       const rows = await onSearch(query.trim());
       if (version===searchVersion.current) setRemote({query, rows});
     } catch (error) {
-      if (version===searchVersion.current) onNotice(error instanceof Error ? error.message : "查找没有完成，请稍后再试。");
+      if (version===searchVersion.current) setSearchError(error instanceof Error ? error.message : "查找没有完成，请稍后再试。");
     } finally { if (version===searchVersion.current) setSearching(false); }
   };
   const [type, setType] = useState("");
@@ -155,7 +158,7 @@ export function MemoryCenter({
   }
   useEffect(() => {
     if (!available) {
-      searchVersion.current++; setRemote(null); setSearching(false);
+      searchVersion.current++; setRemote(null); setSearching(false); setSearchError("");
       clearPreview();
       setSelectedId(null);
       setDraftMode(null);
@@ -250,7 +253,13 @@ export function MemoryCenter({
             disabled={!available}
             value={query}
             maxLength={256}
-            onChange={(e) => {searchVersion.current++; setSearching(false); setRemote(null); setQuery(e.target.value);}}
+            onChange={(e) => {
+              searchVersion.current++;
+              setSearching(false);
+              setRemote(null);
+              setSearchError("");
+              setQuery(e.target.value);
+            }}
             placeholder="找找某个片刻、主题或来源…"
           />
         </label>
@@ -288,6 +297,7 @@ export function MemoryCenter({
           </select>
         </label>
       </div>
+      {searchError && <p className="v3-muted" role="status">{searchError} 当前只显示最近记忆。</p>}
       <div className="v3-memory-facets">
         <label>
           日期{" "}
@@ -346,11 +356,13 @@ export function MemoryCenter({
                   ? "这里暂时没有匹配的片刻"
                   : "留一点空白，等真实经历到来"}
               </h3>
-              <p>
-                {available
+              {available && (searchError || searching) ? (
+                <p>最近记忆中没有匹配结果。</p>
+              ) : (
+                <p>{available
                   ? "当前授权范围没有可展示的记忆；不据此推断完整生活史。"
-                  : "连接后读取原 Core 的来源投影，不用故事填满空白。"}
-              </p>
+                  : "连接后读取原 Core 的来源投影，不用故事填满空白。"}</p>
+              )}
             </div>
           )}
           {[...groups].map(([day, group]) => (
