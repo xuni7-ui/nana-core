@@ -33,6 +33,18 @@ family. The operation retains the event chain, remaining bodies and the
 withdrawal journal. It requires enough free space for the SQLite rewrite and
 the configured disk reserve. A pinned reader can defer the operation.
 
+An existing managed review copy with missing memory bodies can be repaired
+from its subject's cold backup while the owner is stopped.
+
+```sh
+./nana rehydrate-cold-copy --home /private/subject \
+  --archive /private/checkpoints/cold.db --review-copy /private/checkpoints/review.db \
+  --scope project-work --entity-id project-user --privacy PROJECT --memory-id MEMORY_ID
+```
+
+Repeat `--memory-id` for up to 64 supplied IDs in a batch. The command checks
+the live source and withdrawal journal. The result stays quarantined.
+
 Logs: <home>/runtime.log and runtime.log.1, bounded sanitized health/queue metadata.
 Foreground output reports lifecycle, never secret/transcript/raw thought by
 default. Provider attempt/error/parser metadata remains in the original governed

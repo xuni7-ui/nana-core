@@ -17,7 +17,7 @@ import stat
 from ..actions import OperatorAuthority
 from ..contracts import CoreError
 from ..storage import digest
-from .privacy import _atomic, _json_object
+from .privacy import _atomic, _json_object, _load
 from .store import ContinuityStore, REBUILDABLE_LOOKUP_INDEXES
 
 
@@ -283,6 +283,35 @@ class ColdHistoryService:
                 target.db.execute('ROLLBACK')
                 raise
         return count
+
+    def rehydrate_copy(self, archive, destination, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
+        """Open an existing managed review file through the original writer lock."""
+        if authority is not self.authority:
+            raise CoreError('UNAUTHENTICATED_OPERATOR')
+        self._owner()
+        path = Path(destination).absolute()
+        archive_path = Path(archive)
+        if (path.is_symlink() or not path.is_file() or path.samefile(self.store.path)
+                or (archive_path.is_file() and path.samefile(archive_path))
+                or str(path.resolve()) not in self.store.privacy.read()['backups']):
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        path = self.store._private_path(path)
+        _signature(path)
+        anchor = _load(Path(str(path) + '.privacy.json'))
+        if anchor != {'anchor_path': str(self.store.privacy.path.resolve())}:
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        # Review copies are mutable. Read their SQLite state, including WAL,
+        # before acquiring the existing exclusive Store lock for recovery.
+        db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
+        try:
+            quarantine = db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
+            if quarantine != ('true',):
+                raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        finally:
+            db.close()
+        with ContinuityStore(path, self.store.clock, schema_target=self.store.schema_target) as target:
+            return self.rehydrate(archive, target, memory_ids, scopes=scopes, privacy_classes=privacy_classes,
+                                  entity_ids=entity_ids, authority=authority)
 
     def _rehydrate_body(self, target, verified):
         memory_id = verified['memory_id']
