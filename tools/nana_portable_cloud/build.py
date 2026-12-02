@@ -103,6 +103,10 @@ def build(destination, wheels, revision="HEAD", *, features=()):
     files = git("ls-tree", "-r", "--name-only", commit).decode().splitlines()
     selected = runtime_manifest(commit)
     sources = {name: git("show", commit + ":" + name) for name in selected}
+    storage_source = sources.get("src/nana_core/storage/development_schema.py", b"")
+    cold_contract = int(b"ACTIVE_COLD_LAYOUT = 14" in storage_source)
+    if b"COMPACT_COLD_LAYOUT = 15" in storage_source:
+        cold_contract = 2
     secret_contract = 1
     secret_source = sources.get("src/nana_core/life/secret_binding.py", b"")
     for node in ast.parse(secret_source).body:
@@ -167,6 +171,7 @@ def build(destination, wheels, revision="HEAD", *, features=()):
                 "bundle_version": 1,
                 "source_commit": commit,
                 "schema_version": 13,
+                **({"active_cold_contract": cold_contract} if cold_contract else {}),
                 "supported_platform": "Linux x86_64 / CPython3.12 / glibc>=" + ("2.34" if "cryptography" in dependencies else "2.27" if "pillow" in dependencies else "2.17"),
                 "build_timestamp": datetime.fromtimestamp(epoch, timezone.utc).isoformat(),
                 "timestamp_policy": "SOURCE_COMMIT_TIMESTAMP_REPRODUCIBLE",

@@ -71,10 +71,19 @@ class ProjectMaterialPort:
         self.permitted_privacy = ('PROJECT',)
         for m in self.materials.values():read_material(self.root, m)
 
-    def skill_for(self,method):
-        rid=getattr(self,'skill_bindings',{}).get(method)
+    def skill_for(self, method):
+        bindings = getattr(self, 'skill_bindings', {})
+        rid = bindings.get(method)
         if rid:
-            self.code_skills.require_current(rid)
+            try:
+                self.code_skills.require_current(rid)
+            except CoreError as exc:
+                if exc.code not in {'RECORD_UNAVAILABLE', 'SKILL_NOT_ACTIVE', 'CURRENT_REALM_REVIEW_REQUIRED'}:
+                    raise
+                # This optional compiled skill lost its qualification. The
+                # planner can still use the separately qualified method.
+                bindings.pop(method)
+                return None
         return rid
 
     def _valid(self, inv):
@@ -85,7 +94,13 @@ class ProjectMaterialPort:
         operation = {'source': 'world.observe', 'inventory': 'world.compute', 'report': 'world.publish'}[match[2]]
         if inv.capability != operation and not (match[2]=='inventory' and inv.capability=='world.skill'):raise CoreError('PROJECT_OPERATION_DENIED')
         if 'PROJECT' not in self.permitted_privacy:raise CoreError('PROJECT_PRIVACY_DENIED')
+        if args.get('data_privacy', 'PROJECT') != 'PROJECT':raise CoreError('PROJECT_PRIVACY_DOWNGRADE')
         return match[1], args
+
+    def preflight(self, capability, resource, args):
+        from types import SimpleNamespace
+
+        self._valid(SimpleNamespace(capability=capability, resource=resource, args=args))
 
     def _result(self, inv):
         key, args = self._valid(inv)
@@ -93,7 +108,6 @@ class ProjectMaterialPort:
         source = read_material(self.root, material)
         if inv.capability == 'world.observe':
             return {'data': source, 'data_privacy': 'PROJECT', 'origin': 'DEVELOPMENT_PROJECT', 'source_digest': material.sha256}
-        if args['data_privacy'] != 'PROJECT':raise CoreError('PROJECT_PRIVACY_DOWNGRADE')
         if inv.capability in {'world.compute','world.skill'}:
             if args['data'] != source:raise CoreError('PROJECT_INPUT_SOURCE_MISMATCH')
             if inv.capability=='world.skill':

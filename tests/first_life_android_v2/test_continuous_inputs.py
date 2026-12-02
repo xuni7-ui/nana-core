@@ -66,7 +66,11 @@ def wait_pending(control,count):
     assert len(control.pending_inputs)==count
 
 
-def test_queued_date_recall_uses_parent_receipt_across_midnight(tmp_path,monkeypatch):
+@pytest.mark.parametrize(('first_text','child_text'),[
+    ('What did I save today?', 'Just the ORION note, please.'),
+    ('What did I save yesterday?', 'Actually, yesterday.'),
+])
+def test_queued_date_recall_uses_the_receipt_of_the_date_statement(tmp_path,monkeypatch,first_text,child_text):
     from datetime import datetime, timedelta, timezone
 
     from nana_core.life.memory_notes import save
@@ -94,8 +98,6 @@ def test_queued_date_recall_uses_parent_receipt_across_midnight(tmp_path,monkeyp
 
     blocked = threading.Event()
     release = threading.Event()
-    first_text = 'What did I save today?'
-
     def meaning(request):
         if request['role_input']['dialogue']['text'] == first_text:
             blocked.set()
@@ -110,7 +112,7 @@ def test_queued_date_recall_uses_parent_receipt_across_midnight(tmp_path,monkeyp
         try:
             assert blocked.wait(3), first
             clock.advance(2_000_000)
-            child_command = message('date-child', 'Just the ORION note, please.')
+            child_command = message('date-child', child_text)
             child, child_done, child_worker = launch(home, child_command)
             wait_pending(state['control'], 1)
             release.set()

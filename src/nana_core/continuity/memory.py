@@ -459,12 +459,11 @@ class MemoryService:
                 raise CoreError("INVALID_NOTE_RECALL_QUERY")
             where += " AND m.event_time_us>=? AND m.event_time_us<?"
             args.extend(event_window_us)
-        match = " OR ".join("instr(lower(CAST(a.payload AS TEXT)),lower(?))>0" for _ in terms) or "1"
         deadline = time.monotonic() + timeout_ms / 1000
         db = self.store.db
         if db.in_transaction:
             raise CoreError("NOTE_RECALL_SAFE_POINT_REQUIRED")
-        from .store import REBUILDABLE_LOOKUP_INDEXES
+        from .store import ContinuityStore, REBUILDABLE_LOOKUP_INDEXES
         index = db.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name='memory_user_note_lookup'").fetchone()
         if index and index[0] != REBUILDABLE_LOOKUP_INDEXES['memory_user_note_lookup']:
             raise CoreError('NOTE_RECALL_INDEX_DEFINITION_MISMATCH')
@@ -483,6 +482,26 @@ class MemoryService:
         if coverage and coverage[0]!=REBUILDABLE_LOOKUP_INDEXES['memory_note_gram_coverage']:
             raise CoreError('NOTE_RECALL_INDEX_DEFINITION_MISMATCH')
         coverage_hint=' INDEXED BY memory_note_gram_coverage' if coverage else hint
+        use_cold_bodies = bool(terms and isinstance(self.store, ContinuityStore) and self.store.has_cold_bodies())
+        match = ' OR '.join('instr(lower(CAST(a.payload AS TEXT)),lower(?))>0' for _ in terms) or '1'
+        cold_error = None
+
+        def cold_body(artifact_id):
+            nonlocal cold_error
+            try:
+                if time.monotonic() > deadline:
+                    raise CoreError('NOTE_RECALL_TIME_BOUND')
+                return self.store.cold_body(artifact_id)
+            except CoreError as exc:
+                cold_error = exc
+                raise
+
+        if use_cold_bodies:
+            db.create_function('nana_cold_body', 1, cold_body)
+            match = ' OR '.join(
+                'instr(lower(CAST(coalesce(a.payload,nana_cold_body(a.artifact_id)) AS TEXT)),lower(?))>0'
+                for _ in terms
+            )
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
         try:
             prefix="WITH "
@@ -531,16 +550,22 @@ class MemoryService:
                     (*parameters, *args, *terms, limit),
                 ).fetchall()
         except sqlite3.OperationalError as exc:
+            if cold_error is not None:
+                raise cold_error from None
             if "interrupt" in str(exc).lower():
                 raise CoreError("NOTE_RECALL_TIME_BOUND") from None
             raise
         finally:
             db.set_progress_handler(None, 0)
+            if use_cold_bodies:
+                db.create_function('nana_cold_body', 1, None)
         result = []
         for row in rows:
             try:
                 current = self.read(row["memory_id"])
-            except CoreError:
+            except CoreError as exc:
+                if exc.code.startswith('COLD_HISTORY_'):
+                    raise
                 continue
             if is_user_note(current):
                 result.append(current)

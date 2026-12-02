@@ -16,6 +16,12 @@ source cannot start again, even if a target import later fails. Never undo the
 retirement, copy a DB, restore an older source snapshot or run both hosts. Retry a
 failed export only to the identical destination and source commit, with a new
 absent output path; preserve existing packages and failure evidence.
+Export requires the stopped authoritative source. Quarantined backups and
+replays remain review copies, even when all their bodies are available locally.
+The transfer verifies retained bodies before retiring the source, publishing
+the destination and activating the imported subject. Complete bodies travel
+inside the package alongside their checksums. Use a verified source backup to
+investigate an integrity error before attempting another transfer.
 
 Transfer subject.zip privately and verify its SHA256 independently. It contains
 sensitive Subject data even though it excludes credentials/host permissions. Do

@@ -18,9 +18,10 @@ from uuid import uuid4
 from ..contracts import CoreError
 from ..host_requirements import sqlite_runtime_report, unix_socket_path, python_runtime_report
 from ..continuity import ContinuityStore
+from ..storage.development_schema import subject_schema_version
 from ..continuity.provider_config import ProviderConfigService, ProviderConfigurationAuthority
 from ..continuity.project_work.service import material_for
-from ..continuity.portable import verify_package
+from ..continuity.portable import inspect_package
 from ..presence.cli import status
 from .config import LifeConfig, load_config, write_config
 from .application import LifeApplication
@@ -128,7 +129,7 @@ def _subject_checks(home, *, starting):
         with sqlite3.connect(p.as_uri() + "?mode=ro", uri=True) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA query_only=ON")
-            checks["schema"] = db.execute("pragma user_version").fetchone()[0] == 13
+            checks["schema"] = subject_schema_version(db) == 13
             checks["integrity"] = (
                 db.execute("pragma quick_check").fetchone()[0] == "ok"
                 and not db.execute("pragma foreign_key_check").fetchall()
@@ -296,7 +297,7 @@ def execute(root, a):
         if ready["state"] != "PREFLIGHT_PASS":
             raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
         # Verify before creating destination; never guess init on a missing home.
-        m, _ = verify_package(a.package, expected_sha256=a.sha256)
+        m = inspect_package(a.package, expected_sha256=a.sha256)
         if m.source_schema != 13:
             raise CoreError("PORTABLE_RUNTIME_SCHEMA_MISMATCH")
         result = receive(a.package, home, sha256=a.sha256, destination_id=a.destination_id, config=configuration(root))
@@ -405,6 +406,63 @@ def execute(root, a):
             source_commit=release["source_commit"],
             pending_effects=a.pending_effects,
         )
+    if name == "compact-storage":
+        from .durability import MB, compact_offline
+
+        config = load_config(home)
+        database = private_path(home / "subject") / "self.db"
+        if not database.is_file():
+            raise CoreError("EXISTING_SUBJECT_REQUIRED_NO_AUTO_INIT")
+        if owner_alive(status(database)):
+            raise CoreError("STOP_FOR_STORAGE_COMPACTION")
+        with ContinuityStore(database, schema_target=13) as store:
+            reserve = max(config.min_free_disk_mb, config.state_disk_reserve_mb) * MB
+            return compact_offline(store, reserve_bytes=reserve)
+    if name in {"detach-cold-main", "rollback-cold-main"}:
+        from ..actions import OperatorAuthority
+        from ..continuity.cold_history import ColdHistoryService
+
+        database = private_path(home / "subject") / "self.db"
+        if not database.is_file():
+            raise CoreError("EXISTING_SUBJECT_REQUIRED_NO_AUTO_INIT")
+        if owner_alive(status(database)):
+            raise CoreError("STOP_FOR_COLD_LAYOUT_CHANGE")
+        with ContinuityStore(database, schema_target=13) as store:
+            authority = OperatorAuthority()
+            history = ColdHistoryService(store, authority)
+            if name == "rollback-cold-main":
+                count = history.rollback_main_layout(authority=authority)
+                return {"state": "COLD_LAYOUT_ROLLED_BACK", "restored_bodies": count}
+            detach = history.detach_compact_main_bodies if getattr(a, "compact", False) else history.detach_main_bodies
+            count = detach(
+                a.archive, a.memory_id, scopes=(a.scope,), privacy_classes=(a.privacy,),
+                entity_ids=(a.entity_id,), authority=authority,
+            )
+            return {"state": "COLD_LAYOUT_SELECTED", "detached_bodies": count}
+    if name in {"rehydrate-cold-copy", "detach-cold-copy"}:
+        from ..actions import OperatorAuthority
+        from ..continuity.cold_history import ColdHistoryService
+
+        database = private_path(home / "subject") / "self.db"
+        if not database.is_file():
+            raise CoreError("EXISTING_SUBJECT_REQUIRED_NO_AUTO_INIT")
+        if owner_alive(status(database)):
+            raise CoreError("STOP_FOR_COLD_RECOVERY")
+        with ContinuityStore(database, schema_target=13) as store:
+            authority = OperatorAuthority()
+            history = ColdHistoryService(store, authority)
+            detach = name == "detach-cold-copy"
+            change = history.detach_copy if detach else history.rehydrate_copy
+            count = change(
+                a.archive, a.review_copy, a.memory_id, scopes=(a.scope,),
+                privacy_classes=(a.privacy,), entity_ids=(a.entity_id,), authority=authority,
+            )
+            return {
+                "state": "QUARANTINED_NOTE_DETACHMENT" if detach else "QUARANTINED_BODY_RECOVERY",
+                "identity_id": store.identity["identity_id"],
+                "detached_bodies" if detach else "restored_bodies": count,
+                "runnable": False,
+            }
     if name == "backup":
         if owner_alive(status(home / "subject/self.db")):
             raise CoreError("STOP_FOR_PORTABLE_BACKUP")
@@ -415,8 +473,11 @@ def execute(root, a):
                 authority=OperatorAuthority()
                 result=ColdHistoryService(store,authority).create(a.output,authority=authority)
                 result.update(state='QUARANTINED_COLD_REVIEW_COPY',runnable=False,backup=str(a.output))
-            else:result = backup(store, a.output)
-        result.update(sha256=hashlib.sha256(a.output.read_bytes()).hexdigest(), created_at_us=time.time_ns() // 1000)
+            else:
+                result = backup(store, a.output)
+                with os.fdopen(os.open(a.output, os.O_RDONLY | os.O_NOFOLLOW), "rb") as snapshot:
+                    result["sha256"] = hashlib.file_digest(snapshot, "sha256").hexdigest()
+        result["created_at_us"] = time.time_ns() // 1000
         meta = a.output.with_name(a.output.name + ".json")
         fd = os.open(meta, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as stream:
@@ -443,6 +504,11 @@ def main(root=None):
         "emergency-stop",
         "chat",
         "backup",
+        "compact-storage",
+        "detach-cold-main",
+        "rollback-cold-main",
+        "detach-cold-copy",
+        "rehydrate-cold-copy",
         "export",
         "pause",
         "resume",
@@ -477,6 +543,16 @@ def main(root=None):
             s.add_argument("--output", type=Path, required=True)
         if name=="backup":
             s.add_argument("--cold",action="store_true",help="compact a managed quarantined history copy; never evict or activate the original Subject")
+        if name in {"detach-cold-copy", "rehydrate-cold-copy", "detach-cold-main"}:
+            s.add_argument("--archive", type=Path, required=True)
+            if name != "detach-cold-main":
+                s.add_argument("--review-copy", type=Path, required=True)
+            else:
+                s.add_argument("--compact", action="store_true")
+            s.add_argument("--memory-id", action="append", required=True)
+            s.add_argument("--scope", required=True)
+            s.add_argument("--entity-id", required=True)
+            s.add_argument("--privacy", choices=("PUBLIC", "PROJECT", "PERSONAL", "SECRET"), required=True)
         if name in {"export", "restore"}:
             s.add_argument("--destination-id", required=True)
             if name == "export":

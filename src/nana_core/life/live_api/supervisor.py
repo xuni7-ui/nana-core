@@ -287,13 +287,17 @@ class Supervisor:
 
     def _require_memory_ingress_contract(self, release):
         """Reject an old decoder BEFORE stopping a healthy owner; no DB rollback."""
+        from ...continuity.store import cold_layout_contract
         from ..config import load_config
         path = self.home / 'subject/self.db'
         with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as db:
+            cold_layout = cold_layout_contract(db)
             legacy = db.execute("SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.legacy.archive' LIMIT 1").fetchone()
             direct_reply = db.execute("SELECT 1 FROM events WHERE kind='open.direct_reply_assessed' LIMIT 1").fetchone()
             bilibili_work=db.execute("SELECT 1 FROM jobs WHERE work_kind='BILIBILI_LIFE' LIMIT 1").fetchone()
         required = {}
+        if cold_layout:
+            required['active_cold_contract'] = 'INCOMPATIBLE_ACTIVE_COLD_LAYOUT'
         if 'PERSONAL' in self.binding.privacy:
             required['private_context_contract'] = 'INCOMPATIBLE_PRIVATE_CONTEXT_CONTRACT'
         if legacy is not None:
@@ -316,14 +320,16 @@ class Supervisor:
             elif self.binding.realm == Realm.DEVELOPMENT and Path(release.root).resolve() == Path(__file__).resolve().parents[4]:
                 # Only this exact working-tree decoder, never another directory
                 # or an imported module from a newer interpreter on sys.path.
-                metadata = {'archive_ingress_contract': 1, 'bilibili_life_contract': 1, 'platform_runtime_contract': 1, 'private_context_contract': 1}
+                metadata = {'archive_ingress_contract': 1, 'bilibili_life_contract': 1, 'platform_runtime_contract': 1,
+                            'private_context_contract': 1, 'active_cold_contract': 2}
             else:
                 metadata = {}
         except (OSError, ValueError, TypeError):
             raise ApiError('INCOMPATIBLE_HOST_DATA_CONTRACT', 409) from None
         for key, code in required.items():
             value = metadata.get(key, 0)
-            if type(value) is not int or value < 1:
+            minimum = cold_layout if key == 'active_cold_contract' else 1
+            if type(value) is not int or value < minimum:
                 raise ApiError(code, 409)
 
     def _require_pending_method_contract(self, release):
@@ -568,6 +574,7 @@ class Supervisor:
             # the stopped owner's final committed ledger is checked again.
             if self.verify_binding():
                 raise ApiError("PENDING_UNKNOWN_REQUIRES_REVIEW", 409)
+            self._require_memory_ingress_contract(target)
             self._require_pending_method_contract(target)
             self._prestart()
             self._record(

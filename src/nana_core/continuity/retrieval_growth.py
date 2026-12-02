@@ -68,7 +68,7 @@ class NoteRetrievalEvaluator:
         self.privacy = tuple(p for p in privacy_classes if p in {"PUBLIC", "PROJECT"})
         self.fallback = fallback or IndependentEvaluator()
 
-    def snapshot(self, scope, *, timeout_ms=100, max_notes=MAX_NOTES, profile=None):
+    def snapshot(self, scope, *, timeout_ms=100, max_notes=MAX_NOTES, profile=None, event_window_us=None):
         if scope not in self.scopes or not self.privacy or type(max_notes) is not int or max_notes not in {MAX_NOTES, EXPANDED_MAX_NOTES}:
             raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
         if profile is not None and (profile not in QUALIFICATION_SCOPES
@@ -83,6 +83,9 @@ class NoteRetrievalEvaluator:
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
         try:
             where, args = memory._query_filter((self.entity_id,), (scope,), self.privacy, False, ("SEMANTIC",))
+            if event_window_us is not None:
+                where += ' AND m.event_time_us>=? AND m.event_time_us<?'
+                args.extend(event_window_us)
             rows = db.execute(
                 "SELECT m.memory_id,m.rowid AS lookup_ordinal FROM memories m "
                 "JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id WHERE "
@@ -192,17 +195,26 @@ class NoteRetrievalEvaluator:
             raise CoreError("NOTE_STRATEGY_MIXED_EVALUATION")
         evaluator = cases[0].data['kind']
         qualification = QUALIFICATION_SCOPES[evaluator]
+        self.store.ensure_privacy_current()
+        source_changes = self.store.db.total_changes
+        snapshot = None
         results = []
         for case in cases:
             data = case.data
             if set(data) != {"kind", "scope", "source_stamp", "terms"} or not query_allowed(evaluator, data["terms"]):
                 raise CoreError("NOTE_STRATEGY_INPUT_BOUND")
-            snapshot = self.snapshot(data["scope"], max_notes=qualification['max_notes'], profile=evaluator)
+            if snapshot is None or snapshot['scope'] != data['scope']:
+                snapshot = self.snapshot(data['scope'], max_notes=qualification['max_notes'], profile=evaluator)
             if snapshot["stamp"] != data["source_stamp"]:
                 raise CoreError("NOTE_STRATEGY_SOURCE_CHANGED")
             if case.expected != self.oracle(snapshot, data["terms"]):
                 raise CoreError("NOTE_STRATEGY_ORACLE_MISMATCH")
             actual = sorted(r["memory_id"] for r in self.lookup(method, data["terms"], snapshot))
+            # The original Store holds its writer lock. Reconcile external
+            # withdrawals before accepting this case or reusing the snapshot.
+            self.store.ensure_privacy_current()
+            if self.store.db.total_changes != source_changes:
+                raise CoreError('NOTE_STRATEGY_SOURCE_CHANGED')
             results.append(
                 {
                     "case_id": case.case_id,
@@ -269,16 +281,15 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
             if capacity <= exceeded or not query_allowed(profile, terms):
                 continue
             try:
-                snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile)
+                # The original literal lookup has already applied and validated
+                # this recording window. The lesson's capacity applies to the
+                # same requested candidates used by its normalized fallback.
+                snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile, event_window_us=event_window_us)
             except CoreError as exc:
                 if exc.code != 'NOTE_STRATEGY_SCOPE_BOUND':
                     raise
                 exceeded = capacity
                 continue
-            if event_window_us is not None:
-                start, end = event_window_us
-                snapshot['notes'] = [note for note in snapshot['notes']
-                                     if note['event_time_us'] is not None and start <= note['event_time_us'] < end]
             rows = evaluator._normalized_lookup(method, terms, snapshot)
             if rows:
                 return rows, (lesson,)
@@ -401,14 +412,47 @@ class NoteRetrievalGrowth:
             return
         scope_slots = ','.join('?' for _ in scopes)
         privacy_slots = ','.join('?' for _ in privacy)
-        # RUNTIME_WORK preserves the frozen proposed spec before queued C runs;
-        # limit recovery to records the current host can use. OPEN_LEARNING
-        # remains original G's authoritative job/trial state.
+        profile_slots = ','.join('?' for _ in QUALIFICATION_SCOPES)
+        pending_args = (r.clock.utc_now_us(), r.config.entity_id, *privacy)
+        # RUNTIME_WORK preserves the proposed spec before queued C runs.
+        # Filter other entities and unsupported evaluators before the bound.
+        # OPEN_LEARNING remains G's authoritative job/trial state.
+        # Restore unfinished jobs first, then proposals queued for C and
+        # committed choices that are still waiting for G to create the job.
         rows = r.store.db.execute(
-            "SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' "
-            "AND lifecycle='ACTIVE' AND target_id LIKE 'learn.note-retrieval.%' "
-            f"AND scope IN ({scope_slots}) AND privacy_class IN ({privacy_slots}) ORDER BY rowid DESC LIMIT 16",
-            (*scopes, *privacy),
+            "WITH pending_note_studies AS MATERIALIZED ("
+            "SELECT e.scope, CASE WHEN json_valid(CAST(cue.payload AS TEXT)) "
+            "THEN json_extract(CAST(cue.payload AS TEXT), '$.program_id') END AS target_id "
+            "FROM runtime_queue q CROSS JOIN subject_events e ON e.subject_event_id=q.subject_event_id "
+            "CROSS JOIN memories m ON m.memory_id=json_extract(q.cause_json, '$[0].reference_id') "
+            "CROSS JOIN artifacts cue ON cue.artifact_id=m.payload_artifact_id "
+            "WHERE q.state IN ('READY','DEFERRED') AND q.source_key LIKE 'local.note-retrieval.%' "
+            "AND (q.expires_at_us IS NULL OR q.expires_at_us>?) AND e.entity_id=? "
+            "AND m.scope=e.scope AND m.entity_id=e.entity_id AND m.lifecycle='ACTIVE' "
+            f"AND m.assessment IN ('CURRENT','UNASSESSED') AND m.privacy_class IN ({privacy_slots}) "
+            "UNION ALL SELECT i.scope, json_extract(CAST(choice.payload AS TEXT), '$.proposed_program_id') "
+            "FROM subject_intentions i CROSS JOIN subject_events e ON e.subject_event_id=i.subject_event_id "
+            "CROSS JOIN subject_cycles c ON c.subject_event_id=e.subject_event_id "
+            "CROSS JOIN continuity_records cycle ON cycle.record_id=c.record_id "
+            "CROSS JOIN artifacts choice ON choice.artifact_id=cycle.payload_artifact_id "
+            "WHERE i.state='PENDING' AND i.expires_at_us>? AND e.entity_id=? "
+            "AND e.source_key LIKE 'local.note-retrieval.%' AND i.scope=e.scope AND cycle.scope=i.scope "
+            f"AND cycle.lifecycle='ACTIVE' AND cycle.privacy_class IN ({privacy_slots}) "
+            "AND json_extract(CAST(choice.payload AS TEXT), '$.intention_id')=i.intention_id "
+            "AND json_extract(CAST(choice.payload AS TEXT), '$.intention.behavior')='LEARN') "
+            "SELECT r.* FROM continuity_records r CROSS JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+            "WHERE r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.target_id LIKE 'learn.note-retrieval.%' "
+            f"AND r.scope IN ({scope_slots}) AND r.privacy_class IN ({privacy_slots}) "
+            "AND json_extract(CAST(a.payload AS TEXT), '$.entity_id')=? "
+            f"AND json_extract(CAST(a.payload AS TEXT), '$.kind') IN ({profile_slots}) "
+            "ORDER BY EXISTS (SELECT 1 FROM jobs j JOIN continuity_records work ON work.record_id=j.record_id "
+            "WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
+            "AND work.scope=r.scope AND work.target_id=r.target_id AND work.lifecycle='ACTIVE' "
+            f"AND work.privacy_class IN ({privacy_slots})) DESC, "
+            "EXISTS (SELECT 1 FROM pending_note_studies q WHERE q.scope=r.scope AND q.target_id=r.target_id) DESC, "
+            "r.rowid DESC LIMIT 16",
+            (*pending_args, *pending_args,
+             *scopes, *privacy, r.config.entity_id, *QUALIFICATION_SCOPES, *privacy),
         ).fetchall()
         from .open_agency.learning import LearningSpec
 

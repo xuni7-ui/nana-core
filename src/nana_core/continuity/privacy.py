@@ -17,6 +17,7 @@ from uuid import UUID
 
 from ..contracts import CoreError
 from ..storage import canonical, digest, uid
+from .store import COLD_BODY_PREFIX
 
 
 def _atomic(path, data):
@@ -52,14 +53,15 @@ def _json_object(pairs):
 def _load(path):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd) as source:
+        with os.fdopen(fd, 'rb') as source:
             info = os.fstat(source.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size > 16 * 1024 * 1024:
                 raise ValueError()
-            raw = source.read(16 * 1024 * 1024 + 1)
-            if len(raw) > 16 * 1024 * 1024:
+            # The limit is an admission check, not the buffer size for each read.
+            raw = source.read(info.st_size + 1)
+            if len(raw) != info.st_size:
                 raise ValueError()
-            return json.loads(raw, object_pairs_hook=_json_object)
+            return json.loads(raw.decode('utf-8'), object_pairs_hook=_json_object)
     except (OSError, ValueError, TypeError):
         raise CoreError("PRIVACY_ANCHOR_INVALID") from None
 
@@ -387,6 +389,7 @@ class PrivacyJournal:
                     "UPDATE artifacts SET payload=NULL,sha256='',completeness='UNAVAILABLE' WHERE artifact_id=?",
                     (artifact,),
                 )
+                db.execute('DELETE FROM core_meta WHERE key=?', (COLD_BODY_PREFIX + artifact,))
             if changes:
                 now = self.store.clock.utc_now_us()
                 db.execute(

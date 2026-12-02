@@ -154,21 +154,102 @@ def test_pause_and_personal_notes_do_not_create_a_study(tmp_path):
         assert not app.runtime.store.all("experiences")
 
 
-def test_restart_before_c_judgment_recovers_proposal_without_minting_lesson(tmp_path):
+@pytest.mark.parametrize(('later_checkpoint','selected_before_restart'),[
+    (None,False),('different-entity',False),('unsupported-profile',False),('eligible',False),('eligible',True),
+])
+def test_restart_recovers_the_original_proposal_or_choice_without_minting_lesson(tmp_path,monkeypatch,later_checkpoint,
+                                                                                 selected_before_restart):
     home = tmp_path / "home"
     initialize(home, active=0)
     clock = VirtualClock()
     with LifeApplication(home, clock=clock) as app:
         notes(app)
-        app.runtime.work.note_retrieval_growth.slice("project-work")
+        growth = app.runtime.work.note_retrieval_growth
+        offered = growth.slice("project-work")
+        assert offered['note_retrieval'] == 'OFFERED_TO_C'
+        prior_cycle = None
+        if selected_before_restart:
+            # Stop the original C → G handoff after committing C's choice.
+            with monkeypatch.context() as patch:
+                patch.setattr(growth.service(),'after_cycle',lambda *_: None)
+                prior_cycle = app.runtime.step()['cycle']
+            assert prior_cycle.intention.behavior == 'LEARN'
+            assert app.runtime.store.one('runtime_queue',offered['queue_id'])['state'] == 'DONE'
+            assert app.runtime.store.one('subject_intentions',prior_cycle.intention_id)['state'] == 'PENDING'
         assert not app.runtime.store.all("lessons")
         assert not app.runtime.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
         identity = app.runtime.identity_id
+        row = app.runtime.store.db.execute(
+            "SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'learn.note-retrieval.%'"
+        ).fetchone()
+        original_key = row['target_id']
+        if later_checkpoint:
+            records = RecordService(app.runtime.store)
+            source = records.read(row['record_id'])['payload']
+            if later_checkpoint == 'different-entity':
+                records.memory.entity('other-reader','PERSON')
+                source = {**source,'entity_id':'other-reader'}
+            elif later_checkpoint == 'unsupported-profile':
+                source = {**source,'kind':'future-note-evaluator'}
+            with app.runtime.store.transaction('fixture.other_note_checkpoints') as tx:
+                for i in range(16):
+                    key = f'learn.note-retrieval.fixture.{i}'
+                    records.create(tx,kind='RUNTIME_WORK',scope='project-work',target_id=key,
+                        records=(row['record_id'],),payload={**source,'spec':{**source['spec'],'learning_key':key}})
     with LifeApplication(home, clock=clock) as app:
         assert app.runtime.identity_id == identity
         assert not app.runtime.store.all("lessons")
+        restored = set(app.runtime.work.note_retrieval_growth.restored_specs)
+        if later_checkpoint == 'eligible':
+            assert original_key in restored
+            assert len(app.runtime.work.open_learning.specs) == 16
+        else:
+            assert restored == {original_key}
+        if prior_cycle:
+            growth = app.runtime.work.note_retrieval_growth
+            assert not app.runtime.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
+            growth.slice('project-work')
+            growth.slice('project-work')
+            cycles = app.runtime.store.db.execute('SELECT cycle_id FROM subject_cycles WHERE subject_event_id=?',
+                                                 (prior_cycle.event_id,)).fetchall()
+            assert [cycle[0] for cycle in cycles] == [prior_cycle.cycle_id]
         advance(app)
         assert selected(app)[1] == "UNICODE_WORDS"
+        records = RecordService(app.runtime.store)
+        jobs = [row for row in app.runtime.store.all('jobs') if row['work_kind']=='LEARNING']
+        assert [(records.read(row['record_id'])['target_id'],row['state']) for row in jobs] == [(original_key,'DONE')]
+
+
+def test_unfinished_note_study_recovers_ahead_of_newer_eligible_checkpoints(tmp_path):
+    home = tmp_path / 'home'
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        notes(app)
+        growth = app.runtime.work.note_retrieval_growth
+        assert growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+        app.runtime.step()
+        store = app.runtime.store
+        identity = app.runtime.identity_id
+        job = store.db.execute("SELECT * FROM jobs WHERE work_kind='LEARNING'").fetchone()
+        assert job['state'] == 'WAITING'
+        records = RecordService(store)
+        key = records.read(job['record_id'])['target_id']
+        checkpoint = store.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=?", (key,)).fetchone()[0]
+        body = records.read(checkpoint)['payload']
+        with store.transaction('fixture.newer_note_checkpoints') as tx:
+            for i in range(16):
+                later = f'learn.note-retrieval.fixture.{i}'
+                records.create(tx,kind='RUNTIME_WORK',scope='project-work',target_id=later,
+                    records=(checkpoint,),payload={**body,'spec':{**body['spec'],'learning_key':later}})
+
+    with LifeApplication(home, clock=clock) as app:
+        assert app.runtime.identity_id == identity
+        advance(app)
+        jobs = [row for row in app.runtime.store.all('jobs') if row['work_kind'] == 'LEARNING']
+        assert [(row['job_id'],row['state']) for row in jobs] == [(job['job_id'],'DONE')]
+        assert selected(app)[1] == 'UNICODE_WORDS'
+        assert not app.runtime.store.all('cognitive_requests')
 
 
 def test_later_verified_reuse_settles_original_s3_need_and_counterexample_reopens_it(tmp_path):

@@ -4,12 +4,15 @@ Not a live clone/fork or distributed anti-copy authority. Source retirement is
 irreversible through this API; a failed export can be retried for the SAME target.
 The trusted operator must carry the one package to its configured destination.
 """
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
+import stat
 import tempfile
 from typing import Literal
 from uuid import UUID
@@ -19,7 +22,7 @@ from ..contracts import CoreError, DTO
 from ..storage import canonical, digest, uid
 from ..storage.development_schema import LATEST, install
 from .privacy import _atomic, _json_object
-from .store import ContinuityStore
+from .store import ContinuityStore, active_cold_layout, has_cold_bodies
 
 MAX_PACKAGE=64*1024*1024
 _FILES={'subject.sqlite','privacy.json','manifest.json'}
@@ -66,8 +69,14 @@ class SubjectForkProposal(DTO):
     state: Literal['NOT_IMPLEMENTED_NOT_AUTHORITY'] = 'NOT_IMPLEMENTED_NOT_AUTHORITY'
 
 
+def _schema_rows(db):
+    return [tuple(row) for row in db.execute(
+        "SELECT type,name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name"
+    )]
+
+
 def _schema_digest(db):
-    return digest([tuple(r) for r in db.execute("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name")])
+    return digest(_schema_rows(db))
 
 
 def _expected_schema(version):
@@ -78,6 +87,46 @@ def _expected_schema(version):
         install(db,1,version)
         return _schema_digest(db)
     finally:db.close()
+
+
+def _check_export_schema(db, expected_digest, *, strip_lookup_indexes=False):
+    from .store import REBUILDABLE_LOOKUP_INDEXES
+
+    rows = []
+    lookup_indexes = []
+    for kind, name, sql in _schema_rows(db):
+        expected = REBUILDABLE_LOOKUP_INDEXES.get(name)
+        if expected is None:
+            rows.append((kind, name, sql))
+        elif kind == 'index' and sql == expected:
+            lookup_indexes.append(name)
+        else:
+            raise CoreError('PORTABLE_SCHEMA_DRIFT')
+    if digest(rows) != expected_digest:
+        raise CoreError('PORTABLE_SCHEMA_DRIFT')
+    if strip_lookup_indexes:
+        for name in lookup_indexes:
+            db.execute('DROP INDEX ' + name)
+
+
+def _check_local_bodies(db):
+    # Portable databases carry the bytes, including those needed by legacy
+    # readers. Read BLOBs incrementally under the caller's private Store lock.
+    if has_cold_bodies(db):
+        raise CoreError('PORTABLE_EXTERNAL_BODY_REFERENCE')
+    for rowid, checksum, completeness, payload_type in db.execute(
+        'SELECT rowid,sha256,completeness,typeof(payload) FROM artifacts'
+    ):
+        if completeness == 'UNAVAILABLE' and payload_type == 'null' and checksum == '':
+            continue
+        if completeness != 'COMPLETE' or payload_type != 'blob':
+            raise CoreError('PORTABLE_ARTIFACT_INTEGRITY')
+        computed = hashlib.sha256()
+        with db.blobopen('artifacts', 'payload', rowid, readonly=True) as payload:
+            for block in iter(lambda: payload.read(128 * 1024), b''):
+                computed.update(block)
+        if computed.hexdigest() != checksum:
+            raise CoreError('PORTABLE_ARTIFACT_INTEGRITY')
 
 
 def _manifest(raw):
@@ -91,24 +140,68 @@ def _manifest(raw):
     except (ValueError,TypeError,KeyError):raise CoreError('SUBJECT_PACKAGE_MANIFEST_INVALID') from None
 
 
-def verify_package(path,*,expected_sha256):
-    path=Path(path)
-    if path.is_symlink() or not path.is_file() or path.stat().st_size>MAX_PACKAGE:
-        raise CoreError('SUBJECT_PACKAGE_PATH_INVALID')
-    raw=path.read_bytes()
-    if hashlib.sha256(raw).hexdigest()!=expected_sha256:raise CoreError('SUBJECT_PACKAGE_INTEGRITY')
+@contextmanager
+def _checked_package(path, expected_sha256):
     try:
-        import io
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            infos=z.infolist()
-            if len(infos)!=3 or {i.filename for i in infos}!=_FILES or any(i.file_size>MAX_PACKAGE or i.external_attr>>16&0o170000==0o120000 for i in infos) or sum(i.file_size for i in infos)>MAX_PACKAGE:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise CoreError('SUBJECT_PACKAGE_PATH_INVALID') from None
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_PACKAGE:
+            raise CoreError('SUBJECT_PACKAGE_PATH_INVALID')
+        try:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != expected_sha256:
                 raise ValueError()
-            files={i.filename:z.read(i) for i in infos}
-        m=_manifest(files['manifest.json'])
-        if any(digest(files[name])!=sha for name,sha in m.files.items()):raise ValueError()
-        if m.schema_digest!=_expected_schema(m.source_schema):raise ValueError()
-        return m,files
-    except (ValueError,OSError,zipfile.BadZipFile,RuntimeError):raise CoreError('SUBJECT_PACKAGE_INTEGRITY') from None
+            with zipfile.ZipFile(stream) as archive:
+                infos = archive.infolist()
+                if (len(infos) != 3 or {entry.filename for entry in infos} != _FILES
+                        or any(stat.S_ISLNK(entry.external_attr >> 16) for entry in infos)
+                        or sum(entry.file_size for entry in infos) > MAX_PACKAGE):
+                    raise ValueError()
+                manifest_bytes = archive.read('manifest.json')
+                manifest = _manifest(manifest_bytes)
+                if manifest.schema_digest != _expected_schema(manifest.source_schema):
+                    raise ValueError()
+                yield manifest, manifest_bytes, archive
+                current = os.fstat(stream.fileno())
+                if (info.st_size, info.st_mtime_ns, info.st_ctime_ns) != (
+                    current.st_size, current.st_mtime_ns, current.st_ctime_ns
+                ):
+                    raise ValueError()
+        except (ValueError, OSError, zipfile.BadZipFile, RuntimeError):
+            raise CoreError('SUBJECT_PACKAGE_INTEGRITY') from None
+
+
+def _check_payloads(manifest, archive, *, database=None):
+    privacy = archive.read('privacy.json')
+    if digest(privacy) != manifest.files['privacy.json']:
+        raise CoreError('SUBJECT_PACKAGE_INTEGRITY')
+    checksum = hashlib.sha256()
+    with archive.open('subject.sqlite') as source:
+        for block in iter(lambda: source.read(128 * 1024), b''):
+            checksum.update(block)
+            if database is not None:
+                database.write(block)
+    if checksum.hexdigest() != manifest.files['subject.sqlite']:
+        raise CoreError('SUBJECT_PACKAGE_INTEGRITY')
+    return privacy
+
+
+def inspect_package(path, *, expected_sha256):
+    """Verify a transfer using bounded database I/O and return just its manifest."""
+    with _checked_package(path, expected_sha256) as (manifest, _, archive):
+        _check_payloads(manifest, archive)
+    return manifest
+
+
+def verify_package(path, *, expected_sha256):
+    """Compatibility interface for callers that explicitly need member bytes."""
+    with _checked_package(path, expected_sha256) as (manifest, manifest_bytes, archive):
+        files = {name: archive.read(name) for name in manifest.files}
+        if any(digest(files[name]) != sha for name, sha in manifest.files.items()):
+            raise CoreError('SUBJECT_PACKAGE_INTEGRITY')
+    return manifest, {**files, 'manifest.json': manifest_bytes}
 
 
 class SubjectPackageService:
@@ -144,7 +237,21 @@ class SubjectPackageService:
         except (ValueError,TypeError):raise CoreError('PORTABLE_TRANSFER_SPEC_INVALID') from None
         if path.exists() or path.is_symlink():raise CoreError('DESTINATION_EXISTS')
         if type(pending_effects) is not bool:raise CoreError('PORTABLE_TRANSFER_SPEC_INVALID')
+        source_mode = s.one('core_meta', 'recovery_quarantine')
+        if source_mode is None or source_mode['value_json'] != 'false':
+            raise CoreError('PORTABLE_SOURCE_QUARANTINED')
+        if active_cold_layout(s.db):
+            raise CoreError('PORTABLE_COLD_ROLLBACK_REQUIRED')
         self._offline(pending_effects=pending_effects);s.ensure_privacy_current()
+        # These bytes occupy separate SQLite fields and survive VACUUM. Even
+        # before accounting for page overhead, they must fit in the package.
+        body_bytes = s.db.execute('SELECT coalesce(sum(length(payload)), 0) FROM artifacts').fetchone()[0]
+        event_bytes = s.db.execute('SELECT coalesce(sum(length(CAST(data_json AS BLOB))), 0) FROM events').fetchone()[0]
+        if body_bytes + event_bytes >= MAX_PACKAGE:
+            raise CoreError('PORTABLE_PACKAGE_SIZE_LIMIT')
+        _check_local_bodies(s.db)
+        schema_sha = _expected_schema(s.schema_target)
+        _check_export_schema(s.db, schema_sha)
         old=s.one('core_meta','portable.retired')
         if old:
             transfer=json.loads(old['value_json'])
@@ -174,33 +281,34 @@ class SubjectPackageService:
                 if s.schema_target>=11:db.execute('UPDATE jobs SET owner_epoch=NULL')
                 db.execute("DELETE FROM core_meta WHERE key IN ("+",".join("?" for _ in _TRANSIENT)+")",tuple(sorted(_TRANSIENT)))
                 db.execute("INSERT OR REPLACE INTO core_meta VALUES('runtime.epoch_floor',?)",(canonical(transfer['epoch_floor']),))
-                # This physical lookup is rebuildable host infrastructure, not
-                # portable Subject schema. Remove only the exact known index
-                # from the already isolated backup; reject a substituted shape.
-                from .store import REBUILDABLE_LOOKUP_INDEXES
-                for index_name, expected_sql in REBUILDABLE_LOOKUP_INDEXES.items():
-                    index = db.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name=?", (index_name,)).fetchone()
-                    if index:
-                        if index[0] != expected_sql:
-                            raise CoreError('PORTABLE_SCHEMA_DRIFT')
-                        db.execute('DROP INDEX ' + index_name)
-                schema_sha=_schema_digest(db)
-                if schema_sha!=_expected_schema(s.schema_target):raise CoreError('PORTABLE_SCHEMA_DRIFT')
+                # Only exact, known rebuildable indexes stay behind on the host.
+                _check_export_schema(db, schema_sha, strip_lookup_indexes=True)
                 db.execute('PRAGMA wal_checkpoint(TRUNCATE)');db.execute('VACUUM')
             finally:db.close()
             privacy=s.privacy.read()
             portable_privacy={'schema_version':1,'identity_id':privacy['identity_id'],'intents':privacy['intents']}
-            files={'subject.sqlite':dbpath.read_bytes(),'privacy.json':canonical(portable_privacy).encode()}
+            privacy_bytes = canonical(portable_privacy).encode()
+            with dbpath.open('rb') as database:
+                database_checksum = hashlib.file_digest(database, 'sha256').hexdigest()
             cutoff=s.db.execute('SELECT max(seq) FROM events').fetchone()[0]
             m=SubjectPackageManifest(**transfer,identity_id=s.identity['identity_id'],identity_revision=s.identity['revision'],source_schema=s.schema_target,
-                export_event_cutoff=cutoff,schema_digest=schema_sha,files={k:digest(v) for k,v in files.items()})
-            files['manifest.json']=m.model_dump_json().encode()
+                export_event_cutoff=cutoff,schema_digest=schema_sha,
+                files={'subject.sqlite': database_checksum, 'privacy.json': digest(privacy_bytes)})
+            metadata = {'manifest.json': m.model_dump_json().encode(), 'privacy.json': privacy_bytes}
             output=root/'package.zip'
             with zipfile.ZipFile(output,'w',compression=zipfile.ZIP_DEFLATED) as z:
-                for key in sorted(files):
+                for key in sorted(_FILES):
                     info=zipfile.ZipInfo(key,date_time=(1980,1,1,0,0,0));info.external_attr=0o100600<<16;info.compress_type=zipfile.ZIP_DEFLATED
-                    z.writestr(info,files[key])
-            sha=digest(output.read_bytes());verify_package(output,expected_sha256=sha)
+                    if key == 'subject.sqlite':
+                        info.file_size = dbpath.stat().st_size
+                        with dbpath.open('rb') as database, z.open(info, 'w') as member:
+                            shutil.copyfileobj(database, member, length=128 * 1024)
+                    else:
+                        z.writestr(info, metadata[key])
+            with output.open('rb') as stream:
+                sha = hashlib.file_digest(stream, 'sha256').hexdigest()
+                os.fsync(stream.fileno())
+            inspect_package(output, expected_sha256=sha)
             # Atomic, no overwrite; publish only a fully verified archive.
             os.link(output,path);path.chmod(0o600)
             fd=os.open(path.parent,os.O_DIRECTORY)
@@ -211,40 +319,46 @@ class SubjectPackageService:
     @staticmethod
     def import_quarantined(path,destination,*,expected_sha256,destination_id,authority):
         if type(authority) is not PortableTransferAuthority:raise CoreError('PORTABLE_CONTROLLER_REQUIRED')
-        m,files=verify_package(path,expected_sha256=expected_sha256)
-        if destination_id!=m.destination_id:raise CoreError('PORTABLE_DESTINATION_MISMATCH')
-        authority.assert_destination(destination_id,destination)
         root=Path(destination)
-        if root.exists() or root.is_symlink():raise CoreError('PORTABLE_CLEAN_DESTINATION_REQUIRED')
-        root.mkdir(mode=0o700,parents=False)
         dbpath=root/'self.db'
-        # No arbitrary archive extraction, filenames or symlink traversal.
-        dbpath.write_bytes(files['subject.sqlite']);dbpath.chmod(0o600)
-        privacy=json.loads(files['privacy.json'],object_pairs_hook=_json_object)
-        if set(privacy)!={'schema_version','identity_id','intents'} or privacy['identity_id']!=m.identity_id:
-            raise CoreError('PORTABLE_PRIVACY_INVALID')
-        _atomic(Path(str(dbpath)+'.privacy.json'),{**privacy,'backups':[str(dbpath.resolve())]})
-        db=sqlite3.connect(dbpath,isolation_level=None)
-        try:
-            db.execute('PRAGMA trusted_schema=OFF')
-            if db.execute('PRAGMA user_version').fetchone()[0]!=m.source_schema or _schema_digest(db)!=m.schema_digest or db.execute('PRAGMA quick_check').fetchone()[0]!='ok' or db.execute('PRAGMA foreign_key_check').fetchone():
-                raise CoreError('PORTABLE_DATABASE_INVALID')
-            identity=db.execute('SELECT identity_id,revision FROM identities').fetchone()
-            if identity!=(m.identity_id,m.identity_revision):raise CoreError('PORTABLE_IDENTITY_MISMATCH')
-            retired=db.execute("SELECT value_json FROM core_meta WHERE key='portable.retired'").fetchone()
-            if (not retired or json.loads(retired[0])['transfer_id']!=m.transfer_id
-                    or json.loads(retired[0])['destination_id']!=m.destination_id
-                    or json.loads(retired[0]).get('pending_effects',False)!=m.pending_effects
-                    or db.execute('SELECT max(seq) FROM events').fetchone()[0]!=m.export_event_cutoff):
-                raise CoreError('PORTABLE_LINEAGE_INVALID')
-            db.execute('BEGIN IMMEDIATE')
-            db.execute("DELETE FROM core_meta WHERE key='portable.retired'")
-            db.execute("INSERT OR REPLACE INTO core_meta VALUES('portable.received',?)",(canonical({'state':'QUARANTINED','transfer_id':m.transfer_id,'destination_id':m.destination_id,'package_sha256':expected_sha256,'pending_effects':m.pending_effects}),))
-            db.execute('COMMIT')
-        finally:db.close()
-        # Opening applies opaque deletion intents and verifies sidecar semantics.
-        with ContinuityStore(dbpath,schema_target=m.source_schema) as store:
-            store.ensure_privacy_current()
+        with tempfile.TemporaryDirectory(prefix='.subject-receive-', dir=root.parent) as scratch:
+            staged = Path(scratch) / 'self.db'
+            with _checked_package(path, expected_sha256) as (m, _, archive):
+                if destination_id != m.destination_id:
+                    raise CoreError('PORTABLE_DESTINATION_MISMATCH')
+                authority.assert_destination(destination_id, destination)
+                if root.exists() or root.is_symlink():
+                    raise CoreError('PORTABLE_CLEAN_DESTINATION_REQUIRED')
+                with staged.open('xb') as database:
+                    raw_privacy = _check_payloads(m, archive, database=database)
+            privacy = json.loads(raw_privacy, object_pairs_hook=_json_object)
+            if not isinstance(privacy, dict) or set(privacy) != {'schema_version', 'identity_id', 'intents'} or privacy['identity_id'] != m.identity_id:
+                raise CoreError('PORTABLE_PRIVACY_INVALID')
+            staged.chmod(0o600)
+            _qualify_import(staged, m, privacy, expected_sha256)
+            staged_anchor = staged.with_suffix('.db.privacy.json')
+            destination_anchor = dbpath.with_suffix('.db.privacy.json')
+            _atomic(staged_anchor, {**privacy, 'backups': [str(dbpath.resolve())]})
+
+            # Publish the verified pair without reopening the ZIP. Put its
+            # withdrawal anchor in place before exposing the database.
+            root.mkdir(mode=0o700)
+            published = []
+            try:
+                for source, target in ((staged_anchor, destination_anchor), (staged, dbpath)):
+                    os.link(source, target)
+                    published.append(target)
+                for directory in (root, root.parent):
+                    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+            except OSError:
+                for target in reversed(published):
+                    target.unlink()
+                root.rmdir()
+                raise
         return dbpath
 
     def activate(self,*,transfer_id,destination_id,authority):
@@ -255,6 +369,8 @@ class SubjectPackageService:
         if not received or (received['transfer_id'],received['destination_id'])!=(transfer_id,destination_id):raise CoreError('PORTABLE_ACTIVATION_MISMATCH')
         authority.assert_destination(destination_id,s.path.parent)
         if received['state']=='ACTIVE':raise CoreError('PORTABLE_ALREADY_ACTIVATED')
+        s.ensure_privacy_current()
+        _check_local_bodies(s.db)
         def guard():
             current=json.loads(s.one('core_meta','portable.received')['value_json'])
             if current!=received:raise CoreError('PORTABLE_ACTIVATION_STALE')
@@ -273,3 +389,39 @@ class SubjectPackageService:
                 tx.put('core_meta',{'key':'portable.received','value_json':canonical({**received,'state':'ACTIVE'})})
         finally:del s._portable_activation_guard
         return s.identity['identity_id']
+
+
+def _qualify_import(staged, manifest, privacy, package_sha256):
+    db = sqlite3.connect(staged, isolation_level=None)
+    try:
+        db.execute('PRAGMA trusted_schema=OFF')
+        if (db.execute('PRAGMA user_version').fetchone()[0] != manifest.source_schema
+                or _schema_digest(db) != manifest.schema_digest
+                or db.execute('PRAGMA quick_check').fetchone()[0] != 'ok'
+                or db.execute('PRAGMA foreign_key_check').fetchone()):
+            raise CoreError('PORTABLE_DATABASE_INVALID')
+        identity = db.execute('SELECT identity_id,revision FROM identities').fetchone()
+        if identity != (manifest.identity_id, manifest.identity_revision):
+            raise CoreError('PORTABLE_IDENTITY_MISMATCH')
+        quarantine = db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
+        retired = db.execute("SELECT value_json FROM core_meta WHERE key='portable.retired'").fetchone()
+        transfer = json.loads(retired[0]) if retired else {}
+        if (quarantine != ('true',) or not isinstance(transfer, dict) or transfer.get('transfer_id') != manifest.transfer_id
+                or transfer.get('destination_id') != manifest.destination_id
+                or transfer.get('pending_effects', False) != manifest.pending_effects
+                or db.execute('SELECT max(seq) FROM events').fetchone()[0] != manifest.export_event_cutoff):
+            raise CoreError('PORTABLE_LINEAGE_INVALID')
+        _check_local_bodies(db)
+        received = {'state': 'QUARANTINED', 'transfer_id': manifest.transfer_id,
+                    'destination_id': manifest.destination_id, 'package_sha256': package_sha256,
+                    'pending_effects': manifest.pending_effects}
+        db.execute('BEGIN IMMEDIATE')
+        db.execute("DELETE FROM core_meta WHERE key='portable.retired'")
+        db.execute("INSERT OR REPLACE INTO core_meta VALUES('portable.received',?)", (canonical(received),))
+        db.execute('COMMIT')
+    finally:
+        db.close()
+    # Apply deletion intents using the original store and journal before exposure.
+    _atomic(staged.with_suffix('.db.privacy.json'), {**privacy, 'backups': [str(staged.resolve())]})
+    with ContinuityStore(staged, schema_target=manifest.source_schema) as store:
+        store.ensure_privacy_current()

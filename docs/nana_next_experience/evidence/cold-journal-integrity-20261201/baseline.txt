@@ -1,0 +1,10 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________ test_preopened_cold_view_refuses_uncheckpointed_changes ____________
+tests/person_self/test_cold_history.py:78: in test_preopened_cold_view_refuses_uncheckpointed_changes
+    with pytest.raises(CoreError,match='COLD_HISTORY_UNCHECKPOINTED'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE CoreError
+=========================== short test summary info ============================
+FAILED tests/person_self/test_cold_history.py::test_preopened_cold_view_refuses_uncheckpointed_changes
+1 failed, 7 deselected in 0.20s

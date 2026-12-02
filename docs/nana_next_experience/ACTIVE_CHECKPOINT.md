@@ -1,3 +1,159 @@
+## 当前 紧凑冷归档多样正文复验 revision429
+
+固定c5645873与099e6e9f，以混合正文和高熵长文各64条补充原归档容量实测，计入新档案后净省820/2584KiB。两组均通过现役C/BFF回读、回填后同一主体和旧版物理撤回。原已知联合包和真实验收仍以09为准。继续原C/学习/元学习更广行为链及完整B联合资格。 [证据](evidence/compact-cold-archive-diversity-20261202/README.md)
+
+## 当前 Core 与 B 产品契约 revision428
+
+Core 已接 B 预检和根清单。固定c5645873离线解包含原C/G、冷布局及网关路径；B e8c8c4ac四项公开材料实读。B 苹果模拟器CI通过，完整客户端匹配、签名真机、真实模型/自然度/实际跨日、异机灾备和生产仍待。 [证据](evidence/core-b-product-contract-20261202/README.md)
+
+## 当前 原S10独立评估反例 revision427
+
+原G记录独立评估反例，补齐既有迁移失败反馈。受控原版2处重复失败，修复后两种策略均在重启同一主体后改善未见后续案件，非匹配及撤回保持，51项相关。继续从当前B固定候选核对原Core就绪接口、联合安装及真实或更广长期资格。 [证据](evidence/learning-qualification-counterexample-20261202/README.md)
+
+## 当前 紧凑冷归档净量与旧版撤回迁移 revision426
+
+紧凑冷布局复用原Store与撤回锚。固定5a43c690与099e6e9f双包同主体回读、旧写者回退及后续实际清除，原V1迁移继承两次撤回。新档案计入后合成样本净少440KiB，133源码、11制品定向。下一推进原S3/S8/S10更广后续材料、同源B联合资格、实际条件下的异机灾备与真实验收。 [证据](evidence/compact-cold-archive-20261202/README.md)
+
+## 当前 现役冷布局与固定新旧写者往返 revision425
+
+固定099e6e9f与旧152fb0a8同一合成主体实跑迁出、回读、撤回、回填和原V1转移。实际复用旧归档净少512KiB，专项新建完整归档净多1700KiB。131源码、10制品定向。接续新归档的紧凑布局、原S3/S8/S10更广后续材料及真实联合验收。 [证据](evidence/active-cold-layout-20261202/README.md)
+
+## 当前 原 G 稳定快照与按日后续回忆 revision424
+
+同一独立评价的稳定快照复用，突发撤回终止评价。明确记录日期先限制候选，超旧整域容量后仍能在收到的问题范围找回笔记。53定向，固定152fb0a8独立解包15项。 接续现役冷布局的旧写者版本栅栏、回退和净磁盘测量，并扩展原S3/S8/S10实际后续材料和联合验收。 [证据](evidence/g-snapshot-dated-recall-20261202/README.md)
+
+## 当前 便携源结构与确定超限先于退役 revision423
+
+原迁移按精确白名单检查 SQLite 结构，正文和事件字节确定超限时在退役前拒绝，59项相关。 下一继续原G独立回忆场景减少重复安全快照并验证来源突变，以及主库活跃冷布局和回退。 [证据](evidence/portable-source-prerequisites-20261202/README.md)
+
+## 当前 便携正文闭包与旧读者回退 revision422
+
+正文在退役、发布、激活前进行流式核验。51项定向，原05ab7ab8与现1b5ebc16独立解包实测旧新再开、复核副本回填及原V1反向接收，保留正文与撤回同时成立。下一补现役库活跃冷布局兼容及物理总量，并推进更广S3/S8/S10原消费者验证。 [证据](evidence/portable-artifact-closure-20261202/README.md)
+
+## 当前 权威迁移源与私人方法后续执行 revision421
+
+隔离备份/重放拒绝用作正式迁移源。固定0863acf9的原端口提前阻挡隐私不兼容，PRIVATE方法经原G→后续同主体原 Kernel，在合法PERSONAL受控路径完成，PROJECT保持基线。46迁移、27学习/执行源码及19同源解包定向。 下一继续主库冷归档旧版本升级/回退和迁移闭包，以及原S3/S8/S10更广后续材料与真实联合资格。 [证据](evidence/migration-source-and-private-learning-20261202/README.md)
+
+## 当前 冷笔记原只读浏览与搜索 revision420
+
+隔离复核库的原 Inspector/BFF 按范围检索冷笔记，未授权正文不读取；损坏错误与无命中区分，原撤回生效。40项相关。下一验证现役主库的旧版本升级、回退和迁移闭包，再测归档整体空间与异机恢复。 [证据](evidence/readonly-cold-note-projection-20261202/README.md)
+
+## 当前 受管冷笔记迁出与原Store读取 revision419
+
+两个原受管冷档案为同一隔离复核库提供正文。正常复核、精确召回、索引重建、备份、重放与撤回已受控。停机CLI往返，108项相关，固定7b71a5b5独立解包实跑。合成复核库回收53,248 B。下一检查原Inspector/BFF直读和旧读取器回退兼容，随后才可验证现役库迁移闭包和整体存储收益。 [证据](evidence/quarantined-cold-note-locators-20261202/README.md)
+
+## 当前 原便携CLI隔离冷回填 revision418
+
+停机CLI向受管隔离副本回填冷正文。68项相关，固定05ab7ab8独立解包实跑原撤回与保留正文并存，同一身份。 下一接主库持久归档位置和正常读路径，必须覆盖SQLite直接正文消费者、原索引、备份与重放，并验证多档撤回。实际灾备与原体验边界仍按09。 [证据](evidence/portable-cold-recovery-20261202/README.md)
+
+## 当前 合法撤回后逐条恢复原正文 revision417
+
+合法撤回改变整档摘要后，仍能按原来源逐条回填无关正文。已撤回、改写及无登记记录均拒绝，47项通过。 下一将受管隔离回填接入原停机命令并验证可携制品。 [证据](evidence/cold-survivor-recovery-20261202/README.md)
+
+## 当前 隔离档案正文回填与原重放闭环 revision416
+
+验证隔离库正文物理移出并回填。原事件、读取和重放保持，撤回清空三个受管副本，70项通过。 下一核对撤回改变整包摘要后，未受影响的原正文能否进行单条来源绑定恢复。 [证据](evidence/cold-body-rehydration-20261202/README.md)
+
+## 当前 便携恢复先校验再发布 revision415
+
+便携迁移在发布前校验谱系并应用撤回，发布故障可干净重试。确定超限在源退役前拒绝。72项通过，固定08b17f96独立解包并完成原CLI恢复。 下一推进活跃正文归档位置，须覆盖原正文读取、直接SQL上下文/索引、重放备份迁移与跨档案撤回，随后再作物理迁出验证。 [证据](evidence/portable-prepublication-20261202/README.md)
+
+## 当前 隐私锚按实际字节读取 revision414
+
+隐私锚按实际字节读取，保留原上限、拒绝读时增长和截短。4 MiB迁移导出/导入Python峰值降至约0.92/0.72 MB，同摘要，55项通过。 下一验证超出迁移上限时原主体仍能保留可用状态，继而推进活跃正文归档和异机恢复。 [证据](evidence/privacy-sized-read-20261202/README.md)
+
+## 当前 原主体迁移流式校验与导入 revision413
+
+便携迁移流式验证和传输正文，原V1包对照摘要一致，身份和撤回保留。4 MiB样本预检Python峰值18.9→0.71 MB，55项相关通过。 下一清除实际测得的隐私锚固定分配，再推进主库活跃正文的持久归档位置和跨档案恢复。 [证据](evidence/portable-streaming-20261202/README.md)
+
+## 当前 冷档案保留完整原事件链 revision412
+
+冷档案封存逐条核对原事件链，末事件相同仍能拒绝中间丢失或改写。31项分组通过。 下一物理迁出的关键缺口是原有正文读路径及重放、备份、迁移对归档位置的统一处理。真实签发仍按各自边界。 [证据](evidence/cold-event-chain-binding-20261202/README.md)
+
+## 当前 主库停机空页回收 revision411
+
+原停机维护可回收SQLite空页。合成主库实际回收2 MiB，事件、正文摘要和撤回锚逐项保持。33项通过，固定7c0758f6候选bootstrap及CLI通过。 下一继续封存前的原事件链完整性、活跃正文归档位置和跨副本恢复。 [证据](evidence/stopped-storage-compaction-20261202/README.md)
+
+## 当前 原技能退役后继续用独立验证方法 revision410
+
+原I生成技能退役后，项目仍用原G独立验证的方法完成第四份新文档，未调用退役技能。28项相关，固定6aa81b58离线安装28项，含冷档案撤回和C/计划隐私。 下一仍是S2主库物理驱逐、归档位置和跨档案撤回恢复，原S8/S10对更多独立后续材料，以及匹配真实体验。 [证据](evidence/retired-document-skill-fallback-20261201/README.md)
+
+## 当前 原 C 与计划采用已学方法的隐私边界 revision409
+
+原C与现有计划按当前隐私级别采用已学方法。PROJECT保留基线与真实质量失败，PERSONAL仍能复用已验证方法并完成。51项相关，固定f39c9203离线安装26项。 同槽复验冷档案来源依赖和撤回。下一核对S8→S9从已学方法编译工具时的同源资格，以及S2主库归档和外部体验。 [证据](evidence/c-planner-learning-privacy-20261201/README.md)
+
+## 当前 冷档案封存与原撤回链 revision408
+
+冷档案流式验证主库依赖边、证据与正文绑定。三种链接丢失或错指拒绝封存，在副本锁内丢弃本次坏副本。正常副本撤回清空派生正文。34项相关。 下一继续原G方法如何影响不同作用域下的C与执行计划，以及物理归档与恢复的剩余边界。 [证据](evidence/cold-withdrawal-link-binding-20261201/README.md)
+
+## 当前 便携服务端网关与跨端来源复验 revision407
+
+固定bb1f8e63服务端安装槽通过12项网关、原owner与跨端来源复验。合成B站→手机HTTP同主体延续，跨级隔离和撤回生效。 重用同一313文件包。B接收新增服务端证据。下一依原09继续主库物理归档闭包、原S8/S10独立迁移与真实体验资格。 [证据](evidence/installed-gateway-continuity-20261201/README.md)
+
+## 当前 原 G 同项目按来源级别复用及固定 Core 安装 revision406
+
+原C选择同项目时，原G按来源的实际隐私级别复用作业。原PERSONAL完成后重启，PROJECT仍能独立完成，同级去重。39项相关、固定bb1f8e63离线安装20项。 同包复验冷档案来源绑定、撤回和负迁移。下一继续原S8/S10更广实际材料和主库物理归档原依赖闭包；真实Provider和多端真机资格按09。 [证据](evidence/learning-job-reuse-privacy-20261201/README.md)
+
+## 当前 冷副本与主库的正文来源绑定 revision405
+
+冷档案封存逐条对齐主库正文ID、摘要与完整状态。副本正文与摘要同改且SQLite检查通过时仍拒绝封存，保留主库正文。27项相关。 前一离线包为de8b55e8。下一存储缺口是物理驱逐后的位置绑定、跨档案依赖、撤回和恢复。 [证据](evidence/cold-live-artifact-binding-20261201/README.md)
+
+## 当前 便携备份低内存摘要与同源安装 revision404
+
+便携普通备份流式摘要，冷备份复用封存摘要。两种51 MB合成样本摘要一致，Python分配峰值约51→17 MB。37项相关、固定de8b55e8离线安装18项。 高收益范围限于备份摘要内存，单次冷备份样本耗时增加。下一存储缺口是主库物理驱逐、跨归档依赖及异机恢复。已有S10迁移与冷档案撤回同槽复验。 [证据](evidence/portable-backup-digest-20261201/README.md)
+
+## 当前 冷档案封存核对原正文与撤回标记 revision403
+
+冷档案新增封存前逐条校验原正文摘要与空撤回标记。三种SQLite结构检查不能发现的错误均拒绝封存，合法撤回后仍可封存。24项相关。 固定源码3fc6737c。 [证据](evidence/cold-artifact-integrity-20261201/README.md)
+
+## 当前 原 C 按有效话题边界判断与同源安装 revision402
+
+话题期待先筛有效期，原C到期后只用当前边界，65条过期记录不能挤掉有效边界。源码69项。3adda033独立离线安装18项，含冷档案更正与S10。 Space 软件仍由 B。 [证据](evidence/topic-boundary-expiration-20261201/README.md)
+
+## 当前 冷档案与主库现行可信度 revision401
+
+同源冷档案正文可与主库最新可信度合用。正文、时间来源与权限按原绑定校验，更正后旧正文不可读。20项相关。 固定源码a0972671。 [证据](evidence/cold-live-confidence-20261201/README.md)
+
+## 当前 冷档案日志一致性与同源安装 revision400
+
+已开启冷档案视图遇未合并SQLite日志即拒读，合并后按原指纹核验。19项相关。固定41142d84独立离线安装11项，覆盖冷档案撤回及S10分类与迁移。 Space 软件仍由 B 接续。 [证据](evidence/cold-journal-integrity-20261201/README.md)
+
+## 当前 原 G 已学策略遵守作业分类 revision399
+
+原G以当前作业分类同时约束已学提名策略和迁移反例。PROJECT走原提议器，PERSONAL仍可复用原策略并通过留出与迁移。61项相关。 固定源码85893f9c。 [证据](evidence/meta-learning-job-privacy-20261201/README.md)
+
+## 当前 停机与虚拟14日后关系依据的复验 revision398
+
+ec2719c7安装槽原C关心在停机与虚拟14日后保持，撤回承诺来源后调整，独立项目保留。1项安装跨时复验。 下一段继承原S8/S10迁移及存储，正式真实资格按09。 [证据](evidence/durable-agreements-core-install-20261130/README.md)
+
+## 当前 有效承诺影响后续 C 与同源 Core 安装 revision397
+
+关系投影先筛当前承诺和项目，原C保留有来源的关心，撤回后回应调整。36项相关。固定ec2719c7离线安装12项，含边界及三段学习恢复。 Space软件精修由B。 [证据](evidence/durable-agreements-core-install-20261130/README.md)
+
+## 当前 长期关系的有效边界 revision396
+
+较早仍有效的关系边界在97条更新经历后继续参与原C判断。保留近期未解冲突，过期、隐私、明确撤回与擦除均复验。104项相关、最终4项定向。 固定源码146b1827。 [证据](evidence/durable-relational-boundary-20261130/README.md)
+
+## 当前 C 已选择而 G 尚未建作业的恢复 revision395
+
+原C已选检索学习但G未建作业时，重启优先恢复该配置。两次交接只建一个作业、只保留原C周期，原G独立评价通过。定向7项、相关24项。 固定源码54853efb。本组三个恢复阶段均有受控证据，可继续原S3后续情感因果、不同分布S8/S10及主库归档。 [证据](evidence/chosen-note-study-recovery-20261130/README.md)
+
+## 当前 原 C 队列学习机会保留 revision394
+
+原队列已有因果支持的检索学习提议先于普通较新配置恢复。16条合格记录挤占反例通过，同主体仍由C作出选择、原G完成独立评价，41项通过。 固定源码37b34410。独立包 a4ea3867 早于本增量。 后续继续核对 C 已选择但 G 尚未建作业的恢复范围。 [证据](evidence/queued-note-study-recovery-20261130/README.md)
+
+## 当前 未完成检索学习与同源 Core 安装 revision393
+
+同作用域未完成原G笔记学习优先恢复配置，16条更新检查点时同ID完成。40项源码、固定a4ea3867独立离线安装16项，含跨午夜和冷副本撤回。 Space交接仍在原队列。 [Core证据](evidence/unfinished-study-recovery-20261130/README.md)
+
+## 当前 检索学习重启资格筛选 revision392
+
+检索学习配置在恢复上限前排除不匹配实体与不支持的评价配置。两组16条反例后，原C仍能接续唯一待判断学习机会，原G独立评价。46项通过。 固定源码4bf334e0。Space 软件精修由 B 接续。 [Core证据](evidence/note-study-recovery-eligibility-20261130/README.md) · [Space交接](CODEX_B_QUEUE.md)
+
+## 当前 原会话简短日期纠正与 Space 交接 revision391
+
+同一未答会话按收件顺序采纳中英简短日期纠正，仅拒绝旧日期则澄清。69项Core及跨午夜队列2项、HTTP2项。Space软件精修归B，A交接固定制品和契约。 当前业务源码0fb200ef。后续Core工作继续按原A–H。 [Core证据](evidence/continued-date-corrections-20261130/README.md) · [Space交接](CODEX_B_QUEUE.md)
+
 ## 当前 固定安装原G迁移与原C后续选择 revision390
 
 原G从安装槽迁移到两个未见源码，基线1/4及0/5，实际4/4及5/5。原C按情境分享或安静，同主体重启保留撤回和退役。零外部动作。 跨技能和真实人际效果仍待。 [证据](evidence/installed-learning-transfer-20261130/README.md)

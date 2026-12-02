@@ -1,0 +1,14 @@
+{
+  "source_commit": "7b71a5b5dd707eaf70048b4c48611587011b7612",
+  "entrypoint": "verified portable bootstrap",
+  "dependencies": "reused offline pinned interpreter",
+  "detached_bodies": 2,
+  "detached_again": 0,
+  "rehydrated_surviving_bodies": 1,
+  "same_subject": true,
+  "main_bodies_present_after_detach": true,
+  "review_remained_quarantined": true,
+  "withdrawal_applied_to_archive_and_review": true,
+  "new_actions": 0,
+  "new_provider_requests": 0
+}

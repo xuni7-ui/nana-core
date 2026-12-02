@@ -9,6 +9,7 @@ from typing import Literal, Any, Protocol
 from pydantic import Field, model_validator, model_serializer
 from ...contracts import DTO, CoreError
 from ...storage import canonical, digest, uid
+from ..memory import PRIVACY_RANK
 from ..records import RecordService
 from ..learning import ExperienceService
 from .world import ComputeArgs, METHOD_INPUT_REJECTION_CODES, transform, bounded_data
@@ -211,12 +212,30 @@ class LearningService:
         old = self.store.db.execute("SELECT * FROM jobs WHERE occurrence_key=?", ("learning:" + key,)).fetchone()
         if old:
             return old["job_id"]
+        parents = (cycle.record_id, *((experience["record_id"],) if experience else ()))
+        source_classes = []
+        for parent_id in parents:
+            parent = self.store.one("continuity_records", parent_id)
+            if not parent or parent["lifecycle"] != "ACTIVE":
+                raise CoreError("RECORD_UNAVAILABLE")
+            if parent["scope"] != event.scope:
+                raise CoreError("CROSS_SCOPE_DERIVATION")
+            source_classes.append(parent["privacy_class"])
+        for mid in self.source_memory_ids:
+            memory = self.records.memory.read(mid)
+            if memory["scope"] != event.scope or memory["privacy_class"] not in self.privacy:
+                raise CoreError("LEARNING_SOURCE_DENIED")
+            source_classes.append(memory["privacy_class"])
+        privacy = max(source_classes, key=PRIVACY_RANK.get)
         # Repeated wakes reuse current work. A completed problem may only reopen
         # after a distinct, later checked failure and the old method's withdrawal;
         # otherwise one early lesson permanently prevents future growth.
+        # A job from a different privacy class cannot stand in for this episode.
         previous = self.store.db.execute(
-            "SELECT j.* FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id WHERE j.work_kind='LEARNING' AND r.target_id=? AND r.scope=? AND r.lifecycle='ACTIVE' ORDER BY j.rowid DESC LIMIT 1",
-            (spec.learning_key, event.scope),
+            "SELECT j.* FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
+            "WHERE j.work_kind='LEARNING' AND r.target_id=? AND r.scope=? AND r.privacy_class=? "
+            "AND r.lifecycle='ACTIVE' ORDER BY j.rowid DESC LIMIT 1",
+            (spec.learning_key, event.scope, privacy),
         ).fetchone()
         reconsider = previous is not None and self._new_verified_gap(previous, experience, spec, event.scope)
         if previous and not reconsider:
@@ -263,11 +282,6 @@ class LearningService:
             >= self.max_pending
         ):
             return None
-        for mid in self.source_memory_ids:
-            m = self.records.memory.read(mid)
-            if m["scope"] != event.scope or m["privacy_class"] not in self.privacy:
-                raise CoreError("LEARNING_SOURCE_DENIED")
-        parents = (cycle.record_id, *((experience["record_id"],) if experience else ()))
         now = self.store.clock.utc_now_us()
         wid = uid()
         with self.store.transaction("open.learning_selected", {"work_id": wid, "cycle_id": cycle.cycle_id}) as tx:
@@ -413,8 +427,7 @@ class LearningService:
         if stage == "VALUE" and spec.estimated_cost_micro > self.ceiling:
             return self._terminal(job, "BLOCKED", "LEARNING_COST_CEILING")
         if stage == "HYPOTHESIZE":
-            from ..memory import PRIVACY_RANK
-            from ..open_life.meta_learning import recent_transfer_counterexample, select
+            from ..open_life.meta_learning import recent_qualification_counterexample, select
 
             problem = LearningProblem.from_spec(spec)
             readable = tuple(p for p in self.privacy if PRIVACY_RANK[p] <= PRIVACY_RANK[head["privacy_class"]])
@@ -422,13 +435,13 @@ class LearningService:
 
             def candidate_allowed(method):
                 if method not in checked_candidates:
-                    checked_candidates[method] = recent_transfer_counterexample(
+                    checked_candidates[method] = recent_qualification_counterexample(
                         self.store, problem, method, scope=head["scope"], privacy=readable
                     )
                 return checked_candidates[method] is None
 
             method, strategy_record = select(
-                self.store, problem, scope=head["scope"], privacy=self.privacy, candidate_allowed=candidate_allowed
+                self.store, problem, scope=head["scope"], privacy=readable, candidate_allowed=candidate_allowed
             )
             parent = None
             if method is None:
@@ -492,8 +505,10 @@ class LearningService:
                 # succeeding in practice. Record that outcome without exposing
                 # held-out inputs or asking the proposer to try the same case.
                 if stage != "BASELINE" and exc.code in METHOD_INPUT_REJECTION_CODES:
-                    return self._terminal(job, "BLOCKED", "LEARNING_METHOD_INPUT_INAPPLICABLE",
-                        counterexample_key=self._transfer_counterexample_key(body, spec, head['scope']) if stage == 'TRANSFER' else None)
+                    if stage in {"EVALUATE", "TRANSFER"}:
+                        return self._block_qualification(job, body, spec, head["scope"], stage,
+                                                         "LEARNING_METHOD_INPUT_INAPPLICABLE")
+                    return self._terminal(job, "BLOCKED", "LEARNING_METHOD_INPUT_INAPPLICABLE")
                 raise
             result = new["results"][stage]
             if result["checked"] != len(cases) or len(result["cases"]) != len(cases):
@@ -517,9 +532,11 @@ class LearningService:
                 or not results["TRANSFER"]["all_passed"]
                 or results["EVALUATE"]["passed"] <= results["BASELINE"]["passed"]
             ):
-                return self._terminal(job, "BLOCKED", "LEARNING_NOT_TRANSFERRED_OR_NO_IMPROVEMENT",
-                    counterexample_key=self._transfer_counterexample_key(body, spec, head['scope'])
-                    if not results['TRANSFER']['all_passed'] else None)
+                reason = "LEARNING_NOT_TRANSFERRED_OR_NO_IMPROVEMENT"
+                for stage in ("EVALUATE", "TRANSFER"):
+                    if not results[stage]["all_passed"]:
+                        return self._block_qualification(job, body, spec, head["scope"], stage, reason)
+                return self._terminal(job, "BLOCKED", reason)
             exp = None
             for parent in self.store.db.execute(
                 "SELECT parent_id FROM record_dependencies WHERE record_id=? AND parent_kind='RECORD'", (rid,)
@@ -544,7 +561,6 @@ class LearningService:
                 memory.read(mid)["source_provenance"]["domain"] == "DEVELOPMENT_PROJECT"
                 for mid in dataset_sources
             )
-            from ..memory import PRIVACY_RANK
             observation_privacy=max((memory.read(mid)['privacy_class'] for mid in dataset_sources),key=PRIVACY_RANK.get,default=head['privacy_class'])
             eid = memory.capture(
                 EvidenceInput(
@@ -682,21 +698,23 @@ class LearningService:
             )
         return {"work_id": job["job_id"], "stage": stage, "next_stage": new["stage"], "lesson_id": new.get("lesson_id")}
 
-    def _transfer_counterexample_key(self, body, spec, scope):
-        if not body.get('learning_strategy_record_id') or not body['results']['EVALUATE']['all_passed']:
-            return None
+    def _block_qualification(self, job, body, spec, scope, stage, reason):
+        # Only checked failures of a practice-qualified strategy nominee can
+        # influence its next selection. The independent cases stay private.
         method = body['selected_method']
-        if body.get('practice_competition', {}).get('nominee', method) != method:
-            return None
-        from ..open_life.meta_learning import transfer_counterexample_key
-        return transfer_counterexample_key(LearningProblem.from_spec(spec), method, scope)
+        if (not body.get('learning_strategy_record_id') or not body['results']['PRACTICE']['all_passed']
+                or body.get('practice_competition', {}).get('nominee', method) != method):
+            return self._terminal(job, 'BLOCKED', reason)
+        from ..open_life.meta_learning import (
+            EVALUATION_COUNTEREXAMPLE_NAMESPACE, TRANSFER_COUNTEREXAMPLE_NAMESPACE, transfer_counterexample_key,
+        )
+        namespace = EVALUATION_COUNTEREXAMPLE_NAMESPACE if stage == 'EVALUATE' else TRANSFER_COUNTEREXAMPLE_NAMESPACE
+        key = transfer_counterexample_key(LearningProblem.from_spec(spec), method, scope)
+        return self._terminal(job, 'BLOCKED', reason, source_namespace=namespace, source_key=key + ':' + job['job_id'])
 
-    def _terminal(self, job, state, reason, *, counterexample_key=None):
-        from ..open_life.meta_learning import TRANSFER_COUNTEREXAMPLE_NAMESPACE
-        namespace = TRANSFER_COUNTEREXAMPLE_NAMESPACE if counterexample_key else None
-        source_key = counterexample_key + ':' + job['job_id'] if counterexample_key else None
+    def _terminal(self, job, state, reason, *, source_namespace=None, source_key=None):
         with self.store.transaction("open.learning_parked", {"work_id": job["job_id"], "reason": reason},
-                source_namespace=namespace, source_key=source_key) as tx:
+                source_namespace=source_namespace, source_key=source_key) as tx:
             tx.update("jobs", job["job_id"], state=state, revision=job["revision"] + 1)
         return {"work_id": job["job_id"], "reason": reason}
 
@@ -725,13 +743,16 @@ class LearningService:
         ) as tx:
             tx.update("jobs", work_id, state="WAITING", revision=job["revision"] + 1)
 
-    def strategy(self, domain, scope):
-        return next(self.strategies(domain, scope), None)
+    def strategy(self, domain, scope, *, max_privacy_class=None):
+        return next(self.strategies(domain, scope, max_privacy_class=max_privacy_class), None)
 
-    def strategies(self, domain, scope):
+    def strategies(self, domain, scope, *, max_privacy_class=None):
         if scope not in self.scopes:
             raise CoreError("LEARNING_SCOPE_DENIED")
-        for _, record_id, method in method_strategies(self.records, domain, scope, self.privacy):
+        privacy = self.privacy
+        if max_privacy_class is not None:
+            privacy = tuple(p for p in privacy if PRIVACY_RANK[p] <= PRIVACY_RANK[max_privacy_class])
+        for _, record_id, method in method_strategies(self.records, domain, scope, privacy):
             yield record_id, method
 
     def monitor(self, lesson_id, cases, *, authority):

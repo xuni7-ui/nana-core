@@ -1,0 +1,7 @@
+............                                                             [100%]
+12 passed, 25 deselected in 16.84s
+Traceback (most recent call last):
+  File "/tmp/nana-learning-job-scope.n6O09M/run-installed-http.py", line 17, in <module>
+    assert len(modules) > 100 and all(path.is_relative_to(slot / 'src') for path in modules.values())
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

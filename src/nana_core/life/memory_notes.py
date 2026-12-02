@@ -25,6 +25,19 @@ _DATE_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+on\s*$", re.I)
 _SPAN_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(from|between)\s*$", re.I)
 _RELATIVE_DAY_BEFORE_SAVE = re.compile(r"今天|昨天")
 _RELATIVE_DAY_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(today|yesterday)\b", re.I)
+_DAY_WORD = r"today|yesterday|今天|昨天"
+_DAY_SEPARATOR = r"\s*[,，:：—-]\s*"
+_DAY_NEGATION = r"(?:not\s+|不是\s*)"
+_DAY_AFFIRMATION = r"(?:(?:actually|i mean|make that)(?:\s+|[,，:]\s*)|(?:改成|其实是|是)\s*)?"
+_DAY_SUFFIX = r"\s*[.!?。！？]?\s*"
+_CONTINUED_DAY = re.compile(
+    rf"\s*{_DAY_AFFIRMATION}(?P<day>{_DAY_WORD})"
+    rf"(?:{_DAY_SEPARATOR}{_DAY_NEGATION}(?P<excluded>{_DAY_WORD}))?{_DAY_SUFFIX}", re.I,
+)
+_CONTINUED_DAY_NEGATIVE_FIRST = re.compile(
+    rf"\s*{_DAY_NEGATION}(?P<excluded>{_DAY_WORD})"
+    rf"(?:{_DAY_SEPARATOR}{_DAY_AFFIRMATION}(?P<day>{_DAY_WORD}))?{_DAY_SUFFIX}", re.I,
+)
 
 
 def _explicit_recording_span(text, first, last):
@@ -50,7 +63,7 @@ def _relative_recording_offset(text):
     return next(iter(offsets)) if len(offsets) == 1 else None
 
 
-def note_recording_window(text, timezone, *, observed_at_us=None):
+def note_recording_window(text, timezone, *, observed_at_us=None, continuation=False):
     """Resolve an explicit recording date or inclusive span to a UTC interval."""
     matches = [(match, tuple(map(int, re.findall(r"[0-9]+", match.group()))))
                for match in _NOTE_DATE.finditer(text)]
@@ -62,6 +75,14 @@ def note_recording_window(text, timezone, *, observed_at_us=None):
                  or _DATE_AFTER_SAVE.search(text[max(0, match.start()-32):match.start()])}
         if not dates and observed_at_us is not None:
             offset = _relative_recording_offset(text)
+            if offset is None and continuation:
+                fragment = _CONTINUED_DAY.fullmatch(text) or _CONTINUED_DAY_NEGATIVE_FIRST.fullmatch(text)
+                if fragment:
+                    day, excluded = fragment.group("day", "excluded")
+                    yesterday = {"yesterday", "昨天"}
+                    if day is None or (excluded and (day.lower() in yesterday) == (excluded.lower() in yesterday)):
+                        return (0, 0)
+                    offset = int(day.lower() in yesterday)
             if offset is not None:
                 try:
                     observed = EPOCH + timedelta(microseconds=observed_at_us)

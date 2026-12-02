@@ -2,6 +2,20 @@
 
 工作线 `NANA_ENGINEERING_PLATFORM_AND_EFFICIENCY`，继承原 `UNIVERSAL_EXPERIENCE_AND_TECH_TRANSFER` 的工程成果，服务A唯一总任务 `NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT`。事实入口仍为 `PROJECT_BRAIN/09_STATE.md`，不另建项目或主体权威。
 
+## 当前 A → B 交接（2026-11-30）
+
+B 接手 Nana Space 软件精修，包括 Web、Android 和使用体验。A 继续 Core，向 B 提供服务端契约、已验证制品、版本对应及资格记录。本交接按以下固定源码与制品核对，B 的工作树和候选分支由 B 管理。
+
+- **客户端基线**为 `3255024`。原 Web 和签名 Android `.dev` 可从固定交付提交 `dc3806ec` 取得。安装 ID 为 `life.nana.space.dev`，历史调试包与此包证书不同，更新前按原签名记录核对。正式交付选择为 Core `266272a` 与 Android `409`。 [固定制品](https://github.com/xuni7-ui/nana-core/tree/dc3806ecfe581695f3d855ecc33f8364bce08448/deliveries/nana-space-next/server-3255024-candidate) · [签名记录](evidence/android-3255024-20261125/README.md)
+- **服务端兼容基线**为 `b6f82f86` 联合候选，复用固定客户端，两槽离线安装、原网关本地 HTTP、侧车和停机回退有实测。后继 `1123fc51` 另有 Core 单独安装记录，包含跨午夜回忆。真实手机、真实 Provider、平台和生产仍待验收。 [联合安装回执](evidence/integrated-b6f82f86-20261130/README.md) · [Core 后继回执](evidence/unanswered-date-scope-20261130/README.md)
+- **连续消息契约**由原网关和 Core 管理。能力开关是 `conversation_continuation`。子请求沿已认证的原会话提交 `continuation_of`，原请求收到 `DEFERRED_TO_CONTINUATION` 时文本为 `null`，最终回复以 `respond_to_memory_ids` 标明实际覆盖的输入。客户端按已验证回执呈现。查询或原样复交同一请求时沿用该请求键。 [请求字段](../../src/nana_core/life/live_api/contracts.py) · [原行为验证](../../tests/first_life_android_v2/test_http_continuation.py)
+
+- **2026-12-01 服务端接续**。固定 Core `bb1f8e63` 已独立离线安装。原网关和发布槽 owner 通过 12 项合成跨端、连续消息、反馈、隐私撤回复验。客户端兼容入口按上述连续消息契约。此版供 B 用作后端验证基线，现有客户端制品继续按原资格使用。 [构建与摘要](evidence/learning-job-reuse-privacy-20261201/README.md) · [网关证据](evidence/installed-gateway-continuity-20261201/README.md)
+
+- **2026-12-02 服务端接收**。固定 A `c5645873` 接入 PR #42 的只读精确预检和原 Web 清单。启用取自同主体实际 Core 能力，模型未预留或派发。B `e8c8c4ac` 的清单和三个图标在固定 A 包实读，客户端仍沿 B 工作线完成合包。苹果模拟器采用 B `014fad2f` 的 CI 回执，设备签名与匹配联合验收保留。 [服务端与版本证据](evidence/core-b-product-contract-20261202/README.md)
+
+## 历史工程记录
+
 - **已完成并继承**：A的通用客户端文案与有界原生模型目录读取；PR11/12/13仓库焕新；原连续输入、凭据/Vault、预算、UNKNOWN与路由。不重复治理或另做同类实现。
 - **已测试候选**：在A `45e7432` 上整合B的显式目录续页、供应商实际协议继承、简易/高级预设。保留A每次读取8页/256KiB/10秒窗口、256可见ID和当前中性文案；追加经过验证的续页cursor与客户端状态。38客户端/56四视口/44本地认证HTTP及Web构建通过，形成单一候选。
 - **历史待集成（A已于revision240吸收）**：[PR14](https://github.com/xuni7-ui/nana-core/pull/14)为整合候选；[PR16](https://github.com/xuni7-ui/nana-core/pull/16)的预设功能纳入该候选，原分支保留，验证已完成，停止独立PR推进并关闭其PR；功能和原分支保留。B只修改自己的候选，不向A主分支合并未确认业务。

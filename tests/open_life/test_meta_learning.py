@@ -1,6 +1,6 @@
 import pytest
 from nana_core.contracts import CoreError
-from nana_core.continuity.open_life.meta_learning import propose,recent_transfer_counterexample,select
+from nana_core.continuity.open_life.meta_learning import propose,recent_qualification_counterexample,select
 from nana_core.continuity.open_agency.learning import LearningService,LearningProblem,LearningCase
 from nana_core.continuity.learning import ExperienceService
 from nana_core.continuity.records import RecordService
@@ -32,6 +32,103 @@ def test_actual_trial_meta_lesson_changes_later_hypothesis_not_grader(tmp_path):
         source=RecordService(r.store).support(method['record_id'])[0]
         MemoryService(r.store,r.authority).forget(source,r.authority)
         with pytest.raises(CoreError):propose(r.store,method['lesson_id'],authority=r.authority)
+
+
+def test_meta_selection_stays_within_each_learning_jobs_privacy(tmp_path):
+    from nana_core.continuity.subject.opportunities import ConcernCue
+
+    with fresh(tmp_path/'s.db',schema_target=13) as r:
+        training=number_learning()
+        r.work.configure_open_learning((training,))
+        start_learning(r,training)
+        method=r.store.all('lessons')[0]
+        strategy=propose(r.store,method['lesson_id'],authority=r.authority)
+        service=ExperienceService(r.store,r.authority)
+        assert all(service.test_lesson(strategy).values())
+        service.activate(strategy,r.authority)
+        records=RecordService(r.store)
+        strategy_ref=r.store.one('lessons',strategy)['record_id']
+        assert records.read(strategy_ref)['privacy_class']=='PERSONAL'
+
+        base=training.model_copy(update={
+            'hypotheses':('NAIVE_SUM','NUMERIC_SUM'),
+            'practice':(LearningCase(case_id='new-practice',context='recipe',data=[1.5,0.75],expected=2.25),),
+            'evaluation':(LearningCase(case_id='new-heldout',context='recipe',data=[4.5,0.625],expected=5.125),),
+            'transfer':(LearningCase(case_id='new-transfer',context='trail',data=[0.125,0.75],expected=0.875),),
+        })
+        calls=[]
+        class PracticeProposer:
+            def propose_method(self,problem):
+                assert not hasattr(problem,'evaluation') and not hasattr(problem,'transfer')
+                calls.append(problem.learning_key)
+                return 'NAIVE_SUM'
+
+        for privacy,expected_method,expected_state in (
+            ('PROJECT','NAIVE_SUM','BLOCKED'),('PERSONAL','NUMERIC_SUM','DONE'),
+        ):
+            key=f'next-{privacy.lower()}'
+            spec=base.model_copy(update={'learning_key':f'learn.{key}'})
+            r.work.configure_open_learning((spec,),proposer=PracticeProposer())
+            cue=ConcernCue(cue_kind='OPEN_LOOP',motivation_source='CAPABILITY_GAP',topic_key=key,
+                program_id=spec.learning_key,possible_behaviors=('LEARN',))
+            source=capture(r,key,cue.model_dump_json(),predicate='concern.'+key,privacy=privacy)
+            send(r,key,(source,),privacy_class=privacy)
+            r.step()
+            job=r.store.db.execute("SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1").fetchone()
+            assert job['state']=='WAITING' and records.read(job['record_id'])['privacy_class']==privacy
+            r.drain(24)
+            finished=r.store.one('jobs',job['job_id'])
+            record=records.read(finished['record_id'])
+            assert record['privacy_class']==privacy
+            assert finished['state']==expected_state
+            assert record['payload']['selected_method']==expected_method
+            assert record['payload'].get('learning_strategy_record_id')==(strategy_ref if privacy=='PERSONAL' else None)
+        assert calls==['learn.next-project']
+        assert not r.store.all('cognitive_requests') and not r.store.all('actions')
+
+
+def test_previous_learning_jobs_are_reused_only_within_the_same_privacy(tmp_path):
+    from nana_core.continuity.subject.opportunities import ConcernCue
+    from nana_core.presence.runtime import NanaRuntime
+
+    path = tmp_path / 'self.db'
+    spec = number_learning()
+
+    def learn(runtime, key, privacy):
+        cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP', topic_key=key,
+                         program_id=spec.learning_key, possible_behaviors=('LEARN',))
+        source = capture(runtime, key, cue.model_dump_json(), predicate='concern.' + key, privacy=privacy)
+        send(runtime, key, (source,), privacy_class=privacy)
+        cycle = runtime.step()['cycle']
+        assert cycle.proposed_program_id == spec.learning_key and cycle.intention.behavior == 'LEARN'
+        runtime.drain(24)
+
+    def jobs(runtime):
+        return runtime.store.db.execute(
+            "SELECT j.job_id,j.state,r.privacy_class FROM jobs j "
+            "JOIN continuity_records r ON r.record_id=j.record_id "
+            "WHERE j.work_kind='LEARNING' ORDER BY j.rowid"
+        ).fetchall()
+
+    with fresh(path, schema_target=13) as runtime:
+        runtime.work.configure_open_learning((spec,))
+        learn(runtime, 'personal-first', 'PERSONAL')
+        original, = jobs(runtime)
+        assert tuple(original)[1:] == ('DONE', 'PERSONAL')
+        config, clock, identity = runtime.config, runtime.clock.source, runtime.identity_id
+
+    with NanaRuntime(path, config, clock=clock) as runtime:
+        assert runtime.identity_id == identity
+        runtime.work.configure_open_learning((spec,))
+        learn(runtime, 'project-first', 'PROJECT')
+        personal, project = jobs(runtime)
+        assert tuple(personal) == tuple(original)
+        assert tuple(project)[1:] == ('DONE', 'PROJECT')
+        assert project['job_id'] != personal['job_id']
+        learn(runtime, 'project-again', 'PROJECT')
+        assert [tuple(row) for row in jobs(runtime)] == [tuple(personal), tuple(project)]
+        assert len(runtime.store.all('lessons')) == 2
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
 
 
 @pytest.mark.parametrize('reviewed', [False, True])
@@ -514,14 +611,15 @@ def test_meta_strategy_inapplicable_on_new_transfer_is_a_known_learning_failure(
         assert runtime.store.one("jobs", job["job_id"])["state"] == "BLOCKED"
         assert runtime.store.one("lessons", strategy)["state"] == "ACTIVE"
         problem = LearningProblem.from_spec(future)
-        assert recent_transfer_counterexample(runtime.store, problem, 'NUMERIC_SUM', scope='lab',
+        assert recent_qualification_counterexample(runtime.store, problem, 'NUMERIC_SUM', scope='lab',
             privacy=('PERSONAL',)) == job['record_id']
-        assert recent_transfer_counterexample(runtime.store, problem, 'NUMERIC_SUM', scope='lab',
+        assert recent_qualification_counterexample(runtime.store, problem, 'NUMERIC_SUM', scope='lab',
             privacy=('PUBLIC',)) is None
 
 
 @pytest.mark.parametrize('hypothesis_policy', ['PROPOSER_ONLY', 'PRACTICE_COMPARE'])
-def test_reviewed_transfer_counterexample_redirects_matching_future_job_after_restart(tmp_path, hypothesis_policy):
+@pytest.mark.parametrize('failed_stage', ['TRANSFER', 'EVALUATE'])
+def test_reviewed_qualification_counterexample_redirects_matching_future_job_after_restart(tmp_path, hypothesis_policy, failed_stage):
     from nana_core.continuity.open_agency.learning import LearningSpec
     from nana_core.continuity.subject.opportunities import ConcernCue
     from nana_core.presence.runtime import NanaRuntime
@@ -536,8 +634,10 @@ def test_reviewed_transfer_counterexample_redirects_matching_future_job_after_re
         'learning_key':'learn.first-new-labels',
         'hypothesis_policy':hypothesis_policy,
         'practice':(LearningCase(case_id='new-practice', context='gardening', data='DELTA', expected='delta'),),
-        'evaluation':(LearningCase(case_id='new-heldout', context='gardening', data='EPSILON', expected='epsilon'),),
-        'transfer':(LearningCase(case_id='new-transfer', context='suppliers', data='ＺＥＴＡ', expected='zeta'),),
+        'evaluation':(LearningCase(case_id='new-heldout', context='gardening',
+            data='ＥＰＳＩＬＯＮ' if failed_stage == 'EVALUATE' else 'EPSILON', expected='epsilon'),),
+        'transfer':(LearningCase(case_id='new-transfer', context='suppliers',
+            data='ＺＥＴＡ' if failed_stage == 'TRANSFER' else 'ZETA', expected='zeta'),),
     })
     later = failing.model_copy(update={
         'learning_key':'learn.later-new-labels',
@@ -564,7 +664,8 @@ def test_reviewed_transfer_counterexample_redirects_matching_future_job_after_re
         failure_source = start_learning(runtime,failing,'new-case-absence')
         blocked, body = latest(runtime)
         assert blocked['state']=='BLOCKED' and body['selected_method']=='CASEFOLD'
-        assert body['results']['EVALUATE']['all_passed'] and not body['results']['TRANSFER']['all_passed']
+        assert all(body['results'][stage]['all_passed'] == (stage != failed_stage)
+                   for stage in ('EVALUATE', 'TRANSFER'))
         config, clock, identity = runtime.config, runtime.clock, runtime.identity_id
 
     proposer_calls=[]
@@ -601,5 +702,5 @@ def test_reviewed_transfer_counterexample_redirects_matching_future_job_after_re
         start_learning(runtime,next_spec,'after-withdrawal')
         after, body = latest(runtime)
         assert after['state']=='BLOCKED' and body['selected_method']=='CASEFOLD'
-        print(f'S10 transfer comparison: policy={hypothesis_policy}, first=BLOCKED, other_practice=CASEFOLD, '
+        print(f'S10 qualification comparison: policy={hypothesis_policy}, failure={failed_stage}, first=BLOCKED, other_practice=CASEFOLD, '
               'matching_practice=NFKC_CASEFOLD, redirected=DONE, withdrawn=BLOCKED, proposer_calls=0, real_model_calls=0')

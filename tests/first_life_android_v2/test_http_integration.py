@@ -82,6 +82,30 @@ def base(service, key):
     }
 
 
+def test_public_web_app_manifest_keeps_the_live_entry_boundary(running, tmp_path):
+    server, _ = running
+    server.web_root = tmp_path / 'web'
+    server.web_root.mkdir()
+    manifest = b'{"start_url":"/index.html?source=live"}'
+    (server.web_root / 'manifest.webmanifest').write_bytes(manifest)
+    (server.web_root / 'another.webmanifest').write_bytes(manifest)
+    (server.web_root / 'index.html').write_bytes(b'<!doctype html>')
+
+    def read(path):
+        connection = http_client.HTTPConnection(*server.server_address, timeout=30)
+        try:
+            connection.request('GET', path, headers={'Host':'space.test'})
+            response = connection.getresponse()
+            return response.status, response.getheader('Content-Type'), response.read()
+        finally:
+            connection.close()
+
+    assert read('/manifest.webmanifest') == (200, 'application/manifest+json', manifest)
+    assert read('/another.webmanifest')[0] == 404
+    assert read('/index.html')[0] == 403
+    assert read('/index.html?source=live')[0] == 200
+
+
 def test_web_ten_real_views_message_idempotency_and_host_stop(running):
     server, service = running
     headers = login(server, service)

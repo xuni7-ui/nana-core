@@ -184,3 +184,36 @@ def test_delete_from_restored_copy_invalidates_live_origin_and_corrupt_anchor_bl
             memory.query(scopes=("synthetic-home",), privacy_classes=("PERSONAL",))
     finally:
         store.privacy.path.write_text(original)
+
+
+@pytest.mark.parametrize('grow_during_read', (False, True))
+def test_privacy_anchor_reads_only_its_descriptor_size(tmp_path, monkeypatch, grow_during_read):
+    from contextlib import contextmanager
+    from nana_core.continuity.privacy import _load
+
+    path = tmp_path / 'anchor.json'
+    raw = '{"sample":"海"}'.encode()
+    path.write_bytes(raw)
+    fdopen = os.fdopen
+
+    @contextmanager
+    def observe(fd, *args, **kwargs):
+        with fdopen(fd, *args, **kwargs) as stream:
+            class Reader:
+                fileno = stream.fileno
+
+                def read(self, size):
+                    assert size == len(raw) + 1
+                    if grow_during_read:
+                        with path.open('ab') as writer:
+                            writer.write(b' ')
+                    return stream.read(size)
+
+            yield Reader()
+
+    monkeypatch.setattr(os, 'fdopen', observe)
+    if grow_during_read:
+        with pytest.raises(CoreError, match='PRIVACY_ANCHOR_INVALID'):
+            _load(path)
+    else:
+        assert _load(path) == {'sample': '海'}
