@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { existsSync } from "node:fs";
+import { chromiumLaunchOptions } from "./scripts/playwright-browser";
 export default defineConfig({
   testDir: "./tests",
   testMatch: "live.spec.ts",
@@ -15,12 +15,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:4174",
     headless: true,
     locale: "zh-CN",
-    launchOptions: {
-      executablePath:
-        process.env.NANA_BROWSER_PATH ||
-        (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    },
+    launchOptions: chromiumLaunchOptions,
   },
   webServer: {
     command: `npm run build && ${process.env.NANA_PYTHON || "python3"} gateway_tests/serve_qualification.py`,

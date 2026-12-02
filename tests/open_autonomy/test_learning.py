@@ -124,6 +124,39 @@ def test_private_lessons_do_not_hide_an_earlier_project_strategy(tmp_path):
         assert not r.store.all('actions') and not r.store.all('grants')
 
 
+@pytest.mark.parametrize('privacy', ('PROJECT', 'PERSONAL'))
+def test_c_and_planner_use_learned_methods_within_the_current_tasks_privacy(tmp_path, privacy):
+    with fresh(tmp_path / 's' / 'self.db', schema_target=13) as runtime:
+        runtime.work.configure_open_learning((number_learning(),))
+        start_learning(runtime, number_learning())
+        lesson, = runtime.store.all('lessons')
+        records = RecordService(runtime.store)
+        assert records.read(lesson['record_id'])['privacy_class'] == 'PERSONAL'
+
+        obj = objective(method='NAIVE_SUM')
+        port = configure(runtime, tmp_path / 'w' / 'world.fixture.json', (obj,))
+        port.seed_observation(obj.operators[0].resource, [1.2, 2.3])
+        reason = ConcernCue(cue_kind='OPEN_LOOP', motivation_source=obj.motivation_source,
+                            topic_key='private-method-boundary', program_id=obj.objective_id)
+        source = capture(runtime, 'goal-source', reason.model_dump_json(),
+                         predicate='concern.goal-source', privacy=privacy)
+        send(runtime, 'goal', (source,), task_class='numbers', privacy_class=privacy)
+        cycle = runtime.step()['cycle']
+        goal, = runtime.store.all('goals')
+        plan = records.read(json.loads(goal['body_json'])['plan_record_id'])
+        step = next(step for step in plan['payload']['steps'] if step['capability'] == 'world.compute')
+        actual = (cycle.judgment.selected_method, step['args']['method'], plan['privacy_class'],
+                  lesson['record_id'] in plan['payload']['strategy_ids'])
+        expected = (None, 'NAIVE_SUM', 'PROJECT', False) if privacy == 'PROJECT' else (
+            'NUMERIC_SUM', 'NUMERIC_SUM', 'PERSONAL', True)
+        assert actual == expected
+
+        advance(runtime, 6)
+        assert runtime.store.one('goals', goal['goal_id'])['state'] == (
+            'FAILED' if privacy == 'PROJECT' else 'COMPLETED'
+        )
+
+
 def test_different_domain_and_timeout_does_not_advance_learning_cursor(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:
         spec=language_learning();ls=LearningService(r.store,r.authority,(spec,),privacy_classes=('PERSONAL',),scopes=('lab',));r.work.open_learning=ls

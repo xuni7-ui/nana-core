@@ -26,6 +26,13 @@ backup cannot prove the old host is fenced: do not silently activate it. Disaste
 recovery with lost-source authority requires separate lineage attestation; this
 release does not pretend to solve distributed split-brain.
 
+When the owner is stopped, `./nana compact-storage --home /private/subject`
+can return SQLite's already-unused pages to the filesystem. Use the result's
+`allocated_bytes_reclaimed` to measure the actual change across the database
+family. The operation retains the event chain, remaining bodies and the
+withdrawal journal. It requires enough free space for the SQLite rewrite and
+the configured disk reserve. A pinned reader can defer the operation.
+
 Logs: <home>/runtime.log and runtime.log.1, bounded sanitized health/queue metadata.
 Foreground output reports lifecycle, never secret/transcript/raw thought by
 default. Provider attempt/error/parser metadata remains in the original governed

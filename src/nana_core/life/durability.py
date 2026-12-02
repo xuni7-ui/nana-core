@@ -61,6 +61,40 @@ def size_view(store):
         'family_bytes':sum(files.values())+max(0,anchor-files.get('.privacy.json',0)),'history_deleted':False}
 
 
+def compact_offline(store, *, reserve_bytes):
+    """Return SQLite's already-free pages to disk under the original writer lock."""
+    if store.db.in_transaction or getattr(store, '_runtime_guard', None):
+        raise CoreError('STOP_FOR_STORAGE_COMPACTION')
+    for key in ('recovery_quarantine', 'portable.retired'):
+        flag = store.one('core_meta', key)
+        if flag and flag['value_json'] != 'false':
+            raise CoreError('STORAGE_COMPACTION_OWNER_REQUIRED')
+    store.ensure_privacy_current()
+    db = store.db
+    if db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]:
+        raise CoreError('STORAGE_COMPACTION_CHECKPOINT_BUSY')
+    before = size_view(store)
+    if not before['reusable_page_bytes']:
+        return {'state': 'NO_REUSABLE_PAGES', 'before': before, 'after': before,
+                'allocated_bytes_reclaimed': 0, 'history_deleted': False}
+
+    # SQLite may need up to twice the original database size as temporary space.
+    disk = os.statvfs(store.path.parent)
+    if disk.f_bavail * disk.f_frsize < reserve_bytes + 2 * before['logical_database_bytes']:
+        raise CoreError('STORAGE_COMPACTION_DISK_HEADROOM')
+    if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok' or db.execute('PRAGMA foreign_key_check').fetchone():
+        raise CoreError('STORAGE_COMPACTION_INTEGRITY')
+    db.execute('VACUUM')
+    if db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]:
+        raise CoreError('STORAGE_COMPACTION_CHECKPOINT_BUSY')
+    if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok' or db.execute('PRAGMA foreign_key_check').fetchone():
+        raise CoreError('STORAGE_COMPACTION_INTEGRITY')
+    after = size_view(store)
+    return {'state': 'STORAGE_COMPACTED', 'before': before, 'after': after,
+            'allocated_bytes_reclaimed': max(0, before['allocated_family_bytes'] - after['allocated_family_bytes']),
+            'history_deleted': False}
+
+
 def profile(store):
     sizes=size_view(store)
     tables=[{'name':r[0],'allocated_bytes':r[1],'payload_bytes':r[2]} for r in store.db.execute('SELECT name,sum(pgsize),sum(payload) FROM dbstat GROUP BY name ORDER BY sum(pgsize) DESC LIMIT 64')]

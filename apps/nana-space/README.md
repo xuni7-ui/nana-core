@@ -16,10 +16,11 @@ npm run build
 ```
 
 `npm run dev:demo` 提供独立演示场景。真实宿主接入使用原 BFF 和已授权的开发 Core。
-在 `npm run build` 后运行 `npm run test:v3` 做受控浏览器回归，或按需选择容纳真实 Core 的
-`test:v2`。测试环境见对应 [Playwright 配置](playwright.v3.config.ts)和[现役 CI](../../.github/workflows/nana-next-qualification.yml)。
+在 `npm run build` 后运行 `npm run test:v3` 做受控浏览器回归，或按需选择接入真实开发 Core 的
+`test:v2`。浏览器选择顺序为显式 `NANA_BROWSER_PATH`、宿主 Chromium、Playwright 自带 Chromium。
+首次使用 Playwright 发行版可运行 `npx playwright install chromium`。测试环境见对应 [Playwright 配置](playwright.v3.config.ts)和[现役 CI](../../.github/workflows/nana-next-qualification.yml)。
 
-Android 使用 JDK 21、Android SDK 35 和仓库 Gradle Wrapper。设置本地 SDK 后运行
+Android 使用含 javac 的 JDK 21、SDK Platform 35、Build Tools 34.0.0 和仓库 Gradle Wrapper。设置本地 SDK 后运行
 `npm run android:debug`，从同一 Web 构建同步 Capacitor 并构建 `life.nana.space.dev`。
 当前源码的版本码见 [Gradle 配置](android/app/build.gradle)。本地 debug 包与交付包的升级关系需核对签名。
 

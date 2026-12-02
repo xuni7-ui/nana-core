@@ -146,6 +146,175 @@ def test_cross_snapshot_sources_and_withdrawal_stay_linked(app,tmp_path):
         with pytest.raises(CoreError,match='SOURCE_UNAVAILABLE'):view.memory(source_id)
 
 
+@pytest.mark.parametrize('payload,completeness',[
+    (b'SYNTHETIC bytes with the old digest','COMPLETE'),
+    (None,'COMPLETE'),
+    (b'SYNTHETIC rejected tombstone body','UNAVAILABLE'),
+])
+def test_snapshot_refuses_inconsistent_artifacts_before_sealing(app,tmp_path,payload,completeness):
+    mid=source(app,'bad-archive-artifact','SYNTHETIC original archive bytes')
+    store,authority=app.runtime.store,app.runtime.authority
+    artifact=store.one('memories',mid)['payload_artifact_id']
+    store.db.execute('UPDATE artifacts SET payload=?,completeness=? WHERE artifact_id=?',
+                     (payload,completeness,artifact))
+    assert store.db.execute('PRAGMA quick_check').fetchone()[0]=='ok'
+    assert not store.db.execute('PRAGMA foreign_key_check').fetchone()
+    dest=tmp_path/'bad-artifact'/'history.sqlite'
+    with pytest.raises(CoreError,match='COLD_HISTORY_ARTIFACT_INTEGRITY'):
+        ColdHistoryService(store,authority).create(dest,authority=authority)
+    assert not dest.with_name(dest.name+'.cold.json').exists()
+
+
+def test_snapshot_can_seal_after_a_legitimate_source_withdrawal(app,tmp_path):
+    withdrawn=source(app,'erased-before-sealing','SYNTHETIC erased material')
+    retained=source(app,'retained-before-sealing','SYNTHETIC independently retained material')
+    app.forget(withdrawn)
+    store,authority=app.runtime.store,app.runtime.authority
+    service=ColdHistoryService(store,authority)
+    sealed=service.create(tmp_path/'cold'/'after-withdrawal.sqlite',authority=authority)
+    with closing(sqlite3.connect(sealed['path'])) as db:
+        artifact=store.one('memories',withdrawn)['payload_artifact_id']
+        assert db.execute('SELECT sha256,payload,completeness FROM artifacts WHERE artifact_id=?',
+                          (artifact,)).fetchone()==('',None,'UNAVAILABLE')
+    view=service.open(sealed['path'],scopes=('project-work',),privacy_classes=('PROJECT',),entity_ids=('project-user',))
+    assert view.memory(retained)['text']=='SYNTHETIC independently retained material'
+    with pytest.raises(CoreError,match='COLD_HISTORY_SOURCE_UNAVAILABLE'):
+        view.memory(withdrawn)
+
+
+def test_snapshot_rejects_a_self_consistent_body_that_differs_from_live_source(app,tmp_path,monkeypatch):
+    from hashlib import sha256
+
+    original = b'SYNTHETIC original text from the live store'
+    mid = source(app, 'archive-live-binding', original.decode())
+    store, authority = app.runtime.store, app.runtime.authority
+    artifact = store.one('memories', mid)['payload_artifact_id']
+    original_backup = store.backup
+
+    def altered_backup(destination):
+        original_backup(destination)
+        replacement = b'SYNTHETIC other text with a matching checksum'
+        with closing(sqlite3.connect(destination, isolation_level=None)) as db:
+            db.execute('UPDATE artifacts SET payload=?,sha256=? WHERE artifact_id=?',
+                       (replacement, sha256(replacement).hexdigest(), artifact))
+            assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            assert not db.execute('PRAGMA foreign_key_check').fetchone()
+
+    monkeypatch.setattr(store, 'backup', altered_backup)
+    destination = tmp_path / 'cold' / 'wrong-source.sqlite'
+    with pytest.raises(CoreError, match='COLD_HISTORY_ARTIFACT_SOURCE_MISMATCH'):
+        ColdHistoryService(store, authority).create(destination, authority=authority)
+    assert not destination.with_name(destination.name + '.cold.json').exists()
+    assert store.artifact(artifact) == original
+
+
+@pytest.mark.parametrize('change', ('memory_edge', 'record_edge', 'evidence_binding'))
+def test_cold_copy_rejects_missing_or_redirected_withdrawal_links(app, tmp_path, monkeypatch, change):
+    from .test_dream_recall import consolidate
+
+    source_id = source(app, 'archive-withdrawal-parent', 'SYNTHETIC withdrawal source')
+    other_id = source(app, 'archive-different-source', 'SYNTHETIC independent source')
+    candidate, summary, _, _ = consolidate(app, source_id)
+    store, authority = app.runtime.store, app.runtime.authority
+    other_evidence = store.one('memories', other_id)['source_evidence_id']
+    original_backup = store.backup
+    service = ColdHistoryService(store, authority)
+    destination = tmp_path / 'cold' / 'history.sqlite'
+
+    def altered_backup(path):
+        original_backup(path)
+        with closing(sqlite3.connect(path, isolation_level=None)) as db:
+            if change == 'memory_edge':
+                changed = db.execute(
+                    "DELETE FROM memory_dependencies WHERE memory_id=? AND parent_kind='MEMORY' AND parent_id=?",
+                    (summary, source_id),
+                )
+            elif change == 'record_edge':
+                changed = db.execute(
+                    "DELETE FROM record_dependencies WHERE record_id=? AND parent_kind='MEMORY' AND parent_id=?",
+                    (candidate, source_id),
+                )
+            else:
+                changed = db.execute(
+                    'UPDATE memories SET source_evidence_id=? WHERE memory_id=?', (other_evidence, source_id)
+                )
+            assert changed.rowcount == 1
+            assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            assert not db.execute('PRAGMA foreign_key_check').fetchone()
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store, 'backup', altered_backup)
+        with pytest.raises(CoreError, match='COLD_HISTORY_WITHDRAWAL_LINK_MISMATCH'):
+            service.create(destination, authority=authority)
+    assert all(not Path(str(destination) + suffix).exists() for suffix in ('', '-wal', '-shm', '-journal', '.cold.json'))
+    assert MemoryService(store).read(source_id)['text'] == 'SYNTHETIC withdrawal source'
+
+    service.create(destination, authority=authority)
+    app.forget(source_id)
+    with closing(sqlite3.connect(destination)) as db:
+        for table, key, record_id in (('memories', 'memory_id', summary),
+                                      ('continuity_records', 'record_id', candidate)):
+            assert db.execute(
+                f'SELECT r.lifecycle,a.payload,a.completeness FROM {table} r '
+                f'JOIN artifacts a ON a.artifact_id=r.payload_artifact_id WHERE r.{key}=?',
+                (record_id,),
+            ).fetchone() == ('DELETED', None, 'UNAVAILABLE')
+        assert db.execute('SELECT lifecycle FROM memories WHERE memory_id=?', (other_id,)).fetchone()[0] == 'ACTIVE'
+
+
+@pytest.mark.parametrize('change', ('truncate', 'rewrite'))
+def test_cold_sealing_requires_the_original_immutable_event_chain(app, tmp_path, monkeypatch, change):
+    store, authority = app.runtime.store, app.runtime.authority
+    with store.transaction('synthetic.archive-history', {'synthetic_outcome': 'VERIFIED'}) as event:
+        event_id = event.event_id
+    with store.transaction('synthetic.archive-tip') as tip:
+        tip_id = tip.event_id
+    original = store.event(event_id)
+    backup = store.backup
+
+    def altered_backup(path):
+        backup(path)
+        with closing(sqlite3.connect(path, isolation_level=None)) as db:
+            if change == 'truncate':
+                trigger, statement = 'events_no_delete', 'DELETE FROM events WHERE event_id=?'
+            else:
+                trigger, statement = 'events_no_update', "UPDATE events SET kind='synthetic.different' WHERE event_id=?"
+            trigger_sql = db.execute("SELECT sql FROM sqlite_master WHERE name=?", (trigger,)).fetchone()[0]
+            db.execute('DROP TRIGGER ' + trigger)
+            assert db.execute(statement, (event_id,)).rowcount == 1
+            db.execute(trigger_sql)
+            assert db.execute('SELECT event_id FROM events ORDER BY seq DESC LIMIT 1').fetchone()[0] == tip_id
+            assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            assert not db.execute('PRAGMA foreign_key_check').fetchone()
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store, 'backup', altered_backup)
+        destination = tmp_path / 'cold' / 'history.sqlite'
+        with pytest.raises(CoreError, match='COLD_HISTORY_EVENT_SOURCE_MISMATCH'):
+            ColdHistoryService(store, authority).create(destination, authority=authority)
+    assert not destination.exists()
+    assert store.event(event_id) == original
+
+
+def test_cold_creation_cannot_overwrite_another_copy_or_its_journal(app, tmp_path):
+    import fcntl
+
+    store, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(store, authority)
+    destination = tmp_path / 'cold' / 'history.sqlite'
+    destination.parent.mkdir(mode=0o700)
+    with destination.with_name(destination.name + '.lock').open('xb') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(CoreError, match='COLD_HISTORY_BUSY'):
+            service.create(destination, authority=authority)
+        assert not destination.exists()
+    journal = destination.with_name(destination.name + '-journal')
+    journal.write_bytes(b'SYNTHETIC pre-existing journal')
+    with pytest.raises(CoreError, match='DESTINATION_EXISTS'):
+        service.create(destination, authority=authority)
+    assert journal.read_bytes() == b'SYNTHETIC pre-existing journal'
+
+
 @pytest.mark.parametrize('table,parent_kind', [('memory_dependencies','MEMORY'),('record_dependencies','RECORD')])
 def test_snapshot_refuses_polymorphic_dangling_sources_even_when_sqlite_fk_passes(app,tmp_path,table,parent_kind):
     from uuid import uuid4
