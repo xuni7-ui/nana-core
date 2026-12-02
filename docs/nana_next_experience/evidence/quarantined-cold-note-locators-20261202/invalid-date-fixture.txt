@@ -1,0 +1,12 @@
+...F..                                                                   [100%]
+=================================== FAILURES ===================================
+_______ test_detached_body_corruption_fails_normal_and_exact_note_reads ________
+tests/person_self/test_cold_history.py:265: in test_detached_body_corruption_fails_normal_and_exact_note_reads
+    with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: Regex pattern did not match.
+E     Expected regex: 'COLD_HISTORY_INTEGRITY'
+E     Actual message: 'INVALID_NOTE_RECALL_QUERY'
+=========================== short test summary info ============================
+FAILED tests/person_self/test_cold_history.py::test_detached_body_corruption_fails_normal_and_exact_note_reads
+1 failed, 5 passed, 20 deselected in 1.56s

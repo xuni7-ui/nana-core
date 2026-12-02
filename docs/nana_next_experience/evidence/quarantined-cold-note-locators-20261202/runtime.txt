@@ -1,0 +1,69 @@
+FF.FFFFF..F                                                              [100%]
+=================================== FAILURES ===================================
+________________ test_fresh_is_explicit_and_preflight_read_only ________________
+tests/portable_cloud_runtime/test_runtime.py:24: in test_fresh_is_explicit_and_preflight_read_only
+    h=tmp_path/'new';assert preflight(root,h)['state']=='PREFLIGHT_PASS' and not h.exists()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ('START_BLOCKED' == 'PREFLIGHT_PASS'
+E
+E     - PREFLIGHT_PASS
+E     + START_BLOCKED)
+__________ test_lawful_migration_keeps_private_intent_and_fences_old ___________
+tests/portable_cloud_runtime/test_runtime.py:36: in test_lawful_migration_keeps_private_intent_and_fences_old
+    a=tmp_path/'a';b=tmp_path/'b';identity=initialize(root,a)['identity_id']
+                                           ^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: HOST_PREFLIGHT_REQUIRED
+____________________ test_home_symlink_and_host_config_cas _____________________
+tests/portable_cloud_runtime/test_runtime.py:80: in test_home_symlink_and_host_config_cas
+    h=tmp_path/'a';initialize(root,h);(tmp_path/'link').symlink_to(h,target_is_directory=True)
+                   ^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: HOST_PREFLIGHT_REQUIRED
+____ test_life_config_permission_preflight_is_explicit_and_does_not_rewrite ____
+tests/portable_cloud_runtime/test_runtime.py:89: in test_life_config_permission_preflight_is_explicit_and_does_not_rewrite
+    home=tmp_path/'home';initialize(root,home)
+                         ^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: HOST_PREFLIGHT_REQUIRED
+___ test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[False] ____
+tests/portable_cloud_runtime/test_runtime.py:101: in test_portable_backup_uses_a_bounded_digest_and_stays_quarantined
+    home=tmp_path/'backup-source';identity=initialize(root,home)['identity_id']
+                                           ^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: HOST_PREFLIGHT_REQUIRED
+____ test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[True] ____
+tests/portable_cloud_runtime/test_runtime.py:101: in test_portable_backup_uses_a_bounded_digest_and_stays_quarantined
+    home=tmp_path/'backup-source';identity=initialize(root,home)['identity_id']
+                                           ^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: HOST_PREFLIGHT_REQUIRED
+_____ test_stopped_compaction_returns_free_pages_and_preserves_the_subject _____
+tests/portable_cloud_runtime/test_runtime.py:131: in test_stopped_compaction_returns_free_pages_and_preserves_the_subject
+    identity = initialize(root, home)['identity_id']
+               ^^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: HOST_PREFLIGHT_REQUIRED
+____________ test_stopped_rehydrate_command_recovers_a_managed_copy ____________
+tests/portable_cloud_runtime/test_runtime.py:216: in test_stopped_rehydrate_command_recovers_a_managed_copy
+    identity = initialize(root, home)['identity_id']
+               ^^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:252: in initialize
+    raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
+E   nana_core.contracts.CoreError: HOST_PREFLIGHT_REQUIRED
+=========================== short test summary info ============================
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_fresh_is_explicit_and_preflight_read_only
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_lawful_migration_keeps_private_intent_and_fences_old
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_home_symlink_and_host_config_cas
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_life_config_permission_preflight_is_explicit_and_does_not_rewrite
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[False]
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[True]
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_stopped_compaction_returns_free_pages_and_preserves_the_subject
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_stopped_rehydrate_command_recovers_a_managed_copy
+8 failed, 3 passed in 0.97s
