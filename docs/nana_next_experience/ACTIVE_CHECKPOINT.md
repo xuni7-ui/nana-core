@@ -1,3 +1,7 @@
+## 当前 主库停机空页回收 revision411
+
+原停机维护可回收SQLite空页。合成主库实际回收2 MiB，事件、正文摘要和撤回锚逐项保持。33项通过，固定7c0758f6候选bootstrap及CLI通过。 下一继续封存前的原事件链完整性、活跃正文归档位置和跨副本恢复。 [证据](evidence/stopped-storage-compaction-20261202/README.md)
+
 ## 当前 原技能退役后继续用独立验证方法 revision410
 
 原I生成技能退役后，项目仍用原G独立验证的方法完成第四份新文档，未调用退役技能。28项相关，固定6aa81b58离线安装28项，含冷档案撤回和C/计划隐私。 下一仍是S2主库物理驱逐、归档位置和跨档案撤回恢复，原S8/S10对更多独立后续材料，以及匹配真实体验。 [证据](evidence/retired-document-skill-fallback-20261201/README.md)
