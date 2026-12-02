@@ -1,3 +1,7 @@
+## 当前 复盘与精确课程归因的便携复验 revision431
+
+固定7f41ec8f同源313文件便携包验明摘要并解包，7项新Core实际消费者通过。原11项需授权PERSONAL路径的回归和B完整联合资格仍待。 [证据](evidence/optional-reflection-and-exact-learning-use-20261202/portable/README.md)
+
 ## 当前 失败复盘及后续课程归因 revision430
 
 固定7f41ec8f经原C区分复盘、休息和精确选学，原项目观察器按实际计划和核验行动归因。74项定向。11项旧隐私夹具失败在revision429同源包复现，后续接真实授权PERSONAL任务与原独立评审。B 770b4ff2客户端CI成功，完整联合和真实资格仍待。 [证据](evidence/optional-reflection-and-exact-learning-use-20261202/README.md)

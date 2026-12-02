@@ -7,13 +7,13 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 430,
-  "as_of_us": 1796241383975703,
+  "revision": 431,
+  "as_of_us": 1796241456181484,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
-    "固定7f41ec8f，同域核实失败可复盘、休息或精确选学，原G独立评估和迁移。项目复用归实际计划课程，防同名私人课误记。74定向，11项旧隐私夹具失败在上版复现。",
+    "固定7f41ec8f，同域核实失败可复盘、休息或精确选学，原G独立评估和迁移。项目复用归实际计划课程，防同名私人课误记。74定向，11项旧隐私夹具失败在上版复现。 同源便携7项。",
     "固定c5645873紧凑归档另两组64条合成新建档，混合与高熵样本净少820/2584KiB，原C/BFF回读、旧版物理撤回、事件链均保持。",
     "固定c5645873接收B精确模型预检和主屏幕清单。原运行进程声明版本，同主体精确候选只读无派发。66源码、8制品；固定B四项公开资源实读。",
     "修复原S10只记迁移失败、漏独立评估反例。固定0e2f8423同主体重启改选，非匹配任务保持原选择，撤回停止影响；51相关，无真实模型。",
@@ -33,17 +33,19 @@
     "原S10反馈覆盖独立评估与迁移失败，经精确匹配、同主体重启、撤回消融。更广生活学习分布、深改与长期资格仍待。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/optional-reflection-and-exact-learning-use-20261202/portable/README.md",
     "docs/nana_next_experience/evidence/optional-reflection-and-exact-learning-use-20261202/README.md",
     "docs/nana_next_experience/evidence/compact-cold-archive-diversity-20261202/README.md",
     "docs/nana_next_experience/evidence/core-b-product-contract-20261202/README.md",
     "docs/nana_next_experience/evidence/learning-qualification-counterexample-20261202/README.md",
     "docs/nana_next_experience/evidence/compact-cold-archive-20261202/README.md",
     "docs/nana_next_experience/evidence/active-cold-layout-20261202/README.md",
-    "docs/nana_next_experience/evidence/g-snapshot-dated-recall-20261202/README.md",
-    "docs/nana_next_experience/evidence/portable-source-prerequisites-20261202/README.md"
+    "docs/nana_next_experience/evidence/g-snapshot-dated-recall-20261202/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision431 验证证据指纹锚：`8700134f273846e7ff0a7b17b8fb9f26b287a5ceb165883e6c016f01fbce618d`。
 
 A revision430 验证证据指纹锚：`8ace04489bb66351f6bcd2742ad3713d1cda5ca6d8a2f5a90b4989787b541654`。
 
