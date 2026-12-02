@@ -1,3 +1,7 @@
+## 当前 原 C 沉默与群聊本地路由 revision432
+
+固定271c4970。群确认语在可信来源和纯文本约束下零模型进入原C，引用仍走原语义链。原C安静无生成与兼容发言，原BFF回执可重核。99项定向。后续深化同域热语境、L1–L4与真实验收，原S8/S9/S10及A–H保持。 [证据](evidence/local-group-routing-c-silence-20261202/README.md)
+
 ## 当前 复盘与精确课程归因的便携复验 revision431
 
 固定7f41ec8f同源313文件便携包验明摘要并解包，7项新Core实际消费者通过。原11项需授权PERSONAL路径的回归和B完整联合资格仍待。 [证据](evidence/optional-reflection-and-exact-learning-use-20261202/portable/README.md)
