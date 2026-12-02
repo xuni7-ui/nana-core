@@ -27,12 +27,12 @@ export function Avatar({
   expression?: string;
   className?: string;
 }) {
-  void expression; // Static original artwork; never implies an inferred mood.
+  void expression; // The default product mark has no expression.
   return (
     <img
       className={`avatar ${className}`}
-      src="/assets/nana-next.svg"
-      alt="原创静态形象"
+      src="/favicon.svg"
+      alt="Nana Space 标识"
       width={size}
       height={size}
     />

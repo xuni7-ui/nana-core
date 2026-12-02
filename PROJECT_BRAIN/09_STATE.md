@@ -73,7 +73,7 @@ A revision419 验证证据指纹锚：`9286a5656f63f48e81fdd9de71c5796fba66a85ef
 
 ## 独立工程重整 · NANA_REPOSITORY_REFOUNDATION
 
-公开产品候选 `review/nana-core-product`。基线 A `d76e5499`、B `f84c4fa6`、完整历史树 `748cd0be`。Core 构建锚 `1be49e61`，最终客户端组合 `9d797ccc`，继承已恢复可合并的 PR #43 头 `25e307d5`。组合回归、离线包摘要和原 CURRENT 回退记录见[变更账本](11_CHANGELOG.md)。此候选的源码入口和证据恢复见[产品文档](../docs/README.md)及[历史恢复](../docs/reference/history.md)。上面机器可读的证据路径均相对于 `748cd0be`，保留 A 的原文本和指纹。正式 main、原创许可及应用素材分发由维护者确认。
+面向 `main` 的产品源码以公开候选 `59105887` 为基础，合入 A `10f7081c`、已继承 B `f84c4fa6`。较早的证据相对于固定历史树 `748cd0be`；revision430–431 的证据相对于 [A 来源树](https://github.com/xuni7-ui/nana-core/tree/10f7081cd6019c1727d3b422be75cb912cc222b8)。产品入口与验收见[产品文档](../docs/README.md)和[变更账本](11_CHANGELOG.md)。后续按[主分支同步流程](../docs/guides/main-sync.md)审查。本次授权限源码合并。原创许可和历史素材的公开分发权由维护者另行确认。
 
 A revision380 安装证据指纹锚：`1f227095a9d24cda043bbd631a3059af5f4b1ccfd6eb1c5bfa0d7a39008a0c17`。
 

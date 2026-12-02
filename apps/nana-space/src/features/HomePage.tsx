@@ -63,12 +63,7 @@ export function HomePage({
         className={`room-hero ${avatar ? "" : "no-character"}`}
         aria-label="月光下的奈奈小房间"
       >
-        <img
-          className="room-art"
-          src="/assets/moonlit-room.webp"
-          alt="月光窗边、书本与小猫相伴的奈奈空间概念插画"
-          fetchPriority="high"
-        />
+        <div className="room-art" aria-hidden="true" />
         <div className="room-overlay" />
         <span className="room-corner">
           <span className="status-dot" /> {data.presence.label}

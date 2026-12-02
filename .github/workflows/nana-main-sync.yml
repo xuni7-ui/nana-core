@@ -1,0 +1,63 @@
+name: Nana main source sync
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 2 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-source:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          filter: blob:none
+      - name: Verify public source layout and app asset provenance
+        run: |
+          retired=$(git ls-files -- artifacts/ CLOUD_DEPLOY_HANDOFF/ NANA_CORE_LIVING_V4_RELEASE/ \
+            bridge/ src/bili_agent/ src/c5v/ src/plugins/ materials/ patches/ docs/nana_next_experience/evidence/)
+          if [ -n "$retired" ]; then
+            printf 'Retired paths returned to the product tree:\n%s\n' "$retired" >&2
+            exit 1
+          fi
+          python3 -m tools.nana_quality.check_public_assets
+
+  source-lag:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - name: Compare the Core and unified Nana Space heads with main
+        run: |
+          main=$(git rev-parse refs/remotes/origin/main)
+          echo '### Nana Core source sync' >> "$GITHUB_STEP_SUMMARY"
+          echo "main: $main" >> "$GITHUB_STEP_SUMMARY"
+          lag=0
+          for branch in dev/nana-core-next-experience-codex dev/nana-space-unified-candidate-b; do
+            head=$(git rev-parse "refs/remotes/origin/$branch")
+            if git merge-base --is-ancestor "$head" "$main"; then
+              echo "- $branch: integrated ($head)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              lag=1
+              ahead=$(git rev-list --count "$main..$head")
+              echo "- $branch: $ahead commits to review ($head)" >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning title=Main source sync pending::$branch has $ahead commits to review"
+            fi
+          done
+          echo 'Follow docs/guides/main-sync.md to prepare the next source sync PR.' >> "$GITHUB_STEP_SUMMARY"
+          exit "$lag"

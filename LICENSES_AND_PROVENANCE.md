@@ -2,7 +2,7 @@
 
 ## Nana Core
 
-原创 Core、Nana Space 和 NanaLink 软件的项目许可证由维护者确认。应用内的用户原型、角色素材及生成插图按各自来源登记，素材公开分发权单独确认。[Nana Space 素材来源](apps/nana-space/docs/ASSETS.md)
+原创 Core、Nana Space 和 NanaLink 软件的项目许可证由维护者确认。原有版权声明继续适用。公开构建只使用已登记的原创标识与源码背景。历史角色和插画素材的公开分发权单独确认。[Nana Space 素材来源](apps/nana-space/docs/ASSETS.md)
 
 ## 当前依赖与可选适配器
 

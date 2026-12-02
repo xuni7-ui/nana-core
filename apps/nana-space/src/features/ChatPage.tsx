@@ -324,7 +324,6 @@ export function ChatPage({
         {avatar && (
           <aside className="chat-companion">
             <div className="companion-scene">
-              <img src="/assets/moonlit-room.webp" alt="奈奈月光书房概念插画" />
               <Badge tone="purple">月光书房 · 概念场景</Badge>
             </div>
             <div className="companion-caption">

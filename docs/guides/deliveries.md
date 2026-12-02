@@ -51,6 +51,4 @@ Living V4 的构建器从固定 Git 提交读取三个旧 Core 兼容输入，�
 源码分支提交构建输入、契约、版本与验证记录。大体积交付包沿用独立交付分支，或按维护者安排使用 GitHub Releases。
 随包保存源码 SHA、组件清单、摘要、签名或兼容信息及安装回执。更新 CURRENT 走原选择和验证流程。
 
-## 正式源码分支审查
-
-候选为 `review/nana-core-product`。先固定其远端提交，核对原创代码许可、Nana Space 素材的分发范围、源码树差异及组合验收。核对时可以用 `git diff --stat origin/main origin/review/nana-core-product`，用 `git merge-base --is-ancestor` 确认候选包含已审查的主分支。维护者批准后，按仓库分支保护规则推进已经核对的提交。若主分支产生新提交，重新核对差异及受影响路径。CURRENT 交付选择继续由独立制品流程处理。
+正式产品源码由 [主分支同步流程](main-sync.md)维护。CURRENT 的发布、签名和安装验收沿用上面的交付入口。

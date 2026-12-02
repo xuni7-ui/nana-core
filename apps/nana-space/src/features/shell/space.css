@@ -597,7 +597,7 @@
   isolation: isolate;
   background:
     linear-gradient(90deg, var(--v3-bg), #13172922 15%, #14122433),
-    url("/assets/moonlit-room.webp") center/cover;
+    var(--nana-room-background);
   overflow: hidden;
   border-radius: 0 22px 22px 0;
 }
