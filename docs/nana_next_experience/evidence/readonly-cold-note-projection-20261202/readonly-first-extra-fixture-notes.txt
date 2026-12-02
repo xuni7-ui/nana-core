@@ -1,0 +1,15 @@
+....F..                                                                  [100%]
+=================================== FAILURES ===================================
+______ test_readonly_gateway_search_uses_only_authorized_detached_bodies _______
+tests/person_self/test_cold_history.py:308: in test_readonly_gateway_search_uses_only_authorized_detached_bodies
+    assert {row['memory_id'] for row in gateway._memories()} == set(ids.values())
+E   AssertionError: assert {'1e30e8b4-cb...0f9711298d37'} == {'d9d4558a-d7...0f9711298d37'}
+E
+E     Extra items in the left set:
+E     '86746429-e26d-4cef-ac16-8ed5f6b9eee7'
+E     '3bc089ba-8804-4b89-9933-70a9f10d3b5a'
+E     '1e30e8b4-cba1-454f-9b3b-3d5083d8a053'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/person_self/test_cold_history.py::test_readonly_gateway_search_uses_only_authorized_detached_bodies
+1 failed, 6 passed, 20 deselected in 1.29s

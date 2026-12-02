@@ -67,6 +67,26 @@ def test_export_import_same_subject_retired_source_fresh_epoch(subject,tmp_path)
         SubjectPackageService.import_quarantined(result['path'],tmp_path/'machine-b',expected_sha256=result['sha256'],destination_id=target,authority=destination_authority)
 
 
+@pytest.mark.parametrize('copy_kind', ('backup', 'replay'))
+def test_quarantined_review_copies_are_not_portable_migration_sources(subject, tmp_path, copy_kind):
+    store, operator = subject
+    _, memory_id = populated(store, operator)
+    path = tmp_path / 'review' / 'self.db'
+    getattr(store, copy_kind)(path)
+    authority = PortableTransferAuthority()
+    target = str(uuid4())
+    package = tmp_path / 'review.zip'
+    with ContinuityStore(path, store.clock, schema_target=store.schema_target) as review:
+        assert MemoryService(review).read(memory_id) == MemoryService(store).read(memory_id)
+        with pytest.raises(CoreError, match='PORTABLE_SOURCE_QUARANTINED'):
+            SubjectPackageService(review, authority).export(
+                package, destination_id=target, source_commit=BASE, authority=authority,
+            )
+        assert review.one('core_meta', 'portable.retired') is None
+    assert not package.exists()
+    assert store.one('core_meta', 'portable.retired') is None
+
+
 def test_package_tamper_unknown_machine_metadata_and_target_rejected(subject,tmp_path):
     store,_=subject;authority=PortableTransferAuthority();target=str(uuid4())
     # Unknown host configuration is rejected, not filtered out of immutable history.

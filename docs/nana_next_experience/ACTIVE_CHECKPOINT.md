@@ -1,3 +1,15 @@
+## 当前 权威迁移源与私人方法后续执行 revision421
+
+隔离备份/重放拒绝用作正式迁移源。固定0863acf9的原端口提前阻挡隐私不兼容，PRIVATE方法经原G→后续同主体原 Kernel，在合法PERSONAL受控路径完成，PROJECT保持基线。46迁移、27学习/执行源码及19同源解包定向。 下一继续主库冷归档旧版本升级/回退和迁移闭包，以及原S3/S8/S10更广后续材料与真实联合资格。 [证据](evidence/migration-source-and-private-learning-20261202/README.md)
+
+## 当前 冷笔记原只读浏览与搜索 revision420
+
+隔离复核库的原 Inspector/BFF 按范围检索冷笔记，未授权正文不读取；损坏错误与无命中区分，原撤回生效。40项相关。下一验证现役主库的旧版本升级、回退和迁移闭包，再测归档整体空间与异机恢复。 [证据](evidence/readonly-cold-note-projection-20261202/README.md)
+
+## 当前 受管冷笔记迁出与原Store读取 revision419
+
+两个原受管冷档案为同一隔离复核库提供正文。正常复核、精确召回、索引重建、备份、重放与撤回已受控。停机CLI往返，108项相关，固定7b71a5b5独立解包实跑。合成复核库回收53,248 B。下一检查原Inspector/BFF直读和旧读取器回退兼容，随后才可验证现役库迁移闭包和整体存储收益。 [证据](evidence/quarantined-cold-note-locators-20261202/README.md)
+
 ## 当前 原便携CLI隔离冷回填 revision418
 
 停机CLI向受管隔离副本回填冷正文。68项相关，固定05ab7ab8独立解包实跑原撤回与保留正文并存，同一身份。 下一接主库持久归档位置和正常读路径，必须覆盖SQLite直接正文消费者、原索引、备份与重放，并验证多档撤回。实际灾备与原体验边界仍按09。 [证据](evidence/portable-cold-recovery-20261202/README.md)

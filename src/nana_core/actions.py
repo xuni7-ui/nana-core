@@ -346,6 +346,7 @@ class ActionKernel:
                 grant = self._grant_for(action["capability"], action["resource"])
                 from .continuity.hands.port import OwnedApplicationPort
                 from .continuity.hands.browser import OwnedBrowserPort
+                from .continuity.project_work.port import ProjectMaterialPort
 
                 from .execution_context.port import ContextBoundPort
 
@@ -353,7 +354,7 @@ class ActionKernel:
                     self.capability.reserve_context(
                         tx, action, json.loads(self.payload(action, "args_json"))
                     )
-                if type(self.capability) in {OwnedApplicationPort, OwnedBrowserPort}:
+                if type(self.capability) in {OwnedApplicationPort, OwnedBrowserPort, ProjectMaterialPort}:
                     self.capability.preflight(
                         action["capability"], action["resource"], json.loads(self.payload(action, "args_json"))
                     )

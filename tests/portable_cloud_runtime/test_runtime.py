@@ -249,3 +249,45 @@ def test_stopped_rehydrate_command_recovers_a_managed_copy(root, tmp_path):
     with pytest.raises(CoreError, match='COLD_HISTORY_REHYDRATE_TARGET_INVALID'):
         execute(root, options)
     assert not options.review_copy.exists()
+
+
+def test_stopped_detach_moves_only_managed_review_note_bodies(root, tmp_path):
+    from nana_core.continuity import ContinuityStore
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.life.memory_notes import save
+
+    home = tmp_path / 'original'
+    identity = initialize(root, home)['identity_id']
+    archive = tmp_path / 'copies' / 'cold.db'
+    review = tmp_path / 'copies' / 'review.db'
+    body = 'SYNTHETIC retained note for portable detach'
+    options = A(command='detach-cold-copy', home=home, archive=archive, review_copy=review,
+                scope='project-work', entity_id='project-user', privacy='PROJECT')
+    with LifeApplication(home) as app:
+        mid = save(app, text=body, privacy='PROJECT', request_id='cli.detached.note')['memory_id']
+        options.memory_id = [mid]
+        with pytest.raises(CoreError, match='STOP_FOR_COLD_RECOVERY'):
+            execute(root, options)
+    execute(root, A(command='backup', home=home, output=archive, cold=True))
+    execute(root, A(command='backup', home=home, output=review))
+    main = home / 'subject/self.db'
+    options.review_copy = main
+    with pytest.raises(CoreError, match='COLD_HISTORY_REHYDRATE_TARGET_INVALID'):
+        execute(root, options)
+    options.review_copy = review
+    assert execute(root, options) == {
+        'state': 'QUARANTINED_NOTE_DETACHMENT', 'identity_id': identity,
+        'detached_bodies': 1, 'runnable': False,
+    }
+    assert execute(root, options)['detached_bodies'] == 0
+    with ContinuityStore(review, schema_target=13) as copy:
+        assert copy.has_cold_bodies()
+        assert MemoryService(copy).read(mid)['text'] == body
+    with ContinuityStore(main, schema_target=13) as original:
+        assert not original.has_cold_bodies()
+        assert MemoryService(original).read(mid)['text'] == body
+    options.command = 'rehydrate-cold-copy'
+    assert execute(root, options)['restored_bodies'] == 1
+    with ContinuityStore(review, schema_target=13) as copy:
+        assert not copy.has_cold_bodies()
+        assert MemoryService(copy).read(mid)['text'] == body

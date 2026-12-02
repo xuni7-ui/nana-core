@@ -6,11 +6,18 @@ from ..contracts import CoreError
 from pathlib import Path
 import os
 import sqlite3
+import stat
 
 
 PRIVATE_INTENT_JSON_CONTRACT = "CASE WHEN json_valid(CAST(payload AS TEXT)) THEN json_extract(CAST(payload AS TEXT),'$.contract') END"
 PRIVATE_INTENT_JSON_FILTER = PRIVATE_INTENT_JSON_CONTRACT+" IN ('PRIVATE_INTENT_V1','PRIVATE_ACTIVITY_V2','PRIVATE_QUESTION_V3')"
 PRIVATE_TENDENCY_JSON_FILTER = PRIVATE_INTENT_JSON_CONTRACT+"='PRIVATE_TENDENCY_V4'"
+
+COLD_BODY_PREFIX = "storage.cold-body."
+
+
+def has_cold_bodies(db):
+    return db.execute("SELECT 1 FROM core_meta WHERE key GLOB 'storage.cold-body.*' LIMIT 1").fetchone() is not None
 
 
 REBUILDABLE_LOOKUP_INDEXES = {
@@ -139,6 +146,56 @@ class ContinuityStore(Store):
         if guard is not None:
             guard()
 
+    def has_cold_bodies(self):
+        return has_cold_bodies(self.db)
+
+    def cold_body(self, artifact_id):
+        from .cold_history import read_located_body
+
+        return read_located_body(self, artifact_id, withdrawal_fingerprint=self.privacy.applied)
+
+    def artifact(self, artifact_id):
+        try:
+            return super().artifact(artifact_id)
+        except CoreError as exc:
+            if exc.code != 'EVIDENCE_UNAVAILABLE':
+                raise
+            body = self.cold_body(artifact_id)
+            if body is None:
+                raise
+            return body
+
+    def _materialize_cold_bodies(self, destination):
+        if not self.has_cold_bodies():
+            return
+        created = destination.lstat()
+        if not stat.S_ISREG(created.st_mode):
+            raise CoreError('COLD_HISTORY_INTEGRITY')
+        try:
+            db = sqlite3.connect(destination)
+            try:
+                with db:
+                    for key, in self.db.execute("SELECT key FROM core_meta WHERE key GLOB 'storage.cold-body.*'"):
+                        artifact_id = key.removeprefix(COLD_BODY_PREFIX)
+                        body = self.cold_body(artifact_id)
+                        if body is None:
+                            raise CoreError('COLD_HISTORY_INTEGRITY')
+                        changed = db.execute(
+                            "UPDATE artifacts SET payload=? WHERE artifact_id=? AND payload IS NULL AND completeness='COMPLETE'",
+                            (body, artifact_id),
+                        )
+                        if changed.rowcount != 1:
+                            raise CoreError('COLD_HISTORY_INTEGRITY')
+                        db.execute('DELETE FROM core_meta WHERE key=?', (key,))
+            finally:
+                db.close()
+        except (CoreError, sqlite3.Error):
+            # The registered destination stays reserved for retry, but the
+            # incomplete database is never left as a backup or replay result.
+            if destination.exists() and os.path.samestat(created, destination.lstat()):
+                destination.unlink()
+            raise
+
     def backup(self, destination):
         destination = self._private_path(destination)
         self.ensure_privacy_current()
@@ -146,6 +203,7 @@ class ContinuityStore(Store):
             raise CoreError("DESTINATION_EXISTS")
         self.privacy.register_copy(destination)
         super().backup(destination)
+        self._materialize_cold_bodies(destination)
         Path(destination).chmod(0o600)
 
     def replay(self, destination):
@@ -155,6 +213,7 @@ class ContinuityStore(Store):
             raise CoreError("DESTINATION_EXISTS")
         self.privacy.register_copy(destination)
         super().replay(destination)
+        self._materialize_cold_bodies(destination)
         with ContinuityStore(destination, self.clock, schema_target=self.schema_target) as replay:
             from .memory import MemoryService
 
