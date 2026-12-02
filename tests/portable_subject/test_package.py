@@ -164,6 +164,90 @@ def test_portable_import_rejects_a_changed_database_before_publishing(subject, t
     assert not list(tmp_path.glob('.subject-receive-*'))
 
 
+def test_portable_import_does_not_publish_a_bundle_with_invalid_lineage(subject, tmp_path):
+    from hashlib import file_digest
+
+    store, operator = subject
+    populated(store, operator)
+    target, authority = str(uuid4()), PortableTransferAuthority()
+    original = tmp_path / 'subject.zip'
+    SubjectPackageService(store, authority).export(
+        original, destination_id=target, source_commit=BASE, authority=authority
+    )
+    changed = tmp_path / 'wrong-cutoff.zip'
+    with zipfile.ZipFile(original) as existing, zipfile.ZipFile(changed, 'w') as archive:
+        for name in existing.namelist():
+            body = existing.read(name)
+            if name == 'manifest.json':
+                manifest = json.loads(body)
+                manifest['export_event_cutoff'] += 1
+                body = json.dumps(manifest).encode()
+            archive.writestr(name, body)
+    with changed.open('rb') as stream:
+        checksum = file_digest(stream, 'sha256').hexdigest()
+    root = tmp_path / 'receiver'
+    receiver = PortableTransferAuthority(destination_id=target, destination_root=root)
+    with pytest.raises(CoreError, match='PORTABLE_LINEAGE_INVALID'):
+        SubjectPackageService.import_quarantined(
+            changed, root, expected_sha256=checksum, destination_id=target, authority=receiver
+        )
+    assert not root.exists()
+
+
+def test_definitely_oversized_export_does_not_retire_the_source(subject, tmp_path, monkeypatch):
+    from nana_core.continuity import portable
+
+    store, _ = subject
+    authority = PortableTransferAuthority()
+    target = str(uuid4())
+    with store.transaction('synthetic.large_body') as tx:
+        tx.artifact(b'x' * (256 * 1024))
+    monkeypatch.setattr(portable, 'MAX_PACKAGE', 128 * 1024)
+    path = tmp_path / 'too-large.zip'
+    with pytest.raises(CoreError, match='PORTABLE_PACKAGE_SIZE_LIMIT'):
+        SubjectPackageService(store, authority).export(
+            path, destination_id=target, source_commit=BASE, authority=authority
+        )
+    assert not path.exists()
+    assert not store.one('core_meta', 'portable.retired')
+    MemoryService(store).entity('still-writable', 'PERSON')
+
+
+def test_portable_import_can_retry_after_publication_failure(subject, tmp_path, monkeypatch):
+    import os
+
+    store, operator = subject
+    _, memory_id = populated(store, operator)
+    target, authority = str(uuid4()), PortableTransferAuthority()
+    package = SubjectPackageService(store, authority).export(
+        tmp_path / 'subject.zip', destination_id=target, source_commit=BASE, authority=authority
+    )
+    root = tmp_path / 'receiver'
+    receiver = PortableTransferAuthority(destination_id=target, destination_root=root)
+    link = os.link
+
+    def fail_database_link(source, target):
+        if target == root / 'self.db':
+            assert (root / 'self.db.privacy.json').is_file()
+            raise OSError('SYNTHETIC interrupted publication')
+        return link(source, target)
+
+    def import_package():
+        return SubjectPackageService.import_quarantined(
+            package['path'], root, expected_sha256=package['sha256'], destination_id=target, authority=receiver
+        )
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'link', fail_database_link)
+        with pytest.raises(OSError, match='SYNTHETIC interrupted publication'):
+            import_package()
+    assert not root.exists()
+    with ContinuityStore(import_package(), store.clock, schema_target=10) as restored:
+        assert restored.identity == store.identity
+        assert restored.one('core_meta', 'recovery_quarantine')['value_json'] == 'true'
+        assert MemoryService(restored).read(memory_id)['text'] == 'A fictional ongoing project and promise'
+
+
 def test_destination_binding_and_old_grants_do_not_migrate_as_authority(subject,tmp_path):
     from nana_core.actions import ActionKernel
     from nana_core.contracts import GrantSpec

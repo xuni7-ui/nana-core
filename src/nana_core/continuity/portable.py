@@ -192,6 +192,11 @@ class SubjectPackageService:
         if path.exists() or path.is_symlink():raise CoreError('DESTINATION_EXISTS')
         if type(pending_effects) is not bool:raise CoreError('PORTABLE_TRANSFER_SPEC_INVALID')
         self._offline(pending_effects=pending_effects);s.ensure_privacy_current()
+        # Every remaining body must fit in the uncompressed database member.
+        # Reject a known-impossible package before fencing the original owner.
+        body_bytes = s.db.execute('SELECT coalesce(sum(length(payload)), 0) FROM artifacts').fetchone()[0]
+        if body_bytes >= MAX_PACKAGE:
+            raise CoreError('PORTABLE_PACKAGE_SIZE_LIMIT')
         old=s.one('core_meta','portable.retired')
         if old:
             transfer=json.loads(old['value_json'])
@@ -284,32 +289,31 @@ class SubjectPackageService:
             privacy = json.loads(raw_privacy, object_pairs_hook=_json_object)
             if not isinstance(privacy, dict) or set(privacy) != {'schema_version', 'identity_id', 'intents'} or privacy['identity_id'] != m.identity_id:
                 raise CoreError('PORTABLE_PRIVACY_INVALID')
-            # Publish the verified staged member without reopening the ZIP.
             staged.chmod(0o600)
+            _qualify_import(staged, m, privacy, expected_sha256)
+            staged_anchor = staged.with_suffix('.db.privacy.json')
+            destination_anchor = dbpath.with_suffix('.db.privacy.json')
+            _atomic(staged_anchor, {**privacy, 'backups': [str(dbpath.resolve())]})
+
+            # Publish the verified pair without reopening the ZIP. Put its
+            # withdrawal anchor in place before exposing the database.
             root.mkdir(mode=0o700)
-            os.link(staged, dbpath)
-        _atomic(Path(str(dbpath)+'.privacy.json'),{**privacy,'backups':[str(dbpath.resolve())]})
-        db=sqlite3.connect(dbpath,isolation_level=None)
-        try:
-            db.execute('PRAGMA trusted_schema=OFF')
-            if db.execute('PRAGMA user_version').fetchone()[0]!=m.source_schema or _schema_digest(db)!=m.schema_digest or db.execute('PRAGMA quick_check').fetchone()[0]!='ok' or db.execute('PRAGMA foreign_key_check').fetchone():
-                raise CoreError('PORTABLE_DATABASE_INVALID')
-            identity=db.execute('SELECT identity_id,revision FROM identities').fetchone()
-            if identity!=(m.identity_id,m.identity_revision):raise CoreError('PORTABLE_IDENTITY_MISMATCH')
-            retired=db.execute("SELECT value_json FROM core_meta WHERE key='portable.retired'").fetchone()
-            if (not retired or json.loads(retired[0])['transfer_id']!=m.transfer_id
-                    or json.loads(retired[0])['destination_id']!=m.destination_id
-                    or json.loads(retired[0]).get('pending_effects',False)!=m.pending_effects
-                    or db.execute('SELECT max(seq) FROM events').fetchone()[0]!=m.export_event_cutoff):
-                raise CoreError('PORTABLE_LINEAGE_INVALID')
-            db.execute('BEGIN IMMEDIATE')
-            db.execute("DELETE FROM core_meta WHERE key='portable.retired'")
-            db.execute("INSERT OR REPLACE INTO core_meta VALUES('portable.received',?)",(canonical({'state':'QUARANTINED','transfer_id':m.transfer_id,'destination_id':m.destination_id,'package_sha256':expected_sha256,'pending_effects':m.pending_effects}),))
-            db.execute('COMMIT')
-        finally:db.close()
-        # Opening applies opaque deletion intents and verifies sidecar semantics.
-        with ContinuityStore(dbpath,schema_target=m.source_schema) as store:
-            store.ensure_privacy_current()
+            published = []
+            try:
+                for source, target in ((staged_anchor, destination_anchor), (staged, dbpath)):
+                    os.link(source, target)
+                    published.append(target)
+                for directory in (root, root.parent):
+                    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+            except OSError:
+                for target in reversed(published):
+                    target.unlink()
+                root.rmdir()
+                raise
         return dbpath
 
     def activate(self,*,transfer_id,destination_id,authority):
@@ -338,3 +342,38 @@ class SubjectPackageService:
                 tx.put('core_meta',{'key':'portable.received','value_json':canonical({**received,'state':'ACTIVE'})})
         finally:del s._portable_activation_guard
         return s.identity['identity_id']
+
+
+def _qualify_import(staged, manifest, privacy, package_sha256):
+    db = sqlite3.connect(staged, isolation_level=None)
+    try:
+        db.execute('PRAGMA trusted_schema=OFF')
+        if (db.execute('PRAGMA user_version').fetchone()[0] != manifest.source_schema
+                or _schema_digest(db) != manifest.schema_digest
+                or db.execute('PRAGMA quick_check').fetchone()[0] != 'ok'
+                or db.execute('PRAGMA foreign_key_check').fetchone()):
+            raise CoreError('PORTABLE_DATABASE_INVALID')
+        identity = db.execute('SELECT identity_id,revision FROM identities').fetchone()
+        if identity != (manifest.identity_id, manifest.identity_revision):
+            raise CoreError('PORTABLE_IDENTITY_MISMATCH')
+        quarantine = db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
+        retired = db.execute("SELECT value_json FROM core_meta WHERE key='portable.retired'").fetchone()
+        transfer = json.loads(retired[0]) if retired else {}
+        if (quarantine != ('true',) or not isinstance(transfer, dict) or transfer.get('transfer_id') != manifest.transfer_id
+                or transfer.get('destination_id') != manifest.destination_id
+                or transfer.get('pending_effects', False) != manifest.pending_effects
+                or db.execute('SELECT max(seq) FROM events').fetchone()[0] != manifest.export_event_cutoff):
+            raise CoreError('PORTABLE_LINEAGE_INVALID')
+        received = {'state': 'QUARANTINED', 'transfer_id': manifest.transfer_id,
+                    'destination_id': manifest.destination_id, 'package_sha256': package_sha256,
+                    'pending_effects': manifest.pending_effects}
+        db.execute('BEGIN IMMEDIATE')
+        db.execute("DELETE FROM core_meta WHERE key='portable.retired'")
+        db.execute("INSERT OR REPLACE INTO core_meta VALUES('portable.received',?)", (canonical(received),))
+        db.execute('COMMIT')
+    finally:
+        db.close()
+    # Apply deletion intents using the original store and journal before exposure.
+    _atomic(staged.with_suffix('.db.privacy.json'), {**privacy, 'backups': [str(staged.resolve())]})
+    with ContinuityStore(staged, schema_target=manifest.source_schema) as store:
+        store.ensure_privacy_current()
