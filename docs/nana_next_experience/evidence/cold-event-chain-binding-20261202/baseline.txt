@@ -1,0 +1,16 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+___ test_cold_sealing_requires_the_original_immutable_event_chain[truncate] ____
+tests/person_self/test_cold_history.py:293: in test_cold_sealing_requires_the_original_immutable_event_chain
+    with pytest.raises(CoreError, match='COLD_HISTORY_EVENT_SOURCE_MISMATCH'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE CoreError
+____ test_cold_sealing_requires_the_original_immutable_event_chain[rewrite] ____
+tests/person_self/test_cold_history.py:293: in test_cold_sealing_requires_the_original_immutable_event_chain
+    with pytest.raises(CoreError, match='COLD_HISTORY_EVENT_SOURCE_MISMATCH'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE CoreError
+=========================== short test summary info ============================
+FAILED tests/person_self/test_cold_history.py::test_cold_sealing_requires_the_original_immutable_event_chain[truncate]
+FAILED tests/person_self/test_cold_history.py::test_cold_sealing_requires_the_original_immutable_event_chain[rewrite]
+2 failed, 18 deselected in 0.44s

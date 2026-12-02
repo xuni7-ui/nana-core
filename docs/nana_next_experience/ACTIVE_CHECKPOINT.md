@@ -1,3 +1,7 @@
+## 当前 冷档案保留完整原事件链 revision412
+
+冷档案封存逐条核对原事件链，末事件相同仍能拒绝中间丢失或改写。31项分组通过。 下一物理迁出的关键缺口是原有正文读路径及重放、备份、迁移对归档位置的统一处理。真实签发仍按各自边界。 [证据](evidence/cold-event-chain-binding-20261202/README.md)
+
 ## 当前 主库停机空页回收 revision411
 
 原停机维护可回收SQLite空页。合成主库实际回收2 MiB，事件、正文摘要和撤回锚逐项保持。33项通过，固定7c0758f6候选bootstrap及CLI通过。 下一继续封存前的原事件链完整性、活跃正文归档位置和跨副本恢复。 [证据](evidence/stopped-storage-compaction-20261202/README.md)
