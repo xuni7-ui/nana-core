@@ -1,0 +1,15 @@
+{
+  "id": "/?source=live",
+  "name": "Nana Space",
+  "short_name": "Nana Space",
+  "lang": "zh-CN",
+  "start_url": "/index.html?source=live#home",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#121322",
+  "theme_color": "#121322",
+  "icons": [
+    { "src": "/icons/nana-space-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/nana-space-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
