@@ -107,6 +107,19 @@ const hostControlLabels = {
 };
 type HostControl = keyof typeof hostControlLabels;
 type HostRecovery = {id: string; operation: HostControl; checking: boolean; error?: string};
+type RuntimeRestart = {revision:number; ownerEpoch:number; run:string};
+type RuntimeBudgetAttempt = RuntimeRestart & {id:string; providerId:string; profileRevision:number};
+function runtimeRestartFromReceipt(response: Envelope, attempt?: RuntimeBudgetAttempt): RuntimeRestart | undefined {
+  if(!attempt || response.owner_epoch!==attempt.ownerEpoch || response.run_generation!==attempt.run)return;
+  const receipt=object(response.data);
+  if(receipt.receipt_id!==attempt.id || receipt.operation!=="PROVIDER_RUNTIME_CONFIGURATION" ||
+    receipt.state!=="VERIFIED" || receipt.dispatch_happened!==true)return;
+  const result=object(receipt.result ?? {});
+  if(result.provider_profile_id===attempt.providerId && result.profile_revision===attempt.profileRevision &&
+    result.configuration_revision===attempt.revision && result.restart_required===true && result.runtime_applied===false){
+    return {revision:attempt.revision,ownerEpoch:attempt.ownerEpoch,run:attempt.run};
+  }
+}
 const v3Descriptions: Partial<Record<Destination, string>> = {
   memories: "那些被记住的片刻，每一条都值得有来处。",
   models: "认知资源可以更换，主体身份与经历保持连续。",
@@ -251,6 +264,8 @@ export function LiveSpace() {
   const [sharedSnapshot, setSharedSnapshot] = useState<unknown>(null);
   const [credentialStatus, setCredentialStatus] = useState<unknown>(null);
   const [providerRuntime, setProviderRuntime] = useState<unknown>(null);
+  const [runtimeRestart, setRuntimeRestart] = useState<RuntimeRestart>();
+  const runtimeBudgetAttempt = useRef<RuntimeBudgetAttempt | undefined>(undefined);
   const runtimeBudgetPending = useRef<number | null>(null);
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
   const modelSetupPending = useRef<number | null>(null);
@@ -379,6 +394,8 @@ export function LiveSpace() {
     if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)){
       clearModelSetup();
       setHostRecovery([]);
+      setRuntimeRestart(undefined);
+      runtimeBudgetAttempt.current=undefined;
     }
   }, [clearQueuedInputs,clearModelSetup]);
   const accept = useCallback((b: Envelope) => {
@@ -1482,14 +1499,21 @@ export function LiveSpace() {
     const version=sessionVersion.current;
     if (busy || writePending.current || runtimeBudgetPending.current===version) throw new V2Error("REQUEST_BUSY");
     runtimeBudgetPending.current=version;setBusy(true);
+    setRuntimeRestart(undefined);
+    runtimeBudgetAttempt.current=undefined;
     const id=crypto.randomUUID();
     try {
       const b=await fresh();
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+      runtimeBudgetAttempt.current={id,revision:input.configuration_revision+1,ownerEpoch:b.owner_epoch,run:b.run_generation,
+        providerId:input.provider_profile_id,profileRevision:input.profile_revision};
       const response=await client.current.write("providers.runtime",{...writeBase(b,id),...input});
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
-      const result=object(response.data);setReceipt(result);
+      const result=object(response.data);
+      if(result.receipt_id!==id)throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      setReceipt(result);
       if(result.state!=="VERIFIED")throw new V2Error(typeof result.error==="string"?result.error:"UNKNOWN_VERIFY_ONLY");
+      setRuntimeRestart(runtimeRestartFromReceipt(response,runtimeBudgetAttempt.current));
       setNotice("运行预算、连接与后台模型设置已保存。请明确重启以应用；重启前仍使用原设置，尚未因保存调用模型。");
       await refresh();
     } catch(error) {
@@ -1510,7 +1534,11 @@ export function LiveSpace() {
     try {
       const r = await client.current.receipt(id);
       if (version === sessionVersion.current) {
-        setReceipt(object(r.data));
+        const verified=object(r.data);
+        if(verified.receipt_id!==id)throw new V2Error("RESULT_UNVERIFIED");
+        setReceipt(current=>current?.receipt_id===id ? verified : current);
+        const restart=runtimeRestartFromReceipt(r,runtimeBudgetAttempt.current);
+        if(restart)setRuntimeRestart(restart);
         await refresh();
       }
     } catch (e) {
@@ -1536,6 +1564,8 @@ export function LiveSpace() {
     setRememberConnection(false);
     setReceipt(null);
     setHostRecovery([]);
+    setRuntimeRestart(undefined);
+    runtimeBudgetAttempt.current=undefined;
     setBackupStatus(null);
     setBiliSnapshot(null);
     setSharedSnapshot(null);
@@ -1627,12 +1657,14 @@ export function LiveSpace() {
   const rawReadiness = providerData.readiness;
   const providerReadyCode = rawReadiness && typeof rawReadiness === "object" && !Array.isArray(rawReadiness) && typeof object(rawReadiness).state === "string" ? String(object(rawReadiness).state) : undefined;
   const runtimeSettings=providerRuntime ? object(providerRuntime) : undefined;
+  const restartForBudget=runtimeRestart && runtimeSettings?.can_configure===true && runtimeSettings.configuration_revision===runtimeRestart.revision &&
+    bootstrap?.owner_epoch===runtimeRestart.ownerEpoch && bootstrap.run_generation===runtimeRestart.run;
   const setupProviderId=modelSetupProgress.current?.pid;
   const canRequestSetupAccess=admin && healthy && modelSetupHostBlocked &&
     bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings?.can_configure===true &&
     setupProviderId && Array.isArray(runtimeSettings.profiles) &&
     runtimeSettings.profiles.some(profile=>profile?.provider_profile_id===setupProviderId);
-  const focusModelSection = (id: string) => requestAnimationFrame(() => {
+  const focusSection = (id: string) => requestAnimationFrame(() => {
     const section=document.getElementById(id);
     section?.focus({preventScroll:true});
     section?.scrollIntoView({block:"start"});
@@ -1696,7 +1728,7 @@ export function LiveSpace() {
     </div>
   ));
   const controls = (
-    <div className="v3-actions">
+    <div className="v3-actions" id={page==="runtime" ? "runtime-host-controls" : undefined} tabIndex={page==="runtime" ? -1 : undefined}>
       {(Object.keys(hostControlLabels) as HostControl[]).map((op) => (
         <button
           key={op}
@@ -2126,12 +2158,14 @@ export function LiveSpace() {
                 onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}
                 onRequestHostAccess={canRequestSetupAccess && setupProviderId ? () => {
                   setRuntimeSetupTarget(previous=>({id:setupProviderId,visit:(previous?.visit ?? 0)+1}));
-                  focusModelSection("provider-runtime-settings");
+                  focusSection("provider-runtime-settings");
                 } : undefined}/>
                 {admin && bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings &&
                   <ProviderRuntimeSettings key={JSON.stringify([runtimeSettings.configuration_revision,runtimeSettings.profiles,runtimeSetupTarget?.visit])}
                     data={runtimeSettings} preferredProviderId={runtimeSetupTarget?.id}
-                    onBackToSetup={runtimeSetupTarget ? () => focusModelSection("model-setup") : undefined}
+                    onBackToSetup={runtimeSetupTarget ? () => focusSection("model-setup") : undefined}
+                    restartRevision={restartForBudget ? runtimeRestart.revision : undefined}
+                    onReviewRestart={() => {go("runtime");focusSection("runtime-host-controls");}}
                     disabled={busy || !healthy} onSave={saveProviderRuntime}/>}
                 <ModelCenter
                 key={`${bootstrap?.run_generation || "offline"}:${privacy.current}:${healthy}`}

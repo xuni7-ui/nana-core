@@ -2145,7 +2145,9 @@ for(const variant of ['VERIFIED','UNKNOWN','REJECTED','PROFILE_CHANGED','ANTHROP
   const outcome=variant==='ANTHROPIC'?'VERIFIED':variant;
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,provider_runtime_configuration:true};
-  let configRevision=3,day=6,posts=0,receiptReads=0,requestId='',profileRevision=1,background=false;
+  let configRevision=3,day=6,posts=0,receiptReads=0,requestId='',profileRevision=1,background=false,settled=false;
+  const verifiedBudget=()=>({configuration_revision:configRevision,provider_profile_id:'provider-a',profile_revision:1,
+    runtime_applied:false,restart_required:true,network_calls:0});
   const runtime=()=>({configuration_revision:configRevision,can_configure:true,background_cognition_enabled:background,provider_hosts:[],remote_privacy:['PUBLIC','PROJECT'],
     limits:{calls_per_day:day,calls_per_hour:4,per_provider_calls_per_day:6,per_call_reserved_cost_micro:500,total_calls:20,total_reserved_cost_micro:10000},
     output_tokens:1024,context_tokens:8192,profiles:[{provider_profile_id:'provider-a',profile_revision:profileRevision,
@@ -2159,12 +2161,13 @@ for(const variant of ['VERIFIED','UNKNOWN','REJECTED','PROFILE_CHANGED','ANTHROP
     expect(JSON.stringify(body)).not.toMatch(/api_key|credential|secret|password/);
     if(outcome!=='REJECTED'){configRevision++;day=7;background=true;state.revision++;}
     if(outcome==='UNKNOWN')return route.abort('failed');
-    return route.fulfill({status:200,json:envelope(state,{receipt_id:requestId,state:outcome,
+    return route.fulfill({status:200,json:envelope(state,{receipt_id:requestId,state:outcome,operation:'PROVIDER_RUNTIME_CONFIGURATION',
       dispatch_happened:outcome==='VERIFIED',...(outcome==='REJECTED'?{error:'LIFE_CONFIG_REVISION_CONFLICT'}:
-      {result:{configuration_revision:configRevision,runtime_applied:false,restart_required:true,network_calls:0}})})});
+      {result:verifiedBudget()})})});
   });
   await page.route(`**${API}receipts/*`,route=>{
-    receiptReads++;return route.fulfill({status:200,json:envelope(state,{receipt_id:requestId,state:'UNKNOWN',dispatch_happened:'UNKNOWN'})});
+    receiptReads++;return route.fulfill({status:200,json:envelope(state,{receipt_id:requestId,operation:'PROVIDER_RUNTIME_CONFIGURATION',
+      state:settled?'VERIFIED':'UNKNOWN',dispatch_happened:true,...(settled?{result:verifiedBudget()}:{})})});
   });
   await open(page,'models');
   const panel=page.getByLabel('模型运行预算',{exact:true});
@@ -2186,11 +2189,17 @@ for(const variant of ['VERIFIED','UNKNOWN','REJECTED','PROFILE_CHANGED','ANTHROP
     await noHorizontalOverflow(page);return;
   }
   await save.click();
+  const reviewRestart=panel.getByRole('button',{name:'前往宿主管理',exact:true});
   if(outcome==='VERIFIED'){
     await expect(page.getByText('最近操作 · 已完成',{exact:true})).toBeVisible();
     await expect(panel.getByRole('checkbox',{name:'后台按需使用模型',exact:true})).toBeChecked();
     await expect(page.getByText('运行预算、连接与后台模型设置已保存。请明确重启以应用；重启前仍使用原设置，尚未因保存调用模型。',{exact:true})).toBeVisible();
     await expect(panel.getByRole('checkbox',{name:/我允许向/})).not.toBeChecked();
+    await expect(reviewRestart).toBeEnabled();
+    await expect(panel).toContainText('已保存预算版本 4，等待宿主重启。');
+    configRevision++;
+    await page.getByRole('button',{name:'刷新真实状态',exact:true}).click();
+    await expect(reviewRestart).toHaveCount(0);
   }else if(outcome==='UNKNOWN'){
     await expect(page.getByText('最近操作 · 待确认',{exact:true})).toBeVisible();
     await page.getByText('最近操作 · 待确认',{exact:true}).click();
@@ -2198,9 +2207,15 @@ for(const variant of ['VERIFIED','UNKNOWN','REJECTED','PROFILE_CHANGED','ANTHROP
     await expect.poll(()=>receiptReads).toBe(1);
     await expect(page.getByText('最近操作 · 待确认',{exact:true})).toBeVisible();
     await expect(page.getByText(/运行预算、连接与后台模型设置已保存/)).toHaveCount(0);
+    await expect(reviewRestart).toHaveCount(0);
+    settled=true;
+    await page.getByRole('button',{name:'核验当前回执',exact:true}).click();
+    await expect.poll(()=>receiptReads).toBe(2);
+    await expect(reviewRestart).toBeEnabled();
   }else{
     await expect(page.getByText('最近操作 · 未执行',{exact:true})).toBeVisible();expect(configRevision).toBe(3);
   }
+  if(outcome!=='UNKNOWN')await expect(reviewRestart).toHaveCount(0);
   expect(posts).toBe(1);
   expect(state.requests.some(r=>['messages','host/operations','host/confirmations','providers/models','providers/credential'].includes(r.path))).toBe(false);
   await noHorizontalOverflow(page);
