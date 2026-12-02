@@ -42,6 +42,23 @@ for step in $(seq 1 30); do
   sleep 1
 done
 curl --silent --fail --max-time 2 --cacert "$work/ca.crt" https://127.0.0.1:18445/manifest.webmanifest > /dev/null
+test_status=0
 xcodebuild -project NanaSpace.xcodeproj -scheme NanaSpace -configuration Debug \
   -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/nana-sim" \
-  -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/nana-ios-ui.xcresult" test
+  -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/nana-ios-ui.xcresult" test || test_status=$?
+
+# Verify the original ledger independently of WebKit's accessibility tree.
+"$work/venv/bin/python" - "$work/state/operations.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+rows = json.loads(path.read_text())["receipts"].values() if path.is_file() else []
+operations = [(row["receipt"]["operation"], row["receipt"]["state"],
+               row["receipt"]["dispatch_happened"]) for row in rows]
+print(f"Fixture operation ledger: {operations}")
+if operations != [("RESTART", "VERIFIED", True)]:
+    raise SystemExit("Expected one verified restart from the simulator")
+PY
+exit "$test_status"

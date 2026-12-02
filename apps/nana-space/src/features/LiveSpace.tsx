@@ -2785,7 +2785,7 @@ export function LiveSpace() {
             )}
             {receipt && page !== "chat" && (
               <details className="live-receipt v3-technical">
-                <summary>最近操作 · {({VERIFIED:"已完成", UNKNOWN:"待确认", REJECTED:"未执行", FAILED:"执行失败", REVOKED:"已撤回", REQUESTED:"处理中"} as Record<string,string>)[String(receipt.state)] || "查看详情"}</summary>
+                <summary>{`最近操作 · ${({VERIFIED:"已完成", UNKNOWN:"待确认", REJECTED:"未执行", FAILED:"执行失败", REVOKED:"已撤回", REQUESTED:"处理中"} as Record<string,string>)[String(receipt.state)] || "查看详情"}`}</summary>
                 <button
                   className="button"
                   disabled={busy}
