@@ -17,8 +17,8 @@ import stat
 from ..actions import OperatorAuthority
 from ..contracts import CoreError
 from ..storage import digest
-from .privacy import _atomic, _json_object
-from .store import REBUILDABLE_LOOKUP_INDEXES
+from .privacy import _atomic, _json_object, _load
+from .store import ContinuityStore, REBUILDABLE_LOOKUP_INDEXES
 
 
 def _signature(path):
@@ -102,6 +102,22 @@ def _check_event_chain(snapshot, live):
             raise CoreError('COLD_HISTORY_EVENT_SOURCE_MISMATCH')
 
 
+def _has_registered_withdrawal_suffix(db, cutoff, intents):
+    intent_ids = {intent['intent_id'] for intent in intents}
+    present = False
+    for kind, body in db.execute('SELECT kind,data_json FROM events WHERE seq>? ORDER BY seq', (cutoff,)):
+        if kind != 'privacy.erased':
+            return False
+        try:
+            intent_id = json.loads(body)['data']['intent_id']
+            if intent_id not in intent_ids:
+                return False
+        except (KeyError, TypeError, ValueError):
+            return False
+        present = True
+    return present
+
+
 class ColdHistoryService:
     """Host maintenance adapter, not a second MemoryService or runtime owner."""
     def __init__(self,store,authority):
@@ -182,6 +198,9 @@ class ColdHistoryService:
         return {'path':str(path),**seal}
 
     def open(self,path,*,scopes,privacy_classes,entity_ids):
+        return self._open(path, scopes, privacy_classes, entity_ids, recover_after_withdrawal=False)
+
+    def _open(self, path, scopes, privacy_classes, entity_ids, *, recover_after_withdrawal):
         self.store.ensure_privacy_current()
         path=self.store._private_path(Path(path).absolute())
         seal_path=Path(str(path)+'.cold.json');_signature(seal_path)
@@ -189,19 +208,29 @@ class ColdHistoryService:
         if len(raw)>16384:raise CoreError('COLD_HISTORY_SEAL_INVALID')
         try:seal=json.loads(raw,object_pairs_hook=_json_object)
         except ValueError:raise CoreError('COLD_HISTORY_SEAL_INVALID') from None
-        if (seal.get('format')!='MANAGED_COLD_HISTORY_V1' or seal.get('identity_id')!=self.store.identity['identity_id']
+        if (not isinstance(seal, dict) or seal.get('format')!='MANAGED_COLD_HISTORY_V1' or seal.get('identity_id')!=self.store.identity['identity_id']
+                or type(seal.get('cutoff')) is not int or seal['cutoff'] < 1
                 or seal.get('schema')!=self.store.schema_target or seal.get('main_history_evicted') is not False):
             raise CoreError('COLD_HISTORY_SEAL_INVALID')
-        if str(path.resolve()) not in self.store.privacy.read()['backups']:raise CoreError('COLD_HISTORY_NOT_MANAGED')
+        journal = self.store.privacy.read()
+        if str(path.resolve()) not in journal['backups']:raise CoreError('COLD_HISTORY_NOT_MANAGED')
         before=_signature(path)
-        if _file_digest(path)!=seal.get('sha256') or _signature(path)!=before:
+        changed = _file_digest(path) != seal.get('sha256')
+        if _signature(path) != before or (changed and not recover_after_withdrawal):
             raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
         _require_checkpointed(path)
         db=sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True)
         try:
             identity=db.execute('SELECT identity_id FROM identities').fetchone()
-            last=db.execute('SELECT seq,event_id,data_json FROM events ORDER BY seq DESC LIMIT 1').fetchone()
-            live=self.store.event(last[1]) if last else None
+            if changed:
+                # Only exact per-memory recovery is allowed. The archive's
+                # original whole-file seal remains invalid after withdrawal.
+                if not _has_registered_withdrawal_suffix(db, seal['cutoff'], journal['intents']):
+                    raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
+                last = db.execute('SELECT seq,event_id,data_json FROM events WHERE seq=?', (seal['cutoff'],)).fetchone()
+            else:
+                last = db.execute('SELECT seq,event_id,data_json FROM events ORDER BY seq DESC LIMIT 1').fetchone()
+            live = self.store.event(last[1]) if last else None
             quarantine=db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
             if (not identity or identity[0]!=seal['identity_id'] or not last or not live
                     or last[0]!=seal.get('cutoff') or last[1]!=seal.get('last_event_id')
@@ -212,6 +241,103 @@ class ColdHistoryService:
         _require_checkpointed(path)
         if _signature(path)!=before:raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
         return ColdHistoryView(self.store,path,seal,before,tuple(scopes),tuple(privacy_classes),tuple(entity_ids))
+
+    def rehydrate(self, archive, target, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
+        """Restore exact missing bodies into an already managed quarantine copy."""
+        if authority is not self.authority:
+            raise CoreError('UNAUTHENTICATED_OPERATOR')
+        guard = self._owner()
+        if not 1 <= len(memory_ids) <= 64:
+            raise CoreError('COLD_HISTORY_REHYDRATE_BATCH_INVALID')
+        if (not isinstance(target, ContinuityStore) or target.db.in_transaction
+                or getattr(target, '_runtime_guard', None)
+                or target.schema_target != self.store.schema_target
+                or target.identity['identity_id'] != self.store.identity['identity_id']
+                or target.privacy.path.resolve() != self.store.privacy.path.resolve()
+                or target.path.samefile(self.store.path)):
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        quarantine = target.one('core_meta', 'recovery_quarantine')
+        if not quarantine or quarantine['value_json'] != 'true':
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+
+        view = self._open(archive, scopes, privacy_classes, entity_ids, recover_after_withdrawal=True)
+        if target.path.samefile(view.path):
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        verified = [view.memory(memory_id) for memory_id in dict.fromkeys(memory_ids)]
+        with self.store.privacy._locked():
+            # A newly recorded withdrawal must win even between archive read and
+            # copy update. The normal source guard already ran during readback.
+            if str(target.path.resolve()) not in self.store.privacy.read()['backups']:
+                raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+            self.store.privacy.ensure_current()
+            target.privacy.ensure_current()
+            target.db.execute('BEGIN IMMEDIATE')
+            try:
+                count = 0
+                for row in verified:
+                    count += self._rehydrate_body(target, row)
+                if guard:
+                    guard()
+                target.db.execute('COMMIT')
+            except BaseException:
+                target.db.execute('ROLLBACK')
+                raise
+        return count
+
+    def rehydrate_copy(self, archive, destination, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
+        """Open an existing managed review file through the original writer lock."""
+        if authority is not self.authority:
+            raise CoreError('UNAUTHENTICATED_OPERATOR')
+        self._owner()
+        path = Path(destination).absolute()
+        archive_path = Path(archive)
+        if (path.is_symlink() or not path.is_file() or path.samefile(self.store.path)
+                or (archive_path.is_file() and path.samefile(archive_path))
+                or str(path.resolve()) not in self.store.privacy.read()['backups']):
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        path = self.store._private_path(path)
+        _signature(path)
+        anchor = _load(Path(str(path) + '.privacy.json'))
+        if anchor != {'anchor_path': str(self.store.privacy.path.resolve())}:
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        # Review copies are mutable. Read their SQLite state, including WAL,
+        # before acquiring the existing exclusive Store lock for recovery.
+        db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
+        try:
+            quarantine = db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
+            if quarantine != ('true',):
+                raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        finally:
+            db.close()
+        with ContinuityStore(path, self.store.clock, schema_target=self.store.schema_target) as target:
+            return self.rehydrate(archive, target, memory_ids, scopes=scopes, privacy_classes=privacy_classes,
+                                  entity_ids=entity_ids, authority=authority)
+
+    def _rehydrate_body(self, target, verified):
+        memory_id = verified['memory_id']
+        current = self.store.one('memories', memory_id)
+        copied = target.one('memories', memory_id)
+        if (not current or not copied or any(current[key] != verified[key] for key in current)
+                or not _same_body_binding(copied, current)):
+            raise CoreError('COLD_HISTORY_SOURCE_CHANGED')
+        evidence_id, event_id = current['source_evidence_id'], current['event_id']
+        evidence = self.store.one('continuity_evidence', evidence_id)
+        if (not evidence or evidence['state'] != 'AVAILABLE' or target.one('continuity_evidence', evidence_id) != evidence
+                or target.event(event_id) != self.store.event(event_id)):
+            raise CoreError('COLD_HISTORY_SOURCE_CHANGED')
+        artifact_id = current['payload_artifact_id']
+        body = verified['text'].encode()
+        checksum = digest(body)
+        header = target.db.execute('SELECT sha256,completeness,payload FROM artifacts WHERE artifact_id=?',
+                                   (artifact_id,)).fetchone()
+        if not header or (header['sha256'], header['completeness']) != (checksum, 'COMPLETE'):
+            raise CoreError('COLD_HISTORY_INTEGRITY')
+        if header['payload'] is not None:
+            if header['payload'] != body:
+                raise CoreError('COLD_HISTORY_INTEGRITY')
+            return 0
+        target.db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (body, artifact_id))
+        return 1
 
 
 class ColdHistoryView:

@@ -20,7 +20,7 @@ from ..host_requirements import sqlite_runtime_report, unix_socket_path, python_
 from ..continuity import ContinuityStore
 from ..continuity.provider_config import ProviderConfigService, ProviderConfigurationAuthority
 from ..continuity.project_work.service import material_for
-from ..continuity.portable import verify_package
+from ..continuity.portable import inspect_package
 from ..presence.cli import status
 from .config import LifeConfig, load_config, write_config
 from .application import LifeApplication
@@ -296,7 +296,7 @@ def execute(root, a):
         if ready["state"] != "PREFLIGHT_PASS":
             raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
         # Verify before creating destination; never guess init on a missing home.
-        m, _ = verify_package(a.package, expected_sha256=a.sha256)
+        m = inspect_package(a.package, expected_sha256=a.sha256)
         if m.source_schema != 13:
             raise CoreError("PORTABLE_RUNTIME_SCHEMA_MISMATCH")
         result = receive(a.package, home, sha256=a.sha256, destination_id=a.destination_id, config=configuration(root))
@@ -417,6 +417,23 @@ def execute(root, a):
         with ContinuityStore(database, schema_target=13) as store:
             reserve = max(config.min_free_disk_mb, config.state_disk_reserve_mb) * MB
             return compact_offline(store, reserve_bytes=reserve)
+    if name == "rehydrate-cold-copy":
+        from ..actions import OperatorAuthority
+        from ..continuity.cold_history import ColdHistoryService
+
+        database = private_path(home / "subject") / "self.db"
+        if not database.is_file():
+            raise CoreError("EXISTING_SUBJECT_REQUIRED_NO_AUTO_INIT")
+        if owner_alive(status(database)):
+            raise CoreError("STOP_FOR_COLD_RECOVERY")
+        with ContinuityStore(database, schema_target=13) as store:
+            authority = OperatorAuthority()
+            restored = ColdHistoryService(store, authority).rehydrate_copy(
+                a.archive, a.review_copy, a.memory_id, scopes=(a.scope,),
+                privacy_classes=(a.privacy,), entity_ids=(a.entity_id,), authority=authority,
+            )
+            return {"state": "QUARANTINED_BODY_RECOVERY", "identity_id": store.identity["identity_id"],
+                    "restored_bodies": restored, "runnable": False}
     if name == "backup":
         if owner_alive(status(home / "subject/self.db")):
             raise CoreError("STOP_FOR_PORTABLE_BACKUP")
@@ -459,6 +476,7 @@ def main(root=None):
         "chat",
         "backup",
         "compact-storage",
+        "rehydrate-cold-copy",
         "export",
         "pause",
         "resume",
@@ -493,6 +511,13 @@ def main(root=None):
             s.add_argument("--output", type=Path, required=True)
         if name=="backup":
             s.add_argument("--cold",action="store_true",help="compact a managed quarantined history copy; never evict or activate the original Subject")
+        if name == "rehydrate-cold-copy":
+            s.add_argument("--archive", type=Path, required=True)
+            s.add_argument("--review-copy", type=Path, required=True)
+            s.add_argument("--memory-id", action="append", required=True)
+            s.add_argument("--scope", required=True)
+            s.add_argument("--entity-id", required=True)
+            s.add_argument("--privacy", choices=("PUBLIC", "PROJECT", "PERSONAL", "SECRET"), required=True)
         if name in {"export", "restore"}:
             s.add_argument("--destination-id", required=True)
             if name == "export":
