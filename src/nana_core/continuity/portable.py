@@ -191,6 +191,9 @@ class SubjectPackageService:
         except (ValueError,TypeError):raise CoreError('PORTABLE_TRANSFER_SPEC_INVALID') from None
         if path.exists() or path.is_symlink():raise CoreError('DESTINATION_EXISTS')
         if type(pending_effects) is not bool:raise CoreError('PORTABLE_TRANSFER_SPEC_INVALID')
+        source_mode = s.one('core_meta', 'recovery_quarantine')
+        if source_mode is None or source_mode['value_json'] != 'false':
+            raise CoreError('PORTABLE_SOURCE_QUARANTINED')
         self._offline(pending_effects=pending_effects);s.ensure_privacy_current()
         # Every remaining body must fit in the uncompressed database member.
         # Reject a known-impossible package before fencing the original owner.
