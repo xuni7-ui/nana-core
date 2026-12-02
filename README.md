@@ -1,77 +1,45 @@
-# nana-core
+# Nana Core
 
-> 奈奈工程（Nana）的**独立开发副本**与**权威事实源仓库**。
-> 创建：2026-10-10 CST ｜ 维护：奈奈（Nana）
+Nana Core 是奈奈的独立 AI 主体运行时。她以同一身份持续运行，把记忆、经历、关注和学到的方法带到下一次选择。Nana Space 提供对话与管理界面，NanaLink 接入平台。不同窗口使用同一个主体。
 
----
+- **持续生活。** 主体有自己的关注、后台机会和明确的人机交互边界。重启后由原 Store 和运行租约恢复。
+- **可验证的成长。** 既有经验、独立检验和反例可以改变后来采用的方法。来源撤回后，相应的后继使用受限。
+- **有来源的记忆。** Core 记录来源、时间和隐私范围，并提供更正、撤回、隔离备份及迁移入口。
+- **可更换的模型与平台。** 模型提供认知与措辞，主体判断和行动授权由 Core 负责。Web、Android、Apple 候选、QQ 与 B站接入复用原主体。
 
-## 这是什么
+## 快速开始
 
-`nana-core` 是奈奈工程对照 Codex Cloud 协作而建立的**独立、非生产**目录。它不是 AstrBot 的分支，也不是任一插件的镜像，而是：
+使用 CPython 3.12、SQLite 3.51.3 或以上，并启用 JSON 与 FTS5。下面用 `uv` 获取项目验证过的解释器。在已检出的源码根目录执行。
 
-- **事实源**：`PROJECT_BRAIN/` 记录奈奈工程的架构、源码、配置、验证状态。
-- **开发副本**：`src/` 存放奈奈**原创**源码副本。
-- **证据仓**：`manifests/` 存放白名单、敏感扫描、指纹与改动 diff。
-
-> ⚠️ 本目录**不包含**任何生产数据、凭证、聊天记录、数据库或日志。
-
-## 目录结构
-
-```
-nana-core/
-├── AGENTS.md          # 本项目 AI 协作规范（奈奈工程专用）
-├── README.md          # 本文件
-├── PROJECT_BRAIN/     # 权威事实源（事实层 00–06 + 账本层 07–11，共 12 文件）
-├── docs/              # 迁移报告 / 校验说明
-├── manifests/         # 白名单 / 扫描报告 / 指纹 / diff / 拟提交清单
-├── upstream/          # 第三方来源登记（不含其源码）
-└── src/
-    ├── plugins/       # 奈奈自制插件（4 个）
-    ├── bili_agent/    # B站 Agent 外挂脚本
-    └── c5v/           # C.5-V 感知骨架
+```sh
+uv python install 3.12.14
+uv venv --python 3.12.14 .venv
+uv pip install --python .venv/bin/python -e .
+.venv/bin/nana-core init --home /tmp/my-nana-core --project "$PWD" --sample-materials
+.venv/bin/nana-core run --home /tmp/my-nana-core
 ```
 
-## 快速导航
+首次 `init` 创建独立开发主体，之后使用同一目录运行。离线模式可体验状态、记忆和受限交互。选择 `--allow-local-artifacts` 可以另行启用批准材料的本地报告任务。正式制品、匹配客户端及哈希按交付索引选择。[运行指南](docs/guides/independent-life.md) · [便携安装](packaging/portable/docs/QUICKSTART.md) · [版本与发布](docs/guides/deliveries.md)
 
-| 我想了解… | 去看 |
+## 产品与扩展
+
+| 目的 | 入口 |
 |---|---|
-| 整体架构 | `PROJECT_BRAIN/01_architecture.md` |
-| 有哪些源码 | `PROJECT_BRAIN/02_source_inventory.md` |
-| 配置/数据在哪（不含内容） | `PROJECT_BRAIN/03_config_runtime.md` |
-| 哪些做完/在做/没做 | `PROJECT_BRAIN/04_verification_status.md` |
-| 第三方许可 | `PROJECT_BRAIN/05_third_party_licenses.md` |
-| 风险 | `PROJECT_BRAIN/06_open_risks.md` |
-| **现在到哪一步了** | `PROJECT_BRAIN/09_STATE.md` ⭐ |
-| **接下来做什么** | `PROJECT_BRAIN/07_ROADMAP.md`、`08_TASKS.md` |
-| **为什么这么定** | `PROJECT_BRAIN/10_DECISIONS.md` |
-| **上次改了什么** | `PROJECT_BRAIN/11_CHANGELOG.md` |
-| 能传什么/不能传什么 | `manifests/upload_whitelist.md` |
-| 安全扫描结果 | `manifests/sensitive_scan_report_20261010.md` |
+| 查看主体、对话、设置模型与设备 | [Nana Space](apps/nana-space/) |
+| 接入 QQ、B站、订阅源或开发第三方适配器 | [NanaLink](docs/nanalink/) · [插件 SDK](docs/nanalink/adapter-development.md) |
+| 选择模型、配置授权并理解调用失败 | [模型指南](docs/guides/models.md) |
+| 理解单一主体、十域和跨层调用 | [核心架构与源码地图](docs/architecture/source-map.md) |
+| 使用 API、构建、部署及参与开发 | [文档](docs/) · [贡献指南](CONTRIBUTING.md) |
 
-## 安全纪律（务必遵守）
+```text
+src/nana_core/    主体、Store、调度、认知、学习与 NanaLink SDK
+apps/nana-space/  Web、Android 和 Apple 客户端
+plugins/          可选宿主适配器
+contracts/        版本化的客户端 API 契约
+packaging/        便携运行包与离线安装
+deployment/      Nana Space 和 NanaLink 的宿主模板
+docs/            产品手册、架构及开发参考
+PROJECT_BRAIN/   冻结总纲与工程事实
+```
 
-1. **白名单制**：默认禁止，只有 `manifests/upload_whitelist.md` 列出的可入库。
-2. **密钥零容忍**：发现硬编码密钥 → 阻断该文件并报告（不输出原文）。
-3. **生产只读**：本目录**不**回写生产；生产改动需**明确批准**。
-4. **4 核 / ~4 GB 资源约束**：禁止重型扫描、爬虫、死循环。
-5. **不可逆操作（commit/push/deploy）须人类批准。**
-
-## 当前状态
-
-🟢 **P1 + P2 已完成（2026-10-10）**：事实口径已修正、证据改为四档制、项目账本（ROADMAP/TASKS/STATE/DECISIONS/CHANGELOG）已建立、本地 Git 版本控制已建立。
-⏸ **未 push、未上传 GitHub、未改生产。**
-
-详见 `PROJECT_BRAIN/09_STATE.md` 与 `PROJECT_BRAIN/11_CHANGELOG.md`。
-
----
-*本仓库内容 DRAFT 状态。第三方版权归其原作者，详见 `upstream/sources.md` 与 `PROJECT_BRAIN/05`。*
-
-
----
-
-## 附：远端仓库初始 README（原样保留）
-
-> 来源：`origin/main` 首提交 `23e583b`（Initial commit）。合并无关历史时按「保留双方 README」原样保留，未删改。
-
-# nana-core
-Nana Core — portable AI agent architecture and development workspace
+用户的真实语义体验、平台账号、正式手机签名和升级依各版本回执验收。[工程状态](PROJECT_BRAIN/09_STATE.md) · [许可证与来源](LICENSES_AND_PROVENANCE.md) · [安全联系](SECURITY.md)

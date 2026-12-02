@@ -1,0 +1,263 @@
+"""Explicit user notes in the original MemoryService, never lived experience.
+
+Called at the single Runtime owner's safe point. User corrections can replace
+only this note family, not observations, identity, lessons or legacy archives.
+No model call, Grant, execution permission or new memory authority is created.
+"""
+
+import re
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from ..contracts import CoreError
+from ..storage import digest
+from ..continuity.contracts import EvidenceInput, Provenance, MemoryCandidate, MemoryType
+from ..continuity.memory import MemoryService, is_user_note
+from ..continuity.recurrence import EPOCH
+from ..migration.archive import SECRET
+from ..migration.source_safety import safe_payload
+
+
+_NOTE_DATE = re.compile(r"(?<![0-9])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日)(?![0-9T])")
+_DATE_BEFORE_SAVE = re.compile(r"^\s*(?:(?:那天|当天)\s*)?(?:(?:我|你)\s*)?(?:保存|记下|写下|录入|存下)")
+_ENGLISH_SAVE = r"\b(?:sav(?:e|ed)|writ(?:e|ten)|wrote|record(?:ed)?|add(?:ed)?)"
+_DATE_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+on\s*$", re.I)
+_SPAN_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(from|between)\s*$", re.I)
+_RELATIVE_DAY_BEFORE_SAVE = re.compile(r"今天|昨天")
+_RELATIVE_DAY_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(today|yesterday)\b", re.I)
+_DAY_WORD = r"today|yesterday|今天|昨天"
+_DAY_SEPARATOR = r"\s*[,，:：—-]\s*"
+_DAY_NEGATION = r"(?:not\s+|不是\s*)"
+_DAY_AFFIRMATION = r"(?:(?:actually|i mean|make that)(?:\s+|[,，:]\s*)|(?:改成|其实是|是)\s*)?"
+_DAY_SUFFIX = r"\s*[.!?。！？]?\s*"
+_CONTINUED_DAY = re.compile(
+    rf"\s*{_DAY_AFFIRMATION}(?P<day>{_DAY_WORD})"
+    rf"(?:{_DAY_SEPARATOR}{_DAY_NEGATION}(?P<excluded>{_DAY_WORD}))?{_DAY_SUFFIX}", re.I,
+)
+_CONTINUED_DAY_NEGATIVE_FIRST = re.compile(
+    rf"\s*{_DAY_NEGATION}(?P<excluded>{_DAY_WORD})"
+    rf"(?:{_DAY_SEPARATOR}{_DAY_AFFIRMATION}(?P<day>{_DAY_WORD}))?{_DAY_SUFFIX}", re.I,
+)
+
+
+def _explicit_recording_span(text, first, last):
+    prefix = text[max(0, first.start()-32):first.start()]
+    connector = text[first.end():last.start()].strip().lower()
+    english = _SPAN_AFTER_SAVE.search(prefix)
+    if english:
+        return (connector == "and" if english.group(1).lower() == "between"
+                else connector in {"to", "through"})
+    suffix = text[last.end():last.end()+24].lstrip().removeprefix("期间")
+    return (connector in {"到", "至"} and prefix.rstrip().endswith(("从", "在"))
+            and _DATE_BEFORE_SAVE.match(suffix) is not None)
+
+
+def _relative_recording_offset(text):
+    offsets = {
+        1 if match.group() == "昨天" else 0
+        for match in _RELATIVE_DAY_BEFORE_SAVE.finditer(text)
+        if _DATE_BEFORE_SAVE.match(text[match.end():match.end()+24])
+    }
+    offsets.update(1 if match.group(1).lower() == "yesterday" else 0
+                   for match in _RELATIVE_DAY_AFTER_SAVE.finditer(text))
+    return next(iter(offsets)) if len(offsets) == 1 else None
+
+
+def note_recording_window(text, timezone, *, observed_at_us=None, continuation=False):
+    """Resolve an explicit recording date or inclusive span to a UTC interval."""
+    matches = [(match, tuple(map(int, re.findall(r"[0-9]+", match.group()))))
+               for match in _NOTE_DATE.finditer(text)]
+    if len(matches) == 2 and _explicit_recording_span(text, matches[0][0], matches[1][0]):
+        first, last = matches[0][1], matches[1][1]
+    else:
+        dates = {fields for match, fields in matches
+                 if _DATE_BEFORE_SAVE.match(text[match.end():match.end()+24])
+                 or _DATE_AFTER_SAVE.search(text[max(0, match.start()-32):match.start()])}
+        if not dates and observed_at_us is not None:
+            offset = _relative_recording_offset(text)
+            if offset is None and continuation:
+                fragment = _CONTINUED_DAY.fullmatch(text) or _CONTINUED_DAY_NEGATIVE_FIRST.fullmatch(text)
+                if fragment:
+                    day, excluded = fragment.group("day", "excluded")
+                    yesterday = {"yesterday", "昨天"}
+                    if day is None or (excluded and (day.lower() in yesterday) == (excluded.lower() in yesterday)):
+                        return (0, 0)
+                    offset = int(day.lower() in yesterday)
+            if offset is not None:
+                try:
+                    observed = EPOCH + timedelta(microseconds=observed_at_us)
+                    recording_day = observed.astimezone(ZoneInfo(timezone)).date() - timedelta(days=offset)
+                    dates.add((recording_day.year, recording_day.month, recording_day.day))
+                except (ValueError, OverflowError):
+                    return (0, 0)
+        if len(dates) != 1:
+            return None
+        first = last = next(iter(dates))
+    if first > last:
+        return (0, 0)
+    try:
+        zone = ZoneInfo(timezone)
+        start = datetime(*first, tzinfo=zone)
+        end = datetime(*last, tzinfo=zone) + timedelta(days=1)
+        microsecond = timedelta(microseconds=1)
+        return (start - EPOCH) // microsecond, (end - EPOCH) // microsecond
+    except (ValueError, OverflowError):
+        return (0, 0)
+
+
+def screen(text):
+    if SECRET.search(text.encode()):
+        raise CoreError("MEMORY_NOTE_CREDENTIAL_DENIED")
+    try:
+        safe_payload(text)
+    except CoreError:
+        raise CoreError("MEMORY_NOTE_CREDENTIAL_DENIED") from None
+
+
+def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=None, request_digest=None):
+    r = app.runtime
+    r.lease.assert_current()
+    memory = MemoryService(r.store)
+    if type(text) is not str or not 1 <= len(text.strip()) <= 2048 or len(text) > 2048:
+        raise CoreError("MEMORY_NOTE_TEXT_BOUND")
+    if privacy not in r.config.privacy_classes or privacy not in {"PUBLIC", "PROJECT", "PERSONAL"}:
+        raise CoreError("MEMORY_NOTE_PRIVACY_DENIED")
+    binding = app.surfaces._binding(surface_binding_id) if surface_binding_id is not None else None
+    if binding and privacy not in binding.permitted_privacy:
+        raise CoreError("MEMORY_NOTE_PRIVACY_DENIED")
+    entity_id = r.config.entity_id
+    scope = binding.scope if binding else r.config.scopes[0]
+    if privacy == "PERSONAL":
+        if (
+            binding is None
+            or "PERSONAL" not in binding.permitted_privacy
+            or not binding.allow_personal_retention
+            or not binding.personal_retention_consent_ref
+        ):
+            raise CoreError("SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED")
+    if type(request_id) is not str or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
+        raise CoreError("MEMORY_NOTE_REQUEST_REQUIRED")
+    if request_digest is not None and (
+        type(request_digest) is not str or not re.fullmatch(r"[a-f0-9]{64}", request_digest)
+    ):
+        raise CoreError("MEMORY_NOTE_REQUEST_REQUIRED")
+    if target_id is not None and (type(target_id) is not str or not 1 <= len(target_id) <= 96):
+        raise CoreError("MEMORY_NOTE_CORRECTION_TARGET_DENIED")
+    screen(text)
+    reference = "note:" + digest(request_id)
+    old = r.store.db.execute(
+        "SELECT * FROM continuity_evidence WHERE source_namespace='recorded.conversation.input' AND source_reference=?",
+        (reference,),
+    ).fetchone()
+    if old:
+        if old["state"] == "DELETED":
+            raise CoreError("SOURCE_DELETED")
+        prior = r.store.db.execute(
+            "SELECT memory_id FROM memories WHERE source_evidence_id=? ORDER BY rowid DESC LIMIT 1",
+            (old["evidence_id"],),
+        ).fetchone()
+        if prior:
+            header = r.store.one("memories", prior[0])
+            if (header["entity_id"], header["scope"], header["privacy_class"]) != (entity_id, scope, privacy):
+                raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
+            existing = memory.read(prior[0], include_inactive=True)
+            if not is_user_note(existing) or (
+                existing["entity_id"],
+                existing["scope"],
+                existing["text"],
+                existing["privacy_class"],
+                existing["correction_of"],
+            ) != (entity_id, scope, text, privacy, target_id):
+                raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
+            # Do not recreate a superseded/withdrawn result on a duplicate.
+            if existing["lifecycle"] != "ACTIVE" or existing["assessment"] != "CURRENT":
+                raise CoreError("MEMORY_NOTE_SOURCE_RETIRED")
+            return _finish(r, existing["memory_id"], target_id, request_id, request_digest)
+    predicate = "user-note." + digest(reference)
+    if target_id is not None:
+        header = r.store.one("memories", target_id)
+        if not header or (header["entity_id"], header["scope"]) != (entity_id, scope):
+            raise CoreError("MEMORY_NOTE_CORRECTION_TARGET_DENIED")
+        from ..continuity.memory import PRIVACY_RANK
+
+        if PRIVACY_RANK[privacy] < PRIVACY_RANK[header["privacy_class"]]:
+            raise CoreError("MEMORY_NOTE_PRIVACY_DOWNGRADE_DENIED")
+        previous = memory.read(target_id)
+        if not is_user_note(previous):
+            raise CoreError("MEMORY_NOTE_CORRECTION_TARGET_DENIED")
+        predicate = previous["predicate_key"]
+    now = r.clock.utc_now_us()
+    eid = memory.capture(
+        EvidenceInput(
+            provenance=Provenance(
+                domain="CONSENTED_INTERACTION",
+                source_namespace="recorded.conversation.input",
+                source_reference=reference,
+                source_kind="USER_STATEMENT",
+            ),
+            text=text,
+            privacy_class=privacy,
+            retention_consent_ref=reference,
+            observed_time_us=old["observed_time_us"] if old else now,
+            event_time_us=old["event_time_us"] if old else now,
+        )
+    )
+    mid = memory.add(
+        MemoryCandidate(
+            entity_id=entity_id,
+            scope=scope,
+            memory_type=MemoryType.SEMANTIC,
+            epistemic_kind="STATEMENT",
+            source_evidence_id=eid,
+            text=text,
+            predicate_key=predicate,
+            correction_of=target_id,
+        )
+    )
+    return _finish(r, mid, target_id, request_id, request_digest)
+
+
+def _finish(runtime, mid, target, request_id, request_digest):
+    """A sourced commit proof, not a second ledger or an invented experience.
+
+    It can independently reconcile a lost transport reply. If a crash happens
+    before this proof commits, the caller must keep UNKNOWN rather than resend.
+    Privacy erases its support/payload, including the request digest, as usual.
+    """
+    if request_digest is not None:
+        from ..continuity.records import RecordService
+
+        records = RecordService(runtime.store)
+        key = "user-note-request:" + digest(request_id)
+        old = runtime.store.db.execute(
+            "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=?", (key,)
+        ).fetchone()
+        payload = {
+            "kind": "USER_MEMORY_NOTE_RECEIPT",
+            "request_id": request_id,
+            "request_digest": request_digest,
+            "memory_id": mid,
+            "correction_of": target,
+        }
+        if old:
+            if not records.current_support(old[0]) or records.read(old[0])["payload"] != payload:
+                raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
+        else:
+            note = records.memory.read(mid)
+            with runtime.store.transaction("life.user_note_commit_proof", {"memory_id": mid}) as tx:
+                records.create(
+                    tx, kind="RUNTIME_WORK", scope=note["scope"], payload=payload, memories=(mid,), target_id=key
+                )
+    return _receipt(mid, target)
+
+
+def _receipt(mid, target):
+    return {
+        "state": "USER_NOTE_SAVED",
+        "memory_id": mid,
+        "correction_of": target,
+        "provenance": "USER_PROVIDED_NOT_VERIFIED_FACT",
+        "nana_lived_experience": False,
+        "model_calls": 0,
+        "execution_authority": False,
+    }

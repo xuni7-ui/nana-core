@@ -1,5 +1,14 @@
 # AGENTS.md — 奈奈工程（nana-core）专用
 
+## CURRENT ENTRY CONTRACT — Master Framework Freeze V1（2026-10-20）
+
+A 负责 Core 主线，B 负责 Nana Space 产品，C 通过 NanaLink 维护平台接入。产品树沿用同一 SubjectLoop、Store、运行期租约与执行授权。对应合流基线、当前任务与证据位置见 [PROJECT_BRAIN/09](PROJECT_BRAIN/09_STATE.md)。历史协作细则见 [固定基线 AGENTS](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/AGENTS.md)。
+
+用户已正式冻结总框架。动手前先读 `PROJECT_BRAIN/00_MASTER_FRAMEWORK.md` → `01_CAPABILITY_MATRIX.md` → `09_STATE.md`，再定位07/08与具体证据。
+本条更新下方§9中旧“先只读09”的入口顺序；09仍是当前任务状态唯一入口。不得把聊天、新功能或单次体验直接变成总路线变更。
+任务须标Domain/criterion、Foundation或Advanced、证据及Gate blocker；遵守冻结的三项宪法修改条件。S8不是最高人生目的。
+完成度沿用冻结等级。源码变更、受控结果、实际账号、签名及生产状态分别核验。
+
 > **创建**：2026-10-10 CST ｜ **作者**：奈奈（Nana）
 > **适用对象**：Codex Cloud / 任何在本仓库协作的 AI Agent
 > **重要**：本文件是**奈奈工程专用**规范。**不要**使用 `/AstrBot/AGENTS.md`（那是 AstrBot 官方规范，针对 uv/pnpm/pre-commit，与本项目边界不同）。
@@ -8,25 +17,20 @@
 
 ## 1. 项目定位
 
-本仓库是 **nana-core**：奈奈（一个长期运行的 AI 陪伴/助手系统）的**工程事实与控制平面**。奈奈实际运行在 AstrBot 4.28.0 宿主之上，由若干 AstrBot 插件与独立外挂进程组成。
+本仓库是 **nana-core**：奈奈工程的事实、源码与协作仓库。独立 Core 的模块归属见 [源码地图](docs/architecture/source-map.md)，早期宿主接入见[历史恢复](docs/reference/history.md)；具体运行环境和版本须凭现场回执核验。
 
 本仓库**不是** AstrBot 的分支，**不是**任一插件的上游镜像，**是**奈奈工程的权威事实源与可控开发副本。
 
 ## 2. 目录约定
 
-```
-nana-core/
-├── AGENTS.md                 # 本文件
-├── README.md
-├── PROJECT_BRAIN/            # 唯一权威事实源
-├── docs/                     # 报告/说明
-├── manifests/                # 清单、指纹、diff、白名单
-├── upstream/                 # 第三方来源登记（不含其源码）
-└── src/                      # 奈奈原创/可控源码副本
-    ├── plugins/              # 奈奈自制插件
-    ├── bili_agent/           # B站 Agent
-    └── c5v/                  # C.5-V 感知骨架
-```
+现役开发分支为 `dev/nana-core-next-experience-codex`。仓库布局与使用入口见 [README](README.md)，模块边界见 [源码地图](docs/architecture/source-map.md)。
+
+- `src/nana_core/`、`apps/nana-space/`：独立Core与客户端。
+- `tools/`、`packaging/`、`deployment/`：已有工程工具、构建输入和显式部署模板。
+- `docs/guides/`：产品使用指南；过程证据从 [历史恢复](docs/reference/history.md) 追溯。
+- `PROJECT_BRAIN/`：权威规范与事实账本；历史证据与交付快照保留其原范围。
+
+目录整理优先移动普通文档/模板并修正引用；有已知消费者的旧入口保留兼容。密封清单、正式交付、第三方许可与原始证据不得仅因年代或体积删除。已明确授权的低风险治理沿用用户持续授权；生产和真实权限边界不变。
 
 ## 3. 事实来源规则（Fact Provenance）
 
@@ -110,3 +114,4 @@ nana-core/
 ---
 
 *本文件由奈奈于 2026-10-10 编写，仅供 nana-core 工程使用。*
+

@@ -1,5 +1,10 @@
 # PROJECT_BRAIN / 00 索引
 
+## CURRENT — 冻结总图与能力入口
+
+接手顺序：[00_MASTER_FRAMEWORK](00_MASTER_FRAMEWORK.md) → [01_CAPABILITY_MATRIX](01_CAPABILITY_MATRIX.md) → [09_STATE](09_STATE.md) → 07/08当前块 → 10最新相关决策与具体证据。
+Master是规范，Matrix是证据支持的能力账，09是当前任务快照。S1–S10为Domain ID，不替换历史阶段。下方早期清单保留为历史。
+
 > **创建日期**：2026-10-10（CST）
 > **创建人**：奈奈（Nana）
 > **状态**：**新建**。原始 PROJECT_BRAIN **未找到**，本目录为 2026-10-10 依据现有事实文件与实测证据**重新建立**，**不是**原始文件的恢复或复制。
@@ -104,3 +109,28 @@
 - 【实测】Codex CLI **已安装**（`/opt/nana_codex`，`@openai/codex` 0.162.0），非"未安装"。旧 `13_*` 中"登录被阻断"仅指**官方 OpenAI 端点**；经自定义 Provider，**真实 exec 已成功**。
 - 【源码确认】Iris 上游 **v0.3.0 已获取**（tag `0.3.0`，241 blob，逐字节校验）。旧"上游未获取"作废。
 - 【实测】本地 Bridge Runner **真实闭环成功**（≠ Codex Cloud 成功；Cloud environment 仍未创建）。
+
+
+## Nana Core V1 第一阶段实现（新建，2026-10-10）
+- `src/nana_core/`：S0—S4 独立离线 Core。
+- `docs/nana_core_v1_implementation.md`：实现、schema、E01—E20、边界和重现命令。
+- `docs/nana_core_v1_evidence/`：全合成验收证据，不包含运行 DB 或私人资料。
+- `manifests/fingerprints_nana_core_v1.json`：本阶段源/测试指纹，锚点见 09_STATE。
+
+## Nana Core V1 S5（2026-10-10，本轮新增）
+- `src/nana_core/semantic/`：真实兼容 ModelPort 与冻结状态顺序评估。
+- `docs/nana_core_s5_implementation.md` / `docs/nana_core_s5_evidence/`：工程 PASS、真实语义 NOT_RUN 的分离证据。
+- `manifests/fingerprints_nana_core_s5.json`：S5 采集时刻代码/测试/报告指纹；不覆盖生产运行。
+
+
+## S6 非生产迁移准备（2026-10-10）
+- src/nana_core/migration/：合成旧来源保留、影子观察、统一能力单执行方及 CLI。
+- docs/nana_core_s6_implementation.md / docs/nana_core_s6_evidence/：工程、来源、真实进程故障证据。
+- S5 E12 仍 NOT_RUN；生产迁移未运行，不把模拟执行方误称实际宿主。
+# 本轮开发验证入口（C-032，新增）
+- [实测] `docs/nana_core_development_validation.md`：权限边界、真实文件只读适配/HTTP 协议测试；E12 未运行。
+- [实测] `docs/nana_core_development_evidence/`：安全元信息、实际节点/JUnit、CLI、SIGKILL/回环 HTTP 证据。
+
+- Phase III 最终交付（C-046）：[工程报告](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_core_phase3_entry.md)、[真实Iris映射](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_core_phase3_iris_mapping.md)、[实际验收清单](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_core_phase3_evidence/final_delivery.json)。E12仍NOT_RUN，公网仍BLOCKED。
+
+- Cloud bridge C-053：[真实状态与接线架构](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_integration_architecture.md)、[未来部署设计](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_deployment.md)、[首次只读Shadow操作手册](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_shadow_runbook.md)、[实际验收](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_evidence/final_delivery.json)。尚未接入生产。

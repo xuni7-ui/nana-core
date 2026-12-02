@@ -1,0 +1,16 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.env*
+!.env.example
+!.env.live
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+
+/node_modules
+
+.live-target.json

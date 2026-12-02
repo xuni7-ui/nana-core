@@ -1,0 +1,2371 @@
+{
+  "$defs": {
+    "AdapterCommandRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "channel_id": {
+          "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+          "title": "Channel Id",
+          "type": "string"
+        },
+        "operation": {
+          "enum": [
+            "INSTALL",
+            "UNINSTALL",
+            "ENABLE",
+            "DISABLE",
+            "UPGRADE",
+            "ROLLBACK"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "management_revision": {
+          "minimum": 1,
+          "title": "Management Revision",
+          "type": "integer"
+        },
+        "configuration_revision": {
+          "minimum": 1,
+          "title": "Configuration Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "channel_id",
+        "operation",
+        "management_revision",
+        "configuration_revision"
+      ],
+      "title": "AdapterCommandRequest",
+      "type": "object"
+    },
+    "Binding": {
+      "additionalProperties": false,
+      "properties": {
+        "subject_id": {
+          "maxLength": 96,
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "lineage_binding": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Lineage Binding",
+          "type": "string"
+        },
+        "realm": {
+          "$ref": "#/$defs/Realm",
+          "default": "OWNED_DEVELOPMENT_ONLY"
+        },
+        "scope": {
+          "default": "project-work",
+          "maxLength": 96,
+          "minLength": 1,
+          "title": "Scope",
+          "type": "string"
+        },
+        "entity_id": {
+          "default": "project-user",
+          "maxLength": 96,
+          "minLength": 1,
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "privacy": {
+          "default": [
+            "PUBLIC",
+            "PROJECT"
+          ],
+          "items": {
+            "enum": [
+              "PUBLIC",
+              "PROJECT",
+              "PERSONAL"
+            ],
+            "type": "string"
+          },
+          "title": "Privacy",
+          "type": "array"
+        },
+        "surface_binding_id": {
+          "default": "nana.space",
+          "maxLength": 96,
+          "minLength": 1,
+          "title": "Surface Binding Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject_id",
+        "lineage_binding"
+      ],
+      "title": "Binding",
+      "type": "object"
+    },
+    "CapabilityRoute": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "enum": [
+            "COGNITION",
+            "EMBED",
+            "VISION",
+            "IMAGE_GENERATE",
+            "STT",
+            "TTS",
+            "AUDIO_UNDERSTAND",
+            "AUDIO_GENERATE",
+            "VIDEO_UNDERSTAND"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "primary_model_profile_id": {
+          "pattern": "^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9._-]{0,95}$",
+          "title": "Primary Model Profile Id",
+          "type": "string"
+        },
+        "fallback_model_profile_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Fallback Model Profile Ids",
+          "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "timeout_ceiling_ms": {
+          "default": 120000,
+          "maximum": 600000,
+          "minimum": 50,
+          "title": "Timeout Ceiling Ms",
+          "type": "integer"
+        },
+        "cost_ceiling": {
+          "default": 1000,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Cost Ceiling",
+          "type": "integer"
+        },
+        "context_ceiling": {
+          "default": 2000000,
+          "maximum": 2000000,
+          "minimum": 256,
+          "title": "Context Ceiling",
+          "type": "integer"
+        },
+        "output_ceiling": {
+          "default": 131072,
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Output Ceiling",
+          "type": "integer"
+        },
+        "permitted_privacy": {
+          "default": [
+            "PUBLIC"
+          ],
+          "items": {
+            "enum": [
+              "PUBLIC",
+              "PROJECT",
+              "PERSONAL",
+              "SECRET"
+            ],
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Permitted Privacy",
+          "type": "array"
+        },
+        "revision": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "operation",
+        "primary_model_profile_id"
+      ],
+      "title": "CapabilityRoute",
+      "type": "object"
+    },
+    "CommandRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "operation": {
+          "enum": [
+            "PAUSE",
+            "RESUME",
+            "BUSY",
+            "AVAILABLE",
+            "REVOKE",
+            "WITHDRAW",
+            "SET_SURFACE"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Id"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        },
+        "target_revision": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Revision"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "operation"
+      ],
+      "title": "CommandRequest",
+      "type": "object"
+    },
+    "Completion": {
+      "enum": [
+        "REQUESTED",
+        "ADMITTED",
+        "REJECTED",
+        "RUNNING",
+        "UNKNOWN",
+        "VERIFIED",
+        "FAILED",
+        "REVOKED"
+      ],
+      "title": "Completion",
+      "type": "string"
+    },
+    "CredentialBindingRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "provider_profile_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Provider Profile Id",
+          "type": "string"
+        },
+        "profile_revision": {
+          "minimum": 1,
+          "title": "Profile Revision",
+          "type": "integer"
+        },
+        "action": {
+          "default": "BIND",
+          "enum": [
+            "BIND",
+            "REVOKE"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "expected_vault_revision": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Vault Revision"
+        },
+        "credential": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credential"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "provider_profile_id",
+        "profile_revision"
+      ],
+      "title": "CredentialBindingRequest",
+      "type": "object"
+    },
+    "DeviceLogin": {
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "maxLength": 128,
+          "minLength": 12,
+          "title": "Password",
+          "type": "string"
+        },
+        "device_name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Device Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "password",
+        "device_name"
+      ],
+      "title": "DeviceLogin",
+      "type": "object"
+    },
+    "Envelope": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "nana-space-live/v2",
+          "default": "nana-space-live/v2",
+          "title": "Contract",
+          "type": "string"
+        },
+        "realm": {
+          "$ref": "#/$defs/Realm"
+        },
+        "subject_id": {
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "lineage_binding": {
+          "title": "Lineage Binding",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "session_generation": {
+          "minimum": 1,
+          "title": "Session Generation",
+          "type": "integer"
+        },
+        "as_of_us": {
+          "minimum": 0,
+          "title": "As Of Us",
+          "type": "integer"
+        },
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "coverage": {
+          "enum": [
+            "CURRENT",
+            "NO_DATA",
+            "BLOCKED_SCOPE",
+            "UNKNOWN",
+            "UNAVAILABLE",
+            "STALE"
+          ],
+          "title": "Coverage",
+          "type": "string"
+        },
+        "privacy_scope": {
+          "items": {
+            "enum": [
+              "PUBLIC",
+              "PROJECT",
+              "PERSONAL"
+            ],
+            "type": "string"
+          },
+          "title": "Privacy Scope",
+          "type": "array"
+        },
+        "source_refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "capabilities": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Capabilities",
+          "type": "object"
+        },
+        "execution_authority": {
+          "const": false,
+          "default": false,
+          "title": "Execution Authority",
+          "type": "boolean"
+        },
+        "data": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Data",
+          "type": "object"
+        }
+      },
+      "required": [
+        "realm",
+        "subject_id",
+        "lineage_binding",
+        "owner_epoch",
+        "run_generation",
+        "session_generation",
+        "as_of_us",
+        "revision",
+        "coverage",
+        "privacy_scope",
+        "capabilities",
+        "data"
+      ],
+      "title": "Envelope",
+      "type": "object"
+    },
+    "HostConfirmation": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "enum": [
+            "START",
+            "STOP",
+            "RESTART",
+            "BACKUP",
+            "UPGRADE",
+            "ROLLBACK"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "release_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Id"
+        }
+      },
+      "required": [
+        "operation",
+        "expected_revision"
+      ],
+      "title": "HostConfirmation",
+      "type": "object"
+    },
+    "HostRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "operation": {
+          "enum": [
+            "START",
+            "STOP",
+            "RESTART",
+            "BACKUP",
+            "UPGRADE",
+            "ROLLBACK"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "confirmation_id": {
+          "maxLength": 128,
+          "minLength": 24,
+          "title": "Confirmation Id",
+          "type": "string"
+        },
+        "release_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Id"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "operation",
+        "confirmation_id"
+      ],
+      "title": "HostRequest",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "LanguageFeedbackRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "sample": {
+          "$ref": "#/$defs/LanguageSample"
+        },
+        "exchange_record_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Exchange Record Id",
+          "type": "string"
+        },
+        "consent": {
+          "const": true,
+          "title": "Consent",
+          "type": "boolean"
+        },
+        "response_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Response Sha256"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "sample",
+        "exchange_record_id",
+        "consent"
+      ],
+      "title": "LanguageFeedbackRequest",
+      "type": "object"
+    },
+    "LanguageSample": {
+      "additionalProperties": false,
+      "properties": {
+        "body_storage": {
+          "default": "SOURCE_REPORT",
+          "enum": [
+            "SOURCE_REPORT",
+            "DEPENDENT_RECORD"
+          ],
+          "title": "Body Storage",
+          "type": "string"
+        },
+        "sample_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Sample Id",
+          "type": "string"
+        },
+        "review_target": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Review Target",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "CASUAL",
+            "PROJECT",
+            "TECHNICAL"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "context": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Context",
+          "type": "string"
+        },
+        "relationship_context": {
+          "default": "UNSPECIFIED",
+          "maxLength": 512,
+          "title": "Relationship Context",
+          "type": "string"
+        },
+        "current_self_state": {
+          "default": "UNSPECIFIED",
+          "maxLength": 512,
+          "title": "Current Self State",
+          "type": "string"
+        },
+        "candidate_response": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Candidate Response",
+          "type": "string"
+        },
+        "human_judgment": {
+          "enum": [
+            "ACCEPTED",
+            "REJECTED",
+            "PARTIAL",
+            "UNREVIEWED"
+          ],
+          "title": "Human Judgment",
+          "type": "string"
+        },
+        "exact_feedback": {
+          "default": "",
+          "maxLength": 1024,
+          "title": "Exact Feedback",
+          "type": "string"
+        },
+        "reason_tags": {
+          "default": [],
+          "items": {
+            "enum": [
+              "TOO_FORMAL",
+              "TOO_VERBOSE",
+              "META_SUMMARIZING",
+              "ASSISTANT_VOICE",
+              "OVER_DISCLAIMER",
+              "FAKE_MEMORY",
+              "FAKE_EMOTION",
+              "NATURAL",
+              "PLAYFUL",
+              "WARM",
+              "MISCHIEVOUS",
+              "CONCISE",
+              "INDEPENDENT",
+              "DISAGREES_NATURALLY",
+              "RELATIONALLY_GROUNDED",
+              "SELF_CONTINUOUS",
+              "TOO_TERSE",
+              "TOO_OBEDIENT",
+              "TOO_DEFENSIVE"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Reason Tags",
+          "type": "array"
+        },
+        "style_tags": {
+          "default": [],
+          "items": {
+            "enum": [
+              "TOO_FORMAL",
+              "TOO_VERBOSE",
+              "META_SUMMARIZING",
+              "ASSISTANT_VOICE",
+              "OVER_DISCLAIMER",
+              "FAKE_MEMORY",
+              "FAKE_EMOTION",
+              "NATURAL",
+              "PLAYFUL",
+              "WARM",
+              "MISCHIEVOUS",
+              "CONCISE",
+              "INDEPENDENT",
+              "DISAGREES_NATURALLY",
+              "RELATIONALLY_GROUNDED",
+              "SELF_CONTINUOUS",
+              "TOO_TERSE",
+              "TOO_OBEDIENT",
+              "TOO_DEFENSIVE"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Style Tags",
+          "type": "array"
+        },
+        "truthfulness_tags": {
+          "default": [],
+          "items": {
+            "enum": [
+              "TOO_FORMAL",
+              "TOO_VERBOSE",
+              "META_SUMMARIZING",
+              "ASSISTANT_VOICE",
+              "OVER_DISCLAIMER",
+              "FAKE_MEMORY",
+              "FAKE_EMOTION",
+              "NATURAL",
+              "PLAYFUL",
+              "WARM",
+              "MISCHIEVOUS",
+              "CONCISE",
+              "INDEPENDENT",
+              "DISAGREES_NATURALLY",
+              "RELATIONALLY_GROUNDED",
+              "SELF_CONTINUOUS",
+              "TOO_TERSE",
+              "TOO_OBEDIENT",
+              "TOO_DEFENSIVE"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Truthfulness Tags",
+          "type": "array"
+        },
+        "memory_use_tags": {
+          "default": [],
+          "items": {
+            "enum": [
+              "TOO_FORMAL",
+              "TOO_VERBOSE",
+              "META_SUMMARIZING",
+              "ASSISTANT_VOICE",
+              "OVER_DISCLAIMER",
+              "FAKE_MEMORY",
+              "FAKE_EMOTION",
+              "NATURAL",
+              "PLAYFUL",
+              "WARM",
+              "MISCHIEVOUS",
+              "CONCISE",
+              "INDEPENDENT",
+              "DISAGREES_NATURALLY",
+              "RELATIONALLY_GROUNDED",
+              "SELF_CONTINUOUS",
+              "TOO_TERSE",
+              "TOO_OBEDIENT",
+              "TOO_DEFENSIVE"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Memory Use Tags",
+          "type": "array"
+        },
+        "autonomy_tags": {
+          "default": [],
+          "items": {
+            "enum": [
+              "TOO_FORMAL",
+              "TOO_VERBOSE",
+              "META_SUMMARIZING",
+              "ASSISTANT_VOICE",
+              "OVER_DISCLAIMER",
+              "FAKE_MEMORY",
+              "FAKE_EMOTION",
+              "NATURAL",
+              "PLAYFUL",
+              "WARM",
+              "MISCHIEVOUS",
+              "CONCISE",
+              "INDEPENDENT",
+              "DISAGREES_NATURALLY",
+              "RELATIONALLY_GROUNDED",
+              "SELF_CONTINUOUS",
+              "TOO_TERSE",
+              "TOO_OBEDIENT",
+              "TOO_DEFENSIVE"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Autonomy Tags",
+          "type": "array"
+        },
+        "provenance": {
+          "enum": [
+            "USER_PROVIDED_REVIEW",
+            "PROJECT_SYNTHETIC"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "provenance_reference": {
+          "default": "LOCAL_REVIEW",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Provenance Reference",
+          "type": "string"
+        },
+        "observed_at_us": {
+          "minimum": 0,
+          "title": "Observed At Us",
+          "type": "integer"
+        },
+        "memory_use": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MemoryUseFeedback"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "sample_id",
+        "review_target",
+        "mode",
+        "context",
+        "candidate_response",
+        "human_judgment",
+        "provenance",
+        "observed_at_us"
+      ],
+      "title": "LanguageSample",
+      "type": "object"
+    },
+    "Login": {
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "maxLength": 128,
+          "minLength": 12,
+          "title": "Password",
+          "type": "string"
+        },
+        "subject_id": {
+          "maxLength": 96,
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "password",
+        "subject_id"
+      ],
+      "title": "Login",
+      "type": "object"
+    },
+    "MemoryNoteRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "text": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "privacy_class": {
+          "enum": [
+            "PUBLIC",
+            "PROJECT",
+            "PERSONAL"
+          ],
+          "title": "Privacy Class",
+          "type": "string"
+        },
+        "consent": {
+          "const": true,
+          "title": "Consent",
+          "type": "boolean"
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Id"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "text",
+        "privacy_class",
+        "consent"
+      ],
+      "title": "MemoryNoteRequest",
+      "type": "object"
+    },
+    "MemoryUseFeedback": {
+      "additionalProperties": false,
+      "properties": {
+        "memory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Memory Id",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "EXPLICIT_RECALL",
+            "NATURAL_REFERENCE",
+            "IMPLICIT_REFERENCE",
+            "DO_NOT_MENTION"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "memory_id",
+        "mode"
+      ],
+      "title": "MemoryUseFeedback",
+      "type": "object"
+    },
+    "MessageRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "text": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "topic": {
+          "default": "daily",
+          "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+          "title": "Topic",
+          "type": "string"
+        },
+        "thread_id": {
+          "default": "daily",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Thread Id",
+          "type": "string"
+        },
+        "privacy_class": {
+          "default": "PROJECT",
+          "enum": [
+            "PUBLIC",
+            "PROJECT",
+            "PERSONAL"
+          ],
+          "title": "Privacy Class",
+          "type": "string"
+        },
+        "require_model": {
+          "default": false,
+          "title": "Require Model",
+          "type": "boolean"
+        },
+        "retain_shared_life": {
+          "default": false,
+          "title": "Retain Shared Life",
+          "type": "boolean"
+        },
+        "continuation_of": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Continuation Of"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "text"
+      ],
+      "title": "MessageRequest",
+      "type": "object"
+    },
+    "MessageSequenceRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/SequenceMessage"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "title": "Messages",
+          "type": "array"
+        },
+        "topic": {
+          "default": "daily",
+          "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+          "title": "Topic",
+          "type": "string"
+        },
+        "thread_id": {
+          "default": "daily",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Thread Id",
+          "type": "string"
+        },
+        "privacy_class": {
+          "default": "PROJECT",
+          "enum": [
+            "PUBLIC",
+            "PROJECT",
+            "PERSONAL"
+          ],
+          "title": "Privacy Class",
+          "type": "string"
+        },
+        "require_model": {
+          "default": false,
+          "title": "Require Model",
+          "type": "boolean"
+        },
+        "retain_shared_life": {
+          "default": false,
+          "title": "Retain Shared Life",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "messages"
+      ],
+      "title": "MessageSequenceRequest",
+      "type": "object"
+    },
+    "ModelProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "model_profile_id": {
+          "pattern": "^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9._-]{0,95}$",
+          "title": "Model Profile Id",
+          "type": "string"
+        },
+        "provider_profile_id": {
+          "pattern": "^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9._-]{0,95}$",
+          "title": "Provider Profile Id",
+          "type": "string"
+        },
+        "remote_model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}$",
+          "title": "Remote Model Id",
+          "type": "string"
+        },
+        "model_version": {
+          "maxLength": 96,
+          "minLength": 1,
+          "title": "Model Version",
+          "type": "string"
+        },
+        "operations": {
+          "items": {
+            "enum": [
+              "COGNITION",
+              "EMBED",
+              "VISION",
+              "IMAGE_GENERATE",
+              "STT",
+              "TTS",
+              "AUDIO_UNDERSTAND",
+              "AUDIO_GENERATE",
+              "VIDEO_UNDERSTAND"
+            ],
+            "type": "string"
+          },
+          "maxItems": 9,
+          "minItems": 1,
+          "title": "Operations",
+          "type": "array"
+        },
+        "input_modalities": {
+          "items": {
+            "enum": [
+              "TEXT",
+              "EMBEDDING",
+              "IMAGE",
+              "AUDIO",
+              "VIDEO"
+            ],
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Input Modalities",
+          "type": "array"
+        },
+        "output_modalities": {
+          "items": {
+            "enum": [
+              "TEXT",
+              "EMBEDDING",
+              "IMAGE",
+              "AUDIO",
+              "VIDEO"
+            ],
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Output Modalities",
+          "type": "array"
+        },
+        "context_limit": {
+          "maximum": 2000000,
+          "minimum": 256,
+          "title": "Context Limit",
+          "type": "integer"
+        },
+        "output_limit": {
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Output Limit",
+          "type": "integer"
+        },
+        "tool_proposals": {
+          "default": false,
+          "title": "Tool Proposals",
+          "type": "boolean"
+        },
+        "latency_class": {
+          "default": "UNKNOWN",
+          "enum": [
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "UNKNOWN"
+          ],
+          "title": "Latency Class",
+          "type": "string"
+        },
+        "cost_class": {
+          "default": "UNKNOWN",
+          "enum": [
+            "FIXTURE",
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "UNKNOWN"
+          ],
+          "title": "Cost Class",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Tags",
+          "type": "array"
+        },
+        "revision": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "model_profile_id",
+        "provider_profile_id",
+        "remote_model_id",
+        "model_version",
+        "operations",
+        "input_modalities",
+        "output_modalities",
+        "context_limit",
+        "output_limit"
+      ],
+      "title": "ModelProfile",
+      "type": "object"
+    },
+    "PairOffer": {
+      "additionalProperties": false,
+      "properties": {
+        "device_name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Device Name",
+          "type": "string"
+        },
+        "roles": {
+          "default": [
+            "READER",
+            "CONVERSATION"
+          ],
+          "items": {
+            "$ref": "#/$defs/Role"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "lifetime_seconds": {
+          "default": 120,
+          "maximum": 300,
+          "minimum": 30,
+          "title": "Lifetime Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "device_name"
+      ],
+      "title": "PairOffer",
+      "type": "object"
+    },
+    "PairRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 128,
+          "minLength": 24,
+          "title": "Code",
+          "type": "string"
+        },
+        "subject_id": {
+          "maxLength": 96,
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "device_name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Device Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "subject_id",
+        "device_name"
+      ],
+      "title": "PairRequest",
+      "type": "object"
+    },
+    "PlatformConfigurationRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "platform": {
+          "enum": [
+            "qq",
+            "bilibili"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "channel_id": {
+          "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+          "title": "Channel Id",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "configuration_revision": {
+          "minimum": 1,
+          "title": "Configuration Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "platform",
+        "channel_id",
+        "enabled",
+        "configuration_revision"
+      ],
+      "title": "PlatformConfigurationRequest",
+      "type": "object"
+    },
+    "PlatformCredentialRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "platform": {
+          "enum": [
+            "qq",
+            "bilibili"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "channel_id": {
+          "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+          "title": "Channel Id",
+          "type": "string"
+        },
+        "slot": {
+          "enum": [
+            "AUTH",
+            "COOKIE",
+            "CSRF"
+          ],
+          "title": "Slot",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "BIND",
+            "REVOKE"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "configuration_revision": {
+          "minimum": 1,
+          "title": "Configuration Revision",
+          "type": "integer"
+        },
+        "expected_vault_revision": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Vault Revision"
+        },
+        "credential": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credential"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "platform",
+        "channel_id",
+        "slot",
+        "action",
+        "configuration_revision"
+      ],
+      "title": "PlatformCredentialRequest",
+      "type": "object"
+    },
+    "PlatformLoginRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "action": {
+          "enum": [
+            "BEGIN",
+            "POLL",
+            "COMMIT",
+            "CANCEL"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "channel_id": {
+          "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+          "title": "Channel Id",
+          "type": "string"
+        },
+        "configuration_revision": {
+          "minimum": 1,
+          "title": "Configuration Revision",
+          "type": "integer"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{24,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Id"
+        },
+        "expected_vault_revision": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Vault Revision"
+        },
+        "consent": {
+          "default": false,
+          "title": "Consent",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "action",
+        "channel_id",
+        "configuration_revision"
+      ],
+      "title": "PlatformLoginRequest",
+      "type": "object"
+    },
+    "PlatformSetupRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "method": {
+          "enum": [
+            "qq.onebot",
+            "qq.official",
+            "bilibili.account"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "account_id": {
+          "pattern": "^[0-9]{1,20}$",
+          "title": "Account Id",
+          "type": "string"
+        },
+        "peer_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,128}$",
+          "title": "Peer Id",
+          "type": "string"
+        },
+        "sender_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,128}$",
+          "title": "Sender Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "private",
+            "group",
+            "dm",
+            "comment"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "endpoint": {
+          "default": "http://127.0.0.1:18790",
+          "maxLength": 256,
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "configuration_revision": {
+          "minimum": 1,
+          "title": "Configuration Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "method",
+        "account_id",
+        "peer_id",
+        "sender_id",
+        "kind",
+        "configuration_revision"
+      ],
+      "title": "PlatformSetupRequest",
+      "type": "object"
+    },
+    "ProviderCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "enum": [
+            "UPSERT_PROVIDER",
+            "REMOVE_PROVIDER",
+            "UPSERT_MODEL",
+            "REMOVE_MODEL",
+            "SET_CAPABILITY_ROUTE",
+            "REMOVE_CAPABILITY_ROUTE",
+            "ENABLE_PROVIDER",
+            "DISABLE_PROVIDER"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Id"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProviderProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "route": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CapabilityRoute"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "operation",
+        "expected_revision"
+      ],
+      "title": "ProviderCommand",
+      "type": "object"
+    },
+    "ProviderConfigurationRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "command": {
+          "$ref": "#/$defs/ProviderCommand"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "command"
+      ],
+      "title": "ProviderConfigurationRequest",
+      "type": "object"
+    },
+    "ProviderProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "provider_profile_id": {
+          "pattern": "^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9._-]{0,95}$",
+          "title": "Provider Profile Id",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 96,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "protocol": {
+          "enum": [
+            "OPENAI_COMPATIBLE_CHAT",
+            "LOCAL",
+            "SYNTHETIC_LOOPBACK",
+            "OPENAI_RESPONSES",
+            "ANTHROPIC",
+            "GEMINI_NATIVE",
+            "QWEN_NATIVE",
+            "CUSTOM"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "chat_thinking_mode": {
+          "default": "PROVIDER_DEFAULT",
+          "enum": [
+            "PROVIDER_DEFAULT",
+            "DISABLED"
+          ],
+          "title": "Chat Thinking Mode",
+          "type": "string"
+        },
+        "base_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Base Url"
+        },
+        "locality": {
+          "enum": [
+            "LOCAL_FIXTURE",
+            "LOCAL",
+            "REMOTE"
+          ],
+          "title": "Locality",
+          "type": "string"
+        },
+        "secret_ref": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9._-]{0,95}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Secret Ref"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "permitted_privacy": {
+          "default": [
+            "PUBLIC"
+          ],
+          "items": {
+            "enum": [
+              "PUBLIC",
+              "PROJECT",
+              "PERSONAL",
+              "SECRET"
+            ],
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Permitted Privacy",
+          "type": "array"
+        },
+        "default_timeout_ms": {
+          "default": 120000,
+          "maximum": 600000,
+          "minimum": 50,
+          "title": "Default Timeout Ms",
+          "type": "integer"
+        },
+        "default_cost_ceiling": {
+          "default": 1000,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Default Cost Ceiling",
+          "type": "integer"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Tags",
+          "type": "array"
+        },
+        "revision": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "provider_profile_id",
+        "display_name",
+        "protocol",
+        "locality"
+      ],
+      "title": "ProviderProfile",
+      "type": "object"
+    },
+    "ProviderRuntimeBudgetRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "client_request_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "run_generation": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Run Generation",
+          "type": "string"
+        },
+        "owner_epoch": {
+          "minimum": 0,
+          "title": "Owner Epoch",
+          "type": "integer"
+        },
+        "background_cognition_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Background Cognition Enabled"
+        },
+        "provider_profile_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Provider Profile Id",
+          "type": "string"
+        },
+        "profile_revision": {
+          "minimum": 1,
+          "title": "Profile Revision",
+          "type": "integer"
+        },
+        "configuration_revision": {
+          "minimum": 1,
+          "title": "Configuration Revision",
+          "type": "integer"
+        },
+        "calls_per_day": {
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Calls Per Day",
+          "type": "integer"
+        },
+        "calls_per_hour": {
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Calls Per Hour",
+          "type": "integer"
+        },
+        "per_provider_calls_per_day": {
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Per Provider Calls Per Day",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "maximum": 4096,
+          "minimum": 64,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "context_tokens": {
+          "maximum": 65536,
+          "minimum": 1024,
+          "title": "Context Tokens",
+          "type": "integer"
+        },
+        "per_call_reserved_cost_micro": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Per Call Reserved Cost Micro",
+          "type": "integer"
+        },
+        "consent": {
+          "const": true,
+          "title": "Consent",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "client_request_id",
+        "idempotency_key",
+        "expected_revision",
+        "run_generation",
+        "owner_epoch",
+        "provider_profile_id",
+        "profile_revision",
+        "configuration_revision",
+        "calls_per_day",
+        "calls_per_hour",
+        "per_provider_calls_per_day",
+        "output_tokens",
+        "context_tokens",
+        "per_call_reserved_cost_micro",
+        "consent"
+      ],
+      "title": "ProviderRuntimeBudgetRequest",
+      "type": "object"
+    },
+    "Realm": {
+      "enum": [
+        "OWNED_DEVELOPMENT_ONLY",
+        "PRODUCTION_SINGLE_SUBJECT"
+      ],
+      "title": "Realm",
+      "type": "string"
+    },
+    "Receipt": {
+      "additionalProperties": false,
+      "properties": {
+        "receipt_id": {
+          "title": "Receipt Id",
+          "type": "string"
+        },
+        "client_request_id": {
+          "title": "Client Request Id",
+          "type": "string"
+        },
+        "operation": {
+          "title": "Operation",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/Completion"
+        },
+        "dispatch_happened": {
+          "title": "Dispatch Happened",
+          "type": "boolean"
+        },
+        "no_retry": {
+          "const": true,
+          "default": true,
+          "title": "No Retry",
+          "type": "boolean"
+        },
+        "result": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Result",
+          "type": "object"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "receipt_id",
+        "client_request_id",
+        "operation",
+        "state",
+        "dispatch_happened"
+      ],
+      "title": "Receipt",
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "READER",
+        "CONVERSATION",
+        "MANAGER",
+        "HOST_ADMIN",
+        "PRIVATE_CONTEXT"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "SequenceMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "client_message_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+          "title": "Client Message Id",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_message_id",
+        "text"
+      ],
+      "title": "SequenceMessage",
+      "type": "object"
+    }
+  },
+  "title": "nana-space-live/v2"
+}

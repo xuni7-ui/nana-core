@@ -38,3 +38,16 @@ __pycache__/
 # 协作桥运行时产物（隔离克隆与回执，不入库）
 bridge/scratch/
 bridge/receipts/
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.nana-experiment/
+*.db.lock
+
+# Historical releases are recovered from their fixed Git commit.
+/artifacts/
+
+# NanaLink isolated build/test scratch; commits still use an explicit whitelist.
+/work/
