@@ -1,0 +1,7 @@
+{
+  "init_state": "NEW SUBJECT CREATED",
+  "backup_state": "QUARANTINED_REVIEW_COPY",
+  "same_identity": true,
+  "source_commit": "0863acf939c2a2a4c7228978d31ea1a9758d70be",
+  "dependencies": "reused qualified offline interpreter"
+}

@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 420,
-  "as_of_us": 1796202659098583,
+  "revision": 421,
+  "as_of_us": 1796203353870925,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "便携迁移拒绝隔离源；PRIVATE方法按原边界使用，不兼容PROJECT端口在预留和执行前明确阻挡。原C/原G后续PERSONAL计划经Kernel完成，PROJECT保留基线。固定0863acf9独立解包19项。",
     "原 Inspector/BFF 只读浏览和精确搜索保留受管隔离冷笔记，越权正文不读、损坏明确、撤回有效。40项相关，固定4d7f6aab。",
     "受管隔离复核库按原地址读取两档案的迁出笔记，检索、备份、重放和撤回保持。原便携CLI可停机迁出或回填，108项相关，固定7b71a5b5独立解包bootstrap实跑。",
     "停机CLI向受管隔离副本回填冷正文。68项相关，固定05ab7ab8独立解包实跑原撤回与保留正文并存，同一身份。",
     "合法撤回改变整档摘要后，仍能按原来源逐条回填无关正文。已撤回、改写及无登记记录均拒绝，47项通过。",
     "验证隔离库正文物理移出并回填。原事件、读取和重放保持，撤回清空三个受管副本，70项通过。",
     "便携迁移在发布前校验谱系并应用撤回，发布故障可干净重试。确定超限在源退役前拒绝。72项通过，固定08b17f96独立解包并完成原CLI恢复。",
-    "隐私锚按实际字节读取，保留原上限、拒绝读时增长和截短。4 MiB迁移导出/导入Python峰值降至约0.92/0.72 MB，同摘要，55项通过。",
-    "便携迁移流式验证和传输正文，原V1包对照摘要一致，身份和撤回保留。4 MiB样本预检Python峰值18.9→0.71 MB，55项相关通过。"
+    "隐私锚按实际字节读取，保留原上限、拒绝读时增长和截短。4 MiB迁移导出/导入Python峰值降至约0.92/0.72 MB，同摘要，55项通过。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,17 +33,19 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/migration-source-and-private-learning-20261202/README.md",
     "docs/nana_next_experience/evidence/readonly-cold-note-projection-20261202/README.md",
     "docs/nana_next_experience/evidence/quarantined-cold-note-locators-20261202/README.md",
     "docs/nana_next_experience/evidence/portable-cold-recovery-20261202/README.md",
     "docs/nana_next_experience/evidence/cold-survivor-recovery-20261202/README.md",
     "docs/nana_next_experience/evidence/cold-body-rehydration-20261202/README.md",
     "docs/nana_next_experience/evidence/portable-prepublication-20261202/README.md",
-    "docs/nana_next_experience/evidence/privacy-sized-read-20261202/README.md",
-    "docs/nana_next_experience/evidence/portable-streaming-20261202/README.md"
+    "docs/nana_next_experience/evidence/privacy-sized-read-20261202/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision421 验证证据指纹锚：`415a478279fbb2d02ea6fea6d1afde5900522ec520048207b12f5a474815b0da`。
 
 A revision420 验证证据指纹锚：`f183aa42f6504b7c4b7165a98e1b83d4d01dae3d4e4d9ebd58134c28ab727f01`。
 

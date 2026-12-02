@@ -1,3 +1,7 @@
+## 当前 权威迁移源与私人方法后续执行 revision421
+
+隔离备份/重放拒绝用作正式迁移源。固定0863acf9的原端口提前阻挡隐私不兼容，PRIVATE方法经原G→后续同主体原 Kernel，在合法PERSONAL受控路径完成，PROJECT保持基线。46迁移、27学习/执行源码及19同源解包定向。 下一继续主库冷归档旧版本升级/回退和迁移闭包，以及原S3/S8/S10更广后续材料与真实联合资格。 [证据](evidence/migration-source-and-private-learning-20261202/README.md)
+
 ## 当前 冷笔记原只读浏览与搜索 revision420
 
 隔离复核库的原 Inspector/BFF 按范围检索冷笔记，未授权正文不读取；损坏错误与无命中区分，原撤回生效。40项相关。下一验证现役主库的旧版本升级、回退和迁移闭包，再测归档整体空间与异机恢复。 [证据](evidence/readonly-cold-note-projection-20261202/README.md)
