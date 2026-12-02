@@ -47,8 +47,8 @@
 
 ## 独立工程重整 · NANA_REPOSITORY_REFOUNDATION
 
-[实测] 独立工作线 `dev/nana-repository-refoundation`。固定 A `5a790bf3`、B 统一候选
-`6bf6f017`、C `e004e792`、交付 `dc3806ec`。实际变更、度量、分支收口与接续见
+[实测] 独立工作线 `dev/nana-repository-refoundation`。组合 `9c3f9de6` 固定 A `3312a574`、B 产品 `bd529eeb`、
+B 统一候选 `db2fec35`、C `e004e792`、交付 `dc3806ec`。实际变更、度量、分支收口与接续见
 [工程重整记录](../docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
 A/B 原任务、CURRENT 与冻结条目由各原入口维护。
 

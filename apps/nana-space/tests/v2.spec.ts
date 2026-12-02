@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 const targetPath = process.env.NANA_V2_TARGET!;
 test("v2 actual same Core ten pages, scoped dialogue, cookies, revoke and host lifecycle", async ({
   page,
@@ -13,7 +13,8 @@ test("v2 actual same Core ten pages, scoped dialogue, cookies, revoke and host l
     .getByLabel("会话口令", { exact: true })
     .fill("TEST_ONLY_NOT_SECRET_web_password");
   await page.getByRole("button", { name: "安全连接", exact: true }).click();
-  await expect(page.locator(".live-identity")).toContainText(target.subject_id);
+  const subjectView = page.locator("main");
+  await expect(subjectView).toHaveAttribute("data-subject-id", target.subject_id);
   const cookies = await page.context().cookies();
   expect(cookies.find((c) => c.name === "__Host-nana_v2")).toMatchObject({
     httpOnly: true,
@@ -32,10 +33,8 @@ test("v2 actual same Core ten pages, scoped dialogue, cookies, revoke and host l
     "settings",
     "chat",
   ]) {
-    await page.goto("/index.html?source=live#" + route);
-    await expect(page.locator(".live-identity")).toContainText(
-      target.subject_id,
-    );
+    await page.goto("/index.html?source=live#" + route, { waitUntil: "domcontentloaded" });
+    await expect(subjectView).toHaveAttribute("data-subject-id", target.subject_id);
     await expect(page.locator("main h1").first()).toBeVisible();
     expect(
       await page.evaluate(
@@ -46,13 +45,18 @@ test("v2 actual same Core ten pages, scoped dialogue, cookies, revoke and host l
       "把下一场流星雨留给我们",
     );
   }
-  await page.getByLabel("输入消息").fill("先别分析这个话题");
-  await page.getByRole("button", { name: "发送", exact: true }).click();
-  await expect(page.locator(".live-reply")).toContainText("VERIFIED");
-  await expect(page.locator(".live-reply")).toContainText("这个话题先停在这里");
-  await expect(page.locator(".live-reply")).toContainText(
-    "TOPIC_BOUNDARY_NO_MODEL_CALL",
+  await page.getByLabel("输入消息").fill("先不聊这个话题");
+  const sent = page.waitForRequest((request) =>
+    /\/messages(?:\/stream)?$/.test(request.url()) && request.method() === "POST",
   );
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  const key = (await sent).postDataJSON().idempotency_key;
+  await expect.poll(async () => {
+    const response = await page.request.get(`/api/nana-space/v2/receipts/${encodeURIComponent(key)}`);
+    if (!response.ok()) return undefined;
+    return (await response.json()).data;
+  }).toMatchObject({ state: "VERIFIED", result: { mode: "RESPECT_BOUNDARY" } });
+  await expect(page.getByRole("log")).toContainText("这个话题先停在这里");
   expect(
     await page.evaluate(() =>
       Object.entries(localStorage).some(([k, v]) =>
@@ -60,13 +64,12 @@ test("v2 actual same Core ten pages, scoped dialogue, cookies, revoke and host l
       ),
     ),
   ).toBe(false);
-  await mkdir("docs/previews/v2", { recursive: true });
   await page.screenshot({
-    path: `docs/previews/v2/${info.project.name}-chat.png`,
+    path: info.outputPath("chat.png"),
     fullPage: true,
   });
   await page.reload();
-  await expect(page.locator(".live-identity")).toContainText(target.subject_id);
+  await expect(subjectView).toHaveAttribute("data-subject-id", target.subject_id);
   await expect(page.locator(".live-turn")).toHaveCount(0); // no private browser cache/replay
   await page.getByRole("button", { name: "退出并清除本机视图" }).click();
   await expect(page.getByLabel("Subject ID", { exact: true })).toBeVisible();

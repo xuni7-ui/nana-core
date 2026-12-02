@@ -52,6 +52,11 @@ python3 -m tools.nana_quality.source_index --domain S8
 本地查看与 CI 相同的受影响测试清单可运行
 `python3 -m tools.nana_next_experience.qualification.affected_tests --base COMMIT`。
 
+解包后用包内 Python 的 `-I -B` 执行 `tools/nana_first_life_android_v2/installed_gateway_probe.py`，
+显式传入 `--bundle`、新建的 `--work` 路径及 `--output`。支持反馈的候选可加 `--check-feedback`，
+旧包可继续使用原默认检查。变更脚本后将源文件复制到 `tools/nana_next_experience/qualification/verify-dev.py`。
+该文件是可独立分发的同内容入口，沿用默认检查反馈的行为，CI 检查两份文件逐字节一致。
+
 ## 扩展入口
 
 - 模型接入复用 `ProviderConfigService` 和 `RuntimeProviderFactory`。实际调用遵守已有隐私、预算及 UNKNOWN 规则。
