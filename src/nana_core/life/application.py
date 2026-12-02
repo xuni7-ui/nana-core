@@ -162,6 +162,7 @@ class LifeApplication:
             'conversation_sequence':{'schema_version':1,'max_inputs':4,'ipc_bytes':16384,'retained_coalescing':False},
             'conversation_continuation':{'schema_version':1,'max_pending':1,'retained_coalescing':False,
                 'enabled':callable(getattr(self,'dialogue_continuation_pending',None))},
+            'provider_candidate_readiness':1,
             'provider_readiness':self.provider_readiness(),
             'background_cognition':{'startup_enabled':self.config.provider_background_cognition,
                 'provider_resource_bound':self.runtime.cognition.provider_factory is not None,

@@ -433,7 +433,8 @@ def execute(root, a):
             if name == "rollback-cold-main":
                 count = history.rollback_main_layout(authority=authority)
                 return {"state": "COLD_LAYOUT_ROLLED_BACK", "restored_bodies": count}
-            count = history.detach_main_bodies(
+            detach = history.detach_compact_main_bodies if getattr(a, "compact", False) else history.detach_main_bodies
+            count = detach(
                 a.archive, a.memory_id, scopes=(a.scope,), privacy_classes=(a.privacy,),
                 entity_ids=(a.entity_id,), authority=authority,
             )
@@ -546,6 +547,8 @@ def main(root=None):
             s.add_argument("--archive", type=Path, required=True)
             if name != "detach-cold-main":
                 s.add_argument("--review-copy", type=Path, required=True)
+            else:
+                s.add_argument("--compact", action="store_true")
             s.add_argument("--memory-id", action="append", required=True)
             s.add_argument("--scope", required=True)
             s.add_argument("--entity-id", required=True)

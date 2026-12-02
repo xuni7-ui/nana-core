@@ -164,7 +164,9 @@ def test_release_rechecks_outstanding_work_after_owner_stops(tmp_path, monkeypat
         supervisor.close()
 
 
-def test_release_rejects_legacy_writer_for_active_cold_layout_before_stopping(tmp_path, monkeypatch):
+@pytest.mark.parametrize('compact', (False, True))
+def test_release_rejects_legacy_writer_for_active_cold_layout_before_stopping(tmp_path, monkeypatch, compact):
+    import json
     from nana_core.actions import OperatorAuthority
     from nana_core.continuity import ContinuityStore
     from nana_core.continuity.cold_history import ColdHistoryService
@@ -176,7 +178,8 @@ def test_release_rejects_legacy_writer_for_active_cold_layout_before_stopping(tm
     entry = legacy / 'src/nana_core/life/__main__.py'
     entry.parent.mkdir(parents=True)
     entry.touch()
-    (legacy / 'runtime.json').write_text('{"source_commit":"' + '1' * 40 + '"}')
+    manifest = {'source_commit': '1' * 40, 'active_cold_contract': 1 if compact else 0}
+    (legacy / 'runtime.json').write_text(json.dumps(manifest))
     older = release.model_copy(update={'release_id': 'legacy', 'root': str(legacy), 'source_commit': '1' * 40})
     with LifeApplication(home) as app:
         mid = save(app, text='SYNTHETIC original retained note', privacy='PROJECT',
@@ -185,9 +188,11 @@ def test_release_rejects_legacy_writer_for_active_cold_layout_before_stopping(tm
     with ContinuityStore(home / 'subject/self.db', schema_target=13) as store:
         history = ColdHistoryService(store, authority)
         archive = tmp_path / 'archive' / 'cold.db'
-        history.create(archive, authority=authority)
-        history.detach_main_bodies(archive, (mid,), scopes=('project-work',), privacy_classes=('PROJECT',),
-                                   entity_ids=('project-user',), authority=authority)
+        detach = history.detach_compact_main_bodies if compact else history.detach_main_bodies
+        if not compact:
+            history.create(archive, authority=authority)
+        detach(archive, (mid,), scopes=('project-work',), privacy_classes=('PROJECT',),
+               entity_ids=('project-user',), authority=authority)
     supervisor = Supervisor(home, tmp_path / 'host', binding, [release, older], active_release=release.release_id)
     stopped = []
     monkeypatch.setattr(supervisor, 'stop', lambda: stopped.append(True))

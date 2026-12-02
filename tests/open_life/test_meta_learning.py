@@ -1,6 +1,6 @@
 import pytest
 from nana_core.contracts import CoreError
-from nana_core.continuity.open_life.meta_learning import propose,recent_transfer_counterexample,select
+from nana_core.continuity.open_life.meta_learning import propose,recent_qualification_counterexample,select
 from nana_core.continuity.open_agency.learning import LearningService,LearningProblem,LearningCase
 from nana_core.continuity.learning import ExperienceService
 from nana_core.continuity.records import RecordService
@@ -611,14 +611,15 @@ def test_meta_strategy_inapplicable_on_new_transfer_is_a_known_learning_failure(
         assert runtime.store.one("jobs", job["job_id"])["state"] == "BLOCKED"
         assert runtime.store.one("lessons", strategy)["state"] == "ACTIVE"
         problem = LearningProblem.from_spec(future)
-        assert recent_transfer_counterexample(runtime.store, problem, 'NUMERIC_SUM', scope='lab',
+        assert recent_qualification_counterexample(runtime.store, problem, 'NUMERIC_SUM', scope='lab',
             privacy=('PERSONAL',)) == job['record_id']
-        assert recent_transfer_counterexample(runtime.store, problem, 'NUMERIC_SUM', scope='lab',
+        assert recent_qualification_counterexample(runtime.store, problem, 'NUMERIC_SUM', scope='lab',
             privacy=('PUBLIC',)) is None
 
 
 @pytest.mark.parametrize('hypothesis_policy', ['PROPOSER_ONLY', 'PRACTICE_COMPARE'])
-def test_reviewed_transfer_counterexample_redirects_matching_future_job_after_restart(tmp_path, hypothesis_policy):
+@pytest.mark.parametrize('failed_stage', ['TRANSFER', 'EVALUATE'])
+def test_reviewed_qualification_counterexample_redirects_matching_future_job_after_restart(tmp_path, hypothesis_policy, failed_stage):
     from nana_core.continuity.open_agency.learning import LearningSpec
     from nana_core.continuity.subject.opportunities import ConcernCue
     from nana_core.presence.runtime import NanaRuntime
@@ -633,8 +634,10 @@ def test_reviewed_transfer_counterexample_redirects_matching_future_job_after_re
         'learning_key':'learn.first-new-labels',
         'hypothesis_policy':hypothesis_policy,
         'practice':(LearningCase(case_id='new-practice', context='gardening', data='DELTA', expected='delta'),),
-        'evaluation':(LearningCase(case_id='new-heldout', context='gardening', data='EPSILON', expected='epsilon'),),
-        'transfer':(LearningCase(case_id='new-transfer', context='suppliers', data='ＺＥＴＡ', expected='zeta'),),
+        'evaluation':(LearningCase(case_id='new-heldout', context='gardening',
+            data='ＥＰＳＩＬＯＮ' if failed_stage == 'EVALUATE' else 'EPSILON', expected='epsilon'),),
+        'transfer':(LearningCase(case_id='new-transfer', context='suppliers',
+            data='ＺＥＴＡ' if failed_stage == 'TRANSFER' else 'ZETA', expected='zeta'),),
     })
     later = failing.model_copy(update={
         'learning_key':'learn.later-new-labels',
@@ -661,7 +664,8 @@ def test_reviewed_transfer_counterexample_redirects_matching_future_job_after_re
         failure_source = start_learning(runtime,failing,'new-case-absence')
         blocked, body = latest(runtime)
         assert blocked['state']=='BLOCKED' and body['selected_method']=='CASEFOLD'
-        assert body['results']['EVALUATE']['all_passed'] and not body['results']['TRANSFER']['all_passed']
+        assert all(body['results'][stage]['all_passed'] == (stage != failed_stage)
+                   for stage in ('EVALUATE', 'TRANSFER'))
         config, clock, identity = runtime.config, runtime.clock, runtime.identity_id
 
     proposer_calls=[]
@@ -698,5 +702,5 @@ def test_reviewed_transfer_counterexample_redirects_matching_future_job_after_re
         start_learning(runtime,next_spec,'after-withdrawal')
         after, body = latest(runtime)
         assert after['state']=='BLOCKED' and body['selected_method']=='CASEFOLD'
-        print(f'S10 transfer comparison: policy={hypothesis_policy}, first=BLOCKED, other_practice=CASEFOLD, '
+        print(f'S10 qualification comparison: policy={hypothesis_policy}, failure={failed_stage}, first=BLOCKED, other_practice=CASEFOLD, '
               'matching_practice=NFKC_CASEFOLD, redirected=DONE, withdrawn=BLOCKED, proposer_calls=0, real_model_calls=0')
