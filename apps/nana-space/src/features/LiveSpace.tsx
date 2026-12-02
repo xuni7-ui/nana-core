@@ -199,6 +199,12 @@ function explain(e: unknown) {
     `未完成：${/^[A-Z_]{1,96}$/.test(code) ? code : "连接或结果未知"}`
   );
 }
+const memoryProjectionIssues: Partial<Record<Envelope["coverage"], string>> = {
+  STALE: "记忆来源已更新，请重新读取记忆。",
+  BLOCKED_SCOPE: "当前会话没有读取这些记忆的权限。",
+  UNKNOWN: "记忆读取结果待确认，请稍后重试。",
+  UNAVAILABLE: "宿主暂时无法读取记忆视图，请稍后重试。",
+};
 function isConnectionReadFailure(e: unknown) {
   return e instanceof V2Error && ["CONNECTION_LOST", "NETWORK_OR_EXECUTION_UNKNOWN"].includes(e.code);
 }
@@ -1653,6 +1659,9 @@ export function LiveSpace() {
     ? data.memories.map(object)
     : [];
   const healthy = Boolean(snapshot) && !error;
+  const memoryProjectionIssue = page === "memories" && snapshot
+    ? memoryProjectionIssues[snapshot.coverage] : undefined;
+  const memoryAvailable = healthy && !memoryProjectionIssue;
   const conversation = roles.includes("CONVERSATION") && healthy;
   const providerData = bootstrap ? object(object(bootstrap.data).provider || {}) : {};
   const rawReadiness = providerData.readiness;
@@ -2123,7 +2132,9 @@ export function LiveSpace() {
               <MemoryCenter
                 key={`${bootstrap?.run_generation || "offline"}:${privacy.current}`}
                 memories={memories}
-                onSearch={healthy && bootstrap?.capabilities.memory_search === true ? async (query) => {
+                projectionIssue={memoryProjectionIssue}
+                onRefreshProjection={() => void refresh().catch(() => {})}
+                onSearch={memoryAvailable && bootstrap?.capabilities.memory_search === true ? async (query) => {
                   const version = sessionVersion.current, watermark = privacy.current;
                   try {
                     const result = await client.current.searchMemories(query);
@@ -2136,12 +2147,12 @@ export function LiveSpace() {
                     return rows.map(object);
                   } catch (error) { throw new Error(explain(error)); }
                 } : undefined}
-                onSaveNote={manager && healthy && bootstrap?.capabilities.memory_notes===true?saveMemoryNote:undefined}
+                onSaveNote={manager && memoryAvailable && bootstrap?.capabilities.memory_notes===true?saveMemoryNote:undefined}
                 onVerifyNote={verifyMemoryNote}
                 privacyScope={snapshot?.privacy_scope}
-                available={healthy}
+                available={memoryAvailable}
                 busy={busy}
-                canWithdraw={manager && healthy}
+                canWithdraw={manager && memoryAvailable}
                 onWithdraw={(id) => void command("WITHDRAW", id)}
                 onNotice={notify}
               />
