@@ -27,9 +27,11 @@ Web 与 Android 使用 [Nana Space 开发入口](../../apps/nana-space/README.md
 python3 -m tools.nana_quality.source_index
 python3 -m tools.nana_quality.source_index --path src/nana_core/continuity --files
 python3 -m tools.nana_quality.source_index --module nana_core.continuity.context_budget
+python3 -m tools.nana_quality.source_index --domain S8
 ```
 
-可加 `--revision COMMIT` 对比旧提交。路径分类反映仓库用途，便携白名单反映构建输入。
+可加 `--revision COMMIT` 对比旧提交。`--domain` 读取冻结矩阵中的标准、来源与测试路径。
+部分克隆中，历史文件大小缺失时显示为 `null`，摘要的 `bytes` 是本机可知大小的合计。路径分类反映仓库用途，便携白名单反映构建输入。
 依赖结果包含明确的绝对和相对导入，动态加载、间接调用、外部部署与真实活跃度需沿实际入口核对。
 删除兼容项前检查 SDK 发现、安装清单、运行工具、历史恢复和外部消费者。
 

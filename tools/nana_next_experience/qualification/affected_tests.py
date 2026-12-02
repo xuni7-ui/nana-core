@@ -661,7 +661,7 @@ def main():
         ).strip()
         for revision in (args.base, args.head)
     )
-    changed = subprocess.check_output(["git", "diff", "--name-only", "-z", base, head])
+    changed = subprocess.check_output(["git", "diff", "--no-renames", "--name-only", "-z", base, head])
     paths = [path.decode() for path in changed.split(b"\0") if path]
     print(json.dumps(selected_tests(paths), indent=2))
 

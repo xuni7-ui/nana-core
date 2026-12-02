@@ -201,7 +201,7 @@ jobs:
           import os, re, subprocess
           base=os.environ.get('NANA_CHANGE_BASE') or 'HEAD^'
           if set(base)=={'0'}:base='HEAD^'
-          paths=subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines()
+          paths=subprocess.check_output(['git','diff','--no-renames','--name-only',base,'HEAD'],text=True).splitlines()
           workflow='.github/workflows/nana-next-qualification.yml'
           manual=os.environ['NANA_EVENT_NAME']=='workflow_dispatch'
           explicit=manual or workflow in paths
@@ -356,7 +356,7 @@ jobs:
           import os, pathlib, shutil, subprocess, sys
           base=os.environ.get('NANA_CHANGE_BASE') or 'HEAD^'
           if set(base)=={'0'}: base='HEAD^'
-          changed=subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines()
+          changed=subprocess.check_output(['git','diff','--no-renames','--name-only',base,'HEAD'],text=True).splitlines()
           if any(path in {'src/nana_core/life/live_api/contracts.py','tools/nana_first_life_android_v2/schema.py','src/nana_core/life/live_api/provider_settings.py','src/nana_core/life/live_api/platform_settings.py','src/nana_core/life/live_api/platform_credentials.py','src/nana_core/life/live_api/memory_notes.py'} for path in changed):
               subprocess.run([sys.executable,'-m','tools.nana_first_life_android_v2.schema'],check=True)
               subprocess.run(['git','diff','--exit-code','--','contracts/nana-space-live-v2/api-v2.schema.json','contracts/nana-space-live-v2/openapi.json','apps/nana-space/src/data/v2.generated.ts'],check=True)
