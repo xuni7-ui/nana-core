@@ -3,7 +3,6 @@
  */
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
 
 const API = "/api/nana-space/v2/";
 const SUBJECT = "SYNTHETIC-V3-UI-SUBJECT";
@@ -356,7 +355,6 @@ test("SYNTHETIC HTTP: all V3 destinations reuse finite V2 views; responsive scre
   page.on("pageerror", (error) => errors.push(error.message));
   await open(page);
   await expect(page.getByRole("heading", { name: /把日常/ })).toBeVisible();
-  await mkdir("docs/previews/v3", { recursive: true });
   for (const [target, source] of [
     ["home", "home"],
     ["room", "home"],
@@ -391,7 +389,7 @@ test("SYNTHETIC HTTP: all V3 destinations reuse finite V2 views; responsive scre
       ].includes(target)
     ) {
       await page.screenshot({
-        path: `docs/previews/v3/${info.project.name}-${target}.png`,
+        path: info.outputPath(`${target}.png`),
         fullPage: true,
       });
     }

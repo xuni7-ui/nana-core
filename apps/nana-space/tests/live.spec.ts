@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 async function login(page: import("@playwright/test").Page) {
   const target = JSON.parse(
     await readFile(new URL("../.live-target.json", import.meta.url), "utf8"),
@@ -57,14 +57,13 @@ test("real owner feeds every page, returns Core dialogue and never mixes Demo st
     "消息元数据引用",
   );
   await expect(page.locator("main")).not.toContainText("演示回复");
-  await mkdir("docs/previews/live", { recursive: true });
   await page.screenshot({
-    path: `docs/previews/live/${info.project.name}-chat.png`,
+    path: info.outputPath("chat.png"),
     fullPage: true,
   });
   await page.goto("/?source=core#runtime");
   await page.screenshot({
-    path: `docs/previews/live/${info.project.name}-runtime.png`,
+    path: info.outputPath("runtime.png"),
     fullPage: true,
   });
   await page.reload();

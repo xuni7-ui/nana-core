@@ -60,7 +60,8 @@ def classify(path, runtime_files):
         return "third_party"
     if path in GENERATED_PATHS:
         return "generated"
-    if root == "docs" and any(part in {"evidence", "previews"} or part.endswith("_evidence") for part in parts):
+    is_documentation = root == "docs" or path.startswith("apps/nana-space/docs/")
+    if is_documentation and any(part in {"evidence", "previews"} or part.endswith("_evidence") for part in parts):
         return "evidence"
     if path in COMPATIBILITY_MODULES:
         return "compatibility"
