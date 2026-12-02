@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______ test_readonly_gateway_search_uses_only_authorized_detached_bodies _______
+tests/person_self/test_cold_history.py:309: in test_readonly_gateway_search_uses_only_authorized_detached_bodies
+    assert [row['memory_id'] for row in gateway._memories(query='shared term')] == list(reversed(ids.values()))
+E   AssertionError: assert [] == ['0de28c43-86...8b54cace42ab']
+E
+E     Right contains 2 more items, first extra item: '0de28c43-8673-4b57-9a80-6c64a64191a3'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/person_self/test_cold_history.py::test_readonly_gateway_search_uses_only_authorized_detached_bodies
+1 failed in 0.34s

@@ -1,3 +1,7 @@
+## 当前 冷笔记原只读浏览与搜索 revision420
+
+隔离复核库的原 Inspector/BFF 按范围检索冷笔记，未授权正文不读取；损坏错误与无命中区分，原撤回生效。40项相关。下一验证现役主库的旧版本升级、回退和迁移闭包，再测归档整体空间与异机恢复。 [证据](evidence/readonly-cold-note-projection-20261202/README.md)
+
 ## 当前 受管冷笔记迁出与原Store读取 revision419
 
 两个原受管冷档案为同一隔离复核库提供正文。正常复核、精确召回、索引重建、备份、重放与撤回已受控。停机CLI往返，108项相关，固定7b71a5b5独立解包实跑。合成复核库回收53,248 B。下一检查原Inspector/BFF直读和旧读取器回退兼容，随后才可验证现役库迁移闭包和整体存储收益。 [证据](evidence/quarantined-cold-note-locators-20261202/README.md)
