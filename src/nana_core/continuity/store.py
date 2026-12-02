@@ -1,6 +1,6 @@
 """Same Store, writer lock, artifact store, transactions and identity authority."""
 
-from ..storage.development_schema import LATEST
+from ..storage.development_schema import ACTIVE_COLD_LAYOUT, LATEST
 from ..storage.sqlite_store import Store
 from ..contracts import CoreError
 from pathlib import Path
@@ -18,6 +18,10 @@ COLD_BODY_PREFIX = "storage.cold-body."
 
 def has_cold_bodies(db):
     return db.execute("SELECT 1 FROM core_meta WHERE key GLOB 'storage.cold-body.*' LIMIT 1").fetchone() is not None
+
+
+def active_cold_layout(db):
+    return db.execute("PRAGMA user_version").fetchone()[0] == ACTIVE_COLD_LAYOUT
 
 
 REBUILDABLE_LOOKUP_INDEXES = {
@@ -77,6 +81,13 @@ REBUILDABLE_LOOKUP_INDEXES = {
 
 
 class ContinuityStore(Store):
+    def _logical_version(self, physical):
+        # The feature fence changes body placement, while all projections
+        # and event contracts continue to use the established schema 13.
+        if self.schema_target == LATEST and physical == ACTIVE_COLD_LAYOUT:
+            return LATEST
+        return physical
+
     @staticmethod
     def _private_path(path):
         path = Path(path)
@@ -165,8 +176,33 @@ class ContinuityStore(Store):
                 raise
             return body
 
+    def _restore_cold_bodies(self, db):
+        count = 0
+        last = COLD_BODY_PREFIX
+        while True:
+            keys = self.db.execute(
+                "SELECT key FROM core_meta WHERE key GLOB 'storage.cold-body.*' AND key>? ORDER BY key LIMIT 64",
+                (last,),
+            ).fetchall()
+            if not keys:
+                return count
+            for key, in keys:
+                artifact_id = key.removeprefix(COLD_BODY_PREFIX)
+                body = self.cold_body(artifact_id)
+                if body is None:
+                    raise CoreError('COLD_HISTORY_INTEGRITY')
+                changed = db.execute(
+                    "UPDATE artifacts SET payload=? WHERE artifact_id=? AND payload IS NULL AND completeness='COMPLETE'",
+                    (body, artifact_id),
+                )
+                if changed.rowcount != 1:
+                    raise CoreError('COLD_HISTORY_INTEGRITY')
+                db.execute('DELETE FROM core_meta WHERE key=?', (key,))
+                count += 1
+            last = keys[-1][0]
+
     def _materialize_cold_bodies(self, destination):
-        if not self.has_cold_bodies():
+        if not (self.has_cold_bodies() or active_cold_layout(self.db)):
             return
         created = destination.lstat()
         if not stat.S_ISREG(created.st_mode):
@@ -175,18 +211,10 @@ class ContinuityStore(Store):
             db = sqlite3.connect(destination)
             try:
                 with db:
-                    for key, in self.db.execute("SELECT key FROM core_meta WHERE key GLOB 'storage.cold-body.*'"):
-                        artifact_id = key.removeprefix(COLD_BODY_PREFIX)
-                        body = self.cold_body(artifact_id)
-                        if body is None:
-                            raise CoreError('COLD_HISTORY_INTEGRITY')
-                        changed = db.execute(
-                            "UPDATE artifacts SET payload=? WHERE artifact_id=? AND payload IS NULL AND completeness='COMPLETE'",
-                            (body, artifact_id),
-                        )
-                        if changed.rowcount != 1:
-                            raise CoreError('COLD_HISTORY_INTEGRITY')
-                        db.execute('DELETE FROM core_meta WHERE key=?', (key,))
+                    db.execute('BEGIN IMMEDIATE')
+                    self._restore_cold_bodies(db)
+                    if active_cold_layout(db):
+                        db.execute(f'PRAGMA user_version={LATEST}')
             finally:
                 db.close()
         except (CoreError, sqlite3.Error):

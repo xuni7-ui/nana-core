@@ -1,0 +1,4 @@
+First fixed-suite run stopped at the 8192-token context assertion for a 2000-Han-character note.
+On the same detached lab: literal match and gateway match succeeded. Original context assembly
+at 8192 included no note (6391 measured input units); at 32768 it included the note
+(14751 measured input units). The full rerun compares both budgets before and after detachment.

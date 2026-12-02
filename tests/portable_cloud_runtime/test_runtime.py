@@ -291,3 +291,78 @@ def test_stopped_detach_moves_only_managed_review_note_bodies(root, tmp_path):
     with ContinuityStore(review, schema_target=13) as copy:
         assert not copy.has_cold_bodies()
         assert MemoryService(copy).read(mid)['text'] == body
+
+
+def test_stopped_main_layout_retains_notes_identity_and_atomic_rollback(root, tmp_path):
+    from contextlib import closing
+    from nana_core.continuity import ContinuityStore
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.life.memory_notes import save
+    from nana_core.storage.sqlite_store import Store
+
+    home = tmp_path / 'original'
+    main = home / 'subject' / 'self.db'
+    archive = tmp_path / 'copies' / 'archive.db'
+    identity = initialize(root, home)['identity_id']
+    with LifeApplication(home) as app:
+        ids = [save(app, text='SYNTHETIC cold note ' + name, privacy='PROJECT',
+                    request_id='active.cold.' + name)['memory_id'] for name in ('survivor', 'another', 'withdrawal')]
+        detach = A(command='detach-cold-main', home=home, archive=archive, memory_id=ids,
+                   scope='project-work', privacy='PROJECT', entity_id='project-user')
+        with pytest.raises(CoreError, match='STOP_FOR_COLD_LAYOUT_CHANGE'):
+            execute(root, detach)
+    execute(root, A(command='backup', home=home, output=archive, cold=True))
+    assert execute(root, detach)['detached_bodies'] == 3
+    assert execute(root, detach)['detached_bodies'] == 0
+    assert preflight(root, home, starting=True)['state'] == 'PREFLIGHT_PASS'
+    with pytest.raises(CoreError, match='SCHEMA_VERSION_UNSUPPORTED'):
+        Store(main, schema_target=13)
+    with pytest.raises(CoreError, match='PORTABLE_COLD_ROLLBACK_REQUIRED'):
+        execute(root, A(command='export', home=home, retire_source=True, output=tmp_path / 'blocked.zip',
+                        destination_id=str(uuid4()), pending_effects=False))
+    with LifeApplication(home) as app:
+        store = app.runtime.store
+        assert store.identity['identity_id'] == identity and not store.one('core_meta', 'portable.retired')
+        found = MemoryService(store).literal_notes(entity_ids=('project-user',), scopes=('project-work',),
+                                                   privacy_classes=('PROJECT',), terms=('survivor',))
+        assert [note['memory_id'] for note in found] == ids[:1]
+        artifacts = sorted(store.one('memories', mid)['payload_artifact_id'] for mid in ids[:2])
+        app.forget(ids[2])
+        assert store.has_cold_bodies()
+    rollback = A(command='rollback-cold-main', home=home)
+    missing = archive.with_suffix('.held.db')
+    archive.rename(missing)
+    try:
+        with pytest.raises(CoreError, match='COLD_HISTORY_SOURCE_UNAVAILABLE'):
+            execute(root, rollback)
+        with closing(sqlite3.connect(main)) as db:
+            assert db.execute('PRAGMA user_version').fetchone() == (14,)
+    finally:
+        missing.rename(archive)
+    with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+        archived = db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifacts[1],)).fetchone()[0]
+        db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (b'synthetic damage', artifacts[1]))
+    try:
+        with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+            execute(root, rollback)
+        with closing(sqlite3.connect(main)) as db:
+            assert db.execute('PRAGMA user_version').fetchone() == (14,)
+            assert db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifacts[0],)).fetchone() == (None,)
+    finally:
+        with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+            db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (archived, artifacts[1]))
+    for operation in ('backup', 'replay'):
+        copy_path = tmp_path / 'copies' / (operation + '.db')
+        with ContinuityStore(main, schema_target=13) as store:
+            getattr(store, operation)(copy_path)
+        with Store(copy_path, schema_target=13) as copy:
+            assert copy.identity['identity_id'] == identity
+            assert copy.db.execute("SELECT 1 FROM core_meta WHERE key GLOB 'storage.cold-body.*'").fetchone() is None
+    assert execute(root, rollback)['restored_bodies'] == 2
+    assert execute(root, rollback)['restored_bodies'] == 0
+    with ContinuityStore(main, schema_target=13) as store:
+        assert store.db.execute('PRAGMA user_version').fetchone()[0] == 13
+        assert not store.has_cold_bodies() and store.identity['identity_id'] == identity
+        assert MemoryService(store).read(ids[0])['text'] == 'SYNTHETIC cold note survivor'
+        with pytest.raises(CoreError, match='MEMORY_UNAVAILABLE'):
+            MemoryService(store).read(ids[2])

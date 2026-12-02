@@ -14,6 +14,7 @@ from ..clock import Clock
 from ..contracts import CoreError
 from ..continuity import ContinuityStore
 from ..presence.authority import RuntimeClock, RuntimeLease, process_identity
+from ..storage.development_schema import subject_schema_version
 from .application import runtime_config
 from .config import load_config
 
@@ -31,7 +32,7 @@ def recover_interrupted(home, *, expected_epoch, expected_subject, expected_line
     config = runtime_config(load_config(home))
     # Never let this maintenance path bootstrap or migrate an identity/schema.
     with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as db:
-        if db.execute('PRAGMA user_version').fetchone()[0] != 13:
+        if subject_schema_version(db) != 13:
             raise CoreError('INTERRUPTED_RECOVERY_SCHEMA_REQUIRED')
         lease_rows = db.execute('SELECT epoch,pid,process_start,boot_id FROM runtime_lease').fetchall()
         if len(lease_rows) != 1 or lease_rows[0][0] != expected_epoch:
