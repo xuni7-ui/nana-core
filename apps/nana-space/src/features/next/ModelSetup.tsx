@@ -16,14 +16,14 @@ interface Props {
   catalogWaitSeconds?: number;
   catalog?: ModelCatalogPage;
   onRequestHostAccess?: () => void;
-  checkBeforeActivation?: boolean;
+  candidatePreflight?: boolean | string;
   candidateReady?: boolean;
 }
 
 export function ModelSetup({
   disabled, canBindCredential = false, phase = "NEW", savedDraft, onNew,
   onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0, catalog, onRequestHostAccess,
-  checkBeforeActivation = false, candidateReady = false,
+  candidatePreflight, candidateReady = false,
 }: Props) {
   const [draft, setDraft] = useState<ProviderDraft>(() => savedDraft ?? newProviderDraft("deepseek"));
   const [status, setStatus] = useState("");
@@ -44,7 +44,8 @@ export function ModelSetup({
   const submitLabels: Record<ModelSetupPhase, string> = {
     NEW: canBindCredential ? "继续，绑定 API Key" : "保存模型配置",
     CHOOSE_MODEL: availableInCatalog
-      ? checkBeforeActivation ? "保存候选并预检" : "保存并设为对话模型"
+      ? candidatePreflight === true ? "保存候选并预检"
+        : candidatePreflight === false ? "保存候选，等待预检" : "保存并设为对话模型"
       : "保存模型，保留当前默认",
     REVIEW_MODEL: candidateReady ? "设为默认对话模型" : "重新预检候选",
     RESUME: "继续配置",

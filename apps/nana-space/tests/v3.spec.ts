@@ -1780,11 +1780,14 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','pagination'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','preflight-offline','pagination'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,native_secret_binding:true,
     durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind',
-    provider_runtime_configuration:scenario==='host-blocked',provider_candidate_readiness:scenario==='preflight'};
+    provider_runtime_configuration:scenario==='host-blocked'};
+  if (scenario === 'preflight' || scenario === 'preflight-offline') {
+    state.capabilities.provider_candidate_readiness = scenario === 'preflight';
+  }
   const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0,catalogReads=0;
   let hostAuthorized=false,runtimeWrites=0;
   let preflightReady=false,preflights=0;
@@ -1925,9 +1928,18 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
     expect(commands[1].model).toMatchObject({remote_model_id:'fixture.later'});
   }
-  if(scenario==='preflight'){
+  if(scenario==='preflight'||scenario==='preflight-offline'){
     await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
-    await setup.getByRole('button',{name:'保存候选并预检',exact:true}).click();
+    if (scenario==='preflight-offline') {
+      await setup.getByRole('button',{name:'保存候选，等待预检',exact:true}).click();
+      await expect(setup.getByRole('status')).toContainText('当前默认模型保持不变');
+      expect(preflights).toBe(0);
+      expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
+      state.capabilities.provider_candidate_readiness=true;
+      await setup.getByRole('button',{name:'重新预检候选',exact:true}).click();
+    } else {
+      await setup.getByRole('button',{name:'保存候选并预检',exact:true}).click();
+    }
     await expect(setup.getByRole('status')).toContainText('当前默认模型保持不变');
     expect(preflights).toBe(1);
     preflightReady=true;
