@@ -1204,6 +1204,34 @@ test("SYNTHETIC older-memory search: archive failure clears prior results and pe
   await noHorizontalOverflow(page);
 });
 
+test("SYNTHETIC memory view: an unavailable or stale projection requires a fresh read", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {memory_search:true, memory_notes:true};
+  let coverage = "UNAVAILABLE";
+  await page.route(`**${API}views/memories`, route => route.fulfill({status:200, json:{
+    ...envelope(state, viewData(state, "memories")), coverage,
+  }}));
+  await open(page, "memories");
+  const status = page.getByRole("region", {name:"记忆读取状态", exact:true});
+  await expect(status.getByRole("status")).toHaveText("宿主暂时无法读取记忆视图，请稍后重试。");
+  await expect(page.getByText(MEMORY_A, {exact:true})).toHaveCount(0);
+  await expect(page.getByRole("button", {name:"查找更早记忆", exact:true})).toHaveCount(0);
+
+  coverage = "STALE";
+  const refresh = status.getByRole("button", {name:"重新读取记忆", exact:true});
+  await refresh.click();
+  await expect(status.getByRole("status")).toHaveText("记忆来源已更新，请重新读取记忆。");
+  await expect(page.getByRole("button", {name:"写一条备注", exact:true})).toHaveCount(0);
+
+  coverage = "CURRENT";
+  await refresh.click();
+  await expect(status).toHaveCount(0);
+  await expect(page.getByText(MEMORY_A, {exact:true})).toBeVisible();
+  await expect(page.getByRole("button", {name:"查找更早记忆", exact:true})).toBeVisible();
+  expect(state.requests.filter(({method}) => method === "POST")).toHaveLength(0);
+  await noHorizontalOverflow(page);
+});
+
 test("SYNTHETIC note retention: explicit consent, verified save and current-note correction",async({page})=>{
   const state=await installMock(page);state.capabilities={memory_notes:true};state.noteRows=[];
   await open(page,"memories");

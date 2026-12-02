@@ -26,6 +26,8 @@ import {
 interface Props {
   memories: Record<string, unknown>[];
   available: boolean;
+  projectionIssue?: string;
+  onRefreshProjection: () => void;
   privacyScope?: readonly string[];
   canWithdraw: boolean;
   busy: boolean;
@@ -54,6 +56,8 @@ const label = (value: string) => kindNames[value] || value;
 export function MemoryCenter({
   memories,
   available,
+  projectionIssue,
+  onRefreshProjection,
   privacyScope,
   canWithdraw,
   busy,
@@ -211,6 +215,12 @@ export function MemoryCenter({
     setDraftMode(null);
     setDraft("");
   }
+  if (projectionIssue) return (
+    <section className="v3-card" aria-label="记忆读取状态">
+      <p role="status">{projectionIssue}</p>
+      <button className="v3-button soft" onClick={onRefreshProjection}>重新读取记忆</button>
+    </section>
+  );
   return (
     <div className="v3-memory-center">
       <section className="v3-page-intro">
