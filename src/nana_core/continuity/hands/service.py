@@ -94,28 +94,89 @@ class HandsWork:
         post(r,'owned.'+obj.objective_id,(mid,),task_class=obj.task_domain)
         return {'source':'OWNED_APPLICATION_OPPORTUNITY_NOT_COMMAND','source_memory_id':root}
     def assess_later_use(self):
-        r=self.runtime;learning=r.work.open_learning
         from ..world_loop.learning import EpisodeLearning
-        for row in r.store.db.execute("SELECT * FROM lessons WHERE state='ACTIVE' AND task_class IN ('owned-document','owned-form') ORDER BY rowid LIMIT 4"):
-            rule=RecordService(r.store).read(row['record_id'])['payload']['rule'];method=rule['method']
-            for t in self.port.tasks.values():
-                obj=self.objects[t.task_id];goal=self.goal_for(t.task_id)
-                if obj.task_domain!=row['task_class'] or not goal or goal['state'] not in {'COMPLETED','FAILED'}:continue
-                actions=r.store.db.execute("SELECT * FROM actions WHERE goal_id=? AND capability='world.compute' AND state='SUCCEEDED' ORDER BY rowid",(goal['goal_id'],)).fetchall()
-                if not actions:continue
-                k=r.work.agency.realization.kernel
-                results=[(a,json.loads(k.payload(a,'result_json'))) for a in actions]
-                if any(result.get('method')!=method for a,result in results):continue # exclude baseline/repaired task
-                a,result=results[-1]
-                apply=r.store.db.execute("SELECT data_json FROM events WHERE kind='living.goal_step_completed' AND json_extract(data_json,'$.data.goal_id')=? AND json_extract(data_json,'$.data.operator_id')='apply' ORDER BY seq DESC LIMIT 1",(goal['goal_id'],)).fetchone()
-                if not apply:continue
-                effect=json.loads(apply[0])['data'];mid=effect['memory_id'];key='owned-'+digest([row['lesson_id'],a['action_id']])[:40]
-                if r.store.db.execute('SELECT 1 FROM strategy_assessments WHERE lesson_id=? AND episode_key=?',(row['lesson_id'],key)).fetchone():continue
-                source=json.loads(k.payload(a,'args_json'))['data'];case=LearningCase(case_id='real-later-owned-task',context=t.context,data=source,expected=independent_commands(source))
-                episode={'episode_key':key,'lesson_id':row['lesson_id'],'case':case.model_dump(mode='json'),'actual_effect_memory_id':mid,'actual_effect_quality':effect['quality'],'action_id':effect['action_id'],'attribution':'REAL_EXTERNAL_TASK_WITH_INDEPENDENT_VERIFY_PLUS_PREPARATION_TRIAL'}
-                observed=capture(r,'owned-use:'+key,{'strategy_episode':episode},kind='SYSTEM_VERIFICATION',parents=(mid,))
-                aid=EpisodeLearning(r.store,r.authority,scopes=r.config.scopes,privacy_classes=r.config.privacy_classes).assess(row['lesson_id'],observed,authority=r.authority)
-                return {'strategy_assessment_id':aid,'actual_external_task':t.task_id}
+
+        r = self.runtime
+        agency = r.work.agency
+        records = agency.records
+        kernel = agency.realization.kernel
+        review = EpisodeLearning(r.store, r.authority, scopes=r.config.scopes, privacy_classes=r.config.privacy_classes)
+        for task in self.port.tasks.values():
+            if task.kind not in {'DOCUMENT', 'FORM'}:
+                continue
+            goal = self.goal_for(task.task_id)
+            if not goal or goal['state'] not in {'COMPLETED', 'FAILED'}:
+                continue
+            work = r.store.one('jobs', json.loads(goal['body_json'])['work_id'])
+            head = r.store.one('continuity_records', work['record_id']) if work else None
+            if not head or head['lifecycle'] != 'ACTIVE' or not records.current_support(head['record_id']):
+                continue
+            plan_record_id = head['record_id']
+            plan = records.read(plan_record_id)['payload']
+            lesson = None
+            for strategy_id in plan['strategy_ids']:
+                lesson = r.store.db.execute("SELECT * FROM lessons WHERE record_id=? AND task_class=? AND state='ACTIVE'",
+                    (strategy_id, self.objects[task.task_id].task_domain)).fetchone()
+                if lesson:
+                    break
+            if not lesson:
+                continue
+            method = records.read(lesson['record_id'])['payload']['rule']['method']
+            outputs = {output['operator_id']: output for output in agency._current_outputs(work)
+                       if output['plan_record_id'] == plan_record_id}
+            prepared, effect = outputs.get('prepare'), outputs.get('apply')
+            if not prepared or not effect:
+                continue
+            action = r.store.one('actions', prepared['action_id'])
+            applied = r.store.one('actions', effect['action_id'])
+            if (not action or not applied or action['capability'] != 'world.compute'
+                    or applied['capability'] != 'world.publish' or any(
+                        item['state'] != 'SUCCEEDED' or item['goal_id'] != goal['goal_id']
+                        or item['plan_id'] != plan['plan_id'] for item in (action, applied))):
+                continue
+            key = 'owned-'+digest([lesson['lesson_id'], action['action_id']])[:40]
+            if (r.store.db.execute('SELECT 1 FROM strategy_assessments WHERE lesson_id=? AND episode_key=?',
+                                   (lesson['lesson_id'], key)).fetchone()
+                    or r.store.db.execute("SELECT 1 FROM events WHERE source_namespace='world.execution-mismatch' AND source_key=?",
+                                          (applied['action_id'],)).fetchone()):
+                continue
+            try:
+                result = json.loads(records.memory.read(prepared['memory_id'])['text'])
+                records.memory.read(effect['memory_id'])
+                source = json.loads(kernel.payload(action, 'args_json'))['data']
+                applied_data = json.loads(kernel.payload(applied, 'args_json'))['data']
+            except CoreError:
+                continue
+            if result.get('method') != method or result['data'] != applied_data:
+                continue
+            # A repaired task is still the same occurrence, even across plans.
+            earlier = r.store.db.execute("SELECT * FROM actions WHERE goal_id=? AND capability='world.compute' "
+                "AND state='SUCCEEDED' AND action_id!=?", (goal['goal_id'], action['action_id']))
+            try:
+                if any(json.loads(kernel.payload(prior, 'result_json')).get('method') != method for prior in earlier):
+                    continue
+            except CoreError:
+                continue
+            case = LearningCase(case_id='real-later-owned-task', context=task.context, data=source,
+                                expected=independent_commands(source))
+            parents = (prepared['memory_id'], effect['memory_id'])
+            if not effect['quality'] and (applied_data == case.expected
+                    or review._evaluate_case(method, case, verified_source=True)['all_passed']):
+                # Retain the actual failed outcome without crediting the replay
+                # or blaming a preparation method that could produce the right commands.
+                with r.store.transaction('world.execution_mismatch', {'action_id': applied['action_id']},
+                        source_namespace='world.execution-mismatch', source_key=applied['action_id']) as tx:
+                    rid = records.create(tx, kind='RUNTIME_WORK', scope='project-work',
+                        payload={'kind':'EXECUTION_MISMATCH','action_id':applied['action_id'],'method':method,
+                                 'actual_commands_digest':digest(applied_data),'expected_commands_digest':digest(case.expected)},
+                        records=(plan_record_id, lesson['record_id']), memories=parents)
+                return {'execution_mismatch_record_id':rid,'actual_external_task':task.task_id}
+            episode = {'episode_key':key,'lesson_id':lesson['lesson_id'],'case':case.model_dump(mode='json'),
+                       'actual_effect_memory_id':effect['memory_id'],'actual_effect_quality':effect['quality'],
+                       'action_id':effect['action_id'],'attribution':'REAL_EXTERNAL_TASK_WITH_INDEPENDENT_VERIFY_PLUS_PREPARATION_TRIAL'}
+            observed = capture(r, 'owned-use:'+key, {'strategy_episode':episode}, kind='SYSTEM_VERIFICATION', parents=parents)
+            aid = review.assess(lesson['lesson_id'], observed, authority=r.authority)
+            return {'strategy_assessment_id':aid,'actual_external_task':task.task_id}
         return None
     def opportunity(self):
         r=self.runtime;now=r.clock.utc_now_us()
