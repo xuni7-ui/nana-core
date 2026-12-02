@@ -1173,6 +1173,37 @@ test("SYNTHETIC older-memory search: explicit scoped read, no memory write", asy
   await noHorizontalOverflow(page);
 });
 
+test("SYNTHETIC older-memory search: archive failure clears prior results and permits retry", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {memory_search:true};
+  state.memorySearchRows = [{memory_id:"older-memory", text:"SYNTHETIC 星图归档正文",
+    memory_type:"EPISODIC", privacy_class:"PROJECT", source_evidence_id:"older-source", created_at_us:1792940400000000}];
+  let unavailable = false;
+  await page.route(`**${API}memories/search`, route => unavailable
+    ? route.fulfill({status:409, json:{code:"MEMORY_ARCHIVE_UNAVAILABLE"}})
+    : route.fallback());
+  await open(page, "memories");
+  await page.getByLabel("搜索记忆", {exact:true}).fill("星图归档");
+  const search = page.getByRole("button", {name:"查找更早记忆", exact:true});
+  const results = page.locator(".v3-memory-center");
+
+  await search.click();
+  await expect(results).toContainText("星图归档正文");
+  unavailable = true;
+  await search.click();
+  await expect(results.getByRole("status")).toHaveText("归档记忆暂时无法读取，请稍后重试。 当前只显示最近记忆。");
+  await expect(results).not.toContainText("星图归档正文");
+  await expect(results).not.toContainText("已从全部获准记录中按原文查找");
+
+  unavailable = false;
+  state.memorySearchRows = [];
+  await search.click();
+  await expect(results).toContainText("已从全部获准记录中按原文查找");
+  await expect(results.getByRole("status")).toHaveCount(0);
+  await expect(results).not.toContainText("星图归档正文");
+  await noHorizontalOverflow(page);
+});
+
 test("SYNTHETIC note retention: explicit consent, verified save and current-note correction",async({page})=>{
   const state=await installMock(page);state.capabilities={memory_notes:true};state.noteRows=[];
   await open(page,"memories");
