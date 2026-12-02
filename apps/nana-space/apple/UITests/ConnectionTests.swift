@@ -34,8 +34,17 @@ final class ConnectionTests: XCTestCase {
         XCTAssertFalse(subject.exists)
 
         app.buttons["打开导航"].tap()
+        let searchField = app.searchFields["查找功能"]
+        let search = searchField.waitForExistence(timeout: 2) ? searchField : app.textFields["查找功能"]
+        guard search.waitForExistence(timeout: 10) else { return XCTFail("The navigation drawer should expose search") }
+        search.tap()
+        search.typeText("runtime")
         let runtime = app.buttons["运行与边界"].firstMatch
-        XCTAssertTrue(runtime.waitForExistence(timeout: 10))
+        let runtimeReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in runtime.isHittable }, object: runtime)
+        guard XCTWaiter.wait(for: [runtimeReady], timeout: 10) == .completed else {
+            print(app.debugDescription)
+            return XCTFail("Runtime should be reachable in the filtered drawer")
+        }
         runtime.tap()
         let restart = app.buttons["重启并核验同一身份"]
         XCTAssertTrue(restart.waitForExistence(timeout: 10))
