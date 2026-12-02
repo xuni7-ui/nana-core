@@ -16,8 +16,12 @@ from contextlib import contextmanager
 from uuid import UUID
 
 from ..contracts import CoreError
+from ..json_support import unique_object
 from ..storage import canonical, digest, uid
 from .store import COLD_BODY_PREFIX
+
+# Compatibility for earlier consumers of the privacy codec.
+_json_object = unique_object
 
 
 def _atomic(path, data):
@@ -41,15 +45,6 @@ def _atomic(path, data):
             os.unlink(temporary)
 
 
-def _json_object(pairs):
-    body = {}
-    for key, value in pairs:
-        if key in body:
-            raise ValueError("duplicate metadata key")
-        body[key] = value
-    return body
-
-
 def _load(path):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -61,7 +56,7 @@ def _load(path):
             raw = source.read(info.st_size + 1)
             if len(raw) != info.st_size:
                 raise ValueError()
-            return json.loads(raw.decode('utf-8'), object_pairs_hook=_json_object)
+            return json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
     except (OSError, ValueError, TypeError):
         raise CoreError("PRIVACY_ANCHOR_INVALID") from None
 

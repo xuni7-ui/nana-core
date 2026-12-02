@@ -46,5 +46,8 @@ dist/
 .nana-experiment/
 *.db.lock
 
+# Historical releases are recovered from their fixed Git commit.
+/artifacts/
+
 # NanaLink isolated build/test scratch; commits still use an explicit whitelist.
 /work/

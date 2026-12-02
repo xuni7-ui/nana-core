@@ -1,6 +1,4 @@
 import { test, expect, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
 
 const routes = [
   ["home", "生活空间"],
@@ -46,7 +44,6 @@ test("all product routes render meaningful content without errors or horizontal 
 }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await mkdir(resolve("docs/previews"), { recursive: true });
   for (const [route] of routes) {
     await visit(page, route);
     await noHorizontalOverflow(page);
@@ -59,7 +56,7 @@ test("all product routes render meaningful content without errors or horizontal 
       route === "home"
     ) {
       await page.screenshot({
-        path: resolve(`docs/previews/${testInfo.project.name}-${route}.png`),
+        path: testInfo.outputPath(`${route}.png`),
         fullPage: true,
         animations: "disabled",
       });
@@ -515,7 +512,7 @@ test("light theme, 120 percent zoom and reduced motion keep key pages readable",
   }
   if (["desktop", "android"].includes(testInfo.project.name))
     await page.screenshot({
-      path: resolve(`docs/previews/${testInfo.project.name}-light-120.png`),
+      path: testInfo.outputPath("light-120.png"),
       fullPage: true,
       animations: "disabled",
     });

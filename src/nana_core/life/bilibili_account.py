@@ -187,8 +187,8 @@ class BilibiliAccountTransport:
             if len(raw) > 262144:
                 raise CoreError("BILIBILI_ACCOUNT_RESPONSE_BOUND")
             try:
-                from ..continuity.privacy import _json_object
-                result = json.loads(raw, object_pairs_hook=_json_object)
+                from ..json_support import unique_object
+                result = json.loads(raw, object_pairs_hook=unique_object)
                 if type(result) is not dict or result.get("code") != 0:
                     raise ValueError()
             except (ValueError, TypeError):

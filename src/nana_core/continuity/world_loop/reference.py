@@ -10,7 +10,7 @@ from ...storage import canonical
 from .. import ContinuityStore,IdentityService
 from ..memory import MemoryService
 from ..contracts import EvidenceInput,Provenance,MemoryCandidate,MemoryType
-from ..context import ContextPolicy
+from ..context_contracts import ContextPolicy
 from ..providers import ProviderRegistry,ProviderDescriptor
 from ..autonomy.fixture_effects import OfflineEffectPort
 from ..autonomy.governance import GovernanceController

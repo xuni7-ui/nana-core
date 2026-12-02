@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from .contracts import Account, Capability, Event, OperationReceipt, Outcome, Segment, SessionHealth
 from .sdk import AdapterManifest
 from ..contracts import CoreError
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 
 ACTIONS = frozenset({'get_login_info', 'get_msg', 'send_private_msg', 'send_group_msg', 'get_version_info', 'get_status'})
 WRITES = frozenset({'send_private_msg', 'send_group_msg'})
@@ -36,7 +36,7 @@ def decode(raw):
     if len(raw.encode() if isinstance(raw, str) else raw) > 262144:
         raise CoreError('ONEBOT_FRAME_BOUND')
     try:
-        value = json.loads(raw, object_pairs_hook=_json_object)
+        value = json.loads(raw, object_pairs_hook=unique_object)
         if type(value) is not dict:
             raise ValueError()
         return value

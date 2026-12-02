@@ -340,10 +340,10 @@ def main():
     try:
         if a.action == "receive":
             from .cloud import receive
-            from ..continuity.privacy import _json_object
+            from ..json_support import unique_object
 
             config = LifeConfig.model_validate_json(
-                json.dumps(json.loads(a.host_config.read_text(), object_pairs_hook=_json_object))
+                json.dumps(json.loads(a.host_config.read_text(), object_pairs_hook=unique_object))
             )
             emit(receive(a.package, a.home, sha256=a.sha256, destination_id=a.destination_id, config=config))
             return
@@ -368,12 +368,12 @@ def main():
             return
         if a.action == "request":
             from .control import request, LIMIT
-            from ..continuity.privacy import _json_object
+            from ..json_support import unique_object
 
             raw = sys.stdin.buffer.read(LIMIT + 1)
             if len(raw) > LIMIT:
                 raise CoreError("CLOUD_REQUEST_BOUND")
-            emit(request(home, json.loads(raw, object_pairs_hook=_json_object)))
+            emit(request(home, json.loads(raw, object_pairs_hook=unique_object)))
             return
         if a.action == "backup":
             from .cloud import backup

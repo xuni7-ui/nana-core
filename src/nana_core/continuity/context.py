@@ -6,35 +6,34 @@ claim about any commercial model's actual tokenization or semantic ability.
 """
 from collections import deque
 import json
-from typing import Literal, Protocol
-
-from pydantic import Field, model_validator
+from typing import Literal
 
 from ..contracts import CoreError, DTO
 from ..actions import OperatorAuthority
 from ..storage import canonical, digest
 from .commitments import CommitmentService, CommitmentState
+# Preserve the public imports used by existing callers of continuity.context.
+from .context_contracts import (
+    ContextBlock as ContextBlock,
+    ContextManifest as ContextManifest,
+    ContextPackage as ContextPackage,
+    ContextPolicy as ContextPolicy,
+    ContextRequest as ContextRequest,
+    ObservationCoverage as ObservationCoverage,
+)
+from .context_budget import (
+    ConservativeCounter as ConservativeCounter,
+    FramedContextCounter as FramedContextCounter,
+    ModelTokenCounter as ModelTokenCounter,
+    TokenCounter as TokenCounter,
+)
 from .extensions import is_qq_group
 from .identity import CanonicalIdentity, IdentityService
 from .memory import MemoryService, is_user_note
 from .projects import ProjectService, ProjectState
 from .records import RecordService
 from .relationships import RelationshipView, relationship_links, relationship_view
-
-
-class ObservationCoverage(DTO):
-    scope: str
-    start_us: int = Field(ge=0)
-    end_us: int = Field(ge=0)
-    status: Literal["FULL", "PARTIAL", "UNKNOWN"]
-    dropped_count: int = Field(default=0, ge=0)
-    disconnected: bool = False
-
-    @model_validator(mode="after")
-    def consistent(self):
-        if self.end_us < self.start_us or (self.status == "FULL" and (self.dropped_count or self.disconnected)):
-            raise ValueError("coverage window/loss inconsistent")
-        return self
+from .revision import state_token
 
 
 def record_coverage(store, coverage: ObservationCoverage):
@@ -54,137 +53,6 @@ class SelfFrame(DTO):
     limitations: tuple[str, ...]
     state_token: str
     derived: Literal[True] = True
-
-
-class ContextPolicy(DTO):
-    policy_id: str = Field(min_length=1, max_length=96)
-    allowed_scopes: tuple[str, ...] = Field(min_length=1, max_length=32)
-    readable_privacy: tuple[Literal["PUBLIC", "PROJECT", "PERSONAL", "SECRET"], ...]
-    remote_privacy: tuple[Literal["PUBLIC", "PROJECT", "PERSONAL"], ...] = ()
-
-
-class ContextRequest(DTO):
-    schema_version: Literal[1] = 1
-    entity_id: str
-    scopes: tuple[str, ...] = Field(min_length=1, max_length=32)
-    task_class: str = Field(pattern=r"^[A-Za-z0-9._:-]{1,96}$")
-    task: str = Field(min_length=1, max_length=4096)
-    task_privacy_class: Literal["PUBLIC", "PROJECT", "PERSONAL", "SECRET"] = "PERSONAL"
-    query_terms: tuple[str, ...] = Field(default=(), max_length=32)
-    destination: Literal["LOCAL_FIXTURE", "DEVELOPMENT_REMOTE"] = "LOCAL_FIXTURE"
-    max_input_tokens: int = Field(default=12000, ge=256, le=131072)
-    output_reserve_tokens: int = Field(default=512, ge=0, le=16384)
-
-
-class ContextBlock(DTO):
-    block_id: str
-    kind: str
-    data_json: str
-    source_memory_ids: tuple[str, ...] = ()
-    source_record_ids: tuple[str, ...] = ()
-    source_evidence_ids: tuple[str, ...] = ()
-    source_event_ids: tuple[str, ...] = ()
-
-
-class ContextManifest(DTO):
-    schema_version: Literal[1] = 1
-    identity_id: str
-    identity_revision: int
-    state_token: str
-    event_cutoff: int
-    as_of_us: int
-    policy_digest: str
-    request_digest: str
-    coverage: tuple[ObservationCoverage, ...]
-    selected_ids: tuple[str, ...]
-    omitted_ids: tuple[str, ...]
-    omitted_total:int=0
-    omitted_tail_digest:str|None=None
-    conflicts: tuple[str, ...]
-    counter: str
-    input_tokens: int
-    input_limit: int
-    retrieval_candidate_count: int
-    retrieval_total_visible: int
-
-
-class ContextPackage(DTO):
-    manifest: ContextManifest
-    blocks: tuple[ContextBlock, ...]
-    content_digest: str
-
-
-class TokenCounter(Protocol):
-    descriptor: str
-    def count(self, text: str) -> int: ...
-
-
-class ModelTokenCounter:
-    """Trusted adapter binding, never supplied by model output or user text.
-
-    The host supplies local tokenizer/framing code and an exact model/version
-    binding. This is an admission measurement, not provider-reported usage or
-    proof that an arbitrary commercial tokenizer has been qualified.
-    """
-    def __init__(self, *, provider_id, model_id, revision, text_tokens, request_tokens):
-        import re
-        if (type(provider_id) is not str or type(model_id) is not str
-                or not 1 <= len(provider_id) <= 96 or not 1 <= len(model_id) <= 96
-                or type(revision) is not str or not re.fullmatch(r"[a-f0-9]{64}", revision)
-                or not callable(text_tokens) or not callable(request_tokens)):
-            raise CoreError("MODEL_TOKEN_COUNTER_BINDING_INVALID")
-        self.provider_id, self.model_id, self.revision = provider_id, model_id, revision
-        self._text_tokens, self._request_tokens = text_tokens, request_tokens
-        self.descriptor = "MODEL_REQUEST_FRAMING_V1:" + revision
-
-    @staticmethod
-    def checked(value):
-        if type(value) is not int or not 0 <= value <= 2097152:
-            raise CoreError("MODEL_TOKEN_COUNTER_RESULT_INVALID")
-        return value
-
-    def count(self, text):
-        return self.checked(self._text_tokens(text))
-
-    def count_request(self, body, *, provider_id, model_id):
-        if (provider_id, model_id) != (self.provider_id, self.model_id):
-            raise CoreError("MODEL_TOKEN_COUNTER_TARGET_MISMATCH")
-        return self.checked(self._request_tokens(body))
-
-
-class FramedContextCounter:
-    """Count a candidate package inside its complete, actual request frame.
-
-    ContextAssembler keeps all original priority/required-source rules. Role
-    inputs, history, schema, system instructions and output reserve now share
-    the same per-model limit, rather than budgeting the context object alone.
-    """
-    def __init__(self, binding, count_package):
-        self.descriptor = "REQUEST_FRAMING_BOUND_V1:" + binding.revision
-        self._count_package = count_package
-
-    def count(self, text):
-        # A digest and its own manifest count cannot participate in an exact
-        # tokenizer fixed point. Normalize only these bounded metadata fields
-        # for selection; reserve slack, then measure the actual final request
-        # independently before reservation AND dispatch. Insufficient slack
-        # rejects safely rather than silently exceeding a model limit.
-        value=json.loads(text)
-        value['content_digest']='0'*64
-        value['manifest']['input_tokens']=0
-        return ModelTokenCounter.checked(self._count_package(canonical(value)))+256
-
-
-class ConservativeCounter:
-    descriptor = "UTF8_BYTE_ESTIMATE_v1_NOT_PROVIDER_TOKENIZER"
-
-    def count(self, text):
-        # One byte per token is deliberately conservative for engineering
-        # fixtures. A real adapter must supply its actual framing/token counter.
-        return len(text.encode("utf-8"))
-
-
-from .revision import state_token
 
 
 def _verification_groups(memories, required_memory_ids):
@@ -356,8 +224,18 @@ class ContextAssembler:
             row=memory_service.read(mid)
             if not any(m['memory_id']==mid for m in memories):memories.append(row)
         retrieval_total = memory_service.query_count(**memory_query)
-        self._retrieval = (len(memories), retrieval_total)
         coverage = self._coverage(request.scopes)
+        policy_digest = digest(policy.model_dump(mode="json"))
+        request_digest = digest(request.model_dump(mode="json"))
+        input_limit = request.max_input_tokens - request.output_reserve_tokens
+        retrieval = (len(memories), retrieval_total)
+
+        def package_for(selected, omitted, conflicts):
+            return self._estimate_package(
+                identity, basis_token, policy_digest, request_digest, input_limit, coverage,
+                retrieval, selected, omitted, conflicts,
+            )
+
         candidates = []
         growth = None
         self_fallbacks = {}
@@ -548,8 +426,8 @@ class ContextAssembler:
                 source_memory_ids=(item["memory_id"],), source_event_ids=(item["event_id"],),
                 source_evidence_ids=(item["source_evidence_id"],))
         def prefer_compact(block,originals):
-            compact_cost=self._package(identity,basis_token,request,policy,coverage,mandatory+[block],(),()).manifest.input_tokens
-            try:literal_cost=self._package(identity,basis_token,request,policy,coverage,mandatory+originals,(),()).manifest.input_tokens
+            compact_cost=package_for(mandatory+[block],(),()).manifest.input_tokens
+            try:literal_cost=package_for(mandatory+originals,(),()).manifest.input_tokens
             except CoreError as exc:
                 if exc.code!='MODEL_TOKEN_COUNTER_RESULT_INVALID':raise
                 return False  # Hypothetical aggregate cannot reject original per-report selection.
@@ -806,7 +684,7 @@ class ContextAssembler:
                         continue
                     trimmed = [*blocks[:index], fallback, *blocks[index+1:]]
                     partial = list(dict.fromkeys((*omitted, current.block_id + ':CURRENT_AND_LIVED_DETAIL_FOR_RECALL')))
-                    proposal = self._package(identity,basis_token,request,policy,coverage,trimmed,partial,conflict_ids)
+                    proposal = package_for(trimmed,partial,conflict_ids)
                     if proposal.manifest.input_tokens <= proposal.manifest.input_limit:
                         return trimmed, partial, proposal
             return None
@@ -814,7 +692,7 @@ class ContextAssembler:
         for _, block in candidates:
             if block.block_id in {x.block_id for x in selected}:
                 continue
-            proposed = self._package(identity,basis_token, request, policy, coverage, selected + [block], omitted, conflict_ids)
+            proposed = package_for(selected + [block], omitted, conflict_ids)
             if proposed.manifest.input_tokens <= proposed.manifest.input_limit:
                 selected.append(block)
             elif (block.kind == 'MEMORY' and set(block.source_memory_ids) & (note_ids | platform_ids)) or block.kind == 'MEMORY_USE_GUIDANCE':
@@ -831,13 +709,13 @@ class ContextAssembler:
             elif block.block_id in self_fallbacks:
                 partial_omission=omitted+[block.block_id+(':OTHER_REPORT_OCCURRENCES' if block.kind in {'MEMORY','MEMORY_REFERENCE_INDEX'} else ':CURRENT_AND_LIVED_DETAIL')]
                 for fallback in self_fallbacks[block.block_id]:
-                    proposed=self._package(identity,basis_token,request,policy,coverage,selected+[fallback],partial_omission,conflict_ids)
+                    proposed=package_for(selected+[fallback],partial_omission,conflict_ids)
                     if proposed.manifest.input_tokens<=proposed.manifest.input_limit:
                         selected.append(fallback);omitted=partial_omission;break
                 else:omitted.append(block.block_id)
             else:
                 omitted.append(block.block_id)
-        package = self._package(identity,basis_token, request, policy, coverage, selected, omitted, conflict_ids)
+        package = package_for(selected, omitted, conflict_ids)
         # Omission metadata itself consumes budget; drop complete optional blocks
         # until the whole serialized input (not only prose) fits.
         while package.manifest.input_tokens > package.manifest.input_limit and len(selected) > len(mandatory):
@@ -854,18 +732,20 @@ class ContextAssembler:
             for fallback in self_fallbacks.get(last.block_id,()):
                 if len(fallback.model_dump_json())>=len(last.model_dump_json()):continue
                 trial_omitted=list(dict.fromkeys((*omitted,last.block_id+(':OTHER_REPORT_OCCURRENCES' if last.kind in {'MEMORY','MEMORY_REFERENCE_INDEX'} else ':CURRENT_AND_LIVED_DETAIL'))))
-                trial=self._package(identity,basis_token,request,policy,coverage,[*selected[:-1],fallback],trial_omitted,conflict_ids)
+                trial=package_for([*selected[:-1],fallback],trial_omitted,conflict_ids)
                 if trial.manifest.input_tokens<=trial.manifest.input_limit:
                     selected[-1]=fallback;omitted=trial_omitted;package=trial;break
             else:
                 omitted.append(selected.pop().block_id)
-                package = self._package(identity,basis_token, request, policy, coverage, selected, omitted, conflict_ids)
+                package = package_for(selected, omitted, conflict_ids)
         if package.manifest.input_tokens > package.manifest.input_limit:
             raise CoreError("INSUFFICIENT_CONTEXT_BUDGET")
         if any(c not in package.manifest.selected_ids for c in conflict_ids):
             raise CoreError("INSUFFICIENT_CONTRADICTION_CONTEXT")
         if state_token(self.store) != basis_token:
             raise CoreError("STATE_CHANGED_DURING_ASSEMBLY")
+        payload = package.model_dump(mode="json", exclude={"content_digest"})
+        package = package.model_copy(update={"content_digest": digest(payload)})
         self._issued.append(package.content_digest)
         return package
 
@@ -882,25 +762,29 @@ class ContextAssembler:
         return tuple(by_scope.get(s, ObservationCoverage(scope=s, start_us=0,
             end_us=self.store.clock.utc_now_us(), status="UNKNOWN")) for s in scopes)
 
-    def _package(self, identity, basis_token, request, policy, coverage, selected, omitted, conflicts):
+    def _estimate_package(
+        self, identity, basis_token, policy_digest, request_digest, input_limit, coverage,
+        retrieval, selected, omitted, conflicts,
+    ):
+        # Selection probes use the same digest-width placeholder as final measurement.
+        # Only the package admitted by assemble is sealed and issued.
         manifest = ContextManifest(identity_id=identity.identity_id, identity_revision=identity.revision,
             state_token=basis_token,
             event_cutoff=self.store.db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0],
-            as_of_us=self.store.clock.utc_now_us(), policy_digest=digest(policy.model_dump(mode="json")),
-            request_digest=digest(request.model_dump(mode="json")), coverage=coverage,
+            as_of_us=self.store.clock.utc_now_us(), policy_digest=policy_digest,
+            request_digest=request_digest, coverage=coverage,
             selected_ids=tuple(b.block_id for b in selected), omitted_ids=tuple(omitted[:16]),
             omitted_total=len(omitted),omitted_tail_digest=digest(omitted[16:]) if len(omitted)>16 else None,conflicts=conflicts,
             counter=self.counter.descriptor, input_tokens=0,
-            input_limit=request.max_input_tokens - request.output_reserve_tokens,
-            retrieval_candidate_count=self._retrieval[0], retrieval_total_visible=self._retrieval[1])
+            input_limit=input_limit,
+            retrieval_candidate_count=retrieval[0], retrieval_total_visible=retrieval[1])
         package = ContextPackage(manifest=manifest, blocks=tuple(selected), content_digest="0" * 64)
         for _ in range(8):
             tokens = self.counter.count(package.model_dump_json())
             if tokens == package.manifest.input_tokens:
                 break
             package = package.model_copy(update={"manifest": package.manifest.model_copy(update={"input_tokens": tokens})})
-        payload = package.model_dump(mode="json", exclude={"content_digest"})
-        return package.model_copy(update={"content_digest": digest(payload)})
+        return package
 
     def validate(self, package, request, policy):
         if package.content_digest not in self._issued:

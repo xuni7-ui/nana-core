@@ -8,7 +8,7 @@ import re
 
 from ..contracts import CoreError
 from ..storage import canonical
-from .privacy import _json_object
+from ..json_support import unique_object
 
 PREFIX='cognition.usage.'
 FIELDS={'version','request_id','origin','input_tokens','output_tokens'}
@@ -29,7 +29,7 @@ def reported_usage_pair(usage):
 def decode_usage_receipt(key,raw):
     if type(key) is not str or not key.startswith(PREFIX) or type(raw) is not str or len(raw)>1024:return None
     try:
-        value=json.loads(raw,object_pairs_hook=_json_object)
+        value=json.loads(raw,object_pairs_hook=unique_object)
         if (type(value) is not dict or set(value)!=FIELDS or type(value['version']) is not int or value['version']!=1
                 or type(value['request_id']) is not str or not re.fullmatch(r'[A-Za-z0-9._:-]{1,96}',value['request_id'])
                 or key!=PREFIX+value['request_id'] or value['origin'] not in {'SYNTHETIC','REAL_PROVIDER'}

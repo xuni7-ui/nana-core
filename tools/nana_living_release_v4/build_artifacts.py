@@ -21,7 +21,7 @@ BASE = "sha256:6581d9e0cb7e686511aa704f77546cae508fc2911792753ed3a9bd3bf3cdb18b"
 BASE_TAG = "nana-first-life/unified:v3-3665"
 COMPATIBLE_CORES = (
     ("compat-13.tar.gz", "435ca7a819847fc7d8a60dd6088f0e712ecbf965", "NANA_CORE_LIVING_V4_RELEASE/core.tar.gz", "728ef440fc34ab5c1b821814fae93408ee0b7384c5bad6959d274cb9ec5e5347"),
-    ("compat-af.tar.gz", None, "tools/nana_living_release_v4/compatibility/af584900.core.tar.gz", "c091d70574911bb61bd401879300703df178f885ed7bc64cec2283247661acf3"),
+    ("compat-af.tar.gz", "5a790bf32fe1e00251c4d2bc6aefdc070073d9fb", "tools/nana_living_release_v4/compatibility/af584900.core.tar.gz", "c091d70574911bb61bd401879300703df178f885ed7bc64cec2283247661acf3"),
     ("compat-c8.tar.gz", "153196b1c39f41de0a20e7ac8cb1787cdf2bca80", "NANA_CORE_LIVING_V4_RELEASE/core.tar.gz", "c562b41aada49a48736269e29c8f07487f07b7b15c2694d75356541562c7d92c"),
 )
 DOCKER = ["env", "-u", "DOCKER_HOST", "-u", "DOCKER_CONTEXT", "-u", "DOCKER_TLS",
@@ -65,7 +65,7 @@ def main():
     context = args.work / "context"
     context.mkdir()
     for filename, pinned, name, expected in COMPATIBLE_CORES:
-        raw = subprocess.check_output(["git", "show", (pinned or commit) + ":" + name], cwd=ROOT)
+        raw = subprocess.check_output(["git", "show", pinned + ":" + name], cwd=ROOT)
         if hashlib.sha256(raw).hexdigest() != expected:
             raise ValueError("COMPATIBLE_CORE_ARCHIVE_MISMATCH")
         (context / filename).write_bytes(raw)

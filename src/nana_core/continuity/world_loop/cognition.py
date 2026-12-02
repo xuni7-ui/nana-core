@@ -11,7 +11,9 @@ from pydantic import Field,model_serializer,PrivateAttr,ValidationError
 from .response_diagnostics import ResponseDiagnostic,ParseIssue,type_name,schema_issues
 from ...contracts import DTO,CoreError
 from ...storage import canonical,digest,uid
-from ..context import ContextAssembler,ContextRequest,ContextPolicy
+from ..context import ContextAssembler
+from ..context_contracts import ContextPackage, ContextPolicy, ContextRequest
+from ..context_budget import ConservativeCounter, FramedContextCounter, ModelTokenCounter
 from ..records import RecordService
 from ..provider_routing import RouteSnapshot
 from ..open_agency.contracts import Objective
@@ -203,7 +205,6 @@ class OpenAIJSONTransport:
     supports_json_stream = True
     def __init__(self,endpoint,model_id,*,provider_id='development-http',credential=None,harness=False,thinking_mode='PROVIDER_DEFAULT',token_counter=None,independent_judgment=False):
         if thinking_mode not in {'PROVIDER_DEFAULT','DISABLED'}:raise CoreError('PROVIDER_OPTIONS_INVALID')
-        from ..context import ModelTokenCounter
         if token_counter is not None:
             if type(token_counter) is not ModelTokenCounter:raise CoreError('MODEL_TOKEN_COUNTER_BINDING_INVALID')
             if (token_counter.provider_id,token_counter.model_id)!=(provider_id,model_id):raise CoreError('MODEL_TOKEN_COUNTER_TARGET_MISMATCH')
@@ -542,7 +543,6 @@ class CognitionSession:
                 deadline_us=now+b.timeout_ms*1000,route_snapshot=self.route_snapshot)
         token_counter=getattr(self.transport,'token_counter',None)
         if token_counter is not None:
-            from ..context import FramedContextCounter
             def count_package(context_json):
                 candidate=make_request(context_json)
                 candidate._volatile_media=volatile_input
@@ -550,7 +550,6 @@ class CognitionSession:
                 return token_counter.count_request(body,provider_id=self.transport.provider_id,model_id=self.transport.model_id)
             self.assembler.counter=FramedContextCounter(token_counter,count_package)
         if token_counter is None:
-            from ..context import ConservativeCounter
             self.assembler.counter=ConservativeCounter()
         task=('Assess the original C focus in role_input.subject_cognition; proposals only; silence is valid.'
             if role_input.get('subject_cognition',{}).get('focus')=='VOLATILE' else 'Interpret sourced context; proposals only; silence is valid.')
@@ -698,7 +697,6 @@ class CognitionSession:
         self.runtime.lease.assert_current()
         if row['owner_epoch']!=self.runtime.lease.epoch or row['subject_revision']!=self.runtime.subject.revision or self.store.clock.utc_now_us()>row['deadline_us'] or not self.records.current_support(row['record_id']):return False
         request=self.records.read(row['record_id'])['payload']['request']
-        from ..context import ContextPackage,ContextRequest
         context_request=ContextRequest(entity_id=self.runtime.config.entity_id,scopes=self.runtime.config.scopes,task_class='world.'+request['cognitive_role'].lower(),task='Interpret sourced context; proposals only; silence is valid.',task_privacy_class='PUBLIC',destination='DEVELOPMENT_REMOTE' if self.transport.remote else 'LOCAL_FIXTURE',max_input_tokens=request['budget']['input_tokens'],output_reserve_tokens=request['budget']['output_tokens'])
         try:self.assembler.validate_project_state(ContextPackage.model_validate_json(request['context_json']),context_request,self.policy)
         except CoreError:return False
@@ -830,7 +828,6 @@ class CognitionSession:
             if (subject_candidate is None or reply.proposal.dialogue is not None or reply.proposal.draft is not None
                     or reply.proposal.interests or reply.proposal.plan_operator_ids or reply.proposal.method
                     or reply.proposal.skill_source or reply.proposal.media is not None):return self._finish(row,'REJECTED','SUBJECT_COGNITION_CONTRACT_REQUIRED')
-            from ..context import ContextPackage
             try:validate_cognitive_proposal(subject_candidate,ContextPackage.model_validate_json(request.context_json))
             except CoreError as exc:return self._finish(row,'REJECTED',exc.code)
             reply=reply.model_copy(update={'proposal':reply.proposal.model_copy(update={
@@ -990,7 +987,6 @@ class SubjectCognitionPort:
         self.descriptor='provider-subject-resource.'+digest([session.transport.provider_id,session.transport.model_id])[:24]
 
     def propose(self,frozen):
-        from ..context import ContextPackage
         from ..subject.contracts import DeliberationFrame
         context=ContextPackage.model_validate_json(frozen.context_json)
         if context.content_digest!=frozen.context_digest:raise CoreError('CONTEXT_TAMPERED')

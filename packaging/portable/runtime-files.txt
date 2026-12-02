@@ -26,6 +26,8 @@ src/nana_core/continuity/cognition.py
 src/nana_core/continuity/cold_history.py
 src/nana_core/continuity/commitments.py
 src/nana_core/continuity/context.py
+src/nana_core/continuity/context_contracts.py
+src/nana_core/continuity/context_budget.py
 src/nana_core/continuity/contracts.py
 src/nana_core/continuity/controlled_world/__init__.py
 src/nana_core/continuity/controlled_world/projects.py
@@ -232,6 +234,7 @@ src/nana_core/presence/runtime.py
 src/nana_core/presence/scheduler.py
 src/nana_core/runtime.py
 src/nana_core/storage/__init__.py
+src/nana_core/storage/atomic_document.py
 src/nana_core/storage/bootstrap.py
 src/nana_core/storage/development_schema.py
 src/nana_core/storage/schema_v1.sql
@@ -248,6 +251,7 @@ src/nana_core/storage/schema_v7.sql
 src/nana_core/storage/schema_v8.sql
 src/nana_core/storage/schema_v9.sql
 src/nana_core/storage/sqlite_store.py
+src/nana_core/json_support.py
 
 # Core consumers of the optional NanaLink infrastructure; no standalone sidecar.
 src/nana_core/life/live_api/platform_adapters.py

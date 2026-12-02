@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { chromiumLaunchOptions } from "./scripts/playwright-browser";
 export default defineConfig({
   testDir: "./tests",
   testMatch: "unified.spec.ts",
@@ -13,10 +14,7 @@ export default defineConfig({
     baseURL: "https://127.0.0.1:18445",
     ignoreHTTPSErrors: true,
     headless: true,
-    launchOptions: {
-      executablePath: "/usr/bin/chromium",
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    },
+    launchOptions: chromiumLaunchOptions,
   },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 1000 } } },

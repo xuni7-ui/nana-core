@@ -21,7 +21,8 @@ from pydantic import Field
 from ..contracts import CoreError, DTO
 from ..storage import canonical, digest, uid
 from ..storage.development_schema import LATEST, install
-from .privacy import _atomic, _json_object
+from ..json_support import unique_object
+from .privacy import _atomic
 from .store import ContinuityStore, active_cold_layout, has_cold_bodies
 
 MAX_PACKAGE=64*1024*1024
@@ -131,7 +132,7 @@ def _check_local_bodies(db):
 
 def _manifest(raw):
     try:
-        obj=json.loads(raw,object_pairs_hook=_json_object)
+        obj=json.loads(raw,object_pairs_hook=unique_object)
         m=SubjectPackageManifest.model_validate_json(canonical(obj))
         if str(UUID(m.transfer_id))!=m.transfer_id or str(UUID(m.destination_id))!=m.destination_id or str(UUID(m.identity_id))!=m.identity_id:
             raise ValueError()
@@ -331,7 +332,7 @@ class SubjectPackageService:
                     raise CoreError('PORTABLE_CLEAN_DESTINATION_REQUIRED')
                 with staged.open('xb') as database:
                     raw_privacy = _check_payloads(m, archive, database=database)
-            privacy = json.loads(raw_privacy, object_pairs_hook=_json_object)
+            privacy = json.loads(raw_privacy, object_pairs_hook=unique_object)
             if not isinstance(privacy, dict) or set(privacy) != {'schema_version', 'identity_id', 'intents'} or privacy['identity_id'] != m.identity_id:
                 raise CoreError('PORTABLE_PRIVACY_INVALID')
             staged.chmod(0o600)

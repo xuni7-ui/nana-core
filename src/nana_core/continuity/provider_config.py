@@ -252,9 +252,9 @@ def _validated_configuration(raw):
     Four entries bound retention across host instances/revisions. The schema
     has no credential-value or Subject record fields.
     """
-    from .privacy import _json_object
+    from ..json_support import unique_object
 
-    return ProviderConfiguration.model_validate_json(canonical(json.loads(raw, object_pairs_hook=_json_object)))
+    return ProviderConfiguration.model_validate_json(canonical(json.loads(raw, object_pairs_hook=unique_object)))
 
 
 class ProviderConfigService:
@@ -291,9 +291,9 @@ class ProviderConfigService:
                 return _validated_configuration(raw)
             # Custom document validators may depend on external state. Preserve
             # their original per-read validation rather than caching subclasses.
-            from .privacy import _json_object
+            from ..json_support import unique_object
 
-            obj = json.loads(raw, object_pairs_hook=_json_object)
+            obj = json.loads(raw, object_pairs_hook=unique_object)
             return self.document_type.model_validate_json(canonical(obj))
         except FileNotFoundError:
             raise CoreError("PROVIDER_CONFIG_UNAVAILABLE") from None

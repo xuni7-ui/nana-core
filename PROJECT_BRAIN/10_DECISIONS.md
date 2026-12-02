@@ -1961,3 +1961,9 @@ Runtime4205f31 adds explicit stopped-owner recovery through original exclusive S
 按用户本次明确授权在独立 C 分支增加 CONSENTED_PLATFORM 来源，并由原 owner 绑定真实账号、私人读取和保留同意；撤回复用原删除闭包，未知平台缺席不视为取消关注。原行动目标增加可选版本化媒体引用，未实现发送路径明确 UNSUPPORTED。旧 reader 不认新来源，回退前必须撤回并验证。具体边界及待补环节见 docs/nanalink/evidence/private-platform-source-20261115。
 
 - 2026-11-16 CST｜A采用PR18固定6645的原平台/来源/可选媒体链，保留唯一原C/Store/Kernel；补发行闭包和可选QR依赖前置，受控验证后集成。新增来源旧reader不能直读，须新版撤回/关闭新增配置后按固定资格回退。不是自适应视频算法/真实账号资格，后续B算法按固定输入输出交A原生接线。
+
+## 2026-12-01 · NANA_REPOSITORY_REFOUNDATION · 源码树与历史交付
+
+[实测] 源码候选保留构建输入、资格和下载入口。已有大体积交付从固定提交按原目录、校验及兼容输入恢复。
+继续沿用独立交付分支与原 CURRENT。质量门复用现有 Ruff 版本、检查已改 Python 及历史资产目录，
+并以 Git 派生索引提供路径和依赖。见[工程重整记录](../docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。

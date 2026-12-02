@@ -16,7 +16,7 @@ import threading
 import sys
 
 from ..contracts import CoreError
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 from ..continuity.provider_config import ResolvedSecret
 
 BOUND = 65536
@@ -48,7 +48,7 @@ def _sealed_fd(document):
 
 def _vault_document(raw):
     """Validate public ciphertext metadata without accessing a wrapping key."""
-    value = json.loads(raw, object_pairs_hook=_json_object)
+    value = json.loads(raw, object_pairs_hook=unique_object)
     if (type(value) is not dict
             or set(value) != {"schema_version", "revision", "nonce", "ciphertext"}
             or type(value["schema_version"]) is not int or value["schema_version"] != 1
@@ -229,7 +229,7 @@ class MemorySecretResolver:
                 raw.extend(part)
             if len(raw) > BOUND:
                 raise CoreError("SECRET_BINDING_BOUND")
-            values = json.loads(raw, object_pairs_hook=_json_object)
+            values = json.loads(raw, object_pairs_hook=unique_object)
             if type(values) is dict and _ENVELOPE in values:
                 if (set(values) != {_ENVELOPE, "bindings", "host_vault"}
                         or type(values[_ENVELOPE]) is not int or values[_ENVELOPE] != 1):

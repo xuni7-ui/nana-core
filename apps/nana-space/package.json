@@ -11,7 +11,7 @@
     "test:e2e": "playwright test",
     "test:core": "python3 -m pytest gateway_tests -q",
     "test:live": "playwright test --config playwright.live.config.ts",
-    "build:live": "tsc -b && vite build --mode live",
+    "build:live": "npm run build",
     "android:sync": "npm run build:live && cap sync android",
     "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug --no-daemon",
     "test:v3": "playwright test --config playwright.v3.config.ts",

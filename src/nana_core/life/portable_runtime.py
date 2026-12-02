@@ -373,7 +373,7 @@ def execute(root, a):
         if a.document is None:
             return current.model_dump(mode="json")
         from .config import update_config
-        from ..continuity.privacy import _json_object
+        from ..json_support import unique_object
 
         fd = os.open(a.document, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as f:
@@ -382,7 +382,7 @@ def execute(root, a):
             raw = f.read(65537)
         if len(raw) > 65536:
             raise CoreError("CONFIG_DOCUMENT_BOUND")
-        cfg = LifeConfig.model_validate_json(json.dumps(json.loads(raw, object_pairs_hook=_json_object)))
+        cfg = LifeConfig.model_validate_json(json.dumps(json.loads(raw, object_pairs_hook=unique_object)))
         if (
             cfg.owned_application_profile
             or set(cfg.remote_privacy) - {"PUBLIC", "PROJECT"}

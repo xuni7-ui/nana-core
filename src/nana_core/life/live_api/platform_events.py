@@ -15,7 +15,7 @@ import threading
 import time
 
 from ...contracts import CoreError
-from ...continuity.privacy import _json_object
+from ...json_support import unique_object
 from ..control import request
 from .contracts import ApiError
 
@@ -78,7 +78,7 @@ class PlatformEvents:
     @staticmethod
     def _metadata(raw, platform):
         try:
-            body = json.loads(raw, object_pairs_hook=_json_object)
+            body = json.loads(raw, object_pairs_hook=unique_object)
             message = str(body["message_id"])
             valid = (
                 re.fullmatch(r"-?[0-9]{1,20}", message)

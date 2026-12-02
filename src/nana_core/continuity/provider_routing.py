@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from pydantic import Field
 from ..contracts import DTO, CoreError
 from ..storage import digest
+from .context_budget import ModelTokenCounter
 from .provider_config import ProviderConfigService, ResolvedSecret, Privacy
 from .providers import Operation, Modality, ProviderRegistry, MediaSession
 
@@ -75,7 +76,6 @@ class RuntimeProviderFactory:
     def __init__(self, registry: ProviderRegistry, secret_resolver, policy: RoutingPolicy, *, token_counters=None):
         self.registry = registry
         self.__resolver = secret_resolver
-        from .context import ModelTokenCounter
         if token_counters is not None and (type(token_counters) is not dict or any(
                 type(k) is not str or type(v) is not ModelTokenCounter for k,v in token_counters.items())):
             raise CoreError("MODEL_TOKEN_COUNTER_BINDING_INVALID")

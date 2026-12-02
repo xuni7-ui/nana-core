@@ -7,8 +7,10 @@
 | 目的 | 入口 |
 |---|---|
 | 从源码运行 | [独立 Nana 指南](guides/independent-life.md) |
+| 获取和核验交付 | [交付索引](guides/deliveries.md) |
 | 安装便携包 | [包内 QUICKSTART](../packaging/portable/docs/QUICKSTART.md) |
 | 使用 Web / Android | [Nana Space](../apps/nana-space/README.md) |
+| 开发和测试 | [开发指南](guides/development.md) |
 | 找到正式模块 | [源码地图](nana_next_experience/GOVERNANCE_SOURCE_MAP.md) |
 | 接续开发 | [当前检查点](nana_next_experience/ACTIVE_CHECKPOINT.md) · [开放项](nana_next_experience/STATUS_AND_REMAINING.md) |
 | 确认规范与状态 | [冻结总纲](../PROJECT_BRAIN/00_MASTER_FRAMEWORK.md) · [能力标准](../PROJECT_BRAIN/01_CAPABILITY_MATRIX.md) · [状态账本](../PROJECT_BRAIN/09_STATE.md) |
@@ -20,4 +22,4 @@
 - `*_evidence/` 与 `nana_next_experience/evidence/` 保存原始验证证据。历史失败、限定范围和未验收项继续保留。
 - [`ADR/`](ADR/)保存架构决策；[`tasks/`](tasks/)保存既有任务卡。
 
-有现役消费者、固定指纹或脚本引用的资料继续保留兼容入口；历史路径可结合原 Git 提交追溯。正式交付材料位于仓库的既有交付目录，按 selector、清单和摘要判断版本。
+有现役消费者、固定指纹或脚本引用的资料继续保留兼容入口；历史路径可结合原 Git 提交追溯。按[交付索引](guides/deliveries.md)获取固定版本的制品、清单和摘要。

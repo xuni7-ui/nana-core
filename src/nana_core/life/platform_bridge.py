@@ -17,7 +17,7 @@ from ..contracts import CoreError, Invocation, Receipt, Verification
 from ..storage import digest
 from ..continuity.open_agency.world import ContactArgs, bounded_data
 from ..continuity.records import RecordService
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -98,7 +98,7 @@ class OneBotHTTPTransport:
         if len(body) > 262144:
             raise CoreError("ONEBOT_RESPONSE_BOUND")
         try:
-            value = json.loads(body, object_pairs_hook=_json_object)
+            value = json.loads(body, object_pairs_hook=unique_object)
         except (ValueError, UnicodeError):
             raise CoreError("ONEBOT_MALFORMED_RESPONSE_NO_RETRY") from None
         if type(value) is not dict or value.get("status") != "ok" or value.get("retcode") != 0:

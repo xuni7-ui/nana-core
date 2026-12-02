@@ -2,6 +2,7 @@
 import argparse,json,os,signal,time
 from pathlib import Path
 from nana_core.life.application import LifeApplication
+from nana_core.presence.authority import VirtualClock
 from nana_core.life.cloud import backup
 from nana_core.continuity.records import RecordService
 from nana_core.continuity.controlled_world.lab import _atomic
@@ -9,7 +10,10 @@ from nana_core.continuity.controlled_world.lab import _atomic
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--home',type=Path,required=True);p.add_argument('--marker',type=Path,required=True);p.add_argument('--cut',required=True);a=p.parse_args()
-    with LifeApplication(a.home) as app:
+    # Drive the original shared-life scheduler independently of wall-clock load.
+    # The marker still follows a committed event in this real process.
+    clock = VirtualClock(time.time_ns() // 1000) if a.cut == 'AFTER_DELIVERY_CANDIDATE' else None
+    with LifeApplication(a.home, clock=clock) as app:
         r=app.runtime;s=r.store;running=True
         def stop(*_):
             nonlocal running
@@ -41,6 +45,8 @@ def main():
         kernel.dispatch=dispatch;kernel.verify=verify;app.work.port.verify=port_verify
         end=time.monotonic()+60
         while running and time.monotonic()<end:
+            if clock is not None:
+                clock.advance(250_000)
             app.tick()
             if a.cut=='RESEARCH' and s.db.execute("SELECT 1 FROM jobs WHERE work_kind='LIFE_RESEARCH' AND cursor=1 AND state='WAITING'").fetchone():cut()
             if a.cut=='AFTER_EXPERIENCE' and s.db.execute('SELECT 1 FROM experiences').fetchone():cut()

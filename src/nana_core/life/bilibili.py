@@ -122,8 +122,8 @@ class BilibiliPublicTransport:
             raise CoreError("BILIBILI_ENDPOINT_DENIED")
         raw = self._raw("https://api.bilibili.com" + path + "?" + urllib.parse.urlencode(query))
         try:
-            from ..continuity.privacy import _json_object
-            value = json.loads(raw, object_pairs_hook=_json_object)
+            from ..json_support import unique_object
+            value = json.loads(raw, object_pairs_hook=unique_object)
         except (ValueError, UnicodeError):
             raise CoreError("BILIBILI_RESPONSE_INVALID") from None
         self.last_api_code = value.get("code") if type(value) is dict else None

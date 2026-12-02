@@ -1529,3 +1529,8 @@ Source a917c03 accepts explicit four-mode feedback bound to a current source in 
 源码8669d64、105相关/93客户端/12浏览器及安装/容器证据已落盘；P0–P7各项的实现/测试/未知及下一源码入口统一见09_STATE C段。旧QQ Gateway并入统一侧车，原Bili Agent不再新增独立决策；官方Bot/完整手机登录/媒体行动等未实现项保持开放，不以外部账号资格阻塞冒充完成。Draft PR #18已创建（初始交付4c5719d，源码8669d64），无生产/账号操作。
 
 - 2026-11-16｜原唯一任务验收纳入CONTEXT_COMPACTION_AND_SUBJECT_CONTINUITY_2026_11_16.md五项；复用原持久化/恢复/同Store/经历→C/G/有界Context，按真实缺口定向验证，不建第二记忆或重复框架。
+
+## NANA_REPOSITORY_REFOUNDATION · 独立全仓工程重整
+
+[实测] 按用户授权在独立分支实施。继续使用冻结十域和三轴，原 A/B 产品及能力任务各自推进。
+源码、历史交付、源码索引、验证与接续入口见 [工程重整记录](../docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。

@@ -33,14 +33,14 @@ def provider_command(home,path):
     """One explicit typed host-local CAS command; never model/Subject authority."""
     from pathlib import Path
     from ..continuity.provider_config import ProviderCommand
-    from ..continuity.privacy import _json_object
+    from ..json_support import unique_object
     import json,stat
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     with os.fdopen(fd,'rb') as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):raise CoreError('PROVIDER_COMMAND_FILE_INVALID')
         raw=stream.read(65537)
     if len(raw)>65536:raise CoreError('PROVIDER_COMMAND_BOUND')
-    try:command=ProviderCommand.model_validate_json(json.dumps(json.loads(raw,object_pairs_hook=_json_object)))
+    try:command=ProviderCommand.model_validate_json(json.dumps(json.loads(raw,object_pairs_hook=unique_object)))
     except (TypeError,ValueError):raise CoreError('PROVIDER_COMMAND_INVALID') from None
     authority=ProviderConfigurationAuthority();service=ProviderConfigService(home/'providers.json',authority)
     result=service.update(command,authority)

@@ -1,8 +1,17 @@
 """Build from an exact committed allowlist, never a workspace/database copy."""
 
-import argparse, hashlib, json, subprocess, tarfile, gzip, io, re, ast, importlib.util
-from pathlib import Path
+import argparse
+import ast
 from datetime import datetime, timezone
+import gzip
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import tarfile
 
 REPO = Path(__file__).resolve().parents[2]
 DEPENDENCIES = {
@@ -26,12 +35,55 @@ FEATURE_DEPENDENCIES = {
 }
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args], cwd=REPO)
+def git(*args, **kwargs):
+    return subprocess.check_output(["git", *args], cwd=REPO, **kwargs)
+
+
+MANIFEST_PATH = "packaging/portable/runtime-files.txt"
+UNPACK_PATH = "tools/nana_portable_cloud/unpack.py"
+
+
+def committed_tree(commit):
+    raw = git("ls-tree", "-rz", commit, "--", "src/nana_core", "packaging/portable", UNPACK_PATH)
+    tree = {}
+    for entry in raw.split(b"\0")[:-1]:
+        metadata, name = entry.split(b"\t", 1)
+        mode, kind, oid = metadata.split()
+        tree[name.decode()] = mode, kind, oid
+    return tree
+
+
+def read_committed_blobs(tree, names):
+    objects = []
+    for name in names:
+        if name not in tree:
+            raise ValueError("RUNTIME_SOURCE_MISSING: " + name)
+        mode, kind, oid = tree[name]
+        if kind != b"blob" or mode not in {b"100644", b"100755"}:
+            raise ValueError("SOURCE_SYMLINK_DENIED")
+        objects.append(oid)
+
+    data = io.BytesIO(subprocess.check_output(
+        ["git", "cat-file", "--batch"], input=b"".join(oid + b"\n" for oid in objects), cwd=REPO
+    ))
+    blobs = {}
+    for name, oid in zip(names, objects, strict=True):
+        header = data.readline().split()
+        if len(header) != 3 or header[:2] != [oid, b"blob"]:
+            raise ValueError("RUNTIME_BLOB_UNAVAILABLE: " + name)
+        size = int(header[2])
+        blobs[name] = data.read(size)
+        if len(blobs[name]) != size or data.read(1) != b"\n":
+            raise ValueError("RUNTIME_BLOB_TRUNCATED: " + name)
+    return blobs
 
 
 def runtime_manifest(commit):
-    lines = git("show", commit + ":packaging/portable/runtime-files.txt").decode().splitlines()
+    return parse_runtime_manifest(git("show", commit + ":" + MANIFEST_PATH))
+
+
+def parse_runtime_manifest(raw):
+    lines = raw.decode().splitlines()
     names = [line for line in lines if line and not line.startswith("#")]
     if len(names) != len(set(names)) or any(
         not n.startswith("src/nana_core/") or ".." in Path(n).parts or Path(n).suffix not in {".py", ".sql"}
@@ -41,6 +93,23 @@ def runtime_manifest(commit):
     return names
 
 
+def internal_imports(name, source):
+    """Yield direct module targets and possible submodules from import syntax."""
+    module = name.removeprefix("src/").removesuffix(".py").replace("/", ".")
+    package = module.removesuffix(".__init__") if module.endswith(".__init__") else module.rpartition(".")[0]
+    for node in ast.walk(ast.parse(source, filename=name)):
+        if isinstance(node, ast.Import):
+            yield from ((alias.name, True) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = (
+                importlib.util.resolve_name("." * node.level + (node.module or ""), package)
+                if node.level
+                else node.module or ""
+            )
+            yield base, False
+            yield from ((base + "." + alias.name, False) for alias in node.names)
+
+
 def verify_runtime_closure(selected, all_names, read):
     """Resolve static internal imports and separately declared dynamic assets."""
     chosen = set(selected)
@@ -48,38 +117,20 @@ def verify_runtime_closure(selected, all_names, read):
     for name in selected:
         if not name.endswith(".py"):
             continue
-        module = name.removeprefix("src/").removesuffix(".py").replace("/", ".")
-        package = module.removesuffix(".__init__") if module.endswith(".__init__") else module.rpartition(".")[0]
-        for node in ast.walk(ast.parse(read(name))):
-            targets = []
-            if isinstance(node, ast.Import):
-                targets = [a.name for a in node.names]
-                for target in targets:
-                    if target == "nana_core" or target.startswith("nana_core."):
-                        module_path = "src/" + target.replace(".", "/")
-                        if module_path + ".py" not in available:
-                            prefix = module_path + "/"
-                            if not any(path.startswith(prefix) for path in available):
-                                raise ValueError("RUNTIME_IMPORT_MISSING: " + target)
-                            if not any(path.startswith(prefix) for path in chosen):
-                                raise ValueError("RUNTIME_IMPORT_MISSING: " + target)
-            elif isinstance(node, ast.ImportFrom):
-                base = (
-                    importlib.util.resolve_name("." * node.level + (node.module or ""), package)
-                    if node.level
-                    else node.module or ""
-                )
-                targets = [base, *[base + "." + a.name for a in node.names]]
-            for target in targets:
-                if not target.startswith("nana_core"):
-                    continue
-                candidates = (
-                    "src/" + target.replace(".", "/") + ".py",
-                    "src/" + target.replace(".", "/") + "/__init__.py",
-                )
-                for dep in candidates:
-                    if dep in available and dep not in chosen:
-                        raise ValueError("RUNTIME_IMPORT_MISSING: " + dep)
+        for target, explicit in internal_imports(name, read(name)):
+            if target != "nana_core" and not target.startswith("nana_core."):
+                continue
+            module_path = "src/" + target.replace(".", "/")
+            candidates = (module_path + ".py", module_path + "/__init__.py")
+            if explicit and candidates[0] not in available:
+                prefix = module_path + "/"
+                if not any(path.startswith(prefix) for path in available) or not any(
+                    path.startswith(prefix) for path in chosen
+                ):
+                    raise ValueError("RUNTIME_IMPORT_MISSING: " + target)
+            for dependency in candidates:
+                if dependency in available and dependency not in chosen:
+                    raise ValueError("RUNTIME_IMPORT_MISSING: " + dependency)
     for asset in (
         "continuity/hands/server.py",
         "continuity/hands/browser.py",
@@ -100,9 +151,11 @@ def build(destination, wheels, revision="HEAD", *, features=()):
         raise ValueError("CLEAN_BUILD_DESTINATION_REQUIRED")
     commit = git("rev-parse", revision + "^{commit}").decode().strip()
     epoch = int(git("show", "-s", "--format=%ct", commit))
-    files = git("ls-tree", "-r", "--name-only", commit).decode().splitlines()
-    selected = runtime_manifest(commit)
-    sources = {name: git("show", commit + ":" + name) for name in selected}
+    tree = committed_tree(commit)
+    manifest = read_committed_blobs(tree, [MANIFEST_PATH])
+    selected = parse_runtime_manifest(manifest[MANIFEST_PATH])
+    packaging = [name for name in tree if name.startswith("packaging/portable/") and name != MANIFEST_PATH]
+    sources = read_committed_blobs(tree, [*selected, *packaging, UNPACK_PATH])
     storage_source = sources.get("src/nana_core/storage/development_schema.py", b"")
     cold_contract = int(b"ACTIVE_COLD_LAYOUT = 14" in storage_source)
     if b"COMPACT_COLD_LAYOUT = 15" in storage_source:
@@ -114,22 +167,14 @@ def build(destination, wheels, revision="HEAD", *, features=()):
             secret_contract = ast.literal_eval(node.value)
             if type(secret_contract) is not int or secret_contract not in {1, 2}:
                 raise ValueError("SECRET_BINDING_CONTRACT_INVALID")
-    verify_runtime_closure(selected, files, lambda name: sources[name].decode())
+    verify_runtime_closure(selected, tree, lambda name: sources[name].decode())
     root = destination / "nana-first-life-portable-v1"
     root.mkdir(parents=True, mode=0o700)
-    for name in files:
-        if name in sources:
-            target = name
-        elif name.startswith("packaging/portable/"):
-            target = name.removeprefix("packaging/portable/")
-        else:
-            continue
-        mode = git("ls-tree", commit, "--", name).split()[0]
-        if mode not in {b"100644", b"100755"}:
-            raise ValueError("SOURCE_SYMLINK_DENIED")
+    for name in [*selected, *packaging, MANIFEST_PATH]:
+        target = name.removeprefix("packaging/portable/")
         path = root / target
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(git("show", commit + ":" + name))
+        path.write_bytes((manifest if name == MANIFEST_PATH else sources)[name])
         path.chmod(0o755 if target == "nana" or target.endswith(".sh") else 0o644)
     lock = []
     wheelroot = root / "wheelhouse"
@@ -221,7 +266,7 @@ def build(destination, wheels, revision="HEAD", *, features=()):
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_name(archive.name + ".sha256").write_text(checksum + "  " + archive.name + "\n")
     unpack = destination / "nana-unpack.py"
-    unpack.write_bytes(git("show", commit + ":tools/nana_portable_cloud/unpack.py"))
+    unpack.write_bytes(sources[UNPACK_PATH])
     return {
         "archive": str(archive),
         "sha256": checksum,

@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from pydantic import Field
 from ...contracts import DTO
-from ...continuity.privacy import _json_object
+from ...json_support import unique_object
 from ..control import PROVIDER_CANDIDATE_FIELDS, PROVIDER_PROFILE_ID
 from .contracts import (
     ApiError,
@@ -162,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(raw) != length:
                 raise ValueError()
             value = json.loads(
-                raw, object_pairs_hook=_json_object, parse_constant=lambda x: (_ for _ in ()).throw(ValueError())
+                raw, object_pairs_hook=unique_object, parse_constant=lambda x: (_ for _ in ()).throw(ValueError())
             )
             if type(value) is not dict:
                 raise ValueError()

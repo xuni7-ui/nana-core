@@ -17,7 +17,7 @@ from collections import deque
 from pathlib import Path
 from ..contracts import CoreError
 from ..host_requirements import unix_socket_path
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 from .surfaces import SurfaceObservation
 
 LIMIT = 16384
@@ -373,7 +373,7 @@ class ControlServer:
                         raw += part
                     if len(raw) > LIMIT or not raw.endswith(b"\n"):
                         raise CoreError("CLOUD_REQUEST_BOUND")
-                    req = json.loads(raw, object_pairs_hook=_json_object)
+                    req = json.loads(raw, object_pairs_hook=unique_object)
                 else:
                     if self.app.runtime.stop_requested:
                         raise CoreError('CLOUD_QUEUED_PRE_DISPATCH_CANCELLED')
@@ -528,7 +528,7 @@ def request(home, data, timeout=None, *, progress=None):
                     buffer+=part;total+=len(part)
                     if len(buffer)>262144 or total>(8388608 if progress else 262144):raise CoreError('CLOUD_RESPONSE_BOUND')
                 line,buffer=buffer.split(b'\n',1)
-                value=json.loads(line,object_pairs_hook=_json_object)
+                value=json.loads(line,object_pairs_hook=unique_object)
                 if type(value) is dict and set(value)=={'progress'}:
                     frames+=1
                     if progress is None or frames>1024:raise CoreError('CLOUD_PROGRESS_BOUND')
@@ -549,6 +549,6 @@ def request(home, data, timeout=None, *, progress=None):
     if len(reply) > 262144:
         raise CoreError("CLOUD_RESPONSE_BOUND")
     try:
-        return json.loads(reply, object_pairs_hook=_json_object)
+        return json.loads(reply, object_pairs_hook=unique_object)
     except (ValueError, RecursionError):
         raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY") from None

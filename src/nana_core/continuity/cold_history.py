@@ -17,8 +17,9 @@ import zlib
 
 from ..actions import OperatorAuthority
 from ..contracts import CoreError
+from ..json_support import unique_object
 from ..storage import canonical, digest
-from .privacy import _atomic, _json_object, _load
+from .privacy import _atomic, _load
 from ..storage.development_schema import ACTIVE_COLD_LAYOUT, COMPACT_COLD_LAYOUT, LATEST
 from .store import COLD_BODY_PREFIX, ContinuityStore, REBUILDABLE_LOOKUP_INDEXES, active_cold_layout, cold_layout_contract
 
@@ -326,7 +327,7 @@ class ColdHistoryService:
         seal_path=Path(str(path)+'.cold.json');_signature(seal_path)
         with open(seal_path,encoding='utf-8') as stream:raw=stream.read(16385)
         if len(raw)>16384:raise CoreError('COLD_HISTORY_SEAL_INVALID')
-        try:seal=json.loads(raw,object_pairs_hook=_json_object)
+        try:seal=json.loads(raw,object_pairs_hook=unique_object)
         except ValueError:raise CoreError('COLD_HISTORY_SEAL_INVALID') from None
         if (not isinstance(seal, dict) or seal.get('format')!='MANAGED_COLD_HISTORY_V1' or seal.get('identity_id')!=self.store.identity['identity_id']
                 or type(seal.get('cutoff')) is not int or seal['cutoff'] < 1

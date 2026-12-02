@@ -18,7 +18,7 @@ from pydantic import Field
 from ..contracts import CoreError, DTO
 from ..continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
 from ..continuity.memory import MemoryService
-from ..continuity.privacy import _json_object
+from ..json_support import unique_object
 from ..life.live_api.contracts import Binding
 from ..storage import canonical, digest
 from .archive import _checked_archive, source_rows, validate_batch_plan
@@ -62,7 +62,7 @@ def private_document(path, *, limit=2 * 1024 * 1024):
             raw = stream.read(limit + 1)
             if len(raw) > limit:
                 raise ValueError()
-            return json.loads(raw, object_pairs_hook=_json_object)
+            return json.loads(raw, object_pairs_hook=unique_object)
     except (OSError, ValueError, UnicodeError):
         raise CoreError("LEGACY_APPROVAL_DOCUMENT_INVALID") from None
 
@@ -93,7 +93,7 @@ class ArchiveImportService:
         self.app, self.runtime, self.store = app, app.runtime, app.runtime.store
 
     def _register(self, root, approval):
-        from ..life.live_api.state import AtomicDocument
+        from ..storage.atomic_document import AtomicDocument
 
         document = AtomicDocument(
             self.app.home / "legacy-source-bindings.json", {"schema_version": 1, "revision": 0, "archives": {}}
