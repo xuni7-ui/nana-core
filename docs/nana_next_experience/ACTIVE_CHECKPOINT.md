@@ -1,3 +1,7 @@
+## 当前 便携正文闭包与旧读者回退 revision422
+
+正文在退役、发布、激活前进行流式核验。51项定向，原05ab7ab8与现1b5ebc16独立解包实测旧新再开、复核副本回填及原V1反向接收，保留正文与撤回同时成立。下一补现役库活跃冷布局兼容及物理总量，并推进更广S3/S8/S10原消费者验证。 [证据](evidence/portable-artifact-closure-20261202/README.md)
+
 ## 当前 权威迁移源与私人方法后续执行 revision421
 
 隔离备份/重放拒绝用作正式迁移源。固定0863acf9的原端口提前阻挡隐私不兼容，PRIVATE方法经原G→后续同主体原 Kernel，在合法PERSONAL受控路径完成，PROJECT保持基线。46迁移、27学习/执行源码及19同源解包定向。 下一继续主库冷归档旧版本升级/回退和迁移闭包，以及原S3/S8/S10更广后续材料与真实联合资格。 [证据](evidence/migration-source-and-private-learning-20261202/README.md)
