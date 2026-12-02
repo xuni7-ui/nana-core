@@ -163,6 +163,59 @@ def test_rehydrate_never_reinstates_a_source_withdrawn_after_the_archive_read(ap
         assert copy.db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifact_id,)).fetchone()[0] is None
 
 
+def test_rehydrate_recovers_only_verified_survivors_after_managed_archive_withdrawal(app, tmp_path):
+    from nana_core.continuity import ContinuityStore
+
+    survivor = source(app, 'sealed-survivor', 'SYNTHETIC separately retained observation')
+    withdrawn = source(app, 'sealed-withdrawal', 'SYNTHETIC later withdrawn observation')
+    live, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'history.sqlite', authority=authority)['path'])
+    seal_path = archive.with_suffix('.sqlite.cold.json')
+    original_seal = seal_path.read_bytes()
+    review = tmp_path / 'review' / 'self.sqlite'
+    live.backup(review)
+    survivor_artifact = live.one('memories', survivor)['payload_artifact_id']
+    allowed = dict(scopes=('project-work',), privacy_classes=('PROJECT',), entity_ids=('project-user',))
+    app.forget(withdrawn)
+    with pytest.raises(CoreError, match='COLD_HISTORY_CHANGED_RECREATE_REQUIRED'):
+        service.open(archive, **allowed)
+    with ContinuityStore(review, app.clock, schema_target=13) as copy:
+        copy.db.execute('UPDATE artifacts SET payload=NULL WHERE artifact_id=?', (survivor_artifact,))
+        assert service.rehydrate(archive, copy, (survivor,), authority=authority, **allowed) == 1
+        assert MemoryService(copy).read(survivor) == MemoryService(live).read(survivor)
+        with pytest.raises(CoreError, match='COLD_HISTORY_SOURCE_UNAVAILABLE'):
+            service.rehydrate(archive, copy, (withdrawn,), authority=authority, **allowed)
+        with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+            db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (b'SYNTHETIC corruption', survivor_artifact))
+        with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+            service.rehydrate(archive, copy, (survivor,), authority=authority, **allowed)
+        assert MemoryService(copy).read(survivor) == MemoryService(live).read(survivor)
+    assert seal_path.read_bytes() == original_seal
+
+
+def test_rehydrate_rejects_an_archive_with_an_unregistered_withdrawal_suffix(app, tmp_path):
+    from uuid import uuid4
+    from nana_core.continuity import ContinuityStore
+
+    memory_id = source(app, 'foreign-withdrawal', 'SYNTHETIC independent source')
+    live, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'history.sqlite', authority=authority)['path'])
+    review = tmp_path / 'review' / 'self.sqlite'
+    live.backup(review)
+    with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+        db.execute(
+            "INSERT INTO events(event_id,kind,schema_version,identity_id,observed_at_us,recorded_at_us,data_json) "
+            "VALUES(?,'privacy.erased',1,?,1,1,?)",
+            (str(uuid4()), live.identity['identity_id'], json.dumps({'data': {'intent_id': str(uuid4())}, 'changes': []})),
+        )
+    with ContinuityStore(review, app.clock, schema_target=13) as copy:
+        with pytest.raises(CoreError, match='COLD_HISTORY_CHANGED_RECREATE_REQUIRED'):
+            service.rehydrate(archive, copy, (memory_id,), authority=authority,
+                              scopes=('project-work',), privacy_classes=('PROJECT',), entity_ids=('project-user',))
+
+
 def test_cold_creation_reuses_existing_owner_pause_and_authority(app,tmp_path):
     service=ColdHistoryService(app.runtime.store,app.runtime.authority)
     with pytest.raises(CoreError,match='UNAUTHENTICATED_OPERATOR'):

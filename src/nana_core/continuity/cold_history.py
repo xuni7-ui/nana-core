@@ -102,6 +102,22 @@ def _check_event_chain(snapshot, live):
             raise CoreError('COLD_HISTORY_EVENT_SOURCE_MISMATCH')
 
 
+def _has_registered_withdrawal_suffix(db, cutoff, intents):
+    intent_ids = {intent['intent_id'] for intent in intents}
+    present = False
+    for kind, body in db.execute('SELECT kind,data_json FROM events WHERE seq>? ORDER BY seq', (cutoff,)):
+        if kind != 'privacy.erased':
+            return False
+        try:
+            intent_id = json.loads(body)['data']['intent_id']
+            if intent_id not in intent_ids:
+                return False
+        except (KeyError, TypeError, ValueError):
+            return False
+        present = True
+    return present
+
+
 class ColdHistoryService:
     """Host maintenance adapter, not a second MemoryService or runtime owner."""
     def __init__(self,store,authority):
@@ -182,6 +198,9 @@ class ColdHistoryService:
         return {'path':str(path),**seal}
 
     def open(self,path,*,scopes,privacy_classes,entity_ids):
+        return self._open(path, scopes, privacy_classes, entity_ids, recover_after_withdrawal=False)
+
+    def _open(self, path, scopes, privacy_classes, entity_ids, *, recover_after_withdrawal):
         self.store.ensure_privacy_current()
         path=self.store._private_path(Path(path).absolute())
         seal_path=Path(str(path)+'.cold.json');_signature(seal_path)
@@ -189,19 +208,29 @@ class ColdHistoryService:
         if len(raw)>16384:raise CoreError('COLD_HISTORY_SEAL_INVALID')
         try:seal=json.loads(raw,object_pairs_hook=_json_object)
         except ValueError:raise CoreError('COLD_HISTORY_SEAL_INVALID') from None
-        if (seal.get('format')!='MANAGED_COLD_HISTORY_V1' or seal.get('identity_id')!=self.store.identity['identity_id']
+        if (not isinstance(seal, dict) or seal.get('format')!='MANAGED_COLD_HISTORY_V1' or seal.get('identity_id')!=self.store.identity['identity_id']
+                or type(seal.get('cutoff')) is not int or seal['cutoff'] < 1
                 or seal.get('schema')!=self.store.schema_target or seal.get('main_history_evicted') is not False):
             raise CoreError('COLD_HISTORY_SEAL_INVALID')
-        if str(path.resolve()) not in self.store.privacy.read()['backups']:raise CoreError('COLD_HISTORY_NOT_MANAGED')
+        journal = self.store.privacy.read()
+        if str(path.resolve()) not in journal['backups']:raise CoreError('COLD_HISTORY_NOT_MANAGED')
         before=_signature(path)
-        if _file_digest(path)!=seal.get('sha256') or _signature(path)!=before:
+        changed = _file_digest(path) != seal.get('sha256')
+        if _signature(path) != before or (changed and not recover_after_withdrawal):
             raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
         _require_checkpointed(path)
         db=sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True)
         try:
             identity=db.execute('SELECT identity_id FROM identities').fetchone()
-            last=db.execute('SELECT seq,event_id,data_json FROM events ORDER BY seq DESC LIMIT 1').fetchone()
-            live=self.store.event(last[1]) if last else None
+            if changed:
+                # Only exact per-memory recovery is allowed. The archive's
+                # original whole-file seal remains invalid after withdrawal.
+                if not _has_registered_withdrawal_suffix(db, seal['cutoff'], journal['intents']):
+                    raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
+                last = db.execute('SELECT seq,event_id,data_json FROM events WHERE seq=?', (seal['cutoff'],)).fetchone()
+            else:
+                last = db.execute('SELECT seq,event_id,data_json FROM events ORDER BY seq DESC LIMIT 1').fetchone()
+            live = self.store.event(last[1]) if last else None
             quarantine=db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
             if (not identity or identity[0]!=seal['identity_id'] or not last or not live
                     or last[0]!=seal.get('cutoff') or last[1]!=seal.get('last_event_id')
@@ -231,7 +260,7 @@ class ColdHistoryService:
         if not quarantine or quarantine['value_json'] != 'true':
             raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
 
-        view = self.open(archive, scopes=scopes, privacy_classes=privacy_classes, entity_ids=entity_ids)
+        view = self._open(archive, scopes, privacy_classes, entity_ids, recover_after_withdrawal=True)
         if target.path.samefile(view.path):
             raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
         verified = [view.memory(memory_id) for memory_id in dict.fromkeys(memory_ids)]
