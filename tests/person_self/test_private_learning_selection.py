@@ -7,7 +7,7 @@ from nana_core.presence.authority import VirtualClock
 from nana_core.presence.contracts import SECOND
 from nana_core.continuity.autonomy.private_intent import candidates
 from tests.independent_life.test_dialogue import relay
-from .conftest import initialize
+from .conftest import initialize, request_personal_inventory
 from .test_private_tendency import form
 
 
@@ -87,7 +87,7 @@ def _run_private_g_episode(tmp_path,wanted,*,reverse_growth=None,close_origin=Fa
             assert later.runtime.identity_id==identity
             strategy=later.runtime.work.open_learning.strategy('python-api','project-work')
             assert bool(strategy)==(wanted=='LEARN')
-            material=later.config.materials[0].material_id;later.pause(False);later.work.request(material)
+            material=later.config.materials[0].material_id;later.pause(False);request_personal_inventory(later, material)
             def terminal():
                 goal=later.work.goal_for(material)
                 return bool(goal and goal['state'] in {'COMPLETED','FAILED','BLOCKED','ABANDONED'})
@@ -103,14 +103,18 @@ def _run_private_g_episode(tmp_path,wanted,*,reverse_growth=None,close_origin=Fa
             assert (goal['state']=='COMPLETED')==(wanted=='LEARN')
             if wanted=='LEARN':
                 assert actions and all(a['state']=='SUCCEEDED' for a in actions)
-                assert later.work.artifacts()
+                published = next(a for a in actions if a['capability'] == 'world.publish')
+                result = json.loads(kernel.payload(published, 'result_json'))
+                assert result['published'] == 'SYNTHETIC_ONLY' and result['data_privacy'] == 'PERSONAL'
+                assert not later.work.artifacts()
             if reverse_growth is None:
                 later.forget(thought.source_memory_ids[0])
                 assert later.runtime.work.open_learning.strategy('python-api','project-work') is None
                 assert not later.runtime.store.db.execute('SELECT 1 FROM artifacts WHERE instr(CAST(payload AS TEXT),?)>0',(private,)).fetchone()
             else:
-                # Original host portfolio observer and Runtime.step own the
-                # later-use assessment; no manually inserted growth verdict.
+                # The synthetic private port yields an actual verification receipt.
+                # Check that episode through the original evaluator before host scheduling.
+                _assess_personal_inventory(later, material, compute, learned['lesson_id'])
                 clock.advance(int(later.config.activity_interval_seconds+1)*SECOND)
                 for _ in range(12):
                     later.tick()
@@ -209,6 +213,42 @@ def _run_private_g_episode(tmp_path,wanted,*,reverse_growth=None,close_origin=Fa
     print(json.dumps({'measurement':'synthetic_private_g_episode_resources','wanted':wanted,
         'wall_seconds':time.perf_counter()-started,'parent_process_cpu_seconds':time.process_time()-cpu_started,
         'family_allocated_bytes':sum(p.stat().st_blocks*512 for p in family if p.exists())},sort_keys=True))
+
+
+def _assess_personal_inventory(app, material_id, compute, lesson_id):
+    from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.project_work.port import expected_material, read_material
+    from nana_core.continuity.world_loop.learning import EpisodeLearning
+    from nana_core.storage import canonical, digest
+
+    runtime = app.runtime
+    memory = MemoryService(runtime.store)
+    verified = runtime.store.db.execute(
+        "SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id "
+        "WHERE e.source_namespace='synthetic.open-action' AND e.source_reference=? "
+        "AND e.source_kind='SYSTEM_VERIFICATION' AND m.lifecycle='ACTIVE'",
+        (compute['action_id'],),
+    ).fetchone()
+    actual = json.loads(memory.read(verified[0])['text'])
+    assert actual['data_privacy'] == 'PERSONAL'
+    material = app.work.port.materials[material_id]
+    source = read_material(app.work.port.root, material)
+    expected = expected_material(material.task_type, source)
+    assert actual['data'] == expected
+    case = LearningCase(case_id='later-personal-material', context='personal-inventory', data=source, expected=expected)
+    body = canonical({'strategy_episode': {'episode_key': 'personal-' + material.sha256,
+        'lesson_id': lesson_id, 'action_id': compute['action_id'], 'case': case.model_dump(mode='json'),
+        'actual_result_digest': digest(actual['data'])}})
+    evidence = memory.capture(EvidenceInput(provenance=Provenance(domain='SYNTHETIC_ONLY',
+        source_namespace='synthetic.person-self.inventory', source_reference=compute['action_id'], source_kind='SYSTEM_VERIFICATION'),
+        text=body, privacy_class='PERSONAL', observed_time_us=runtime.clock.utc_now_us()))
+    source_memory = memory.add(MemoryCandidate(entity_id='project-user', scope='project-work',
+        source_evidence_id=evidence, memory_type=MemoryType.EPISODIC, epistemic_kind='OBSERVATION',
+        text=body, derived_from=(verified[0],)))
+    EpisodeLearning(runtime.store, runtime.authority, scopes=('project-work',),
+        privacy_classes=runtime.config.privacy_classes).assess(lesson_id, source_memory, authority=runtime.authority)
 
 
 @pytest.mark.parametrize('condition',['unknown-program','wrong-digest','missing-ref','disabled-after-read','changed-after-read','forbidden','wait'])

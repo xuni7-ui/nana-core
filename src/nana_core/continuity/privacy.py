@@ -18,6 +18,7 @@ from uuid import UUID
 from ..contracts import CoreError
 from ..json_support import unique_object
 from ..storage import canonical, digest, uid
+from .store import COLD_BODY_PREFIX
 
 # Compatibility for earlier consumers of the privacy codec.
 _json_object = unique_object
@@ -383,6 +384,7 @@ class PrivacyJournal:
                     "UPDATE artifacts SET payload=NULL,sha256='',completeness='UNAVAILABLE' WHERE artifact_id=?",
                     (artifact,),
                 )
+                db.execute('DELETE FROM core_meta WHERE key=?', (COLD_BODY_PREFIX + artifact,))
             if changes:
                 now = self.store.clock.utc_now_us()
                 db.execute(

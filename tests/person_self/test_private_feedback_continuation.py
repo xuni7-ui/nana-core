@@ -13,7 +13,7 @@ from nana_core.continuity.learning import ExperienceInput,ExperienceService
 from nana_core.continuity.memory import MemoryService
 from nana_core.storage import canonical,digest
 from tests.independent_life.test_dialogue import relay
-from .conftest import initialize
+from .conftest import initialize, request_personal_inventory
 from .test_private_tendency import form,current,PRIVATE
 
 
@@ -68,10 +68,11 @@ def test_already_scheduled_expression_reviews_leave_room_for_new_reflection(tmp_
         assert not app.runtime.store.all('actions')
 
 
-@pytest.mark.parametrize('choice',['revise','revise-after-hidden-history','revise-with-ordinary-backlog','revise-with-expression-backlog','rest','source-race','revise-current','rest-current-revision','learn','rest-future'])
+@pytest.mark.parametrize('choice',['revise','revise-after-hidden-history','revise-with-ordinary-backlog','revise-with-expression-backlog','rest','source-race','revise-current','rest-current-revision','learn','learn-project','learn-private-project-port','rest-future'])
 def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_choice(tmp_path,choice):
     home=tmp_path/'home';initialize(home);clock=VirtualClock();feedback=[];self_requests=[]
     revises=choice in {'revise','revise-after-hidden-history','revise-with-ordinary-backlog','revise-with-expression-backlog','revise-current'}
+    learns=choice in {'learn','learn-project','learn-private-project-port'}
     def inner(request):
         self_requests.append(request);context=json.loads(request['context_json']);manifest=context['manifest']
         frame=next(json.loads(b['data_json']) for b in context['blocks'] if b['kind']=='SUBJECT_APPRAISAL')
@@ -80,7 +81,7 @@ def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_ch
         grounded=bool(own and feedback and feedback[0] in frame['source_memory_ids'] and any(
             v.get('human_judgment')=='REJECTED' and 'ordinary chat would suit' in v.get('exact_feedback_excerpt','')
             and v['effect_status']=='NOT_EVALUATED_NO_EFFECT_INFERRED' and not v['human_read_proven'] for v in opinions))
-        if grounded and choice=='learn':
+        if grounded and learns:
             programs=frame.get('learning_programs',[])
             selected=next((p for p in programs if p['learning_key']=='learn.python-api'),None)
             assert selected and all(set(p)=={'learning_key','spec_digest','domain'} for p in programs)
@@ -180,7 +181,7 @@ def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_ch
                 'record_count':len(app.runtime.store.all('continuity_records'))},sort_keys=True))
             if revises:assert new_id!=first_id and 'ordinary-chat' in tendency.content_summary
             else:assert new_id==first_id and tendency.content_summary==prior_text
-            if choice=='learn':
+            if learns:
                 jobs=[j for j in app.runtime.store.all('jobs') if j['work_kind']=='LEARNING'];assert len(jobs)==1
                 g=app.runtime.work.open_learning
                 for _ in range(24):
@@ -214,20 +215,24 @@ def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_ch
             assert not any('exact_feedback_excerpt' in json.loads(b['data_json']) for b in json.loads(requests[-1]['context_json'])['blocks'] if b['kind']=='COMMUNICATION_FEEDBACK')
             assert tendency.content_summary not in requests[-1]['context_json']
             assert not app.runtime.store.all('goals') and not app.runtime.store.all('actions') and not app.runtime.store.all('grants')
-            if choice=='learn':
+            if learns:
                 active=[v for v in app.runtime.store.all('lessons') if v['state']=='ACTIVE']
                 assert len(active)==1 and active[0]['lesson_id']==learned['lesson_id']
             else:
                 assert all(v['state']!='ACTIVE' for v in app.runtime.store.all('lessons'))
                 if choice!='rest-future':app.forget(feedback[0])
                 assert (not current(app)) if revises else current(app)[0][1].content_summary.startswith(prior_text)
-        if choice in {'learn','rest-future'}:
+        if learns or choice=='rest-future':
             # The original G method must actually matter after restart, on a
             # different approved file, under explicit isolated local Grants.
             with LifeApplication(home,clock=clock,bootstrap_grant=True) as later:
                 assert later.runtime.identity_id==identity
                 requests_before=len(requests);material=later.config.materials[0].material_id
-                later.pause(False);later.work.request(material)
+                later.pause(False)
+                private_task=choice in {'learn','learn-private-project-port'}
+                incompatible_port=choice=='learn-private-project-port'
+                if private_task:request_personal_inventory(later,material,use_project_port=incompatible_port)
+                else:later.work.request(material)
                 def terminal():
                     goal=later.work.goal_for(material)
                     return bool(goal and goal['state'] in {'COMPLETED','FAILED','BLOCKED','ABANDONED'})
@@ -236,17 +241,30 @@ def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_ch
                 compute=next(a for a in actions if a['capability']=='world.compute')
                 method=json.loads(later.runtime.work.agency.realization.kernel.payload(compute,'args_json'))['method']
                 learned_choice=choice=='learn'
-                assert goal['state']==('COMPLETED' if learned_choice else 'FAILED')
-                assert method==('PYTHON_AST_API' if learned_choice else 'PYTHON_TOP_DEFS')
-                assert len(actions)==(3 if learned_choice else 2) and all(a['state']=='SUCCEEDED' for a in actions)
-                if learned_choice:assert later.work.artifacts()
+                plan=later.runtime.store.one('continuity_records',json.loads(goal['body_json'])['plan_record_id'])
+                assert plan['privacy_class']==('PERSONAL' if private_task else 'PROJECT')
+                expected_state={'learn':'COMPLETED','learn-private-project-port':'BLOCKED'}.get(choice,'FAILED')
+                assert goal['state']==expected_state
+                assert method==('PYTHON_AST_API' if private_task else 'PYTHON_TOP_DEFS')
+                assert len(actions)==(3 if learned_choice else 2)
+                if incompatible_port:
+                    assert compute['state']=='BLOCKED' and compute['attempt_id'] is None
+                    assert json.loads(compute['body_json'])['blocked_reason']=='PROJECT_PRIVACY_DOWNGRADE'
+                    assert not any(a['action_id']==compute['action_id'] for a in later.runtime.store.all('attempts'))
+                else:assert all(a['state']=='SUCCEEDED' for a in actions)
+                if learned_choice:
+                    published=next(a for a in actions if a['capability']=='world.publish')
+                    result=json.loads(later.runtime.work.agency.realization.kernel.payload(published,'result_json'))
+                    assert result['published']=='SYNTHETIC_ONLY' and result['data_privacy']=='PERSONAL'
+                    assert not later.work.artifacts()
                 assert len(requests)==requests_before and len(self_requests)==1
-                assert len([j for j in later.runtime.store.all('jobs') if j['work_kind']=='LEARNING'])==int(learned_choice)
+                assert len([j for j in later.runtime.store.all('jobs') if j['work_kind']=='LEARNING'])==int(learns)
                 later.forget(feedback[0])
                 assert later.runtime.work.open_learning.strategy('python-api','project-work') is None
                 assert current(later)[0][1].content_summary==prior_text
                 print(json.dumps({'measurement':'synthetic_feedback_g_later_actual_use','choice':choice,'material_sha256':later.config.materials[0].sha256,'method':method,'goal_state':goal['state'],
-                    'kernel_actions':[a['state'] for a in actions],'same_identity_restart':True,'extra_model_calls':len(requests)-requests_before,
+                    'kernel_actions':[a['state'] for a in actions],'task_privacy':plan['privacy_class'],
+                    'same_identity_restart':True,'extra_model_calls':len(requests)-requests_before,
                     'feedback_withdrawal_disables_method_not_unrelated_own_tendency':True}))
 
 

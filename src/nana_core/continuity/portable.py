@@ -23,7 +23,7 @@ from ..storage import canonical, digest, uid
 from ..storage.development_schema import LATEST, install
 from ..json_support import unique_object
 from .privacy import _atomic
-from .store import ContinuityStore
+from .store import ContinuityStore, has_cold_bodies
 
 MAX_PACKAGE=64*1024*1024
 _FILES={'subject.sqlite','privacy.json','manifest.json'}
@@ -70,8 +70,14 @@ class SubjectForkProposal(DTO):
     state: Literal['NOT_IMPLEMENTED_NOT_AUTHORITY'] = 'NOT_IMPLEMENTED_NOT_AUTHORITY'
 
 
+def _schema_rows(db):
+    return [tuple(row) for row in db.execute(
+        "SELECT type,name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name"
+    )]
+
+
 def _schema_digest(db):
-    return digest([tuple(r) for r in db.execute("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name")])
+    return digest(_schema_rows(db))
 
 
 def _expected_schema(version):
@@ -82,6 +88,46 @@ def _expected_schema(version):
         install(db,1,version)
         return _schema_digest(db)
     finally:db.close()
+
+
+def _check_export_schema(db, expected_digest, *, strip_lookup_indexes=False):
+    from .store import REBUILDABLE_LOOKUP_INDEXES
+
+    rows = []
+    lookup_indexes = []
+    for kind, name, sql in _schema_rows(db):
+        expected = REBUILDABLE_LOOKUP_INDEXES.get(name)
+        if expected is None:
+            rows.append((kind, name, sql))
+        elif kind == 'index' and sql == expected:
+            lookup_indexes.append(name)
+        else:
+            raise CoreError('PORTABLE_SCHEMA_DRIFT')
+    if digest(rows) != expected_digest:
+        raise CoreError('PORTABLE_SCHEMA_DRIFT')
+    if strip_lookup_indexes:
+        for name in lookup_indexes:
+            db.execute('DROP INDEX ' + name)
+
+
+def _check_local_bodies(db):
+    # Portable databases carry the bytes, including those needed by legacy
+    # readers. Read BLOBs incrementally under the caller's private Store lock.
+    if has_cold_bodies(db):
+        raise CoreError('PORTABLE_EXTERNAL_BODY_REFERENCE')
+    for rowid, checksum, completeness, payload_type in db.execute(
+        'SELECT rowid,sha256,completeness,typeof(payload) FROM artifacts'
+    ):
+        if completeness == 'UNAVAILABLE' and payload_type == 'null' and checksum == '':
+            continue
+        if completeness != 'COMPLETE' or payload_type != 'blob':
+            raise CoreError('PORTABLE_ARTIFACT_INTEGRITY')
+        computed = hashlib.sha256()
+        with db.blobopen('artifacts', 'payload', rowid, readonly=True) as payload:
+            for block in iter(lambda: payload.read(128 * 1024), b''):
+                computed.update(block)
+        if computed.hexdigest() != checksum:
+            raise CoreError('PORTABLE_ARTIFACT_INTEGRITY')
 
 
 def _manifest(raw):
@@ -192,12 +238,19 @@ class SubjectPackageService:
         except (ValueError,TypeError):raise CoreError('PORTABLE_TRANSFER_SPEC_INVALID') from None
         if path.exists() or path.is_symlink():raise CoreError('DESTINATION_EXISTS')
         if type(pending_effects) is not bool:raise CoreError('PORTABLE_TRANSFER_SPEC_INVALID')
+        source_mode = s.one('core_meta', 'recovery_quarantine')
+        if source_mode is None or source_mode['value_json'] != 'false':
+            raise CoreError('PORTABLE_SOURCE_QUARANTINED')
         self._offline(pending_effects=pending_effects);s.ensure_privacy_current()
-        # Every remaining body must fit in the uncompressed database member.
-        # Reject a known-impossible package before fencing the original owner.
+        # These bytes occupy separate SQLite fields and survive VACUUM. Even
+        # before accounting for page overhead, they must fit in the package.
         body_bytes = s.db.execute('SELECT coalesce(sum(length(payload)), 0) FROM artifacts').fetchone()[0]
-        if body_bytes >= MAX_PACKAGE:
+        event_bytes = s.db.execute('SELECT coalesce(sum(length(CAST(data_json AS BLOB))), 0) FROM events').fetchone()[0]
+        if body_bytes + event_bytes >= MAX_PACKAGE:
             raise CoreError('PORTABLE_PACKAGE_SIZE_LIMIT')
+        _check_local_bodies(s.db)
+        schema_sha = _expected_schema(s.schema_target)
+        _check_export_schema(s.db, schema_sha)
         old=s.one('core_meta','portable.retired')
         if old:
             transfer=json.loads(old['value_json'])
@@ -227,18 +280,8 @@ class SubjectPackageService:
                 if s.schema_target>=11:db.execute('UPDATE jobs SET owner_epoch=NULL')
                 db.execute("DELETE FROM core_meta WHERE key IN ("+",".join("?" for _ in _TRANSIENT)+")",tuple(sorted(_TRANSIENT)))
                 db.execute("INSERT OR REPLACE INTO core_meta VALUES('runtime.epoch_floor',?)",(canonical(transfer['epoch_floor']),))
-                # This physical lookup is rebuildable host infrastructure, not
-                # portable Subject schema. Remove only the exact known index
-                # from the already isolated backup; reject a substituted shape.
-                from .store import REBUILDABLE_LOOKUP_INDEXES
-                for index_name, expected_sql in REBUILDABLE_LOOKUP_INDEXES.items():
-                    index = db.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name=?", (index_name,)).fetchone()
-                    if index:
-                        if index[0] != expected_sql:
-                            raise CoreError('PORTABLE_SCHEMA_DRIFT')
-                        db.execute('DROP INDEX ' + index_name)
-                schema_sha=_schema_digest(db)
-                if schema_sha!=_expected_schema(s.schema_target):raise CoreError('PORTABLE_SCHEMA_DRIFT')
+                # Only exact, known rebuildable indexes stay behind on the host.
+                _check_export_schema(db, schema_sha, strip_lookup_indexes=True)
                 db.execute('PRAGMA wal_checkpoint(TRUNCATE)');db.execute('VACUUM')
             finally:db.close()
             privacy=s.privacy.read()
@@ -325,6 +368,8 @@ class SubjectPackageService:
         if not received or (received['transfer_id'],received['destination_id'])!=(transfer_id,destination_id):raise CoreError('PORTABLE_ACTIVATION_MISMATCH')
         authority.assert_destination(destination_id,s.path.parent)
         if received['state']=='ACTIVE':raise CoreError('PORTABLE_ALREADY_ACTIVATED')
+        s.ensure_privacy_current()
+        _check_local_bodies(s.db)
         def guard():
             current=json.loads(s.one('core_meta','portable.received')['value_json'])
             if current!=received:raise CoreError('PORTABLE_ACTIVATION_STALE')
@@ -365,6 +410,7 @@ def _qualify_import(staged, manifest, privacy, package_sha256):
                 or transfer.get('pending_effects', False) != manifest.pending_effects
                 or db.execute('SELECT max(seq) FROM events').fetchone()[0] != manifest.export_event_cutoff):
             raise CoreError('PORTABLE_LINEAGE_INVALID')
+        _check_local_bodies(db)
         received = {'state': 'QUARANTINED', 'transfer_id': manifest.transfer_id,
                     'destination_id': manifest.destination_id, 'package_sha256': package_sha256,
                     'pending_effects': manifest.pending_effects}

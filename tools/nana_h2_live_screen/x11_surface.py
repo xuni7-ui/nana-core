@@ -87,13 +87,24 @@ class ControlledX11Surface:
         auth.write_bytes(struct.pack('>H',65535)+item(b'')+item(b'')+item(b'MIT-MAGIC-COOKIE-1')+item(cookie));auth.chmod(0o600)
         read,write=os.pipe();self._log=(self.root/'server.log').open('wb')
         try:
-            self.proc=subprocess.Popen(['/usr/bin/Xorg','-config',str(self.root/'xorg.conf'),'-configdir',str(self.root/'empty-config'),'-logfile',str(self.root/'xorg.log'),'-auth',str(auth),'-displayfd',str(write),'-nolisten','tcp','-noreset','-novtswitch','-sharevts'],pass_fds=(write,),stdin=subprocess.DEVNULL,stdout=self._log,stderr=self._log,env={'PATH':'/usr/bin:/bin'},start_new_session=True,preexec_fn=parent_death)
-        finally:os.close(write)
-        try:
-            if not select.select([read],[],[],8)[0]:raise CoreError('SCREEN_SESSION_UNAVAILABLE')
-            number=os.read(read,32).strip()
+            try:
+                self.proc=subprocess.Popen(['/usr/bin/Xorg','-config',str(self.root/'xorg.conf'),'-configdir',str(self.root/'empty-config'),'-logfile',str(self.root/'xorg.log'),'-auth',str(auth),'-displayfd',str(write),'-nolisten','tcp','-noreset','-novtswitch','-sharevts'],pass_fds=(write,),stdin=subprocess.DEVNULL,stdout=self._log,stderr=self._log,env={'PATH':'/usr/bin:/bin'},start_new_session=True,preexec_fn=parent_death)
+            finally:os.close(write)
+            # Xorg can write the display digits and the newline separately.
+            deadline = time.monotonic() + 8
+            announcement = b''
+            while not announcement.endswith(b'\n') and len(announcement) < 32:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([read], [], [], remaining)[0]:
+                    break
+                chunk = os.read(read, 32 - len(announcement))
+                if not chunk:
+                    break
+                announcement += chunk
         finally:os.close(read)
-        if not number.isdigit() or self.proc.poll() is not None:raise CoreError('SCREEN_SESSION_UNAVAILABLE')
+        number = announcement.removesuffix(b'\n')
+        if not announcement.endswith(b'\n') or not number.isdigit() or self.proc.poll() is not None:
+            raise CoreError('SCREEN_SESSION_UNAVAILABLE')
         # Auth never enters environment, DTO, log, Store or returned descriptor.
         self.x.XSetAuthorization(b'MIT-MAGIC-COOKIE-1',18,cookie,len(cookie))
         self.display=self.x.XOpenDisplay(b':'+number)

@@ -67,7 +67,9 @@ class _ReadView:
         link=_load(sidecar);anchor=Path(link['anchor_path']) if 'anchor_path' in link else sidecar
         _regular(anchor)
         journal=object.__new__(PrivacyJournal);journal.path=anchor;journal.store=self
-        self.privacy=journal;self.fingerprint=digest(journal.read())
+        snapshot=journal.read()
+        self.privacy=journal;self.fingerprint=digest(snapshot)
+        self.withdrawal_fingerprint=digest(snapshot['intents'])
         self.ensure_privacy_current()
     def ensure_privacy_current(self):
         body=self.privacy.read()
@@ -87,8 +89,24 @@ class _ReadView:
         return row
     def artifact(self,key):
         size=self.db.execute('SELECT length(payload) FROM artifacts WHERE artifact_id=?',(key,)).fetchone()
+        if size and size[0] is None:
+            body=self.cold_body(key)
+            if body is not None and len(body)<=131072:return body
         if not size or size[0] is None or size[0]>131072:raise CoreError('INSPECTOR_PAYLOAD_UNAVAILABLE')
         return Store.artifact(self,key)
+    def cold_body(self,key):
+        from ..continuity.cold_history import read_located_body
+
+        marks=','.join('?' for _ in self.allowed)
+        source=self.db.execute(
+            'SELECT 1 FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id '
+            'WHERE m.payload_artifact_id=? AND m.scope=? AND m.privacy_class IN ('+marks+') '
+            "AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED') "
+            "AND e.state='AVAILABLE' AND e.privacy_class IN ("+marks+') LIMIT 1',
+            (key,self.scope,*self.allowed,*self.allowed),
+        ).fetchone()
+        if source is None:return None
+        return read_located_body(self,key,withdrawal_fingerprint=self.withdrawal_fingerprint)
     def all(self,table):
         if table not in self.keys:raise ValueError('INSPECTOR_TABLE_DENIED')
         rows=self.db.execute('SELECT * FROM '+table+' ORDER BY rowid LIMIT 257').fetchall()

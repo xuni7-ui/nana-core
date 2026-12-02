@@ -417,6 +417,30 @@ def execute(root, a):
         with ContinuityStore(database, schema_target=13) as store:
             reserve = max(config.min_free_disk_mb, config.state_disk_reserve_mb) * MB
             return compact_offline(store, reserve_bytes=reserve)
+    if name in {"rehydrate-cold-copy", "detach-cold-copy"}:
+        from ..actions import OperatorAuthority
+        from ..continuity.cold_history import ColdHistoryService
+
+        database = private_path(home / "subject") / "self.db"
+        if not database.is_file():
+            raise CoreError("EXISTING_SUBJECT_REQUIRED_NO_AUTO_INIT")
+        if owner_alive(status(database)):
+            raise CoreError("STOP_FOR_COLD_RECOVERY")
+        with ContinuityStore(database, schema_target=13) as store:
+            authority = OperatorAuthority()
+            history = ColdHistoryService(store, authority)
+            detach = name == "detach-cold-copy"
+            change = history.detach_copy if detach else history.rehydrate_copy
+            count = change(
+                a.archive, a.review_copy, a.memory_id, scopes=(a.scope,),
+                privacy_classes=(a.privacy,), entity_ids=(a.entity_id,), authority=authority,
+            )
+            return {
+                "state": "QUARANTINED_NOTE_DETACHMENT" if detach else "QUARANTINED_BODY_RECOVERY",
+                "identity_id": store.identity["identity_id"],
+                "detached_bodies" if detach else "restored_bodies": count,
+                "runnable": False,
+            }
     if name == "backup":
         if owner_alive(status(home / "subject/self.db")):
             raise CoreError("STOP_FOR_PORTABLE_BACKUP")
@@ -459,6 +483,8 @@ def main(root=None):
         "chat",
         "backup",
         "compact-storage",
+        "detach-cold-copy",
+        "rehydrate-cold-copy",
         "export",
         "pause",
         "resume",
@@ -493,6 +519,13 @@ def main(root=None):
             s.add_argument("--output", type=Path, required=True)
         if name=="backup":
             s.add_argument("--cold",action="store_true",help="compact a managed quarantined history copy; never evict or activate the original Subject")
+        if name in {"detach-cold-copy", "rehydrate-cold-copy"}:
+            s.add_argument("--archive", type=Path, required=True)
+            s.add_argument("--review-copy", type=Path, required=True)
+            s.add_argument("--memory-id", action="append", required=True)
+            s.add_argument("--scope", required=True)
+            s.add_argument("--entity-id", required=True)
+            s.add_argument("--privacy", choices=("PUBLIC", "PROJECT", "PERSONAL", "SECRET"), required=True)
         if name in {"export", "restore"}:
             s.add_argument("--destination-id", required=True)
             if name == "export":
