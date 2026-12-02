@@ -52,6 +52,29 @@ The review Store reads the verified bodies from there and still follows the
 original withdrawal journal. Use `rehydrate-cold-copy` to make the selected
 bodies local again. Detaching does not itself reclaim allocated SQLite pages.
 
+For an explicit maintenance window on an authoritative stopped Store, reuse a
+registered, fully verified cold archive to place up to 64 retained note bodies
+in cold storage.
+
+```sh
+./nana detach-cold-main --home /private/subject \
+  --archive /private/checkpoints/cold.db --scope project-work \
+  --entity-id project-user --privacy PROJECT --memory-id MEMORY_ID
+./nana compact-storage --home /private/subject
+```
+
+Keep the archive and its withdrawal link at the registered private path.
+Supporting releases open this layout through the same Store and event schema.
+The database header fences older writers. The usual backup and replay create
+self-contained quarantined copies with the standard layout for old readers.
+Measure net storage using both the Store and all referenced archives. A new
+full archive can cost more space than detaching the selected notes reclaims.
+
+To switch to an older release or use portable V1 export, stop and run
+`./nana rollback-cold-main --home /private/subject` with a supporting release.
+It restores the surviving bodies and switches the header in the same SQLite
+transaction. Keep all referenced archives available for the rollback.
+
 Logs: <home>/runtime.log and runtime.log.1, bounded sanitized health/queue metadata.
 Foreground output reports lifecycle, never secret/transcript/raw thought by
 default. Provider attempt/error/parser metadata remains in the original governed

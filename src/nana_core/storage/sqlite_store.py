@@ -81,6 +81,9 @@ class Store:
         except ValueError as exc:
             raise CoreError(str(exc)) from None
 
+    def _logical_version(self, physical):
+        return physical
+
     def __init__(self, path, clock: Clock | None = None, *, schema_target=1, identity_bootstrap=None):
         Store.check_host()
         from .development_schema import keys_for
@@ -103,7 +106,7 @@ class Store:
             self.db.execute("PRAGMA busy_timeout=5000")
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA synchronous=FULL")
-            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            version = self._logical_version(self.db.execute("PRAGMA user_version").fetchone()[0])
             tables = self.db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
             if version == 0 and tables:
                 raise CoreError("UNRECOGNIZED_DATABASE")

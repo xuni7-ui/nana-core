@@ -167,6 +167,8 @@ def build(destination, wheels, revision="HEAD", *, features=()):
                 "bundle_version": 1,
                 "source_commit": commit,
                 "schema_version": 13,
+                **({"active_cold_contract": 1} if b'ACTIVE_COLD_LAYOUT = 14' in
+                   sources.get('src/nana_core/storage/development_schema.py', b'') else {}),
                 "supported_platform": "Linux x86_64 / CPython3.12 / glibc>=" + ("2.34" if "cryptography" in dependencies else "2.27" if "pillow" in dependencies else "2.17"),
                 "build_timestamp": datetime.fromtimestamp(epoch, timezone.utc).isoformat(),
                 "timestamp_policy": "SOURCE_COMMIT_TIMESTAMP_REPRODUCIBLE",

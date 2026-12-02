@@ -22,7 +22,7 @@ from ..contracts import CoreError, DTO
 from ..storage import canonical, digest, uid
 from ..storage.development_schema import LATEST, install
 from .privacy import _atomic, _json_object
-from .store import ContinuityStore, has_cold_bodies
+from .store import ContinuityStore, active_cold_layout, has_cold_bodies
 
 MAX_PACKAGE=64*1024*1024
 _FILES={'subject.sqlite','privacy.json','manifest.json'}
@@ -240,6 +240,8 @@ class SubjectPackageService:
         source_mode = s.one('core_meta', 'recovery_quarantine')
         if source_mode is None or source_mode['value_json'] != 'false':
             raise CoreError('PORTABLE_SOURCE_QUARANTINED')
+        if active_cold_layout(s.db):
+            raise CoreError('PORTABLE_COLD_ROLLBACK_REQUIRED')
         self._offline(pending_effects=pending_effects);s.ensure_privacy_current()
         # These bytes occupy separate SQLite fields and survive VACUUM. Even
         # before accounting for page overhead, they must fit in the package.

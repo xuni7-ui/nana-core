@@ -7,6 +7,7 @@ model dispatch or credentials. Namespace-invisible owners remain unverified.
 import os
 import sqlite3
 from pathlib import Path
+from ...storage.development_schema import subject_schema_version
 
 from .supervisor import identity_request_state
 from .contracts import ApiError, Role
@@ -20,7 +21,7 @@ def check(config):
         raise ApiError("INVALID_IDENTITY", 409)
     with sqlite3.connect((home / "subject/self.db").as_uri() + "?mode=ro", uri=True, timeout=1) as db:
         db.execute("PRAGMA query_only=ON")
-        schema = db.execute("PRAGMA user_version").fetchone()[0]
+        schema = subject_schema_version(db)
         quick = db.execute("PRAGMA quick_check").fetchone()[0]
         fk = db.execute("PRAGMA foreign_key_check").fetchone()
     life = load_config(home)

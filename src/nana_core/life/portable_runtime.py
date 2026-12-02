@@ -18,6 +18,7 @@ from uuid import uuid4
 from ..contracts import CoreError
 from ..host_requirements import sqlite_runtime_report, unix_socket_path, python_runtime_report
 from ..continuity import ContinuityStore
+from ..storage.development_schema import subject_schema_version
 from ..continuity.provider_config import ProviderConfigService, ProviderConfigurationAuthority
 from ..continuity.project_work.service import material_for
 from ..continuity.portable import inspect_package
@@ -128,7 +129,7 @@ def _subject_checks(home, *, starting):
         with sqlite3.connect(p.as_uri() + "?mode=ro", uri=True) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA query_only=ON")
-            checks["schema"] = db.execute("pragma user_version").fetchone()[0] == 13
+            checks["schema"] = subject_schema_version(db) == 13
             checks["integrity"] = (
                 db.execute("pragma quick_check").fetchone()[0] == "ok"
                 and not db.execute("pragma foreign_key_check").fetchall()
@@ -417,6 +418,26 @@ def execute(root, a):
         with ContinuityStore(database, schema_target=13) as store:
             reserve = max(config.min_free_disk_mb, config.state_disk_reserve_mb) * MB
             return compact_offline(store, reserve_bytes=reserve)
+    if name in {"detach-cold-main", "rollback-cold-main"}:
+        from ..actions import OperatorAuthority
+        from ..continuity.cold_history import ColdHistoryService
+
+        database = private_path(home / "subject") / "self.db"
+        if not database.is_file():
+            raise CoreError("EXISTING_SUBJECT_REQUIRED_NO_AUTO_INIT")
+        if owner_alive(status(database)):
+            raise CoreError("STOP_FOR_COLD_LAYOUT_CHANGE")
+        with ContinuityStore(database, schema_target=13) as store:
+            authority = OperatorAuthority()
+            history = ColdHistoryService(store, authority)
+            if name == "rollback-cold-main":
+                count = history.rollback_main_layout(authority=authority)
+                return {"state": "COLD_LAYOUT_ROLLED_BACK", "restored_bodies": count}
+            count = history.detach_main_bodies(
+                a.archive, a.memory_id, scopes=(a.scope,), privacy_classes=(a.privacy,),
+                entity_ids=(a.entity_id,), authority=authority,
+            )
+            return {"state": "COLD_LAYOUT_SELECTED", "detached_bodies": count}
     if name in {"rehydrate-cold-copy", "detach-cold-copy"}:
         from ..actions import OperatorAuthority
         from ..continuity.cold_history import ColdHistoryService
@@ -483,6 +504,8 @@ def main(root=None):
         "chat",
         "backup",
         "compact-storage",
+        "detach-cold-main",
+        "rollback-cold-main",
         "detach-cold-copy",
         "rehydrate-cold-copy",
         "export",
@@ -519,9 +542,10 @@ def main(root=None):
             s.add_argument("--output", type=Path, required=True)
         if name=="backup":
             s.add_argument("--cold",action="store_true",help="compact a managed quarantined history copy; never evict or activate the original Subject")
-        if name in {"detach-cold-copy", "rehydrate-cold-copy"}:
+        if name in {"detach-cold-copy", "rehydrate-cold-copy", "detach-cold-main"}:
             s.add_argument("--archive", type=Path, required=True)
-            s.add_argument("--review-copy", type=Path, required=True)
+            if name != "detach-cold-main":
+                s.add_argument("--review-copy", type=Path, required=True)
             s.add_argument("--memory-id", action="append", required=True)
             s.add_argument("--scope", required=True)
             s.add_argument("--entity-id", required=True)
