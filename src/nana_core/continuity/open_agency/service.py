@@ -61,10 +61,13 @@ class OpenAgencyService(AgencyService):
         # A reviewed learned strategy changes method choice, not capabilities/Grant.
         strategy_ids=[]
         if self.learning and any(op.strategy_selectable and op.capability=='world.compute' for op in obj.operators):
+            privacy = self.store.one('continuity_records', rid)['privacy_class']
             operators=[]
             for op in obj.operators:
-                strategy=self.learning.strategy(op.task_domain or obj.task_domain,obj.scope) if op.strategy_selectable and op.capability=='world.compute' else None
-                if not strategy:
+                if not op.strategy_selectable or op.capability != 'world.compute':
+                    operators.append(op);continue
+                strategy = self.learning.strategy(op.task_domain or obj.task_domain, obj.scope, max_privacy_class=privacy)
+                if strategy is None:
                     operators.append(op);continue
                 op=op.model_copy(update={'args':{**op.args,'method':strategy[1]}})
                 strategy_ids.append(strategy[0])
@@ -177,7 +180,7 @@ class OpenAgencyService(AgencyService):
             cursor=max(0,work['cursor']-1) if goal['state']=='FAILED' else work['cursor']
             failed=plan['steps'][min(cursor,len(plan['steps'])-1)]
             domain=failed.get('task_domain') or goal['template']
-            strategy=self.learning.strategy(domain,head['scope'])
+            strategy = self.learning.strategy(domain, head['scope'], max_privacy_class=head['privacy_class'])
             if not strategy:continue
             if plan.get('format')!='OPEN_PLAN_V1' or strategy[0] in plan['strategy_ids']:continue
             lesson=self.store.db.execute('SELECT * FROM lessons WHERE record_id=?',(strategy[0],)).fetchone()
