@@ -1,0 +1,3 @@
+Initial combined source attempt: 48 passed, 18 setup errors (UNIX_SOCKET_PATH_TOO_LONG).
+Shortened base and repeated combined attempt: exit 137 while running.
+Separate short-base groups: 6 Core + 48 gateway + 12 transport passed.

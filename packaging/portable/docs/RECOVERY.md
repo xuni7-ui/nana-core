@@ -70,6 +70,14 @@ self-contained quarantined copies with the standard layout for old readers.
 Measure net storage using both the Store and all referenced archives. A new
 full archive can cost more space than detaching the selected notes reclaims.
 
+For a new compact archive, add `--compact` and supply an unused private archive
+path. The command writes the selected compressed bodies and their original
+withdrawal links before switching the live Store. Compact archives are intended
+for independently sourced, explicitly retained notes. Keep an ordinary
+verified backup for full recovery. A retry can use the same archive and note
+selection after an interrupted Store switch. The compact layout requires a
+release that supports its archive codec.
+
 To switch to an older release or use portable V1 export, stop and run
 `./nana rollback-cold-main --home /private/subject` with a supporting release.
 It restores the surviving bodies and switches the header in the same SQLite
