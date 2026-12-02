@@ -138,6 +138,8 @@ class ProjectWork:
             if not results or any(x['method']!=method for _,x in results):continue
             action,actual=results[-1];key='later-'+digest([lesson['lesson_id'],material.sha256])[:40]
             if r.store.db.execute('SELECT 1 FROM strategy_assessments WHERE lesson_id=? AND episode_key=?',(lesson['lesson_id'],key)).fetchone():continue
+            if r.store.db.execute("SELECT 1 FROM events WHERE source_namespace='world.execution-mismatch' AND source_key=?",
+                (action['action_id'],)).fetchone():continue
             verified=next((output for output in agency._current_outputs(work)
                 if output['plan_record_id']==head['record_id'] and output['action_id']==action['action_id']),None)
             if not verified:continue
@@ -145,9 +147,29 @@ class ProjectWork:
             case=LearningCase(case_id='later-material',context='later-project-navigation',data=source,expected=expected_material(material.task_type,source))
             mid=r.store.db.execute("SELECT memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=? AND m.memory_id=? AND m.lifecycle='ACTIVE' LIMIT 1",(action['action_id'],verified['memory_id'])).fetchone()
             if not mid:continue
-            episode={'episode_key':key,'lesson_id':lesson['lesson_id'],'case':case.model_dump(mode='json'),'action_id':action['action_id'],'actual_result_digest':digest(actual['data'])}
+            review=EpisodeLearning(r.store,r.authority,scopes=('project-work',),privacy_classes=r.config.privacy_classes)
+            actual_digest=digest(actual['data']);expected_digest=digest(case.expected)
+            if actual_digest!=expected_digest and review._evaluate_case(method,case,verified_source=True)['all_passed']:
+                # Independent replay cannot turn a verified execution failure
+                # into positive transfer or disprove the working method.
+                skill_id=actual.get('skill_record_id')
+                skill=r.store.one('continuity_records',skill_id) if skill_id in plan['strategy_ids'] else None
+                if (action['capability']=='world.skill' and skill and skill['lifecycle']=='ACTIVE'
+                        and verified['quality'] is False):
+                    mismatch=self.port.code_skills.suspend_verified_execution(skill_id,action_id=action['action_id'],
+                        memory_id=mid[0],plan_record_id=head['record_id'],authority=r.authority)
+                else:
+                    with r.store.transaction('world.execution_mismatch',{'action_id':action['action_id']},
+                            source_namespace='world.execution-mismatch',source_key=action['action_id']) as tx:
+                        mismatch=records.create(tx,kind='RUNTIME_WORK',scope=head['scope'],
+                            payload={'kind':'EXECUTION_MISMATCH','action_id':action['action_id'],'method':method,
+                                'actual_digest':actual_digest,'expected_digest':expected_digest},
+                            records=(head['record_id'],lesson['record_id']),memories=(mid[0],))
+                r.refresh_attention()
+                return {'execution_mismatch_record_id':mismatch,'source_memory_id':mid[0]}
+            episode={'episode_key':key,'lesson_id':lesson['lesson_id'],'case':case.model_dump(mode='json'),'action_id':action['action_id'],'actual_result_digest':actual_digest}
             reuse=capture(r,key,{'strategy_episode':episode},kind='SYSTEM_VERIFICATION',parents=(mid[0],))
-            assessment=EpisodeLearning(r.store,r.authority,scopes=('project-work',),privacy_classes=r.config.privacy_classes).assess(lesson['lesson_id'],reuse,authority=r.authority)
+            assessment=review.assess(lesson['lesson_id'],reuse,authority=r.authority)
             r.refresh_attention()
             return {'later_use_assessment_id':assessment,'source_memory_id':reuse}
         return None
