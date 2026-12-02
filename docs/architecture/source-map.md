@@ -17,6 +17,8 @@
 
 入口代码包括 [Core CLI](../../src/nana_core/life/__main__.py)、[BFF](../../src/nana_core/life/live_api/)、[NanaLink SDK](../../src/nana_core/nanalink/sdk.py) 与 [Nana Space](../../apps/nana-space/README.md)。Core 关闭平台和模型后可独立运行。物理存储、部署状态及真实体验按交付验收。[冻结总纲](../../PROJECT_BRAIN/00_MASTER_FRAMEWORK.md) · [63 条标准](../../PROJECT_BRAIN/01_CAPABILITY_MATRIX.md) · [当前状态](../../PROJECT_BRAIN/09_STATE.md)
 
+受控开发的准备契约位于 [integration](../../src/nana_core/integration/)，复用 Core 的权限机制。工程预检的旧模块导入仍可使用。
+
 ```sh
 python3 -m tools.nana_quality.source_index --domain S8
 python3 -m tools.nana_quality.source_index --module nana_core.continuity.open_agency.learning

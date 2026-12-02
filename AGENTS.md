@@ -2,25 +2,12 @@
 
 ## CURRENT ENTRY CONTRACT — Master Framework Freeze V1（2026-10-20）
 
-**2026-11-30 Nana Space 软件分工。** B 负责 Nana Space Web、Android 及软件体验精修。A 负责 Core 主线，并向 B 交接服务端契约、可复用制品、版本对应关系与验收记录。恢复工作时优先查阅 [当前 Space 交接](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/CODEX_B_QUEUE.md)。
-
-**2026-11-26 专项固定终点与主线分工。** 已交接或 `CLOSED_HANDOFF` 的专项保持结项。新的专项按明确输入输出独立安装、运行和验收，通过稳定 CLI、HTTP API、SDK 或现有插件协议一次性交付。A 按实际收益复用成熟工具，保留已融合成果，核心研发照常推进。B 视频成果只作为轻量感知输入，原 S5/S2/S3/S8 统一负责理解、经历、情感与学习。QQ 协议端、平台通信和通用媒体可独立运行。A 负责原主体、认知、成长、行为决策与最终产品融合，专项无需跟踪 A 的每次提交或等待内部契约。
-
-**2026-11-13机制级深化：** [十域因果协同增补](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/TEN_DOMAIN_MECHANISM_AND_CAUSAL_SYNERGY_2026_11_13.md)归入同一主任务与原A–H。内心/情感、C多动机、S8迁移及自然生活优先；短念不强制成任务/入库，不设情绪总分或第二权威。原Foundation保留，高级因果靠后续行为/同预算消融证明；A做Core，B做多端/模型/源码研究/独立原型，按影响分级验证。
-
-**用户当前实施原则（2026-11-11）：** [创新优先与工程负担精简](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/INNOVATION_FIRST_AND_ENGINEERING_SIMPLIFICATION_2026_11_11.md)适用于同一A/B任务。能力、自主性、体验、可验证成长优先；探索定向对照，集成相关回归，发行/迁移才完整验证。复用已验证成果，已定位外部403单列；必要身份/数据/授权/真实投递保证及冻结框架继续保留。
-
-**[复用优先、元思考与工程效率 V1.0（2026-11-22）](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/REUSE_METATHINKING_AND_ENGINEERING_EFFICIENCY_V1_2026_11_22.md)**。适用于 A、B、C 和后续执行者。依次考虑复用内部实现、继承已交付成果、采用成熟标准库或工具、做最小适配，最后才自研。重大决策或阶段切换时核对实际收益、重复程度和机会成本。已完成、有成熟替代、收益不足或不再服务目标的工作可以自主合并、替换或收口。验证按风险分级，普通改动用定向测试，接线用相关回归，重要架构变更跑必要的完整回归，正式发行做交付和体验验收。沿用未受影响的可信证据。持续主体、内心因果、长期记忆、S8–S10 和共同生活是核心研发方向。把已证实能改进选择的方法逐步纳入现有学习、插件和自扩展流程，保留独立验证与原授权。
-
-**2026-11-12高优先级增补：** [持续内心生活与动机因果（含13节）](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/PERSISTENT_INNER_LIFE_AND_MOTIVATIONAL_CAUSALITY_2026_11_12.md)继承同一主任务，原C内的持续状态先影响选择再表达；允许自主形成思想，事实/猜想/私念/承诺分开，不造第二主体、Store、Planner或内心Agent。A负责内心认知和原C/D/G十域因果；B负责通用多端、自然交互、开源深入研究、隔离原型及独立对照，不并行改写A的Core。下文较早的B治理范围不是对B新职责的限制。
-
-**当前补充：**本节中“本轮 Foundation”等是历史阶段描述，不是当前任务；以 `PROJECT_BRAIN/09_STATE.md`、用户授权及实际 Git/运行回执为准。开发前核对现役分支、任务继承和现有实现，按职责扩展原模块，保持单主体/Store/Loop；实现、测试、接线、部署和真实体验分开报告。参见 `docs/nana_next_experience/SOURCE_NAVIGATION_AUDIT.md`。A/B按上方2026-11-12更新分工继续；既有仓库整理仍保护真实消费者、封签交付和原始证据。
+A 负责 Core 主线，B 负责 Nana Space 产品，C 通过 NanaLink 维护平台接入。产品树沿用同一 SubjectLoop、Store、运行期租约与执行授权。对应合流基线、当前任务与证据位置见 [PROJECT_BRAIN/09](PROJECT_BRAIN/09_STATE.md)。历史协作细则见 [固定基线 AGENTS](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/AGENTS.md)。
 
 用户已正式冻结总框架。动手前先读 `PROJECT_BRAIN/00_MASTER_FRAMEWORK.md` → `01_CAPABILITY_MATRIX.md` → `09_STATE.md`，再定位07/08与具体证据。
 本条更新下方§9中旧“先只读09”的入口顺序；09仍是当前任务状态唯一入口。不得把聊天、新功能或单次体验直接变成总路线变更。
 任务须标Domain/criterion、Foundation或Advanced、证据及Gate blocker；遵守冻结的三项宪法修改条件。S8不是最高人生目的。
-本轮主任务为Foundation核账/关闭明确缺口；新真人评审暂停，staging固定运行不受文档更新影响。完成度只用冻结等级，不造百分比。
-本次用户明确要求正式写入仓库，授权本范围文档/审计元数据提交；不扩大到生产、私人资料、社交发送、模型付费或部署。
+完成度沿用冻结等级。源码变更、受控结果、实际账号、签名及生产状态分别核验。
 
 > **创建**：2026-10-10 CST ｜ **作者**：奈奈（Nana）
 > **适用对象**：Codex Cloud / 任何在本仓库协作的 AI Agent
@@ -30,7 +17,7 @@
 
 ## 1. 项目定位
 
-本仓库是 **nana-core**：奈奈工程的事实、源码与协作仓库。独立 Core 的源码入口和历史 AstrBot 集成见 [源码导航](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/SOURCE_NAVIGATION_AUDIT.md)；具体运行环境和版本须凭现场回执核验。
+本仓库是 **nana-core**：奈奈工程的事实、源码与协作仓库。独立 Core 的模块归属见 [源码地图](docs/architecture/source-map.md)，早期宿主接入见[历史恢复](docs/reference/history.md)；具体运行环境和版本须凭现场回执核验。
 
 本仓库**不是** AstrBot 的分支，**不是**任一插件的上游镜像，**是**奈奈工程的权威事实源与可控开发副本。
 

@@ -10,7 +10,7 @@ from types import MappingProxyType
 from pydantic import Field
 from ..contracts import DTO,CoreError,Receipt,Verification
 from ..storage import canonical,digest
-from ..phase3.engineering import EngineeringPreparationPort,EngineeringTask
+from .preparation import EngineeringPreparationPort,EngineeringTask
 from .engineering_test_runner import literal_values
 
 class RepoArgs(DTO):pass

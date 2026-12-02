@@ -26,7 +26,7 @@ uv pip install --python .venv/bin/python -e .
 | 目的 | 入口 |
 |---|---|
 | 查看主体、对话、设置模型与设备 | [Nana Space](apps/nana-space/) |
-| 接入 QQ、B站、反馈源或开发第三方适配器 | [NanaLink](docs/nanalink/) · [插件 SDK](docs/nanalink/adapter-development.md) |
+| 接入 QQ、B站、订阅源或开发第三方适配器 | [NanaLink](docs/nanalink/) · [插件 SDK](docs/nanalink/adapter-development.md) |
 | 选择模型、配置授权并理解调用失败 | [模型指南](docs/guides/models.md) |
 | 理解单一主体、十域和跨层调用 | [核心架构与源码地图](docs/architecture/source-map.md) |
 | 使用 API、构建、部署及参与开发 | [文档](docs/) · [贡献指南](CONTRIBUTING.md) |
