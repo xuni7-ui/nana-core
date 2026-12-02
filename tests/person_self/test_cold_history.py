@@ -208,6 +208,79 @@ def test_snapshot_rejects_a_self_consistent_body_that_differs_from_live_source(a
     assert store.artifact(artifact) == original
 
 
+@pytest.mark.parametrize('change', ('memory_edge', 'record_edge', 'evidence_binding'))
+def test_cold_copy_rejects_missing_or_redirected_withdrawal_links(app, tmp_path, monkeypatch, change):
+    from .test_dream_recall import consolidate
+
+    source_id = source(app, 'archive-withdrawal-parent', 'SYNTHETIC withdrawal source')
+    other_id = source(app, 'archive-different-source', 'SYNTHETIC independent source')
+    candidate, summary, _, _ = consolidate(app, source_id)
+    store, authority = app.runtime.store, app.runtime.authority
+    other_evidence = store.one('memories', other_id)['source_evidence_id']
+    original_backup = store.backup
+    service = ColdHistoryService(store, authority)
+    destination = tmp_path / 'cold' / 'history.sqlite'
+
+    def altered_backup(path):
+        original_backup(path)
+        with closing(sqlite3.connect(path, isolation_level=None)) as db:
+            if change == 'memory_edge':
+                changed = db.execute(
+                    "DELETE FROM memory_dependencies WHERE memory_id=? AND parent_kind='MEMORY' AND parent_id=?",
+                    (summary, source_id),
+                )
+            elif change == 'record_edge':
+                changed = db.execute(
+                    "DELETE FROM record_dependencies WHERE record_id=? AND parent_kind='MEMORY' AND parent_id=?",
+                    (candidate, source_id),
+                )
+            else:
+                changed = db.execute(
+                    'UPDATE memories SET source_evidence_id=? WHERE memory_id=?', (other_evidence, source_id)
+                )
+            assert changed.rowcount == 1
+            assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            assert not db.execute('PRAGMA foreign_key_check').fetchone()
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store, 'backup', altered_backup)
+        with pytest.raises(CoreError, match='COLD_HISTORY_WITHDRAWAL_LINK_MISMATCH'):
+            service.create(destination, authority=authority)
+    assert all(not Path(str(destination) + suffix).exists() for suffix in ('', '-wal', '-shm', '-journal', '.cold.json'))
+    assert MemoryService(store).read(source_id)['text'] == 'SYNTHETIC withdrawal source'
+
+    service.create(destination, authority=authority)
+    app.forget(source_id)
+    with closing(sqlite3.connect(destination)) as db:
+        for table, key, record_id in (('memories', 'memory_id', summary),
+                                      ('continuity_records', 'record_id', candidate)):
+            assert db.execute(
+                f'SELECT r.lifecycle,a.payload,a.completeness FROM {table} r '
+                f'JOIN artifacts a ON a.artifact_id=r.payload_artifact_id WHERE r.{key}=?',
+                (record_id,),
+            ).fetchone() == ('DELETED', None, 'UNAVAILABLE')
+        assert db.execute('SELECT lifecycle FROM memories WHERE memory_id=?', (other_id,)).fetchone()[0] == 'ACTIVE'
+
+
+def test_cold_creation_cannot_overwrite_another_copy_or_its_journal(app, tmp_path):
+    import fcntl
+
+    store, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(store, authority)
+    destination = tmp_path / 'cold' / 'history.sqlite'
+    destination.parent.mkdir(mode=0o700)
+    with destination.with_name(destination.name + '.lock').open('xb') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(CoreError, match='COLD_HISTORY_BUSY'):
+            service.create(destination, authority=authority)
+        assert not destination.exists()
+    journal = destination.with_name(destination.name + '-journal')
+    journal.write_bytes(b'SYNTHETIC pre-existing journal')
+    with pytest.raises(CoreError, match='DESTINATION_EXISTS'):
+        service.create(destination, authority=authority)
+    assert journal.read_bytes() == b'SYNTHETIC pre-existing journal'
+
+
 @pytest.mark.parametrize('table,parent_kind', [('memory_dependencies','MEMORY'),('record_dependencies','RECORD')])
 def test_snapshot_refuses_polymorphic_dangling_sources_even_when_sqlite_fk_passes(app,tmp_path,table,parent_kind):
     from uuid import uuid4

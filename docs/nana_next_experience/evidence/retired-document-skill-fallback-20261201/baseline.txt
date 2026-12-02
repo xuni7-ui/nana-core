@@ -1,0 +1,10 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_retired_document_skill_does_not_block_the_independently_verified_method _
+tests/lived_growth/test_work.py:80: in test_retired_document_skill_does_not_block_the_independently_verified_method
+    assert goal is not None, 'The last document must still get a plan after skill retirement'
+E   AssertionError: The last document must still get a plan after skill retirement
+E   assert None is not None
+=========================== short test summary info ============================
+FAILED tests/lived_growth/test_work.py::test_retired_document_skill_does_not_block_the_independently_verified_method
+1 failed, 3 deselected in 4.27s

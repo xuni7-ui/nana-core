@@ -115,15 +115,17 @@ class SubjectLoop:
         lesson_ids, lesson_record_ids = [], []
         selected_method = None
         privacy_marks=','.join('?' for _ in self.privacy_classes)
-        if event.task_class is not None and self.privacy_classes:
+        lesson_privacy = tuple(p for p in self.privacy_classes if PRIVACY_RANK[p] <= PRIVACY_RANK[event.privacy_class])
+        if event.task_class is not None and lesson_privacy:
+            lesson_marks = ','.join('?' for _ in lesson_privacy)
             active_lessons = self.store.db.execute(
                 "SELECT l.lesson_id,l.record_id FROM lessons l JOIN continuity_records r ON l.record_id=r.record_id "
                 "JOIN artifacts a ON r.payload_artifact_id=a.artifact_id "
                 "WHERE l.task_class=? AND l.state='ACTIVE' AND r.scope=? AND r.lifecycle='ACTIVE' "
-                f"AND r.privacy_class IN ({privacy_marks}) AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) "
+                f"AND r.privacy_class IN ({lesson_marks}) AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) "
                 "THEN coalesce(json_extract(CAST(a.payload AS TEXT),'$.rule.kind'),'')!='METHOD_SELECTION' "
                 "ELSE 1 END ORDER BY l.rowid",
-                (event.task_class,event.scope,*self.privacy_classes),
+                (event.task_class,event.scope,*lesson_privacy),
             )
             for lesson_id, record_id in active_lessons:
                 if self.records.current_support(record_id):
@@ -131,7 +133,7 @@ class SubjectLoop:
                     lesson_record_ids.append(record_id)
             if self.store.schema_target>=12 and event.goal_step is None:
                 from ..open_agency.learning import method_strategies
-                selected = next(method_strategies(self.records,event.task_class,event.scope,self.privacy_classes),None)
+                selected = next(method_strategies(self.records, event.task_class, event.scope, lesson_privacy), None)
                 if selected is not None:
                     lesson_id, record_id, selected_method = selected
                     lesson_ids.append(lesson_id)
