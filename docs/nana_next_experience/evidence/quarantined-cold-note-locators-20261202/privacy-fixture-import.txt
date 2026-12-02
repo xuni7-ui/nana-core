@@ -1,0 +1,11 @@
+...F.........                                                            [100%]
+=================================== FAILURES ===================================
+_____ test_real_sigkill_after_durable_delete_intent_recovers_before_reads ______
+tests/continuous_self/test_privacy.py:143: in test_real_sigkill_after_durable_delete_intent_recovers_before_reads
+    assert child.returncode == -signal.SIGKILL
+E   assert 1 == -<Signals.SIGKILL: 9>
+E    +  where 1 = CompletedProcess(args=['/workspace/nana-test-env/bin/python', '-c', '\nimport os,signal,sys\nfrom nana_core.continuity...most recent call last):\n  File "<string>", line 3, in <module>\nModuleNotFoundError: No module named \'nana_core\'\n').returncode
+E    +  and   <Signals.SIGKILL: 9> = signal.SIGKILL
+=========================== short test summary info ============================
+FAILED tests/continuous_self/test_privacy.py::test_real_sigkill_after_durable_delete_intent_recovers_before_reads
+1 failed, 12 passed in 5.66s

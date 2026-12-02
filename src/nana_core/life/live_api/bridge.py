@@ -1000,6 +1000,7 @@ class GatewayService:
         import sqlite3
         from ..inspector import _ReadView
         from ...continuity.memory import MemoryService
+        from ...continuity.store import has_cold_bodies
 
         path = self.supervisor.home / "subject/self.db"
         result = []
@@ -1011,31 +1012,62 @@ class GatewayService:
             memory = MemoryService(view)
             marks = ",".join("?" for _ in self.privacy_for(principal))
             args = (self.binding.entity_id, self.binding.scope, *self.privacy_for(principal))
-            extra = ''
+            base = ("FROM memories WHERE entity_id=? AND scope=? AND privacy_class IN ("
+                    + marks + ") AND lifecycle='ACTIVE'")
+            statement = "SELECT memory_id " + base
+            order = " ORDER BY created_at_us DESC,rowid DESC LIMIT ?"
+            cold_error = None
+            use_cold_bodies = query is not None and has_cold_bodies(db)
             if query is not None:
                 # Explicit manager browse/search only, not a new ContextAssembler
                 # retrieval policy. Literal matching works with CJK and does not
                 # send the query to a model or create a plaintext cache.
                 deadline = time.monotonic()+1
                 db.set_progress_handler(lambda: int(time.monotonic()>deadline), 5000)
-                extra = " AND assessment IN ('CURRENT','UNASSESSED') AND EXISTS (SELECT 1 FROM artifacts a WHERE a.artifact_id=memories.payload_artifact_id AND instr(lower(CAST(a.payload AS TEXT)),lower(?))>0)"
+                current = " AND assessment IN ('CURRENT','UNASSESSED')"
+                if use_cold_bodies:
+                    def cold_body(artifact_id):
+                        nonlocal cold_error
+                        try:
+                            if time.monotonic() > deadline:
+                                raise CoreError('MEMORY_SEARCH_NARROW_QUERY')
+                            return view.cold_body(artifact_id)
+                        except CoreError as exc:
+                            cold_error = exc
+                            raise
+
+                    db.create_function('nana_cold_body', 1, cold_body)
+                    statement = (
+                        "WITH visible AS MATERIALIZED (SELECT memory_id,payload_artifact_id,created_at_us,rowid AS ordinal "
+                        + base + current + ") SELECT memory_id FROM visible v JOIN artifacts a "
+                        "ON a.artifact_id=v.payload_artifact_id WHERE "
+                        "instr(lower(CAST(coalesce(a.payload,nana_cold_body(a.artifact_id)) AS TEXT)),lower(?))>0"
+                    )
+                    order = " ORDER BY v.created_at_us DESC,v.ordinal DESC LIMIT ?"
+                else:
+                    statement += current + (" AND EXISTS (SELECT 1 FROM artifacts a "
+                        "WHERE a.artifact_id=memories.payload_artifact_id AND instr(lower(CAST(a.payload AS TEXT)),lower(?))>0)")
                 args = (*args, query)
             try:
                 rows = db.execute(
-                    "SELECT memory_id FROM memories WHERE entity_id=? AND scope=? AND privacy_class IN ("
-                    + marks + ") AND lifecycle='ACTIVE'" + extra
-                    + " ORDER BY created_at_us DESC,rowid DESC LIMIT ?", (*args, 64 if query is not None else 32),
+                    statement + order, (*args, 64 if query is not None else 32),
                 ).fetchall()
             except sqlite3.OperationalError as exc:
-                if query is not None and 'interrupt' in str(exc).lower():
+                if cold_error is not None and cold_error.code != 'MEMORY_SEARCH_NARROW_QUERY':
+                    raise ApiError('MEMORY_ARCHIVE_UNAVAILABLE', 409) from None
+                if cold_error is not None or (query is not None and 'interrupt' in str(exc).lower()):
                     raise ApiError('MEMORY_SEARCH_NARROW_QUERY', 422) from None
                 raise
             finally:
                 db.set_progress_handler(None, 0)
+                if use_cold_bodies:
+                    db.create_function('nana_cold_body', 1, None)
             for row in rows:
                 try:
                     current = memory.read(row["memory_id"])
-                except CoreError:
+                except CoreError as exc:
+                    if exc.code.startswith('COLD_HISTORY_'):
+                        raise ApiError('MEMORY_ARCHIVE_UNAVAILABLE', 409) from None
                     continue
                 result.append(
                     {

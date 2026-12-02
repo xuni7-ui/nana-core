@@ -7,25 +7,25 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 415,
-  "as_of_us": 1796185516291207,
+  "revision": 424,
+  "as_of_us": 1796222123617164,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
-    "便携迁移在发布前校验谱系并应用撤回，发布故障可干净重试。确定超限在源退役前拒绝。72项通过，固定08b17f96独立解包并完成原CLI恢复。",
-    "隐私锚按实际字节读取，保留原上限、拒绝读时增长和截短。4 MiB迁移导出/导入Python峰值降至约0.92/0.72 MB，同摘要，55项通过。",
-    "便携迁移流式验证和传输正文，原V1包对照摘要一致，身份和撤回保留。4 MiB样本预检Python峰值18.9→0.71 MB，55项相关通过。",
-    "冷档案封存逐条核对原事件链，末事件相同仍能拒绝中间丢失或改写。31项分组通过。",
-    "原停机维护可回收SQLite空页。合成主库实际回收2 MiB，事件、正文摘要和撤回锚逐项保持。33项通过，固定7c0758f6候选bootstrap及CLI通过。",
-    "原I生成技能退役后，项目仍用原G独立验证的方法完成第四份新文档，未调用退役技能。28项相关，固定6aa81b58离线安装28项，含冷档案撤回和C/计划隐私。",
-    "原C与现有计划按当前隐私级别采用已学方法。PROJECT保留基线与真实质量失败，PERSONAL仍能复用已验证方法并完成。51项相关，固定f39c9203离线安装26项。",
-    "冷档案流式验证主库依赖边、证据与正文绑定。三种链接丢失或错指拒绝封存，在副本锁内丢弃本次坏副本。正常副本撤回清空派生正文。34项相关。"
+    "原G同范围独立案件复用稳定快照，来源突变即拒绝。明确记录日期先定候选后应用原容量，跨午夜基线ASK→候选WATCH，撤回后ASK。53项相关，固定152fb0a8解包15项。",
+    "便携搬迁在退役前核对精确 SQLite 结构和正文加事件编码字节下界。替换索引、额外表、确定超限均拒绝且源可用。59项相关，固定c20ccabe。",
+    "搬迁正文于退役、发布、激活逐关核验。51项定向。固定旧05ab与新1b5ebc双解包，实跑同主体旧新版再开、自包含复核回读及旧版接收新V1，撤回保留。",
+    "便携迁移拒绝隔离源；PRIVATE方法按原边界使用，不兼容PROJECT端口在预留和执行前明确阻挡。原C/原G后续PERSONAL计划经Kernel完成，PROJECT保留基线。固定0863acf9独立解包19项。",
+    "原 Inspector/BFF 只读浏览和精确搜索保留受管隔离冷笔记，越权正文不读、损坏明确、撤回有效。40项相关，固定4d7f6aab。",
+    "受管隔离复核库按原地址读取两档案的迁出笔记，检索、备份、重放和撤回保持。原便携CLI可停机迁出或回填，108项相关，固定7b71a5b5独立解包bootstrap实跑。",
+    "停机CLI向受管隔离副本回填冷正文。68项相关，固定05ab7ab8独立解包实跑原撤回与保留正文并存，同一身份。",
+    "合法撤回改变整档摘要后，仍能按原来源逐条回填无关正文。已撤回、改写及无登记记录均拒绝，47项通过。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
-    "原G WORDLIKE/TEXT仍独立16/32；两码点1k/10k/100k有限literal本批资格，旧20万144/144与2timeout历史不动；原有界旧库补项小样本5项已复验；大批未索引、更广语义学习及实际日期分布性能、Core-Iris活索引绑定/长期迁移及匹配安装回退仍待。",
-    "流式重放和主库/副本来源关联撤回已受控。现有冷副本可丢弃可重建索引并安全删除来源。主库冷物理驱逐、跨归档引用及实际灾备仍待。",
+    "原G WORDLIKE/TEXT仍独立16/32；已证明确日期可在原32容量内找回旧笔记，整库范围保持原界。两码点1k/10k/100k有限literal与旧20万证据保留。更广语义学习、实际日期分布性能、Core-Iris活绑定与长期迁移仍待。",
+    "受管冷笔记迁出、原读、BFF、备份/重放与撤回已受控。固定旧版已能回读回填副本与接收新V1。现役库活跃布局/降级、整体磁盘实测与异机灾备仍待。",
     "完整模型特定请求Token/费用/超时及更多协议/产品待；失败响应数字计量已有，真实Provider用量/费用仍待。原生目录受控、c79297c编译验签，真实手机及最终签发待。",
     "初始有界方法可给C一次自愿私念机会，原反馈修订/后续交流保留；多倾向/情感意义、G独立未见迁移仍待。待处理method_ref已有旧读取器拒选及兼容双槽安装证据；新联合b6f82f86含时间范围、原D续排及有源反馈增量，原A–H/最终产品/模型/自然度/长期继承。",
     "2026-11-22续办实核当前源码、/tmp联合候选和近期日志仍在。2026-11-17曾重建并失去旧安装，本批不沿用旧20万统计作为新性能或生产验收。",
@@ -33,17 +33,29 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
-    "docs/nana_next_experience/evidence/portable-prepublication-20261202/README.md",
-    "docs/nana_next_experience/evidence/privacy-sized-read-20261202/README.md",
-    "docs/nana_next_experience/evidence/portable-streaming-20261202/README.md",
-    "docs/nana_next_experience/evidence/cold-event-chain-binding-20261202/README.md",
-    "docs/nana_next_experience/evidence/stopped-storage-compaction-20261202/README.md",
-    "docs/nana_next_experience/evidence/retired-document-skill-fallback-20261201/README.md",
-    "docs/nana_next_experience/evidence/c-planner-learning-privacy-20261201/README.md",
-    "docs/nana_next_experience/evidence/cold-withdrawal-link-binding-20261201/README.md"
+    "docs/nana_next_experience/evidence/g-snapshot-dated-recall-20261202/README.md",
+    "docs/nana_next_experience/evidence/portable-source-prerequisites-20261202/README.md",
+    "docs/nana_next_experience/evidence/portable-artifact-closure-20261202/README.md",
+    "docs/nana_next_experience/evidence/migration-source-and-private-learning-20261202/README.md",
+    "docs/nana_next_experience/evidence/readonly-cold-note-projection-20261202/README.md",
+    "docs/nana_next_experience/evidence/quarantined-cold-note-locators-20261202/README.md",
+    "docs/nana_next_experience/evidence/portable-cold-recovery-20261202/README.md",
+    "docs/nana_next_experience/evidence/cold-survivor-recovery-20261202/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision424 验证证据指纹锚：`7d5ddbb910c52530dc69e73ef3b31b26ab8776b72c7de2473c0ef0e7dc112505`。
+
+A revision423 验证证据指纹锚：`9f874094b8c12b3bc0c03f61f49919bd270b5d62086ae3f754ec18f87ccd1506`。
+
+A revision422 验证证据指纹锚：`f47623c305cb927573fd55b72ab625bf76f4d3f6a038a15d33b3058aaaea9a70`。
+
+A revision421 验证证据指纹锚：`415a478279fbb2d02ea6fea6d1afde5900522ec520048207b12f5a474815b0da`。
+
+A revision420 验证证据指纹锚：`f183aa42f6504b7c4b7165a98e1b83d4d01dae3d4e4d9ebd58134c28ab727f01`。
+
+A revision419 验证证据指纹锚：`9286a5656f63f48e81fdd9de71c5796fba66a85ef71a2145afde5db38ddb16dc`。
 
 ## 独立工程重整 · NANA_REPOSITORY_REFOUNDATION
 
