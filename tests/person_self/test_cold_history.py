@@ -70,6 +70,313 @@ def test_cold_body_can_use_a_new_live_confidence_without_resealing(app,tmp_path)
         view.memory(mid)
 
 
+def test_rehydrate_review_copy_recovers_physically_evicted_bodies_and_replays(app, tmp_path, record_property):
+    from nana_core.continuity import ContinuityStore
+
+    first = source(app, 'relocation-first', 'SYNTHETIC relocation alpha ' + 'a' * 32768)
+    second = source(app, 'relocation-second', 'SYNTHETIC relocation beta ' + 'b' * 32768)
+    private = source(app, 'relocation-private', 'SYNTHETIC restricted source', privacy='PERSONAL')
+    live, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'history.sqlite', authority=authority)['path'])
+    review = tmp_path / 'review' / 'self.sqlite'
+    live.backup(review)
+    original_allocation = review.stat().st_blocks * 512
+    with closing(sqlite3.connect(review, isolation_level=None)) as raw:
+        raw.execute('PRAGMA secure_delete=ON')
+        raw.executemany(
+            'UPDATE artifacts SET payload=NULL WHERE artifact_id=(SELECT payload_artifact_id FROM memories WHERE memory_id=?)',
+            ((first,), (second,)),
+        )
+        raw.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        raw.execute('VACUUM')
+        raw.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+    evicted_allocation = review.stat().st_blocks * 512
+    assert evicted_allocation < original_allocation
+    record_property('original_review_allocated', original_allocation)
+    record_property('review_allocated_without_bodies', evicted_allocation)
+    replay = tmp_path / 'replay' / 'self.sqlite'
+    allowed = dict(scopes=('project-work',), privacy_classes=('PROJECT',), entity_ids=('project-user',))
+    with ContinuityStore(review, app.clock, schema_target=13) as copy:
+        original_events = copy.all('events')
+        memory = MemoryService(copy)
+        with pytest.raises(CoreError, match='EVIDENCE_UNAVAILABLE'):
+            memory.read(first)
+        with pytest.raises(CoreError, match='COLD_HISTORY_SOURCE_UNAVAILABLE'):
+            service.rehydrate(archive, copy, (first, private), authority=authority, **allowed)
+        with pytest.raises(CoreError, match='EVIDENCE_UNAVAILABLE'):
+            memory.read(first)
+        second_artifact = copy.one('memories', second)['payload_artifact_id']
+        checksum = copy.db.execute('SELECT sha256 FROM artifacts WHERE artifact_id=?', (second_artifact,)).fetchone()[0]
+        copy.db.execute('UPDATE artifacts SET sha256=? WHERE artifact_id=?', ('f' * 64, second_artifact))
+        with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+            service.rehydrate(archive, copy, (first, second), authority=authority, **allowed)
+        with pytest.raises(CoreError, match='EVIDENCE_UNAVAILABLE'):
+            memory.read(first)
+        copy.db.execute('UPDATE artifacts SET sha256=? WHERE artifact_id=?', (checksum, second_artifact))
+        assert service.rehydrate(archive, copy, (first, second), authority=authority, **allowed) == 2
+        assert service.rehydrate(archive, copy, (first, second), authority=authority, **allowed) == 0
+        for memory_id in (first, second):
+            assert memory.read(memory_id) == MemoryService(live).read(memory_id)
+        assert copy.all('events') == original_events
+        copy.replay(replay)
+    record_property('review_allocated_with_bodies', review.stat().st_blocks * 512)
+    with ContinuityStore(replay, app.clock, schema_target=13) as restored:
+        assert MemoryService(restored).read(first) == MemoryService(live).read(first)
+        assert restored.one('core_meta', 'recovery_quarantine')['value_json'] == 'true'
+        assert restored.db.execute('SELECT count(*) FROM memory_terms WHERE memory_id=?', (first,)).fetchone()[0] > 0
+
+    app.forget(first)
+    for path in (archive, review, replay):
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(
+                'SELECT a.payload,a.completeness FROM artifacts a JOIN memories m '
+                'ON m.payload_artifact_id=a.artifact_id WHERE m.memory_id=?', (first,)
+            ).fetchone() == (None, 'UNAVAILABLE')
+
+
+def test_rehydrate_never_reinstates_a_source_withdrawn_after_the_archive_read(app, tmp_path, monkeypatch):
+    from nana_core.continuity import ContinuityStore
+    from nana_core.continuity.cold_history import ColdHistoryView
+
+    memory_id = source(app, 'late-withdrawal', 'SYNTHETIC restricted by new withdrawal')
+    live, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'history.sqlite', authority=authority)['path'])
+    review = tmp_path / 'review' / 'self.sqlite'
+    live.backup(review)
+    original_read = ColdHistoryView.memory
+
+    def read_then_withdraw(view, expected_id):
+        remembered = original_read(view, expected_id)
+        app.forget(expected_id)
+        return remembered
+
+    monkeypatch.setattr(ColdHistoryView, 'memory', read_then_withdraw)
+    with ContinuityStore(review, app.clock, schema_target=13) as copy:
+        with pytest.raises(CoreError, match='COLD_HISTORY_SOURCE_CHANGED'):
+            service.rehydrate(archive, copy, (memory_id,), authority=authority,
+                              scopes=('project-work',), privacy_classes=('PROJECT',), entity_ids=('project-user',))
+        with pytest.raises(CoreError, match='MEMORY_UNAVAILABLE'):
+            MemoryService(copy).read(memory_id)
+        artifact_id = copy.one('memories', memory_id)['payload_artifact_id']
+        assert copy.db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifact_id,)).fetchone()[0] is None
+
+
+def test_detached_notes_survive_reopening_exact_recall_backup_replay_and_withdrawal(app, tmp_path, record_property):
+    from nana_core.continuity import ContinuityStore
+    from nana_core.continuity.context import search_saved_notes
+    from nana_core.life.memory_notes import save
+    from nana_core.presence.authority import RuntimeLease
+
+    live, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(live, authority)
+
+    def save_notes(indices):
+        return tuple(save(app, text='SYNTHETIC sakura ' + chr(0x4E00 + i) * 1900, privacy='PROJECT',
+                          request_id=f'detached.note.{i}')['memory_id'] for i in indices)
+
+    early = save_notes(range(4))
+    older = Path(service.create(tmp_path / 'cold' / 'older.db', authority=authority)['path'])
+    later = save_notes(range(4, 8))
+    newer = Path(service.create(tmp_path / 'cold' / 'newer.db', authority=authority)['path'])
+    ids = early + later
+    artifact_id = live.one('memories', ids[0])['payload_artifact_id']
+    review, copy_path, replay_path = (tmp_path / 'copies' / name for name in ('review.db', 'backup.db', 'replay.db'))
+    live.backup(review)
+    allowed = dict(scopes=('project-work',), privacy_classes=('PROJECT',), entity_ids=('project-user',))
+    query = {**allowed, 'terms': ('sakura',), 'limit': 4}
+    with ContinuityStore(review, app.clock, schema_target=13) as target:
+        rows = target.all('events')
+        expected = MemoryService(target).literal_notes(**query)
+        target.db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        before = review.stat().st_blocks * 512
+        assert service.detach_review_bodies(older, target, early, authority=authority, **allowed) == len(early)
+        assert service.detach_review_bodies(newer, target, later, authority=authority, **allowed) == len(later)
+        assert service.detach_review_bodies(newer, target, later, authority=authority, **allowed) == 0
+        assert target.db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifact_id,)).fetchone()[0] is None
+        assert target.all('events') == rows
+        target.db.execute('VACUUM')
+        target.db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        after = review.stat().st_blocks * 512
+        assert after < before
+        record_property('review_allocated_before_detach', before)
+        record_property('review_allocated_after_detach', after)
+    with ContinuityStore(review, app.clock, schema_target=13) as reopened:
+        with pytest.raises(CoreError, match='RUNTIME_RESTORE_QUARANTINED'):
+            RuntimeLease(reopened, app.runtime.config).acquire()
+        memory = MemoryService(reopened)
+        memory.rebuild_index()
+        assert memory.read(ids[0]) == MemoryService(live).read(ids[0])
+        assert memory.read(ids[-1]) == MemoryService(live).read(ids[-1])
+        assert memory.literal_notes(**query) == expected
+        assert memory.literal_notes(**{**query, 'terms': ('sa',)}) == expected
+        assert search_saved_notes(reopened, authority, 'project-user', ('project-work',), ('PROJECT',), ('sakura',)) == (
+            expected, (), None,
+        )
+        assert not memory.literal_notes(**{**query, 'privacy_classes': ('PUBLIC',)})
+        reopened.backup(copy_path)
+        reopened.replay(replay_path)
+        assert service.rehydrate(newer, reopened, (ids[-1],), authority=authority, **allowed) == 1
+        restored_artifact = reopened.one('memories', ids[-1])['payload_artifact_id']
+        assert not reopened.one('core_meta', 'storage.cold-body.' + restored_artifact)
+    for path in (copy_path, replay_path):
+        with ContinuityStore(path, app.clock, schema_target=13) as restored:
+            assert restored.db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifact_id,)).fetchone()[0]
+            assert not restored.db.execute("SELECT 1 FROM core_meta WHERE key GLOB 'storage.cold-body.*'").fetchone()
+            assert MemoryService(restored).read(ids[0]) == MemoryService(live).read(ids[0])
+            assert MemoryService(restored).read(ids[-1]) == MemoryService(live).read(ids[-1])
+    app.forget(ids[0])
+    with ContinuityStore(review, app.clock, schema_target=13) as reopened:
+        with pytest.raises(CoreError, match='MEMORY_UNAVAILABLE'):
+            MemoryService(reopened).read(ids[0])
+        assert not reopened.one('core_meta', 'storage.cold-body.' + artifact_id)
+        assert MemoryService(reopened).read(ids[1]) == MemoryService(live).read(ids[1])
+    for archive in (older, newer):
+        with closing(sqlite3.connect(archive)) as db:
+            assert db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifact_id,)).fetchone() == (None,)
+
+
+def test_detached_body_corruption_fails_normal_and_exact_note_reads(app, tmp_path):
+    from nana_core.continuity import ContinuityStore
+    from nana_core.life.memory_notes import save
+
+    live, authority = app.runtime.store, app.runtime.authority
+    note = save(app, text='SYNTHETIC archive contract', privacy='PROJECT', request_id='cold.integrity')['memory_id']
+    non_note = source(app, 'not-a-note', 'SYNTHETIC independent observation')
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'history.db', authority=authority)['path'])
+    review = tmp_path / 'copies' / 'review.db'
+    live.backup(review)
+    allowed = dict(scopes=('project-work',), privacy_classes=('PROJECT',), entity_ids=('project-user',))
+    with ContinuityStore(review, app.clock, schema_target=13) as target:
+        with pytest.raises(CoreError, match='COLD_HISTORY_DETACH_NOTE_REQUIRED'):
+            service.detach_review_bodies(archive, target, (note, non_note), authority=authority, **allowed)
+        assert not target.has_cold_bodies()
+        service.detach_review_bodies(archive, target, (note,), authority=authority, **allowed)
+        artifact_id = target.one('memories', note)['payload_artifact_id']
+        with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+            original_body = db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifact_id,)).fetchone()[0]
+            db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (b'wrong archived body', artifact_id))
+        with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+            MemoryService(target).read(note)
+        with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+            MemoryService(target).literal_notes(**allowed, terms=('archive',))
+        event_time = target.one('memories', note)['event_time_us']
+        with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+            MemoryService(target).literal_notes(**allowed, terms=(), event_window_us=(event_time, event_time + 1))
+        backup = review.with_name('backup.db')
+        replay = review.with_name('replay.db')
+        for copy, destination in ((target.backup, backup), (target.replay, replay)):
+            with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+                copy(destination)
+            assert not destination.exists()
+        with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+            db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (original_body, artifact_id))
+        target.backup(backup)
+        target.replay(replay)
+        for destination in (backup, replay):
+            with ContinuityStore(destination, app.clock, schema_target=13) as restored:
+                assert MemoryService(restored).read(note) == MemoryService(live).read(note)
+
+
+def test_readonly_gateway_search_uses_only_authorized_detached_bodies(app, tmp_path):
+    from types import SimpleNamespace
+    from nana_core.continuity import ContinuityStore
+    from nana_core.life.live_api.bridge import GatewayService
+    from nana_core.life.live_api.contracts import ApiError
+    from nana_core.life.memory_notes import save
+
+    live, authority = app.runtime.store, app.runtime.authority
+    privacy_classes = ('PUBLIC', 'PROJECT')
+    ids = {privacy: save(app, text='SYNTHETIC shared term ' + privacy, privacy=privacy,
+                         request_id='gateway.cold.' + privacy)['memory_id'] for privacy in privacy_classes}
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'bodies.db', authority=authority)['path'])
+    home = tmp_path / 'readonly'
+    review = home / 'subject' / 'self.db'
+    live.backup(review)
+    gateway = object.__new__(GatewayService)
+    gateway.supervisor = SimpleNamespace(home=home)
+    gateway.binding = SimpleNamespace(entity_id='project-user', scope='project-work', privacy=privacy_classes)
+    expected = gateway._memories()
+    assert set(ids.values()) <= {row['memory_id'] for row in expected}
+    with ContinuityStore(review, app.clock, schema_target=13) as copy:
+        service.detach_review_bodies(archive, copy, tuple(ids.values()), authority=authority,
+                                     scopes=('project-work',), privacy_classes=privacy_classes, entity_ids=('project-user',))
+
+    before = review.read_bytes()
+    assert [row['memory_id'] for row in gateway._memories(query='shared term')] == list(reversed(ids.values()))
+    assert gateway._memories() == expected
+    assert review.read_bytes() == before
+
+    artifact = live.one('memories', ids['PROJECT'])['payload_artifact_id']
+    with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+        db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (b'corrupt project body', artifact))
+    gateway.binding.privacy = ('PUBLIC',)
+    assert [row['memory_id'] for row in gateway._memories(query='shared term')] == [ids['PUBLIC']]
+    gateway.binding.privacy = privacy_classes
+    with pytest.raises(ApiError, match='MEMORY_ARCHIVE_UNAVAILABLE'):
+        gateway._memories(query='shared term')
+    with pytest.raises(ApiError, match='MEMORY_ARCHIVE_UNAVAILABLE'):
+        gateway._memories()
+    app.forget(ids['PROJECT'])
+    assert [row['memory_id'] for row in gateway._memories(query='shared term')] == [ids['PUBLIC']]
+
+
+def test_rehydrate_recovers_only_verified_survivors_after_managed_archive_withdrawal(app, tmp_path):
+    from nana_core.continuity import ContinuityStore
+
+    survivor = source(app, 'sealed-survivor', 'SYNTHETIC separately retained observation')
+    withdrawn = source(app, 'sealed-withdrawal', 'SYNTHETIC later withdrawn observation')
+    live, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'history.sqlite', authority=authority)['path'])
+    seal_path = archive.with_suffix('.sqlite.cold.json')
+    original_seal = seal_path.read_bytes()
+    review = tmp_path / 'review' / 'self.sqlite'
+    live.backup(review)
+    survivor_artifact = live.one('memories', survivor)['payload_artifact_id']
+    allowed = dict(scopes=('project-work',), privacy_classes=('PROJECT',), entity_ids=('project-user',))
+    app.forget(withdrawn)
+    with pytest.raises(CoreError, match='COLD_HISTORY_CHANGED_RECREATE_REQUIRED'):
+        service.open(archive, **allowed)
+    with ContinuityStore(review, app.clock, schema_target=13) as copy:
+        copy.db.execute('UPDATE artifacts SET payload=NULL WHERE artifact_id=?', (survivor_artifact,))
+        assert service.rehydrate(archive, copy, (survivor,), authority=authority, **allowed) == 1
+        assert MemoryService(copy).read(survivor) == MemoryService(live).read(survivor)
+        with pytest.raises(CoreError, match='COLD_HISTORY_SOURCE_UNAVAILABLE'):
+            service.rehydrate(archive, copy, (withdrawn,), authority=authority, **allowed)
+        with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+            db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (b'SYNTHETIC corruption', survivor_artifact))
+        with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
+            service.rehydrate(archive, copy, (survivor,), authority=authority, **allowed)
+        assert MemoryService(copy).read(survivor) == MemoryService(live).read(survivor)
+    assert seal_path.read_bytes() == original_seal
+
+
+def test_rehydrate_rejects_an_archive_with_an_unregistered_withdrawal_suffix(app, tmp_path):
+    from uuid import uuid4
+    from nana_core.continuity import ContinuityStore
+
+    memory_id = source(app, 'foreign-withdrawal', 'SYNTHETIC independent source')
+    live, authority = app.runtime.store, app.runtime.authority
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'history.sqlite', authority=authority)['path'])
+    review = tmp_path / 'review' / 'self.sqlite'
+    live.backup(review)
+    with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+        db.execute(
+            "INSERT INTO events(event_id,kind,schema_version,identity_id,observed_at_us,recorded_at_us,data_json) "
+            "VALUES(?,'privacy.erased',1,?,1,1,?)",
+            (str(uuid4()), live.identity['identity_id'], json.dumps({'data': {'intent_id': str(uuid4())}, 'changes': []})),
+        )
+    with ContinuityStore(review, app.clock, schema_target=13) as copy:
+        with pytest.raises(CoreError, match='COLD_HISTORY_CHANGED_RECREATE_REQUIRED'):
+            service.rehydrate(archive, copy, (memory_id,), authority=authority,
+                              scopes=('project-work',), privacy_classes=('PROJECT',), entity_ids=('project-user',))
+
+
 def test_cold_creation_reuses_existing_owner_pause_and_authority(app,tmp_path):
     service=ColdHistoryService(app.runtime.store,app.runtime.authority)
     with pytest.raises(CoreError,match='UNAUTHENTICATED_OPERATOR'):

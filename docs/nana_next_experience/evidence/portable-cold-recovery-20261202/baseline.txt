@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________ test_stopped_rehydrate_command_recovers_a_managed_copy ____________
+tests/portable_cloud_runtime/test_runtime.py:224: in test_stopped_rehydrate_command_recovers_a_managed_copy
+    with pytest.raises(CoreError, match='STOP_FOR_COLD_RECOVERY'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: Regex pattern did not match.
+E     Expected regex: 'STOP_FOR_COLD_RECOVERY'
+E     Actual message: 'PORTABLE_OPERATION_DENIED'
+=========================== short test summary info ============================
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_stopped_rehydrate_command_recovers_a_managed_copy
+1 failed, 10 deselected in 0.62s

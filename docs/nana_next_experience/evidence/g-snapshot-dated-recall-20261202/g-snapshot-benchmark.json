@@ -1,0 +1,19 @@
+{
+  "baseline": "622b5cfa",
+  "notes": 32,
+  "queries_per_batch": 8,
+  "interleaved_batches_each": 12,
+  "snapshot_count": {
+    "base": 96,
+    "candidate": 12
+  },
+  "median_batch_ms": {
+    "base": 19.892,
+    "candidate": 5.755
+  },
+  "results_equal": true,
+  "local_evaluator_store_writes": 0,
+  "new_actions": 0,
+  "new_model_requests": 0,
+  "real_model_and_network": false
+}

@@ -1,0 +1,8 @@
+{
+  "scope": "one synthetic managed review SQLite file after WAL checkpoint",
+  "detached_note_bodies": 8,
+  "archive_paths": 2,
+  "before_allocated_bytes": 1003520,
+  "after_detachment_vacuum_allocated_bytes": 954368,
+  "reduction_bytes": 49152
+}
