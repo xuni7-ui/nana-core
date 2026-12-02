@@ -10,7 +10,7 @@ from nana_core.life.secret_binding import MemorySecretResolver
 from nana_core.life.live_api.contracts import ApiError
 from nana_core.life.live_api import provider_models
 from nana_core.continuity.provider_config import ProviderProfile
-from tests.provider_routing.helpers import config_service, update
+from tests.provider_routing.helpers import config_service, model, update
 from .test_http_integration import running, http, login
 
 
@@ -18,6 +18,41 @@ def profile(**changes):
     return ProviderProfile(provider_profile_id='catalog.main', display_name='Catalog',
         protocol=changes.pop('protocol','OPENAI_COMPATIBLE_CHAT'), locality='REMOTE', base_url='https://catalog.example/v1',
         secret_ref='catalog.main', **changes)
+
+
+def test_candidate_readiness_reaches_original_core_without_dispatch(running, monkeypatch):
+    from nana_core.life.live_api import bridge
+
+    server, service = running
+    headers = login(server, service)
+    path = ("providers/candidate-readiness?provider_profile_id=catalog.main"
+            "&model_profile_id=catalog.target&configuration_revision=2")
+    assert http(server, path)[0] == 401
+    assert http(server, path, headers=headers)[0] == 403
+    service.allow_provider_configuration = True
+    assert http(server, "bootstrap", headers=headers)[1]["capabilities"]["provider_candidate_readiness"] is True
+    config, authority = config_service(service.supervisor.home / "providers.json")
+    update(config, authority, "UPSERT_PROVIDER", provider=profile())
+    update(config, authority, "UPSERT_MODEL", model=model("catalog.target", "catalog.main"))
+    before = config.load()
+    assert http(server, path + "&privacy=PERSONAL", headers=headers)[0] == 400
+    status, reply, _ = http(server, path, headers=headers)
+    data = reply["data"]
+    assert status == 200 and data["state"] == "RUNTIME_PROVIDER_UNBOUND"
+    assert data["candidate"] == {"provider_profile_id": "catalog.main", "model_profile_id": "catalog.target",
+                                 "configuration_revision": 2}
+    assert data["dispatch_happened"] is False and data["network_calls"] == 0
+    assert config.load() == before and not before.routes
+
+    request = bridge.core_request
+
+    def without_readiness_capability(*args, **kwargs):
+        response = request(*args, **kwargs)
+        response.get("result", {}).pop("provider_candidate_readiness", None)
+        return response
+
+    monkeypatch.setattr(bridge, "core_request", without_readiness_capability)
+    assert http(server, "bootstrap", headers=headers)[1]["capabilities"]["provider_candidate_readiness"] is False
 
 
 @pytest.mark.parametrize('protocol',['OPENAI_COMPATIBLE_CHAT','ANTHROPIC'])

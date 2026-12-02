@@ -70,6 +70,7 @@ class GatewayService:
         self.receipt_scopes = {}
         self.sequence_owner = None  # Observed original Core capability, never inferred from Gateway version.
         self.continuation_owner = None
+        self.candidate_readiness_owner = None
         self.continuation_lock = threading.RLock()  # Short metadata admission, never a model wait.
         self.continuation_dispatch_lock = threading.RLock()
         self.inflight_messages = {}  # Parent bindings only; no message bodies/history.
@@ -148,6 +149,9 @@ class GatewayService:
                 "provider_configuration_write": self.allow_provider_configuration,
                 "provider_runtime_configuration": self.allow_provider_runtime_budget is True and self.allow_provider_configuration is True and self.supervisor.provider_live_authorized is True,
                 "provider_readiness": True,
+                "provider_candidate_readiness": (self.allow_provider_configuration is True
+                    and status['process_ready'] is True
+                    and self.candidate_readiness_owner == (status['owner_epoch'], status.get('source_commit'))),
                 "chat_streaming": True,
                 "conversation_sequence": status.get('process_ready') is True and self.sequence_owner==(status['owner_epoch'],status.get('source_commit')),
                 "conversation_continuation": status.get('process_ready') is True and self.continuation_owner==(status['owner_epoch'],status.get('source_commit')),
@@ -318,10 +322,28 @@ class GatewayService:
             principal=principal,
         )
 
+    def provider_candidate_readiness(self, principal, candidate):
+        principal.require(Role.HOST_ADMIN)
+        if not self.allow_provider_configuration or "PROJECT" not in self.privacy_for(principal):
+            raise ApiError("PROVIDER_CONFIGURATION_DISABLED", 403)
+        self.supervisor.verify_binding()
+        if not self.supervisor.status()["process_ready"]:
+            raise ApiError("UNAVAILABLE_CORE_STOPPED", 503)
+        result = core_request(self.supervisor.home, {
+            "operation": "provider-candidate-readiness", **candidate,
+        }, timeout=2)
+        data = result.get("result")
+        if (result.get("ok") is not True or type(data) is not dict
+                or data.get("candidate") != candidate or data.get("dispatch_happened") is not False
+                or type(data.get("network_calls")) is not int or data["network_calls"] != 0):
+            raise ApiError("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE", 503)
+        return self.envelope(data, principal=principal)
+
     def provider_status(self):
         status = self.supervisor.status()
         self.sequence_owner = None
         self.continuation_owner = None
+        self.candidate_readiness_owner = None
         if not status["process_ready"]:
             return {"state": "UNAVAILABLE_CORE_STOPPED", "real_model_qualification": "NOT_RUN_THIS_MISSION"}
         try:
@@ -339,6 +361,10 @@ class GatewayService:
                     and continuation.get('max_pending')==1 and continuation.get('enabled') is True
                     and continuation.get('retained_coalescing') is False):
                 self.continuation_owner=(status['owner_epoch'],status.get('source_commit'))
+            candidate_readiness = result['result'].get('provider_candidate_readiness')
+            if (result['result'].get('identity_id') == self.binding.subject_id
+                    and type(candidate_readiness) is int and candidate_readiness == 1):
+                self.candidate_readiness_owner = (status['owner_epoch'], status.get('source_commit'))
             return {
                 "state": result["result"].get("provider", "UNKNOWN"),
                 "readiness": result["result"].get("provider_readiness", {"state": "UNAVAILABLE_OLD_RUNTIME"}),
