@@ -121,3 +121,87 @@ def test_portable_backup_uses_a_bounded_digest_and_stays_quarantined(root,tmp_pa
  with sqlite3.connect(destination) as db:
   assert db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()[0]=='true'
   assert not db.execute('PRAGMA foreign_key_check').fetchone()
+
+
+def test_stopped_compaction_returns_free_pages_and_preserves_the_subject(root, tmp_path, monkeypatch, record_property):
+    from contextlib import closing
+    from nana_core.continuity.memory import MemoryService
+
+    home = tmp_path / 'compact'
+    identity = initialize(root, home)['identity_id']
+    command = A(command='compact-storage', home=home)
+    with LifeApplication(home) as app:
+        kept = capture(app.runtime, 'compact.kept', 'SYNTHETIC independent observation')
+        erased = [capture(app.runtime, f'compact.erased.{i}', f'SYNTHETIC {i:02} ' + 'x' * 32768) for i in range(32)]
+        for memory_id in erased:
+            app.forget(memory_id)
+        with pytest.raises(CoreError, match='STOP_FOR_STORAGE_COMPACTION'):
+            execute(root, command)
+    database = home / 'subject/self.db'
+
+    def saved_rows():
+        with closing(sqlite3.connect(database)) as db:
+            return tuple(db.execute('SELECT * FROM events ORDER BY seq')), tuple(
+                db.execute('SELECT * FROM artifacts ORDER BY artifact_id')
+            )
+
+    original = saved_rows()
+    anchor = database.with_suffix('.db.privacy.json')
+    original_anchor = anchor.read_bytes()
+    with monkeypatch.context() as patch:
+        patch.setattr('nana_core.life.durability.os.statvfs', lambda _: A(f_bavail=0, f_frsize=4096))
+        with pytest.raises(CoreError, match='STORAGE_COMPACTION_DISK_HEADROOM'):
+            execute(root, command)
+    assert saved_rows() == original
+    result = execute(root, command)
+    assert result['state'] == 'STORAGE_COMPACTED'
+    assert result['before']['reusable_page_bytes'] >= 1024 * 1024
+    assert result['after']['reusable_page_bytes'] == 0
+    assert result['allocated_bytes_reclaimed'] >= 1024 * 1024
+    assert not result['history_deleted']
+    record_property('before_allocated_family_bytes', result['before']['allocated_family_bytes'])
+    record_property('after_allocated_family_bytes', result['after']['allocated_family_bytes'])
+    record_property('allocated_bytes_reclaimed', result['allocated_bytes_reclaimed'])
+    assert saved_rows() == original
+    assert anchor.read_bytes() == original_anchor
+    assert execute(root, command)['state'] == 'NO_REUSABLE_PAGES'
+    with LifeApplication(home) as restarted:
+        assert restarted.runtime.identity_id == identity
+        assert MemoryService(restarted.runtime.store).read(kept)['text'] == 'SYNTHETIC independent observation'
+        with pytest.raises(CoreError, match='MEMORY_UNAVAILABLE'):
+            MemoryService(restarted.runtime.store).read(erased[-1])
+
+    backup = execute(root, A(command='backup', home=home, output=tmp_path / 'review.db', cold=True))
+    assert backup['identity_id'] == identity
+
+
+def test_compaction_never_initializes_a_missing_store(root, tmp_path):
+    from nana_core.life.config import write_config
+    from nana_core.life.portable_runtime import configuration
+
+    home = tmp_path / 'missing-store'
+    write_config(home, configuration(root))
+    with pytest.raises(CoreError, match='EXISTING_SUBJECT_REQUIRED_NO_AUTO_INIT'):
+        execute(root, A(command='compact-storage', home=home))
+    assert not (home / 'subject/self.db').exists()
+
+
+def test_compaction_does_not_displace_a_pinned_reader(tmp_path):
+    from contextlib import closing
+    from nana_core.actions import OperatorAuthority
+    from nana_core.continuity import ContinuityStore, IdentityService
+    from nana_core.life.durability import compact_offline
+
+    database = tmp_path / 'raw-store/self.db'
+    with ContinuityStore(database, schema_target=13) as store, closing(sqlite3.connect(database)) as reader:
+        IdentityService(store, OperatorAuthority())
+        store.db.execute('PRAGMA busy_timeout=0')
+        reader.execute('BEGIN')
+        visible = reader.execute('SELECT count(*) FROM events').fetchone()[0]
+        with store.transaction('synthetic.compaction_reader'):
+            pass
+        with pytest.raises(CoreError, match='STORAGE_COMPACTION_CHECKPOINT_BUSY'):
+            compact_offline(store, reserve_bytes=0)
+        assert reader.execute('SELECT count(*) FROM events').fetchone()[0] == visible
+        reader.rollback()
+        assert reader.execute('SELECT count(*) FROM events').fetchone()[0] == visible + 1

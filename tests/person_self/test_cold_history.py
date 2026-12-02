@@ -262,6 +262,40 @@ def test_cold_copy_rejects_missing_or_redirected_withdrawal_links(app, tmp_path,
         assert db.execute('SELECT lifecycle FROM memories WHERE memory_id=?', (other_id,)).fetchone()[0] == 'ACTIVE'
 
 
+@pytest.mark.parametrize('change', ('truncate', 'rewrite'))
+def test_cold_sealing_requires_the_original_immutable_event_chain(app, tmp_path, monkeypatch, change):
+    store, authority = app.runtime.store, app.runtime.authority
+    with store.transaction('synthetic.archive-history', {'synthetic_outcome': 'VERIFIED'}) as event:
+        event_id = event.event_id
+    with store.transaction('synthetic.archive-tip') as tip:
+        tip_id = tip.event_id
+    original = store.event(event_id)
+    backup = store.backup
+
+    def altered_backup(path):
+        backup(path)
+        with closing(sqlite3.connect(path, isolation_level=None)) as db:
+            if change == 'truncate':
+                trigger, statement = 'events_no_delete', 'DELETE FROM events WHERE event_id=?'
+            else:
+                trigger, statement = 'events_no_update', "UPDATE events SET kind='synthetic.different' WHERE event_id=?"
+            trigger_sql = db.execute("SELECT sql FROM sqlite_master WHERE name=?", (trigger,)).fetchone()[0]
+            db.execute('DROP TRIGGER ' + trigger)
+            assert db.execute(statement, (event_id,)).rowcount == 1
+            db.execute(trigger_sql)
+            assert db.execute('SELECT event_id FROM events ORDER BY seq DESC LIMIT 1').fetchone()[0] == tip_id
+            assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            assert not db.execute('PRAGMA foreign_key_check').fetchone()
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store, 'backup', altered_backup)
+        destination = tmp_path / 'cold' / 'history.sqlite'
+        with pytest.raises(CoreError, match='COLD_HISTORY_EVENT_SOURCE_MISMATCH'):
+            ColdHistoryService(store, authority).create(destination, authority=authority)
+    assert not destination.exists()
+    assert store.event(event_id) == original
+
+
 def test_cold_creation_cannot_overwrite_another_copy_or_its_journal(app, tmp_path):
     import fcntl
 

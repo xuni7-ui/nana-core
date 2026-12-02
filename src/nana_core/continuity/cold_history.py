@@ -94,6 +94,14 @@ def _check_withdrawal_links(snapshot, live):
                 raise CoreError('COLD_HISTORY_WITHDRAWAL_LINK_MISMATCH')
 
 
+def _check_event_chain(snapshot, live):
+    # SQLite integrity and a matching tip leave gaps and older rewrites invisible.
+    query = 'SELECT * FROM events ORDER BY seq'
+    for archived, original in zip_longest(snapshot.execute(query), live.execute(query)):
+        if archived is None or original is None or archived != tuple(original):
+            raise CoreError('COLD_HISTORY_EVENT_SOURCE_MISMATCH')
+
+
 class ColdHistoryService:
     """Host maintenance adapter, not a second MemoryService or runtime owner."""
     def __init__(self,store,authority):
@@ -157,6 +165,7 @@ class ColdHistoryService:
             _check_dependencies(db)
             _check_artifacts(db,self.store.db)
             _check_withdrawal_links(db,self.store.db)
+            _check_event_chain(db, self.store.db)
             cutoff=db.execute('SELECT max(seq) FROM events').fetchone()[0]
             last=db.execute('SELECT event_id,data_json FROM events WHERE seq=?',(cutoff,)).fetchone()
             identity=db.execute('SELECT identity_id FROM identities').fetchone()[0]
