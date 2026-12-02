@@ -69,7 +69,7 @@ A revision419 验证证据指纹锚：`9286a5656f63f48e81fdd9de71c5796fba66a85ef
 
 ## 独立工程重整 · NANA_REPOSITORY_REFOUNDATION
 
-公开产品候选 `review/nana-core-product`。基线 A `d76e5499`、B `cc64ea3b`、完整历史树 `748cd0be`。此候选的源码入口和证据恢复见[产品文档](../docs/README.md)及[历史恢复](../docs/reference/history.md)。上面机器可读的证据路径均相对于 `748cd0be`，保留 A 的原文本和指纹。正式 main、原创许可及应用素材分发由维护者确认。
+公开产品候选 `review/nana-core-product`。基线 A `d76e5499`、B `cc64ea3b`、完整历史树 `748cd0be`。本轮执行源码 `1be49e61`，继承已恢复可合并的 PR #43 头 `25e307d5`。组合回归、离线包摘要和原 CURRENT 回退记录见[变更账本](11_CHANGELOG.md)。此候选的源码入口和证据恢复见[产品文档](../docs/README.md)及[历史恢复](../docs/reference/history.md)。上面机器可读的证据路径均相对于 `748cd0be`，保留 A 的原文本和指纹。正式 main、原创许可及应用素材分发由维护者确认。
 
 A revision380 安装证据指纹锚：`1f227095a9d24cda043bbd631a3059af5f4b1ccfd6eb1c5bfa0d7a39008a0c17`。
 
