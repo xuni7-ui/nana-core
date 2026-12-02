@@ -38,7 +38,7 @@ PREFIX_CATEGORIES = (
     ("historical", ("docs/archive/", "docs/ADR/")),
     ("research", ("tools/nana_next_experience/experiments/", "docs/oss_architecture_harvest_01/")),
     ("platform_adapter", ("src/plugins/astrbot_plugin_nanalink_official/",)),
-    ("compatibility", ("src/bili_agent/", "src/plugins/", "src/c5v/", "bridge/")),
+    ("compatibility", ("src/bili_agent/", "src/plugins/", "src/c5v/", "bridge/", "apps/nana-space/gateway/")),
     ("core_outside_portable_manifest", ("src/nana_core/",)),
     ("nana_space", ("apps/nana-space/",)),
 )
