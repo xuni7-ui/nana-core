@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from nana_core.life.config import LifeConfig,write_config
 from nana_core.life.application import LifeApplication
@@ -55,6 +56,35 @@ def test_document_recipe_and_oracle_boundary():
     assert outline('MD_OUTLINE_1',data)!=expected_outline(data)
     assert outline('MD_OUTLINE_3',data)==expected_outline(data)
 
+
+
+def test_retired_document_skill_does_not_block_the_independently_verified_method(tmp_path, monkeypatch):
+    from nana_core.continuity.project_work.port import ProjectMaterialPort
+
+    home = tmp_path / 'life'
+    config = initialize(home)
+    lookup = ProjectMaterialPort.skill_for
+    retired = []
+
+    def retire_before_next_plan(port, method):
+        record_id = getattr(port, 'skill_bindings', {}).get(method)
+        if record_id and not retired:
+            retired.append(port.code_skills.retire(record_id, authority=app.runtime.authority))
+        return lookup(port, method)
+
+    monkeypatch.setattr(ProjectMaterialPort, 'skill_for', retire_before_next_plan)
+    with LifeApplication(home, clock=VirtualClock(), bootstrap_grant=True) as app:
+        advance(app, 240)
+        assert len(retired) == 1
+        goal = app.work.goal_for(config.materials[-1].material_id)
+        assert goal is not None, 'The last document must still get a plan after skill retirement'
+        assert goal['state'] == 'COMPLETED'
+        assert not app.runtime.store.db.execute("SELECT 1 FROM actions WHERE capability='world.skill'").fetchone()
+        plan = RecordService(app.runtime.store).read(json.loads(goal['body_json'])['plan_record_id'])
+        compute = next(step for step in plan['payload']['steps'] if step['capability'] == 'world.compute')
+        assert compute['args']['method'] == 'MD_OUTLINE_2'
+        assert app.runtime.work.open_learning.strategy('markdown-outline', 'project-work')[1] == 'MD_OUTLINE_2'
+        assert len(list((home / 'reports').glob('*.md'))) == 4
 
 
 def test_unseen_document_counterexample_retires_bad_transfer_before_another_use(tmp_path):

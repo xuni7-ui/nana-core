@@ -4,7 +4,9 @@ import argparse
 import ast
 from collections import defaultdict
 import json
+import os
 from pathlib import PurePosixPath
+import re
 
 from tools.nana_portable_cloud.build import (
     MANIFEST_PATH,
@@ -14,6 +16,9 @@ from tools.nana_portable_cloud.build import (
     read_committed_blobs,
     runtime_manifest,
 )
+
+CAPABILITY_MATRIX = "PROJECT_BRAIN/01_CAPABILITY_MATRIX.md"
+DOMAINS = tuple(f"S{number}" for number in range(1, 11))
 
 ARCHIVE_ROOTS = {"artifacts", "CLOUD_DEPLOY_HANDOFF", "NANA_CORE_LIVING_V4_RELEASE"}
 COMPATIBILITY_MODULES = {
@@ -27,6 +32,7 @@ PREFIX_CATEGORIES = (
     ("third_party", ("materials/iris_customizations/", "patches/astrbot/")),
     ("historical", ("docs/archive/", "docs/ADR/")),
     ("research", ("tools/nana_next_experience/experiments/", "docs/oss_architecture_harvest_01/")),
+    ("platform_adapter", ("src/plugins/astrbot_plugin_nanalink_official/",)),
     ("compatibility", ("src/bili_agent/", "src/plugins/", "src/c5v/", "bridge/")),
     ("core_outside_portable_manifest", ("src/nana_core/",)),
     ("nana_space", ("apps/nana-space/",)),
@@ -64,11 +70,13 @@ def classify(path, runtime_files):
 
 
 def inventory(commit, prefix, include_files):
-    rows = defaultdict(lambda: {"files": 0, "bytes": 0})
+    rows = defaultdict(lambda: {"files": 0, "bytes": 0, "unknown_size_files": 0})
     files = []
     tree = committed_tree(commit)
     runtime_files = set(runtime_manifest(commit)) if MANIFEST_PATH in tree else set()
-    raw = git("ls-tree", "-rlz", commit)
+    # A historical revision in a partial clone can reference large unhydrated
+    # archives. Git can list the paths and IDs without fetching their contents.
+    raw = git("ls-tree", "-rlz", commit, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"})
     for entry in raw.split(b"\0")[:-1]:
         metadata, encoded_path = entry.split(b"\t", 1)
         mode, kind, oid, size = metadata.split()
@@ -76,9 +84,12 @@ def inventory(commit, prefix, include_files):
         if prefix and path != prefix and not path.startswith(prefix + "/"):
             continue
         group = classify(path, runtime_files)
-        count = int(size) if kind == b"blob" else 0
+        count = int(size) if kind == b"blob" and size.isdigit() else None
         rows[group]["files"] += 1
-        rows[group]["bytes"] += count
+        if count is None:
+            rows[group]["unknown_size_files"] += 1
+        else:
+            rows[group]["bytes"] += count
         if include_files:
             files.append({"path": path, "category": group, "bytes": count, "oid": oid.decode(), "mode": mode.decode()})
     result = {"commit": commit, "categories": dict(rows)}
@@ -122,17 +133,58 @@ def module_index(commit, target):
     }
 
 
+def domain_index(commit, domain):
+    matrix = git("show", f"{commit}:{CAPABILITY_MATRIX}").decode()
+    sections = re.split(r"(?m)^### (S(?:10|[1-9])) · ([^\n]+)\n", matrix)
+    for key, title, section in zip(sections[1::3], sections[2::3], sections[3::3], strict=True):
+        if key != domain:
+            continue
+        criteria = []
+        for line in section.splitlines():
+            if not line.startswith(f"| {domain}-C"):
+                continue
+            _, criterion, condition, status, evidence, *_ = (field.strip() for field in line.split("|"))
+            criteria.append(
+                {
+                    "id": criterion,
+                    "condition": condition,
+                    "status": status,
+                    "evidence": [entry.strip() for entry in evidence.split(",")],
+                }
+            )
+        paths = re.findall(r"\]\(\.\./((?:src|tests)/[^)#]+)\)", section)
+        return {
+            "commit": commit,
+            "domain": domain,
+            "name": title,
+            "authority": CAPABILITY_MATRIX,
+            "criteria": criteria,
+            "sources": list(dict.fromkeys(path for path in paths if path.startswith("src/"))),
+            "tests": list(dict.fromkeys(path for path in paths if path.startswith("tests/"))),
+        }
+    raise ValueError("DOMAIN_NOT_FOUND_IN_CAPABILITY_MATRIX: " + domain)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", default="HEAD")
     parser.add_argument("--path", default="", help="Restrict inventory to a tracked file or directory")
     parser.add_argument("--files", action="store_true", help="Include individual tracked entries")
-    parser.add_argument("--module", help="Show static imports and callers of a fully qualified Core module")
+    lookup = parser.add_mutually_exclusive_group()
+    lookup.add_argument("--module", help="Show static imports and callers of a fully qualified Core module")
+    lookup.add_argument(
+        "--domain", choices=DOMAINS, help="Show requirements and paths from the frozen capability matrix"
+    )
     args = parser.parse_args()
-    if args.module and (args.path or args.files):
-        parser.error("--module cannot be combined with --path or --files")
+    if (args.module or args.domain) and (args.path or args.files):
+        parser.error("Module and domain lookups cannot be combined with --path or --files")
     commit = git("rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}").decode().strip()
-    result = module_index(commit, args.module) if args.module else inventory(commit, args.path.rstrip("/"), args.files)
+    if args.module:
+        result = module_index(commit, args.module)
+    elif args.domain:
+        result = domain_index(commit, args.domain)
+    else:
+        result = inventory(commit, args.path.rstrip("/"), args.files)
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
 
 

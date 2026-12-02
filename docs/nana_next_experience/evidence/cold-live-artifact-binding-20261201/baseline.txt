@@ -1,0 +1,10 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__ test_snapshot_rejects_a_self_consistent_body_that_differs_from_live_source __
+tests/person_self/test_cold_history.py:205: in test_snapshot_rejects_a_self_consistent_body_that_differs_from_live_source
+    with pytest.raises(CoreError, match='COLD_HISTORY_ARTIFACT_SOURCE_MISMATCH'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE CoreError
+=========================== short test summary info ============================
+FAILED tests/person_self/test_cold_history.py::test_snapshot_rejects_a_self_consistent_body_that_differs_from_live_source
+1 failed, 13 deselected in 0.30s

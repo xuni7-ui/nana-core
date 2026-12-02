@@ -1,0 +1,4 @@
+Gateway and owner pinned to installed Core bb1f8e63fbc137d5cbf24e813c754b351af574b7
+............                                                             [100%]
+12 passed, 25 deselected in 18.05s
+Installed Core modules imported: 164

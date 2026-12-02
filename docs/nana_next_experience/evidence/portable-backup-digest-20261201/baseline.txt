@@ -1,0 +1,26 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+___ test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[False] ____
+tests/portable_cloud_runtime/test_runtime.py:109: in test_portable_backup_uses_a_bounded_digest_and_stays_quarantined
+    result=execute(root,A(command='backup',home=home,output=destination,cold=cold))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:419: in execute
+    result.update(sha256=hashlib.sha256(a.output.read_bytes()).hexdigest(), created_at_us=time.time_ns() // 1000)
+                                        ^^^^^^^^^^^^^^^^^^^^^
+tests/portable_cloud_runtime/test_runtime.py:106: in read_bytes
+    pytest.fail('Loaded the entire backup into memory to calculate its checksum')
+E   Failed: Loaded the entire backup into memory to calculate its checksum
+____ test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[True] ____
+tests/portable_cloud_runtime/test_runtime.py:109: in test_portable_backup_uses_a_bounded_digest_and_stays_quarantined
+    result=execute(root,A(command='backup',home=home,output=destination,cold=cold))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nana_core/life/portable_runtime.py:419: in execute
+    result.update(sha256=hashlib.sha256(a.output.read_bytes()).hexdigest(), created_at_us=time.time_ns() // 1000)
+                                        ^^^^^^^^^^^^^^^^^^^^^
+tests/portable_cloud_runtime/test_runtime.py:106: in read_bytes
+    pytest.fail('Loaded the entire backup into memory to calculate its checksum')
+E   Failed: Loaded the entire backup into memory to calculate its checksum
+=========================== short test summary info ============================
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[False]
+FAILED tests/portable_cloud_runtime/test_runtime.py::test_portable_backup_uses_a_bounded_digest_and_stays_quarantined[True]
+2 failed, 5 deselected in 0.87s

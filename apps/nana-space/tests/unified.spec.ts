@@ -127,13 +127,41 @@ test("V3 real Core provider configuration, model route and backup receipt projec
   const restart = page.getByRole("button", {name:"重启并核验同一身份", exact:true});
   await expect(restart).toBeEnabled();
   const beforeRestart = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
+  let restartId = "";
+  let restartWrites = 0;
+  let restartReads = 0;
+  page.on("request", observed => {
+    const path = new URL(observed.url()).pathname;
+    if (observed.method() === "POST" && path.endsWith("/host/operations")) restartWrites++;
+    if (restartId && observed.method() === "GET" && path.endsWith(`/receipts/${restartId}`)) restartReads++;
+  });
+  // Exercise the real Core operation, then simulate loss of its reply in the browser.
+  await page.route("**/api/nana-space/v2/host/operations", async route => {
+    restartId = route.request().postDataJSON().idempotency_key;
+    const response = await route.fetch();
+    expect((await response.json()).data).toMatchObject({receipt_id:restartId, operation:"RESTART", state:"VERIFIED"});
+    await route.abort("failed");
+  }, {times:1});
   page.once("dialog", dialog => void dialog.accept());
   await restart.click();
+  const pendingHost = page.getByRole("region", {name:"待核验宿主操作",exact:true});
+  await expect(pendingHost).toBeVisible();
+  await expect(pendingHost).toContainText(restartId);
+  await pendingHost.getByRole("button", {name:"核验宿主回执",exact:true}).click();
+  await expect(pendingHost).toHaveCount(0);
+  await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
+  expect(restartWrites).toBe(1);
+  expect(restartReads).toBe(1);
   await expect.poll(async () => {
     const response = await page.request.get("/api/nana-space/v2/bootstrap");
     return response.ok() ? (await response.json()).owner_epoch : -1;
   }, {timeout:15000}).toBeGreaterThan(beforeRestart.owner_epoch);
   await expect(page.locator("main")).toHaveAttribute("data-subject-id", target.subject_id);
+  await page.reload();
+  const receiptLookup = page.getByRole("region", {name:"按编号核验操作",exact:true});
+  await receiptLookup.getByRole("textbox", {name:"原请求编号",exact:true}).fill(results[2].data.receipt_id);
+  await receiptLookup.getByRole("button", {name:"核验原请求",exact:true}).click();
+  await expect(receiptLookup.getByRole("status")).toContainText("已核验");
   await page.goto("/index.html?source=live#models");
   await panel.locator("summary").click();
   await expect(panel.getByLabel("文本与推理 Primary", {exact:true})).toHaveValue(`model.${suffix}`);
@@ -226,9 +254,28 @@ test("V4 real Core runtime budget saves through TLS Web without a model call or 
   await expect(save).toBeDisabled();
   await panel.getByRole('checkbox',{name:'后台按需使用模型',exact:true}).check();
   await panel.getByRole('checkbox',{name:/我允许向 api.deepseek.com/}).check();
-  const changed=page.waitForResponse(response=>response.url().endsWith('/providers/runtime') && response.request().method()==='POST');
-  await save.click();
-  const response=await changed,value=await response.json();
+  let value;
+  if(info.project.name.startsWith('phone-')){
+    let originalId='';
+    await page.route('**/api/nana-space/v2/providers/runtime', async route=>{
+      if(route.request().method()!=='POST')return route.fallback();
+      originalId=route.request().postDataJSON().idempotency_key;
+      value=await (await route.fetch()).json();
+      await route.abort('failed');
+    });
+    await save.click();
+    await expect(page.getByText('最近操作 · 待确认',{exact:true})).toBeVisible();
+    await expect(panel.getByRole('button',{name:'前往宿主管理',exact:true})).toHaveCount(0);
+    await page.getByText('最近操作 · 待确认',{exact:true}).click();
+    const checked=page.waitForResponse(response=>response.url().endsWith(`/receipts/${originalId}`) && response.request().method()==='GET');
+    await page.getByRole('button',{name:'核验当前回执',exact:true}).click();
+    expect((await (await checked).json()).data).toMatchObject({receipt_id:originalId,state:'VERIFIED'});
+  }else{
+    const changed=page.waitForResponse(response=>response.url().endsWith('/providers/runtime') && response.request().method()==='POST');
+    await save.click();
+    value=await (await changed).json();
+    await expect(page.getByText('运行预算、连接与后台模型设置已保存。请明确重启以应用；重启前仍使用原设置，尚未因保存调用模型。',{exact:true})).toBeVisible();
+  }
   expect(value.subject_id).toBe(target.subject_id);
   expect(value.lineage_binding).toBe(target.lineage_binding);
   expect(value.data.state).toBe('VERIFIED');
@@ -236,7 +283,11 @@ test("V4 real Core runtime budget saves through TLS Web without a model call or 
   expect(value.data.result).toMatchObject({provider_profile_id:pid,provider_host:'api.deepseek.com',
     runtime_applied:false,restart_required:true,network_calls:0,credential_resolved:false,subject_history_changed:false,background_cognition_enabled:true,
     existing_mission_caps_preserved:true,live_model_test:'NOT_RUN'});
-  await expect(page.getByText('运行预算、连接与后台模型设置已保存。请明确重启以应用；重启前仍使用原设置，尚未因保存调用模型。',{exact:true})).toBeVisible();
+  await panel.getByRole('button',{name:'前往宿主管理',exact:true}).click();
+  await expect(page).toHaveURL(/#runtime$/);
+  await expect(page.locator('#runtime-host-controls')).toBeFocused();
+  await expect(page.getByRole('button',{name:'重启并核验同一身份',exact:true})).toBeEnabled();
+  await page.goto('/index.html?source=live#models');
   await page.reload();
   await expect(page.getByLabel('模型运行预算',{exact:true}).getByLabel('每日请求上限',{exact:true})).toHaveValue(String(day));
   const current=await(await page.request.get('/api/nana-space/v2/providers/runtime')).json();

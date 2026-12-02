@@ -7,6 +7,7 @@ be recreated, never silently resealed or read as current facts.
 """
 import fcntl
 import hashlib
+from itertools import zip_longest
 import json
 import os
 from pathlib import Path
@@ -52,6 +53,20 @@ def _same_body_binding(snapshot, current):
     return dict(snapshot,confidence=current['confidence'],updated_at_us=current['updated_at_us']) == current
 
 
+def _check_artifacts(snapshot, live):
+    # The archive's checksum alone cannot bind its bytes to the live source.
+    archived = snapshot.execute('SELECT artifact_id,sha256,completeness,payload FROM artifacts ORDER BY artifact_id')
+    originals = live.execute('SELECT artifact_id,sha256,completeness FROM artifacts ORDER BY artifact_id')
+    for copy, original in zip_longest(archived, originals):
+        if copy is None or original is None or copy[:3] != tuple(original):
+            raise CoreError('COLD_HISTORY_ARTIFACT_SOURCE_MISMATCH')
+        _, checksum, completeness, payload = copy
+        valid = (isinstance(payload, bytes) and digest(payload)==checksum
+                 if completeness=='COMPLETE' else payload is None and checksum=='')
+        if not valid:
+            raise CoreError('COLD_HISTORY_ARTIFACT_INTEGRITY')
+
+
 def _check_dependencies(db):
     """SQLite FK checks do not cover polymorphic source IDs."""
     for table,kind,parent,key in (
@@ -63,6 +78,29 @@ def _check_dependencies(db):
         sql=('SELECT 1 FROM '+table+' d LEFT JOIN '+parent+' p ON p.'+key+'=d.parent_id '
              'WHERE d.parent_kind=? AND p.'+key+' IS NULL LIMIT 1')
         if db.execute(sql,(kind,)).fetchone():raise CoreError('COLD_HISTORY_DEPENDENCY_INTEGRITY')
+
+
+def _check_withdrawal_links(snapshot, live):
+    # The privacy journal walks these links inside each restored copy.
+    # Valid foreign keys do not establish that an edge survived the copy.
+    for query in (
+        'SELECT * FROM memory_dependencies ORDER BY link_id',
+        'SELECT * FROM record_dependencies ORDER BY link_id',
+        'SELECT memory_id,source_evidence_id,payload_artifact_id FROM memories ORDER BY memory_id',
+        'SELECT evidence_id,payload_artifact_id FROM continuity_evidence ORDER BY evidence_id',
+        'SELECT record_id,payload_artifact_id FROM continuity_records ORDER BY record_id',
+    ):
+        for copied, original in zip_longest(snapshot.execute(query), live.execute(query)):
+            if copied is None or original is None or copied != tuple(original):
+                raise CoreError('COLD_HISTORY_WITHDRAWAL_LINK_MISMATCH')
+
+
+def _check_event_chain(snapshot, live):
+    # SQLite integrity and a matching tip leave gaps and older rewrites invisible.
+    query = 'SELECT * FROM events ORDER BY seq'
+    for archived, original in zip_longest(snapshot.execute(query), live.execute(query)):
+        if archived is None or original is None or archived != tuple(original):
+            raise CoreError('COLD_HISTORY_EVENT_SOURCE_MISMATCH')
 
 
 class ColdHistoryService:
@@ -83,12 +121,35 @@ class ColdHistoryService:
         return guard
 
     def create(self,destination,*,authority):
-        if authority is not self.authority:raise CoreError('UNAUTHENTICATED_OPERATOR')
-        guard=self._owner()
-        path=self.store._private_path(Path(destination).absolute())
-        seal_path=Path(str(path)+'.cold.json')
-        if path.exists() or seal_path.exists() or seal_path.is_symlink():raise CoreError('DESTINATION_EXISTS')
-        self.store.backup(path)  # same original quarantine and deletion registry
+        if authority is not self.authority:
+            raise CoreError('UNAUTHENTICATED_OPERATOR')
+        guard = self._owner()
+        path = self.store._private_path(Path(destination).absolute())
+        seal_path = Path(str(path) + '.cold.json')
+        family = tuple(Path(str(path) + suffix) for suffix in ('-wal', '-shm', '-journal', ''))
+        lock_fd = os.open(str(path) + '.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        try:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise CoreError('COLD_HISTORY_BUSY') from None
+            if any(item.exists() or item.is_symlink() for item in (*family, seal_path)):
+                raise CoreError('DESTINATION_EXISTS')
+            self.store.backup(path)  # original quarantine and deletion registry
+            owned_file = _signature(path)[:2]
+            try:
+                return self._compact_and_seal(path, seal_path, guard)
+            except (CoreError, sqlite3.DatabaseError):
+                # A rejected copy might have lost the very links that let the
+                # journal erase it later. Discard only this new file family.
+                if _signature(path)[:2] == owned_file:
+                    for item in family:
+                        item.unlink(missing_ok=True)
+                raise
+        finally:
+            os.close(lock_fd)
+
+    def _compact_and_seal(self, path, seal_path, guard):
         initial=path.stat().st_size
         db=sqlite3.connect(path,isolation_level=None)
         removed=[]
@@ -103,6 +164,9 @@ class ColdHistoryService:
             if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok' or db.execute('PRAGMA foreign_key_check').fetchone():
                 raise CoreError('COLD_HISTORY_INTEGRITY')
             _check_dependencies(db)
+            _check_artifacts(db,self.store.db)
+            _check_withdrawal_links(db,self.store.db)
+            _check_event_chain(db, self.store.db)
             cutoff=db.execute('SELECT max(seq) FROM events').fetchone()[0]
             last=db.execute('SELECT event_id,data_json FROM events WHERE seq=?',(cutoff,)).fetchone()
             identity=db.execute('SELECT identity_id FROM identities').fetchone()[0]
