@@ -1,3 +1,7 @@
+## 当前 原 Hands 效果与方法归因 revision435
+
+固定3dd3edef。原计划课程、准备动作与核验应用结果绑定，保留失败及实际后续迁移。22项相关，最终2路径复验。原任务继续其他适配器、S8/S10更广迁移、匹配产品及真实验收。 [证据](evidence/owned-effect-learning-attribution-20261202/README.md)
+
 ## 当前 实际执行退化与原方法隔离 revision434
 
 固定ef7e5a97，原G不再以独立重算通过覆盖实际失败，精确暂停已核实出错的编译技能。原本地方法在重启同主体后完成另一份材料。50项相关、最终两路径复验。复用核验和撤回。后续推进其他适配器的真实结果归因、更广S8/S10和B联合、真实验收。 [证据](evidence/verified-execution-divergence-20261202/README.md)

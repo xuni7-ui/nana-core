@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 434,
-  "as_of_us": 1796243316987563,
+  "revision": 435,
+  "as_of_us": 1796243618499909,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "固定3dd3edef，原Hands按实际计划课程及核验效果归因，阻止把实际失败记为迁移成功。22相关，最终2路径复验。",
     "固定ef7e5a97，原项目实际质量失败与独立方法重算分开；暂停出错编译技能，保留验证方法，重启同主体完成新资料，撤回有效。50相关及2复验。",
     "固定a98d9bf9，其他群的七条事件后原群精确引用仍进入理解与表达；按场合与原预算选择，折损仅按本场合，98相关及最终8复验。",
     "固定271c4970，可信纯文本群确认语走原C观察、模型0，后续引用恢复原上下文。原C安静不生成话语，BFF保持边界确认和可核验回执。99项定向。",
     "固定7f41ec8f，同域核实失败可复盘、休息或精确选学，原G独立评估和迁移。项目复用归实际计划课程，防同名私人课误记。74定向，11项旧隐私夹具失败在上版复现。 同源便携7项。",
     "固定c5645873紧凑归档另两组64条合成新建档，混合与高熵样本净少820/2584KiB，原C/BFF回读、旧版物理撤回、事件链均保持。",
     "固定c5645873接收B精确模型预检和主屏幕清单。原运行进程声明版本，同主体精确候选只读无派发。66源码、8制品；固定B四项公开资源实读。",
-    "修复原S10只记迁移失败、漏独立评估反例。固定0e2f8423同主体重启改选，非匹配任务保持原选择，撤回停止影响；51相关，无真实模型。",
-    "固定5a43c690紧凑活跃归档新建档后净省440KiB（64条合成）。物理15旧写者栅栏、回填回退后旧版物理撤回与原V1同谱系恢复。133源码、11制品定向。"
+    "修复原S10只记迁移失败、漏独立评估反例。固定0e2f8423同主体重启改选，非匹配任务保持原选择，撤回停止影响；51相关，无真实模型。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -30,20 +30,22 @@
     "原C同域失败复盘与G选学分离，后续项目复用按实际计划归因。11项旧增长夹具仍假设PERSONAL可用于PROJECT，待以授权PERSONAL任务和原独立评审核实。长期私念与情感因果继续。",
     "2026-11-22续办实核当前源码、/tmp联合候选和近期日志仍在。2026-11-17曾重建并失去旧安装，本批不沿用旧20万统计作为新性能或生产验收。",
     "CURRENT仍266272a/409。固定c5645873与B公开资源闭包已实测。B 770b4ff2继承revision429并通过原HTTP/WS、客户端测试与构建，完整联合包、真机签名和生产待。",
-    "原S10独立评估与迁移反例按来源撤回；项目原技能的核实执行退化可暂停，正确内置方法经重启继续。其他适配器归因、S8更广迁移、S10深改及长期资格待验。"
+    "原S10独立评估与迁移反例按来源撤回。核实项目技能退化可暂停，内置方法同主体重启继续。Hands真实测试文件的失败和重算分开。其他适配器归因、S8更广迁移、S10深改及长期资格待验。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/owned-effect-learning-attribution-20261202/README.md",
     "docs/nana_next_experience/evidence/verified-execution-divergence-20261202/README.md",
     "docs/nana_next_experience/evidence/scoped-hot-dialogue-quotes-20261202/README.md",
     "docs/nana_next_experience/evidence/local-group-routing-c-silence-20261202/README.md",
     "docs/nana_next_experience/evidence/optional-reflection-and-exact-learning-use-20261202/portable/README.md",
     "docs/nana_next_experience/evidence/optional-reflection-and-exact-learning-use-20261202/README.md",
     "docs/nana_next_experience/evidence/compact-cold-archive-diversity-20261202/README.md",
-    "docs/nana_next_experience/evidence/core-b-product-contract-20261202/README.md",
-    "docs/nana_next_experience/evidence/learning-qualification-counterexample-20261202/README.md"
+    "docs/nana_next_experience/evidence/core-b-product-contract-20261202/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision435 验证证据指纹锚：`0968fecc43f5db75b8cb451e7769a1ffaa95d5250cd9f3b278af0f740e5efd9f`。
 
 A revision434 验证证据指纹锚：`4cf54a09104e3434f200b1d5be7b2885bed1c03f04adb25e0c958ca77ccb4472`。
 
