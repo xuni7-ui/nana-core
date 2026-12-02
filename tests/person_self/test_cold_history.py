@@ -280,6 +280,50 @@ def test_detached_body_corruption_fails_normal_and_exact_note_reads(app, tmp_pat
                 assert MemoryService(restored).read(note) == MemoryService(live).read(note)
 
 
+def test_readonly_gateway_search_uses_only_authorized_detached_bodies(app, tmp_path):
+    from types import SimpleNamespace
+    from nana_core.continuity import ContinuityStore
+    from nana_core.life.live_api.bridge import GatewayService
+    from nana_core.life.live_api.contracts import ApiError
+    from nana_core.life.memory_notes import save
+
+    live, authority = app.runtime.store, app.runtime.authority
+    privacy_classes = ('PUBLIC', 'PROJECT')
+    ids = {privacy: save(app, text='SYNTHETIC shared term ' + privacy, privacy=privacy,
+                         request_id='gateway.cold.' + privacy)['memory_id'] for privacy in privacy_classes}
+    service = ColdHistoryService(live, authority)
+    archive = Path(service.create(tmp_path / 'cold' / 'bodies.db', authority=authority)['path'])
+    home = tmp_path / 'readonly'
+    review = home / 'subject' / 'self.db'
+    live.backup(review)
+    gateway = object.__new__(GatewayService)
+    gateway.supervisor = SimpleNamespace(home=home)
+    gateway.binding = SimpleNamespace(entity_id='project-user', scope='project-work', privacy=privacy_classes)
+    expected = gateway._memories()
+    assert set(ids.values()) <= {row['memory_id'] for row in expected}
+    with ContinuityStore(review, app.clock, schema_target=13) as copy:
+        service.detach_review_bodies(archive, copy, tuple(ids.values()), authority=authority,
+                                     scopes=('project-work',), privacy_classes=privacy_classes, entity_ids=('project-user',))
+
+    before = review.read_bytes()
+    assert [row['memory_id'] for row in gateway._memories(query='shared term')] == list(reversed(ids.values()))
+    assert gateway._memories() == expected
+    assert review.read_bytes() == before
+
+    artifact = live.one('memories', ids['PROJECT'])['payload_artifact_id']
+    with closing(sqlite3.connect(archive, isolation_level=None)) as db:
+        db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (b'corrupt project body', artifact))
+    gateway.binding.privacy = ('PUBLIC',)
+    assert [row['memory_id'] for row in gateway._memories(query='shared term')] == [ids['PUBLIC']]
+    gateway.binding.privacy = privacy_classes
+    with pytest.raises(ApiError, match='MEMORY_ARCHIVE_UNAVAILABLE'):
+        gateway._memories(query='shared term')
+    with pytest.raises(ApiError, match='MEMORY_ARCHIVE_UNAVAILABLE'):
+        gateway._memories()
+    app.forget(ids['PROJECT'])
+    assert [row['memory_id'] for row in gateway._memories(query='shared term')] == [ids['PUBLIC']]
+
+
 def test_rehydrate_recovers_only_verified_survivors_after_managed_archive_withdrawal(app, tmp_path):
     from nana_core.continuity import ContinuityStore
 

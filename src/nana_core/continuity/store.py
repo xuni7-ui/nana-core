@@ -16,6 +16,10 @@ PRIVATE_TENDENCY_JSON_FILTER = PRIVATE_INTENT_JSON_CONTRACT+"='PRIVATE_TENDENCY_
 COLD_BODY_PREFIX = "storage.cold-body."
 
 
+def has_cold_bodies(db):
+    return db.execute("SELECT 1 FROM core_meta WHERE key GLOB 'storage.cold-body.*' LIMIT 1").fetchone() is not None
+
+
 REBUILDABLE_LOOKUP_INDEXES = {
     "strategy_growth_context_lookup": (
         "CREATE INDEX strategy_growth_context_lookup ON strategy_assessments(lesson_id,context_digest,created_at_us) "
@@ -143,15 +147,12 @@ class ContinuityStore(Store):
             guard()
 
     def has_cold_bodies(self):
-        return self.db.execute("SELECT 1 FROM core_meta WHERE key GLOB 'storage.cold-body.*' LIMIT 1").fetchone() is not None
+        return has_cold_bodies(self.db)
 
     def cold_body(self, artifact_id):
-        locator = self.one('core_meta', COLD_BODY_PREFIX + artifact_id)
-        if locator is None:
-            return None
         from .cold_history import read_located_body
 
-        return read_located_body(self, artifact_id, locator['value_json'])
+        return read_located_body(self, artifact_id, withdrawal_fingerprint=self.privacy.applied)
 
     def artifact(self, artifact_id):
         try:

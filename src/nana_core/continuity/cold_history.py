@@ -118,7 +118,10 @@ def _has_registered_withdrawal_suffix(db, cutoff, intents):
     return present
 
 
-def read_located_body(store, artifact_id, locator):
+def read_located_body(store, artifact_id, *, withdrawal_fingerprint):
+    locator = store.one('core_meta', COLD_BODY_PREFIX + artifact_id)
+    if locator is None:
+        return None
     quarantine = store.one('core_meta', 'recovery_quarantine')
     if not quarantine or quarantine['value_json'] != 'true':
         raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
@@ -128,7 +131,7 @@ def read_located_body(store, artifact_id, locator):
     if not expected or expected['completeness'] != 'COMPLETE':
         raise CoreError('COLD_HISTORY_INTEGRITY')
     try:
-        name = json.loads(locator)
+        name = json.loads(locator['value_json'])
     except (ValueError, TypeError):
         raise CoreError('COLD_HISTORY_INTEGRITY') from None
     if not isinstance(name, str):
@@ -136,7 +139,7 @@ def read_located_body(store, artifact_id, locator):
     path = Path(name)
     journal = store.privacy.read()
     if (not path.is_absolute() or path.resolve() != path or name not in journal['backups']
-            or store.privacy.applied != digest(journal['intents'])):
+            or withdrawal_fingerprint != digest(journal['intents'])):
         raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE')
     try:
         before = _signature(path)
@@ -166,7 +169,7 @@ def read_located_body(store, artifact_id, locator):
             _require_checkpointed(path)
             current = store.privacy.read()
             if (_signature(path) != before or name not in current['backups']
-                    or digest(current['intents']) != store.privacy.applied):
+                    or digest(current['intents']) != withdrawal_fingerprint):
                 raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE')
             return row[3]
         finally:
