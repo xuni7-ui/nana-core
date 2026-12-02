@@ -190,6 +190,72 @@ def test_verified_failure_selects_learning_then_runtime_replans_same_goal(tmp_pa
         # Old failure is retained even though a reviewed revision now succeeds.
         assert r.store.one('experiences',exp['experience_id'])['outcome']=='FAILURE'
 
+
+@pytest.mark.parametrize('choice', ['REFLECT', 'REST', 'LEARN', 'UNBOUND'])
+def test_verified_failure_preserves_reflection_or_exact_learning_choice(tmp_path, choice):
+    from nana_core.continuity.cognition import AnalyticalFixturePort
+    from nana_core.continuity.context import ContextPolicy
+
+    first = number_learning()
+    selected = first.model_copy(update={
+        'learning_key': 'learn.receipt-totals',
+        'practice': (LearningCase(case_id='receipt', context='shop', data=[0.75, 1.75], expected=2.5),),
+        'evaluation': (LearningCase(case_id='invoice', context='office', data=[2.25, 2.25], expected=4.5),),
+        'transfer': (LearningCase(case_id='parts', context='supplies', data=[4.25, 0.125], expected=4.375),),
+    })
+    distractor = language_learning()
+    with fresh(tmp_path / 's' / 'self.db', schema_target=13) as r:
+        obj = objective(method='NAIVE_SUM')
+        port = configure(r, tmp_path / 'w' / 'world.fixture.json', (obj,))
+        r.work.configure_open_learning((first, distractor, selected))
+        port.seed_observation(obj.operators[0].resource, [1.2, 2.3])
+        mid = cue(r, obj)
+        send(r, 'failed-total', (mid,))
+        r.step()
+        advance(r, 4)
+        assert r.store.all('goals')[0]['state'] == 'FAILED'
+        failure = r.store.all('experiences')[0]
+        assert failure['outcome'] == 'FAILURE'
+        event = SubjectInput(source_key='synthetic.open.review-totals', kind='WAKE', origin='SELF_WAKE',
+            entity_id='synthetic-person', scope='lab', privacy_class='PERSONAL', observed_at_us=r.clock.utc_now_us(),
+            task_class='numbers', reflection_experience_id=failure['experience_id'])
+        if choice == 'UNBOUND':
+            cycle = r.subject.run(event)
+            assert cycle.intention.behavior == 'REFLECT'
+        else:
+            class Review:
+                descriptor = 'synthetic-reflection-choice'
+
+                def propose(self, request):
+                    proposal = json.loads(AnalyticalFixturePort().propose(request))
+                    frame = next(json.loads(block['data_json']) for block in json.loads(request.context_json)['blocks']
+                                 if block['kind'] == 'SUBJECT_APPRAISAL')
+                    programs = {item['learning_key']:item for item in frame.get('learning_programs', ())}
+                    assert set(programs) == {first.learning_key, selected.learning_key}
+                    proposal['preferred_behavior'] = choice
+                    proposal['proposed_operations'] = ['WAIT'] if choice == 'REST' else ['DRAFT']
+                    if choice == 'LEARN':
+                        option = programs[selected.learning_key]
+                        proposal['learning_program_ref'] = {k:option[k] for k in ('learning_key','spec_digest')}
+                    return json.dumps(proposal)
+
+            policy = ContextPolicy(policy_id='synthetic-reflection', allowed_scopes=('lab',), readable_privacy=('PERSONAL',))
+            cycle = r.subject.cognize(event, model=Review(), authority=r.authority, policy=policy)
+            assert cycle.intention.behavior == choice
+        selection = r.work.after_cycle(cycle, event)
+        r.drain(24)
+        jobs = [job for job in r.store.all('jobs') if job['work_kind'] == 'LEARNING']
+        assert len(jobs) == int(choice == 'LEARN')
+        if jobs:
+            body = RecordService(r.store).read(jobs[0]['record_id'])['payload']
+            assert jobs[0]['state'] == 'DONE' and body['spec']['learning_key'] == selected.learning_key
+            assert body['cause'] == 'VERIFIED_FAILURE'
+            assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
+            assert r.work.after_cycle(r.subject.run(event), event) == selection
+            assert len([job for job in r.store.all('jobs') if job['work_kind'] == 'LEARNING']) == 1
+        assert r.store.one('experiences', failure['experience_id'])['outcome'] == 'FAILURE'
+
+
 def test_monitored_strategy_suspension_fences_already_compiled_plan_before_action(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:
         r.work.configure_open_learning((number_learning(),));start_learning(r,number_learning())

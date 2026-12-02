@@ -104,28 +104,46 @@ class ProjectWork:
         """One independently verified new material may inform future C attention."""
         if not self.runtime.work.open_learning:return None
         r=self.runtime
+        agency=r.work.agency
+        records=agency.records
         from ..world_loop.learning import EpisodeLearning
         from ..open_agency.learning import LearningCase
         for material in self.port.materials.values():
             domain='python-api' if material.task_type=='PYTHON_API' else 'markdown-outline'
-            strategy=r.work.open_learning.strategy(domain,'project-work')
-            if not strategy:continue
-            lesson=r.store.db.execute('SELECT * FROM lessons WHERE record_id=?',(strategy[0],)).fetchone()
             goal=self.goal_for(material.material_id)
             if not goal or goal['state'] not in {'COMPLETED','FAILED'}:continue
+            work=r.store.one('jobs',json.loads(goal['body_json'])['work_id'])
+            head=r.store.one('continuity_records',work['record_id']) if work else None
+            if (not head or head['lifecycle']!='ACTIVE' or head['scope']!='project-work'
+                    or head['privacy_class']!='PROJECT' or not records.current_support(head['record_id'])):continue
+            plan=records.read(head['record_id'])['payload']
+            # Credit only the lesson cited by the actual verified plan. A
+            # newer lesson can implement the same method under another source.
+            lessons=[]
+            for rid in plan['strategy_ids']:
+                lesson=r.store.db.execute("SELECT * FROM lessons WHERE record_id=? AND task_class=? AND state='ACTIVE'",
+                    (rid,domain)).fetchone()
+                if lesson:
+                    rule=records.read(rid)['payload']['rule']
+                    if rule.get('kind')=='METHOD_SELECTION':lessons.append((lesson,rule['method']))
+            if len(lessons)!=1:continue
+            lesson,method=lessons[0]
             actions=r.store.db.execute("SELECT * FROM actions WHERE resource=? AND capability IN ('world.compute','world.skill') AND state='SUCCEEDED' ORDER BY rowid LIMIT 16",('project://'+material.material_id+'/inventory',)).fetchall()
             results=[]
             for action in actions:
-                try:results.append((action,json.loads(r.work.agency.realization.kernel.payload(action,'result_json'))))
+                try:results.append((action,json.loads(agency.realization.kernel.payload(action,'result_json'))))
                 except CoreError:continue
             # Exclude the original failure/repaired material, not just training
             # cases. A genuinely later object must have no baseline exposure.
-            if not results or any(x['method']!=strategy[1] for _,x in results):continue
+            if not results or any(x['method']!=method for _,x in results):continue
             action,actual=results[-1];key='later-'+digest([lesson['lesson_id'],material.sha256])[:40]
             if r.store.db.execute('SELECT 1 FROM strategy_assessments WHERE lesson_id=? AND episode_key=?',(lesson['lesson_id'],key)).fetchone():continue
+            verified=next((output for output in agency._current_outputs(work)
+                if output['plan_record_id']==head['record_id'] and output['action_id']==action['action_id']),None)
+            if not verified:continue
             source=read_material(self.port.root,material)
             case=LearningCase(case_id='later-material',context='later-project-navigation',data=source,expected=expected_material(material.task_type,source))
-            mid=r.store.db.execute("SELECT memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=? AND m.lifecycle='ACTIVE' LIMIT 1",(action['action_id'],)).fetchone()
+            mid=r.store.db.execute("SELECT memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=? AND m.memory_id=? AND m.lifecycle='ACTIVE' LIMIT 1",(action['action_id'],verified['memory_id'])).fetchone()
             if not mid:continue
             episode={'episode_key':key,'lesson_id':lesson['lesson_id'],'case':case.model_dump(mode='json'),'action_id':action['action_id'],'actual_result_digest':digest(actual['data'])}
             reuse=capture(r,key,{'strategy_episode':episode},kind='SYSTEM_VERIFICATION',parents=(mid[0],))

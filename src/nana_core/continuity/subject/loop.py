@@ -220,6 +220,7 @@ class SubjectLoop:
                     last_act=self.records.read(old['record_id'])['payload'].get('social_proposal')
                     last_act=last_act.get('act') if last_act else None
                     break
+        experience=None
         if event.reflection_experience_id:
             experience=self.store.one('experiences',event.reflection_experience_id)
             if not experience or not self.visible(experience['record_id'],event.scope):raise CoreError('EXPERIENCE_MISSING')
@@ -306,6 +307,16 @@ class SubjectLoop:
                 privacy_classes=self.privacy_classes,reference=event.private_thought_ref)
             if feedback is None or feedback['reference']!=event.private_thought_ref:raise CoreError('PRIVATE_FEEDBACK_REVIEW_UNAVAILABLE')
             records.extend(feedback['record_ids']);memories.extend(feedback['memory_ids'])
+        if (self.store.schema_target>=13 and experience is not None and experience['outcome']=='FAILURE'
+                and cue is None and 'LEARN' not in prohibited and event.origin=='SELF_WAKE'
+                and event.retention!='DO_NOT_REMEMBER' and self.learning_program_catalog is not None):
+            learning_privacy=tuple(p for p in self.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
+            learning_programs=tuple(program for program in self.learning_program_catalog(event.scope,learning_privacy)
+                                    if program.domain==experience['task_class'])
+            if learning_programs:
+                from .opportunities import ConcernCue
+                cue=ConcernCue(cue_kind='OPPORTUNITY',motivation_source='CAPABILITY_GAP',
+                    topic_key='reflection-'+experience['experience_id'],possible_behaviors=('REFLECT','REST','LEARN'))
         # The same G catalog is available to a first learning wish too; a
         # retained private thought is not a prerequisite. Only descriptors of
         # current configured programs cross the original scope/privacy boundary.
