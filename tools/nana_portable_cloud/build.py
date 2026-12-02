@@ -35,8 +35,8 @@ FEATURE_DEPENDENCIES = {
 }
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args], cwd=REPO)
+def git(*args, **kwargs):
+    return subprocess.check_output(["git", *args], cwd=REPO, **kwargs)
 
 
 MANIFEST_PATH = "packaging/portable/runtime-files.txt"
