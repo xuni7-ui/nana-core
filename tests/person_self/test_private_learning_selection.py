@@ -7,7 +7,7 @@ from nana_core.presence.authority import VirtualClock
 from nana_core.presence.contracts import SECOND
 from nana_core.continuity.autonomy.private_intent import candidates
 from tests.independent_life.test_dialogue import relay
-from .conftest import initialize
+from .conftest import initialize, request_personal_plan
 from .test_private_tendency import form
 
 
@@ -87,7 +87,7 @@ def _run_private_g_episode(tmp_path,wanted,*,reverse_growth=None,close_origin=Fa
             assert later.runtime.identity_id==identity
             strategy=later.runtime.work.open_learning.strategy('python-api','project-work')
             assert bool(strategy)==(wanted=='LEARN')
-            material=later.config.materials[0].material_id;later.pause(False);later.work.request(material)
+            material=later.config.materials[0].material_id;later.pause(False);request_personal_plan(later, material)
             def terminal():
                 goal=later.work.goal_for(material)
                 return bool(goal and goal['state'] in {'COMPLETED','FAILED','BLOCKED','ABANDONED'})
