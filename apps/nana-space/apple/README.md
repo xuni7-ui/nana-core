@@ -13,3 +13,5 @@
 打开 `NanaSpace.xcodeproj`，选择 `NanaSpace` scheme，即可使用模拟器。物理设备需要在 Xcode 选择获授权的 Apple 签名团队和对应设备，公开分发走原签名团队的 TestFlight 或渠道。开发团队若要求唯一标识，应在签名前确定并保留同一标识用于升级。默认 Bundle ID 为 `life.nana.space`。
 
 `Nana Space Apple candidate` 工作流验证 HTTPS 源约束，构建并尝试在模拟器安装启动，同时生成待签名设备 `.xcarchive`。模拟器 `.app` 与待签名 `.xcarchive` 用于开发验收，真机交付以原团队签发的 `.ipa` 为准。
+
+工作流中的原生会话测试通过回环 HTTPS 运行原 BFF、鉴权和操作回执代码，并用受控宿主提供运行状态。测试覆盖应用重开后的会话恢复、原生确认对话框和宿主操作回执。真实 Core 进程与数据复验在 Linux 完成。
