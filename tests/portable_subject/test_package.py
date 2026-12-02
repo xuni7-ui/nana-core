@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from uuid import uuid4
 import zipfile
 import pytest
@@ -96,6 +97,71 @@ def test_deleted_sources_remain_erased_after_package_and_official_replay(subject
     with ContinuityStore(tmp_path/'replayed'/'self.db',store.clock,schema_target=10) as replayed:
         with pytest.raises(CoreError,match='UNAVAILABLE'):MemoryService(replayed).read(mid)
         assert replayed.one('core_meta','recovery_quarantine')['value_json']=='true'
+
+
+def test_portable_runtime_streams_the_database_for_export_and_import(subject, tmp_path, monkeypatch):
+    store, operator = subject
+    _, memory_id = populated(store, operator)
+    target, authority = str(uuid4()), PortableTransferAuthority()
+    package_path = tmp_path / 'subject.zip'
+    real_read_bytes = Path.read_bytes
+    real_zip_read = zipfile.ZipFile.read
+
+    def read_bytes(path):
+        if path.name in {'subject.sqlite', 'package.zip', 'subject.zip'}:
+            pytest.fail('File was materialized instead of using a streamed operation')
+        return real_read_bytes(path)
+
+    def zip_read(archive, member, *args, **kwargs):
+        name = member.filename if isinstance(member, zipfile.ZipInfo) else member
+        if name == 'subject.sqlite':
+            pytest.fail('Database ZIP member was materialized')
+        return real_zip_read(archive, member, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_bytes', read_bytes)
+    monkeypatch.setattr(zipfile.ZipFile, 'read', zip_read)
+    result = SubjectPackageService(store, authority).export(
+        package_path, destination_id=target, source_commit=BASE, authority=authority
+    )
+    from nana_core.continuity.portable import inspect_package
+    manifest = inspect_package(package_path, expected_sha256=result['sha256'])
+    assert manifest == result['manifest']
+    root = tmp_path / 'receiver'
+    receiver = PortableTransferAuthority(destination_id=target, destination_root=root)
+    destination = SubjectPackageService.import_quarantined(
+        package_path, root, expected_sha256=result['sha256'], destination_id=target, authority=receiver
+    )
+    with ContinuityStore(destination, store.clock, schema_target=10) as restored:
+        assert restored.identity == store.identity
+        assert restored.one('core_meta', 'recovery_quarantine')['value_json'] == 'true'
+        assert MemoryService(restored).read(memory_id)['text'] == 'A fictional ongoing project and promise'
+
+
+def test_portable_import_rejects_a_changed_database_before_publishing(subject, tmp_path):
+    from hashlib import file_digest
+
+    store, operator = subject
+    populated(store, operator)
+    target, authority = str(uuid4()), PortableTransferAuthority()
+    original = tmp_path / 'subject.zip'
+    SubjectPackageService(store, authority).export(
+        original, destination_id=target, source_commit=BASE, authority=authority
+    )
+    changed = tmp_path / 'changed.zip'
+    with zipfile.ZipFile(original) as existing, zipfile.ZipFile(changed, 'w') as archive:
+        for name in existing.namelist():
+            body = existing.read(name)
+            archive.writestr(name, body + b'changed' if name == 'subject.sqlite' else body)
+    with changed.open('rb') as stream:
+        checksum = file_digest(stream, 'sha256').hexdigest()
+    root = tmp_path / 'receiver'
+    receiver = PortableTransferAuthority(destination_id=target, destination_root=root)
+    with pytest.raises(CoreError, match='SUBJECT_PACKAGE_INTEGRITY'):
+        SubjectPackageService.import_quarantined(
+            changed, root, expected_sha256=checksum, destination_id=target, authority=receiver
+        )
+    assert not root.exists()
+    assert not list(tmp_path.glob('.subject-receive-*'))
 
 
 def test_destination_binding_and_old_grants_do_not_migrate_as_authority(subject,tmp_path):
