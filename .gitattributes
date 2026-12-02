@@ -10,3 +10,6 @@
 # Upstream-derived Iris customizations and patches keep their original licenses.
 /materials/iris_customizations/** linguist-vendored=true
 /patches/astrbot/** linguist-vendored=true
+
+# Standalone installed qualification, synced from the original gateway probe.
+/tools/nana_next_experience/qualification/verify-dev.py linguist-generated=true

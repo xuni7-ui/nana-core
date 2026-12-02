@@ -26,6 +26,11 @@ COMPATIBILITY_MODULES = {
     "src/nana_core/memory.py",
     "src/nana_core/runtime.py",
 }
+GENERATED_PATHS = {
+    "apps/nana-space/src/data/v2.generated.ts",
+    "src/nana_core/nanalink/_c4_source.py",
+    "tools/nana_next_experience/qualification/verify-dev.py",
+}
 
 
 PREFIX_CATEGORIES = (
@@ -53,9 +58,7 @@ def classify(path, runtime_files):
         return "release_assets"
     if path.endswith("/gradle-wrapper.jar"):
         return "third_party"
-    if path == "src/nana_core/nanalink/_c4_source.py" or (
-        root in {"apps", "docs", "contracts"} and path.endswith((".generated.ts", ".xml"))
-    ):
+    if path in GENERATED_PATHS:
         return "generated"
     if root == "docs" and any(part in {"evidence", "previews"} or part.endswith("_evidence") for part in parts):
         return "evidence"

@@ -11,13 +11,19 @@ import http.client
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 
-def run(bundle, work, *, check_memory_notes=False):
+# The separately distributed verify-dev.py historically included feedback.
+# Both entry points stay standalone for use with the installed Python -I.
+DEFAULT_CHECK_FEEDBACK = Path(__file__).name == "verify-dev.py"
+
+
+def run(bundle, work, *, check_memory_notes=False, check_feedback=DEFAULT_CHECK_FEEDBACK):
     bundle = Path(bundle).resolve()
     work = Path(work).absolute()
     if work.exists():
@@ -192,6 +198,7 @@ def run(bundle, work, *, check_memory_notes=False):
             "POST",
             {
                 "text": "PROJECT 请按现有来源说明当前状态",
+                **({"retain_shared_life": True} if check_feedback else {}),
                 "privacy_class": "PROJECT",
                 "client_request_id": key,
                 "idempotency_key": key,
@@ -204,6 +211,41 @@ def run(bundle, work, *, check_memory_notes=False):
             status == 200 and row["data"]["state"] == "VERIFIED" and row["data"]["result"]["external_delivery"] is False
         )
         result["chat"] = "ORIGINAL_CORE_VERIFIED_OFFLINE_NOT_NATURALNESS_QUALIFICATION"
+        if check_feedback:
+            turn = row["data"]["result"]
+            _, current, _ = call("bootstrap")
+            if not current["capabilities"].get("conversation_feedback"):
+                raise RuntimeError("FEEDBACK_CAPABILITY_MISSING")
+            feedback = {
+                "client_request_id": "installed.feedback",
+                "idempotency_key": "installed.feedback",
+                "expected_revision": current["revision"],
+                "owner_epoch": current["owner_epoch"],
+                "run_generation": current["run_generation"],
+                "consent": True,
+                "exchange_record_id": turn["exchange_record_id"],
+                "sample": {
+                    "sample_id": "installed-review",
+                    "review_target": turn["exchange_record_id"],
+                    "mode": "CASUAL",
+                    "context": "SYNTHETIC retained installed dialogue",
+                    "candidate_response": turn["text"],
+                    "human_judgment": "PARTIAL",
+                    "provenance": "USER_PROVIDED_REVIEW",
+                    "observed_at_us": time.time_ns() // 1000,
+                },
+            }
+            code, ack, _ = call("conversation/feedback", "POST", feedback)
+            if code != 200 or ack["data"]["state"] != "VERIFIED":
+                raise RuntimeError("INSTALLED_FEEDBACK_FAILED")
+            code, repeated, _ = call("conversation/feedback", "POST", feedback)
+            if code != 200 or repeated["data"]["result"] != ack["data"]["result"]:
+                raise RuntimeError("INSTALLED_FEEDBACK_REPLAY_FAILED")
+            if ack["data"]["result"].get("delivery_proven") is not False:
+                raise RuntimeError("FALSE_DELIVERY_PROOF")
+            result["feedback"] = "PASS_ORIGINAL_OWNER_AND_STORE_NOT_REAL_USER_REVIEW"
+            result["sqlite"] = sqlite3.sqlite_version
+
         def note_write(key, text, target=None):
             _, current, _ = call('bootstrap')
             request={"client_request_id":key,"idempotency_key":key,
@@ -227,7 +269,10 @@ def run(bundle, work, *, check_memory_notes=False):
             code, removed, _=call('commands','POST',{'operation':'WITHDRAW','target_id':current_note,
                 'client_request_id':'installed.note.withdraw','idempotency_key':'installed.note.withdraw',
                 'expected_revision':current['revision'],'owner_epoch':current['owner_epoch'],'run_generation':current['run_generation']})
-            if code!=200 or removed['data']['state']!='VERIFIED':raise RuntimeError('INSTALLED_NOTE_WITHDRAWAL_FAILED')
+            removal = removed.get("data") or {}
+            if code != 200 or removal.get("state") != "VERIFIED":
+                error = (removed.get("error") or {}).get("code") or removal.get("error_code")
+                raise RuntimeError(f"INSTALLED_NOTE_WITHDRAWAL_FAILED: HTTP {code}, {removal.get('state')}, {error}")
             code, notes, _=call('memories/search','POST',{'query':'SYNTHETIC installed-note'})
             if code!=200 or notes['data']['memories']:raise RuntimeError('INSTALLED_NOTE_WITHDRAWAL_REVIVED_OLD_VERSION')
             result['notes_correction_restart_withdrawal']='PASS_ORIGINAL_STORE_NOT_NATURAL_MODEL_RECALL'
@@ -264,8 +309,9 @@ def main():
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument('--check-memory-notes',action='store_true')
+    p.add_argument("--check-feedback", action="store_true", default=DEFAULT_CHECK_FEEDBACK)
     a = p.parse_args()
-    value = run(a.bundle, a.work,check_memory_notes=a.check_memory_notes)
+    value = run(a.bundle, a.work, check_memory_notes=a.check_memory_notes, check_feedback=a.check_feedback)
     a.output.write_text(json.dumps(value, indent=2) + "\n")
     print(json.dumps(value))
 
