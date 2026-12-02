@@ -68,7 +68,7 @@ class NoteRetrievalEvaluator:
         self.privacy = tuple(p for p in privacy_classes if p in {"PUBLIC", "PROJECT"})
         self.fallback = fallback or IndependentEvaluator()
 
-    def snapshot(self, scope, *, timeout_ms=100, max_notes=MAX_NOTES, profile=None):
+    def snapshot(self, scope, *, timeout_ms=100, max_notes=MAX_NOTES, profile=None, event_window_us=None):
         if scope not in self.scopes or not self.privacy or type(max_notes) is not int or max_notes not in {MAX_NOTES, EXPANDED_MAX_NOTES}:
             raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
         if profile is not None and (profile not in QUALIFICATION_SCOPES
@@ -83,6 +83,9 @@ class NoteRetrievalEvaluator:
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
         try:
             where, args = memory._query_filter((self.entity_id,), (scope,), self.privacy, False, ("SEMANTIC",))
+            if event_window_us is not None:
+                where += ' AND m.event_time_us>=? AND m.event_time_us<?'
+                args.extend(event_window_us)
             rows = db.execute(
                 "SELECT m.memory_id,m.rowid AS lookup_ordinal FROM memories m "
                 "JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id WHERE "
@@ -192,17 +195,26 @@ class NoteRetrievalEvaluator:
             raise CoreError("NOTE_STRATEGY_MIXED_EVALUATION")
         evaluator = cases[0].data['kind']
         qualification = QUALIFICATION_SCOPES[evaluator]
+        self.store.ensure_privacy_current()
+        source_changes = self.store.db.total_changes
+        snapshot = None
         results = []
         for case in cases:
             data = case.data
             if set(data) != {"kind", "scope", "source_stamp", "terms"} or not query_allowed(evaluator, data["terms"]):
                 raise CoreError("NOTE_STRATEGY_INPUT_BOUND")
-            snapshot = self.snapshot(data["scope"], max_notes=qualification['max_notes'], profile=evaluator)
+            if snapshot is None or snapshot['scope'] != data['scope']:
+                snapshot = self.snapshot(data['scope'], max_notes=qualification['max_notes'], profile=evaluator)
             if snapshot["stamp"] != data["source_stamp"]:
                 raise CoreError("NOTE_STRATEGY_SOURCE_CHANGED")
             if case.expected != self.oracle(snapshot, data["terms"]):
                 raise CoreError("NOTE_STRATEGY_ORACLE_MISMATCH")
             actual = sorted(r["memory_id"] for r in self.lookup(method, data["terms"], snapshot))
+            # The original Store holds its writer lock. Reconcile external
+            # withdrawals before accepting this case or reusing the snapshot.
+            self.store.ensure_privacy_current()
+            if self.store.db.total_changes != source_changes:
+                raise CoreError('NOTE_STRATEGY_SOURCE_CHANGED')
             results.append(
                 {
                     "case_id": case.case_id,
@@ -269,16 +281,15 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
             if capacity <= exceeded or not query_allowed(profile, terms):
                 continue
             try:
-                snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile)
+                # The original literal lookup has already applied and validated
+                # this recording window. The lesson's capacity applies to the
+                # same requested candidates used by its normalized fallback.
+                snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile, event_window_us=event_window_us)
             except CoreError as exc:
                 if exc.code != 'NOTE_STRATEGY_SCOPE_BOUND':
                     raise
                 exceeded = capacity
                 continue
-            if event_window_us is not None:
-                start, end = event_window_us
-                snapshot['notes'] = [note for note in snapshot['notes']
-                                     if note['event_time_us'] is not None and start <= note['event_time_us'] < end]
             rows = evaluator._normalized_lookup(method, terms, snapshot)
             if rows:
                 return rows, (lesson,)
