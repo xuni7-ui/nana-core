@@ -1,0 +1,11 @@
+{
+  "source_commit": "08b17f96c5e012d7d0700dcb73919342daef0c9e",
+  "same_identity": true,
+  "source_retired": true,
+  "withdrawal_preserved": true,
+  "old_grants_active": 0,
+  "new_actions": 0,
+  "provider_calls": 0,
+  "cli": "BOOTSTRAP_EXPORT_AND_RESTORE",
+  "interpreter": "REUSED_OFFLINE_DEPENDENCIES"
+}

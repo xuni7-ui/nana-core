@@ -1,0 +1,33 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        C00000000000000000000001 = {isa = PBXProject; attributes = {LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; }; buildConfigurationList = C0000000000000000000000F; compatibilityVersion = "Xcode 14.0"; developmentRegion = "zh-Hans"; hasScannedForEncodings = 0; knownRegions = ("zh-Hans", en, Base); mainGroup = C00000000000000000000002; productRefGroup = C00000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (C00000000000000000000004); };
+        C00000000000000000000002 = {isa = PBXGroup; children = (C00000000000000000000005, C00000000000000000000003); sourceTree = "<group>"; };
+        C00000000000000000000003 = {isa = PBXGroup; children = (C00000000000000000000006); name = Products; sourceTree = "<group>"; };
+        C00000000000000000000004 = {isa = PBXNativeTarget; buildConfigurationList = C00000000000000000000010; buildPhases = (C0000000000000000000000B, C0000000000000000000000C, C0000000000000000000000D); buildRules = (); dependencies = (); name = NanaSpace; productName = NanaSpace; productReference = C00000000000000000000006; productType = "com.apple.product-type.application"; };
+        C00000000000000000000005 = {isa = PBXGroup; children = (C00000000000000000000007, C00000000000000000000008, C00000000000000000000009, C0000000000000000000000A); path = NanaSpace; sourceTree = "<group>"; };
+        C00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NanaSpace.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        C00000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NanaSpaceApp.swift; sourceTree = "<group>"; };
+        C00000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerConnection.swift; sourceTree = "<group>"; };
+        C00000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceWebView.swift; sourceTree = "<group>"; };
+        C0000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+        C0000000000000000000000B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000015, C00000000000000000000016, C00000000000000000000017); runOnlyForDeploymentPostprocessing = 0; };
+        C0000000000000000000000C = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        C0000000000000000000000D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000018); runOnlyForDeploymentPostprocessing = 0; };
+        C0000000000000000000000F = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000011, C00000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        C00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000013, C00000000000000000000014); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        C00000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+        C00000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_COMPILATION_MODE = wholemodule; }; name = Release; };
+        C00000000000000000000013 = {isa = XCBuildConfiguration; baseConfigurationReference = C00000000000000000000019; buildSettings = {}; name = Debug; };
+        C00000000000000000000014 = {isa = XCBuildConfiguration; baseConfigurationReference = C00000000000000000000019; buildSettings = {}; name = Release; };
+        C00000000000000000000015 = {isa = PBXBuildFile; fileRef = C00000000000000000000007; };
+        C00000000000000000000016 = {isa = PBXBuildFile; fileRef = C00000000000000000000008; };
+        C00000000000000000000017 = {isa = PBXBuildFile; fileRef = C00000000000000000000009; };
+        C00000000000000000000018 = {isa = PBXBuildFile; fileRef = C0000000000000000000000A; };
+        C00000000000000000000019 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = SOURCE_ROOT; };
+    };
+    rootObject = C00000000000000000000001;
+}

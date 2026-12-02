@@ -562,11 +562,12 @@ class Handler(BaseHTTPRequestHandler):
             or target.stat().st_size > 8 * 1024 * 1024
         ):
             raise ApiError("NOT_FOUND", 404)
-        if target.suffix not in {".html", ".js", ".css", ".svg", ".png", ".webp", ".woff2", ".ico"}:
+        is_manifest = relative == "manifest.webmanifest"
+        if not is_manifest and target.suffix not in {".html", ".js", ".css", ".svg", ".png", ".webp", ".woff2", ".ico"}:
             raise ApiError("NOT_FOUND", 404)
         if target.name == "index.html" and query.get("source") != ["live"]:
             raise ApiError("LIVE_ENTRY_REQUIRED", 403)
         raw = target.read_bytes()
-        kind = mimetypes.guess_type(target)[0] or "application/octet-stream"
+        kind = "application/manifest+json" if is_manifest else (mimetypes.guess_type(target)[0] or "application/octet-stream")
         self._headers(200, kind, len(raw))
         self.wfile.write(raw)

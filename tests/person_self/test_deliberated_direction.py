@@ -205,9 +205,10 @@ def _run_first_learning_episode(tmp_path,monkeypatch,wanted,*,reconsider=None):
             possible_behaviors=('LEARN','REST'),opportunity_assessment=OpportunityAssessment(value='LOW',novelty='REPEATED'),
             learning_value=LearningValue(goal_value='LOW',future_reuse='LOW',interest='LOW',alternative='AVAILABLE'))
         mid=capture(r,'first-python-study',cue.model_dump(mode='json'),predicate='concern.first-python-study')
+        # The later project goal can reuse only a lesson learned within its own privacy ceiling.
         event=SubjectInput(source_key='synthetic.first-python-study',kind='WAKE',origin='SELF_WAKE',entity_id='project-user',scope='project-work',
-            privacy_class='PERSONAL',observed_at_us=clock.utc_now_us(),source_memory_ids=(mid,))
-        port=CognitionSession(r,transport,app.policy).subject_port(privacy_class='PERSONAL',budget=CognitionBudget(input_tokens=32768))
+            privacy_class='PROJECT',observed_at_us=clock.utc_now_us(),source_memory_ids=(mid,))
+        port=CognitionSession(r,transport,app.policy).subject_port(privacy_class='PROJECT',budget=CognitionBudget(input_tokens=32768))
         result=r.subject.cognize(event,model=port,authority=r.authority,policy=app.policy)
         r.work.after_cycle(result,event)
         work=[j for j in r.store.all('jobs') if j['work_kind']=='LEARNING'];rows=r.store.all('cognitive_requests')
