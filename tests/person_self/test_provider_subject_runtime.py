@@ -1,5 +1,6 @@
 """The original normal D, queue, lease and C drive an owned provider resource."""
 import json
+from threading import Event
 import pytest
 from nana_core.contracts import CoreError
 from nana_core.presence.authority import VirtualClock
@@ -73,16 +74,25 @@ def test_provider_foreground_preemption_remains_unknown_without_retrying_after_r
     from nana_core.presence.contracts import RuntimeEvent,Cause
     from nana_core.continuity.subject import SubjectInput
     clock=VirtualClock();runtime,rid,plan=_private_d_fixture(tmp_path,clock);config=runtime.config;path=runtime.store.path;identity=runtime.identity_id
-    with provider_harness(proposer=proposer,delay=.15) as (transport,state):
+    release_response = Event()
+
+    def wait_for_interruption(request):
+        assert release_response.wait(timeout=5)
+        return proposer(request)
+
+    with provider_harness(proposer=wait_for_interruption) as (transport,state):
         with runtime as r:
             bind(r,transport);incoming=[]
             def control():
-                if incoming:return
+                if incoming or not state['calls']:return
                 event=SubjectInput(source_key='synthetic.provider-d-user',kind='INTERACTION',origin='USER',entity_id='counterparty',scope='own-scope',
                     privacy_class='PROJECT',observed_at_us=clock.utc_now_us(),text='SYNTHETIC foreground interruption',source_memory_ids=plan.source_memory_ids)
                 incoming.append(r.submit(RuntimeEvent(event_type='USER_EVENT',trigger='INCOMING_EVENT',input=event,causes=(Cause(kind='MEMORY',reference_id=plan.source_memory_ids[0]),),due_at_us=clock.utc_now_us())))
             r.control_progress=control;clock.advance(3*SECOND);r.refresh_attention()
-            result=r.step()
+            try:
+                result=r.step()
+            finally:
+                release_response.set()
             assert result['reason']=='PREEMPTED_NO_AUTOMATIC_RETRY' and result['cycle'] is None
             request=dict(r.store.all('cognitive_requests')[0]);assert request['state']=='UNKNOWN' and state['calls']==1
             assert r.step()['queue_id']==incoming[0]

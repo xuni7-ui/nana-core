@@ -12,9 +12,9 @@
 
 | 插件 | 版本 | 作者 | 许可 | 仓库 |
 |---|---|---|---|---|
-| astrbot_plugin_iris_chat_memory | 0.3.0 | Leafiber | **AGPL-3.0** | https://github.com/Leafliber/astrbot_plugin_iris_chat_memory |
+| astrbot_plugin_iris_chat_memory | 0.3.0 | leafliber | **AGPL-3.0** | https://github.com/leafliber/astrbot_plugin_iris_chat_memory |
 
-> **署名声明**：本项目 `manifests/nana_iris_changes.diff` 及 `PROJECT_BRAIN/02` 中描述的改动，**衍生于** Leafiber 的 `astrbot_plugin_iris_chat_memory`（AGPL-3.0）。**奈奈不主张其原始部分为原创**；若本项目公开分发含衍生代码，须整体以 **AGPL-3.0** 提供。
+> **署名声明**：本项目 `manifests/nana_iris_changes.diff` 及 `PROJECT_BRAIN/02` 中描述的改动，**衍生于** leafliber 的 `astrbot_plugin_iris_chat_memory`（AGPL-3.0）。**奈奈不主张其原始部分为原创**；若本项目公开分发含衍生代码，须整体以 **AGPL-3.0** 提供。
 
 ## 三、运行环境中的其他第三方插件（仅登记，不入库）
 
