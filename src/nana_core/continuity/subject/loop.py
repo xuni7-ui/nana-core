@@ -8,9 +8,9 @@ from .contracts import CycleResult, DAY_US, INTENTION_TTL_US, MAX_PENDING, Subje
 from .growth import Growth, live_record
 from .ingress import SubjectIngress
 from .policy import Situation, appraise, decide, motivate
-from . import state
 from .opportunities import cues_from,directions,SyntheticActionProposal
 from .social import propose_social
+from .state import pending as pending_intentions, revision as subject_revision, visible as record_visible
 
 
 class SubjectLoop:
@@ -23,10 +23,10 @@ class SubjectLoop:
 
     @property
     def revision(self):
-        return state.revision(self.store)
+        return subject_revision(self.store)
 
     def visible(self, record_id, scope):
-        return state.visible(self.store,record_id,scope,self.privacy_classes)
+        return record_visible(self.store,record_id,scope,self.privacy_classes)
 
     def dialogue_private_refs(self, *, scope, topic, privacy_classes):
         """C's current own considerations, before its normal dialogue decision.
@@ -345,7 +345,7 @@ class SubjectLoop:
         return review_event
 
     def pending(self, scope):
-        return state.pending(self.store,scope,self.privacy_classes)
+        return pending_intentions(self.store,scope,self.privacy_classes)
 
     def _expire(self, tx):
         now = self.store.clock.utc_now_us()

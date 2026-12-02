@@ -13,7 +13,7 @@ from nana_core.continuity.learning import ExperienceInput,ExperienceService
 from nana_core.continuity.memory import MemoryService
 from nana_core.storage import canonical,digest
 from tests.independent_life.test_dialogue import relay
-from .conftest import initialize
+from .conftest import initialize, request_personal_plan
 from .test_private_tendency import form,current,PRIVATE
 
 
@@ -227,7 +227,7 @@ def test_attributed_review_reaches_original_d_and_changes_tendency_then_later_ch
             with LifeApplication(home,clock=clock,bootstrap_grant=True) as later:
                 assert later.runtime.identity_id==identity
                 requests_before=len(requests);material=later.config.materials[0].material_id
-                later.pause(False);later.work.request(material)
+                later.pause(False);request_personal_plan(later, material)
                 def terminal():
                     goal=later.work.goal_for(material)
                     return bool(goal and goal['state'] in {'COMPLETED','FAILED','BLOCKED','ABANDONED'})
