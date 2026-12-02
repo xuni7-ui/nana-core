@@ -59,8 +59,8 @@ A revision419 验证证据指纹锚：`9286a5656f63f48e81fdd9de71c5796fba66a85ef
 
 ## 独立工程重整 · NANA_REPOSITORY_REFOUNDATION
 
-[实测] 独立工作线 `dev/nana-repository-refoundation`。组合 `9c3f9de6` 固定 A `3312a574`、B 产品 `bd529eeb`、
-B 统一候选 `db2fec35`、C `e004e792`、交付 `dc3806ec`。实际变更、度量、分支收口与接续见
+[实测] 独立工作线 `dev/nana-repository-refoundation`。组合 `b6c24af1` 固定 A `cb559d7e`、B 产品 `e4c52b7f`、
+B 统一候选 `755bc2d3`、C `e004e792`、交付 `dc3806ec`。实际变更、度量、分支收口与接续见
 [工程重整记录](../docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
 A/B 原任务、CURRENT 与冻结条目由各原入口维护。
 
