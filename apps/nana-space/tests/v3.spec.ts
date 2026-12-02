@@ -1940,7 +1940,7 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     } else {
       await setup.getByRole('button',{name:'保存候选并预检',exact:true}).click();
     }
-    await expect(setup.getByRole('status')).toContainText('当前默认模型保持不变');
+    await expect(setup.getByRole('status')).toContainText('今日调用额度已用完');
     expect(preflights).toBe(1);
     preflightReady=true;
     await setup.getByRole('button',{name:'重新预检候选',exact:true}).click();
