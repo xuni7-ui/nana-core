@@ -38,7 +38,8 @@ def extract(archive, expected, root=Path("/opt/nana-core/runtime/web-releases"))
                         or ".." in name.parts or "\\" in member.name or str(name) in seen
                         or len(seen) >= 1000 or not (member.isdir() or member.isfile())
                         or (member.isfile() and (len(name.parts) < 2
-                            or relative.suffix not in {".html", ".js", ".css", ".webp", ".png", ".svg", ".ico", ".json"}))):
+                            or (relative != PurePosixPath("manifest.webmanifest") and
+                                relative.suffix not in {".html", ".js", ".css", ".webp", ".png", ".svg", ".ico", ".json"})))):
                     raise ValueError("WEB_ARCHIVE_MEMBER_DENIED")
                 seen.add(str(name))
                 members.append((member, relative))
