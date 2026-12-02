@@ -20,7 +20,7 @@ from ..host_requirements import sqlite_runtime_report, unix_socket_path, python_
 from ..continuity import ContinuityStore
 from ..continuity.provider_config import ProviderConfigService, ProviderConfigurationAuthority
 from ..continuity.project_work.service import material_for
-from ..continuity.portable import verify_package
+from ..continuity.portable import inspect_package
 from ..presence.cli import status
 from .config import LifeConfig, load_config, write_config
 from .application import LifeApplication
@@ -296,7 +296,7 @@ def execute(root, a):
         if ready["state"] != "PREFLIGHT_PASS":
             raise CoreError(ready.get("code", "HOST_PREFLIGHT_REQUIRED"))
         # Verify before creating destination; never guess init on a missing home.
-        m, _ = verify_package(a.package, expected_sha256=a.sha256)
+        m = inspect_package(a.package, expected_sha256=a.sha256)
         if m.source_schema != 13:
             raise CoreError("PORTABLE_RUNTIME_SCHEMA_MISMATCH")
         result = receive(a.package, home, sha256=a.sha256, destination_id=a.destination_id, config=configuration(root))
