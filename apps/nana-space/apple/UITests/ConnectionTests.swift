@@ -21,14 +21,14 @@ final class ConnectionTests: XCTestCase {
         password.typeText("TEST_ONLY_NOT_SECRET_ios_qualification")
         web.buttons["安全连接"].tap()
 
-        let menu = web.buttons["打开导航"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 15))
+        let signOut = web.buttons["退出并清除本机视图"]
+        XCTAssertTrue(signOut.waitForExistence(timeout: 15))
         app.terminate()
         app.launch()
-        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        XCTAssertTrue(signOut.waitForExistence(timeout: 20))
         XCTAssertFalse(subject.exists)
 
-        menu.tap()
+        web.buttons["打开导航"].tap()
         let runtime = web.buttons["运行与边界"].firstMatch
         XCTAssertTrue(runtime.waitForExistence(timeout: 10))
         runtime.tap()
@@ -39,7 +39,11 @@ final class ConnectionTests: XCTestCase {
         let confirm = app.alerts.buttons["确认"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         confirm.tap()
-        let receipt = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "最近操作 · 已完成")).firstMatch
-        XCTAssertTrue(receipt.waitForExistence(timeout: 15))
+        let receipt = web.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "最近操作", "已完成")
+        ).firstMatch
+        for _ in 0..<4 where !receipt.waitForExistence(timeout: 3) { web.swipeUp() }
+        if !receipt.exists { print(web.debugDescription) }
+        XCTAssertTrue(receipt.exists, "The runtime page should expose the completed receipt")
     }
 }
