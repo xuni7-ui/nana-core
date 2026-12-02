@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 422,
-  "as_of_us": 1796221621811747,
+  "revision": 423,
+  "as_of_us": 1796221796454865,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "便携搬迁在退役前核对精确 SQLite 结构和正文加事件编码字节下界。替换索引、额外表、确定超限均拒绝且源可用。59项相关，固定c20ccabe。",
     "搬迁正文于退役、发布、激活逐关核验。51项定向。固定旧05ab与新1b5ebc双解包，实跑同主体旧新版再开、自包含复核回读及旧版接收新V1，撤回保留。",
     "便携迁移拒绝隔离源；PRIVATE方法按原边界使用，不兼容PROJECT端口在预留和执行前明确阻挡。原C/原G后续PERSONAL计划经Kernel完成，PROJECT保留基线。固定0863acf9独立解包19项。",
     "原 Inspector/BFF 只读浏览和精确搜索保留受管隔离冷笔记，越权正文不读、损坏明确、撤回有效。40项相关，固定4d7f6aab。",
     "受管隔离复核库按原地址读取两档案的迁出笔记，检索、备份、重放和撤回保持。原便携CLI可停机迁出或回填，108项相关，固定7b71a5b5独立解包bootstrap实跑。",
     "停机CLI向受管隔离副本回填冷正文。68项相关，固定05ab7ab8独立解包实跑原撤回与保留正文并存，同一身份。",
     "合法撤回改变整档摘要后，仍能按原来源逐条回填无关正文。已撤回、改写及无登记记录均拒绝，47项通过。",
-    "验证隔离库正文物理移出并回填。原事件、读取和重放保持，撤回清空三个受管副本，70项通过。",
-    "便携迁移在发布前校验谱系并应用撤回，发布故障可干净重试。确定超限在源退役前拒绝。72项通过，固定08b17f96独立解包并完成原CLI恢复。"
+    "验证隔离库正文物理移出并回填。原事件、读取和重放保持，撤回清空三个受管副本，70项通过。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,17 +33,19 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/portable-source-prerequisites-20261202/README.md",
     "docs/nana_next_experience/evidence/portable-artifact-closure-20261202/README.md",
     "docs/nana_next_experience/evidence/migration-source-and-private-learning-20261202/README.md",
     "docs/nana_next_experience/evidence/readonly-cold-note-projection-20261202/README.md",
     "docs/nana_next_experience/evidence/quarantined-cold-note-locators-20261202/README.md",
     "docs/nana_next_experience/evidence/portable-cold-recovery-20261202/README.md",
     "docs/nana_next_experience/evidence/cold-survivor-recovery-20261202/README.md",
-    "docs/nana_next_experience/evidence/cold-body-rehydration-20261202/README.md",
-    "docs/nana_next_experience/evidence/portable-prepublication-20261202/README.md"
+    "docs/nana_next_experience/evidence/cold-body-rehydration-20261202/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision423 验证证据指纹锚：`9f874094b8c12b3bc0c03f61f49919bd270b5d62086ae3f754ec18f87ccd1506`。
 
 A revision422 验证证据指纹锚：`f47623c305cb927573fd55b72ab625bf76f4d3f6a038a15d33b3058aaaea9a70`。
 
