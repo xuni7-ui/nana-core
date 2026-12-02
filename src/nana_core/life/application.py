@@ -14,7 +14,7 @@ from ..continuity.memory import MemoryService
 from ..continuity.project_work.service import ProjectWork,learning_spec,capture
 from ..continuity.project_work.port import read_material
 from ..continuity.subject import SubjectInput
-from ..continuity.subject.context_fit import InteractionSignal,observing_group_turn
+from ..continuity.subject.context_fit import InteractionSignal
 from ..continuity.dialogue_shadow.bridge import LiteralSpanInterpreter
 from ..continuity.context import ContextPolicy
 from ..continuity.records import RecordService
@@ -25,6 +25,18 @@ from ..presence.contracts import RuntimeConfig,LivingRuntimeConfig,RuntimeEvent,
 from ..presence.projections import runtime_projection
 from .config import home_path,load_config
 from .dialogue_contracts import DialogueContext,CommunicationPurpose,DialogueRecipient
+
+_BOUNDARY_SIGNALS = {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}
+_GROUP_ACKNOWLEDGEMENTS = {'好','好的','收到','明白','明白了','了解','了解了','ok','okay','got it','noted','ack'}
+_QUIET_BEHAVIORS = {'STAY_SILENT','REST','WATCH','DO_NOTHING','DEFER','WITHDRAW','IGNORE'}
+
+
+def _plain_group_acknowledgement(message, text):
+    # Restrict the local path to whole, plain, unaddressed acknowledgements.
+    # Quotes, mentions, rich segments and substantive messages remain open to C.
+    return bool(message and message.plain_text_only and not (message.has_quote or message.mentioned_refs
+        or message.mentions_self or message.mentions_everyone)
+        and text.strip().rstrip('.。').strip().casefold() in _GROUP_ACKNOWLEDGEMENTS)
 
 
 def runtime_config(config):
@@ -351,10 +363,14 @@ class LifeApplication:
         proposal=None;recall_query_terms=();saved_note_selection=None
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         literal=LiteralSpanInterpreter().interpret(text);kind=literal.kind if literal.basis=='LITERAL_SPAN' else 'UNCLEAR';basis='EXPLICIT' if literal.basis=='LITERAL_SPAN' else 'INTERPRETED';rid=None;provider_state='LIVE_PROVIDER_NOT_RUN'
+        explicit_boundary=kind in _BOUNDARY_SIGNALS and basis=='EXPLICIT'
         try:
             from ..continuity.subject.context_fit import depth_boundary
             closed,_,_=depth_boundary(r.store,'project-user','project-work',topic,r.config.privacy_classes,surface=surface)
-            if closed or kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:raise CoreError('TOPIC_BOUNDARY_NO_MODEL_CALL')
+            if closed or explicit_boundary:raise CoreError('TOPIC_BOUNDARY_NO_MODEL_CALL')
+            if kind=='UNCLEAR' and _plain_group_acknowledgement(_group_message,text):
+                kind='CHAT'
+                raise CoreError('LOCAL_GROUP_ACKNOWLEDGEMENT')
             session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
@@ -409,7 +425,8 @@ class LifeApplication:
         outcome=r.step();queue=r.store.one('runtime_queue',qid)
         if not outcome or not outcome.get('cycle') or queue['state']!='DONE':raise CoreError('LOCAL_INTERACTION_PENDING')
         cycle=outcome['cycle'];draft=None;render_state='NOT_RUN';render_rid=None;wording_generated=False
-        observed_only=observing_group_turn(cycle.context_fit,surface) and cycle.intention.kind=='NO_ACTION'
+        observed_only=(cycle.intention.kind=='NO_ACTION' and cycle.intention.behavior in _QUIET_BEHAVIORS
+            and not explicit_boundary)
         if observed_only:
             render_state='C_CHOSE_SILENCE'
         def deferred_result():
@@ -463,7 +480,7 @@ class LifeApplication:
             # Do not falsely report that no model is configured or pretend this is generated speech.
             from .presentation import provider_notice
             draft=provider_notice(render_state if render_state!='NOT_RUN' else provider_state)
-        if rest and render_state!='UNVERIFIED_MODEL_WORDING':
+        if rest and not observed_only and render_state!='UNVERIFIED_MODEL_WORDING':
             draft='好，先休息吧。想聊时再来。' if rest=='DECLINE_DELIVERY' else '欢迎回来。'
             render_state='LOCAL_DELIVERY_BOUNDARY_ACKNOWLEDGEMENT'
         if cycle.intention_id and reply_target is None:

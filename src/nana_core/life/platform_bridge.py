@@ -513,6 +513,7 @@ class QQIngress:
             mentioned_refs=tuple(dict.fromkeys(alias("actor", target) for target in mentions if target != "all"))[:8],
             mentions_self=self.transport.account_id in mentions, mentions_everyone="all" in mentions,
             has_quote=bool(quotes), quote_candidate_ref=quote_ref,
+            plain_text_only=isinstance(segments, str) or all(part.get("type") == "text" for part in segments),
         )
 
     def receive(self, message_id, *, reply_target=None):

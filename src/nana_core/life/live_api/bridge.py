@@ -31,6 +31,16 @@ PAGE_SECTIONS = {
 }
 
 
+def _verified_silence(row):
+    return (row.get('state')=='CORE_INPUT_REVIEWED_NO_REPLY'
+        and row.get('render_state')=='C_CHOSE_SILENCE' and row.get('intention')=='NO_ACTION'
+        and 'text' in row and row['text'] is None and row.get('exchange_record_id') is None
+        and row.get('reply_response_id') is None and row.get('respond_to_memory_ids')==[]
+        and type(row.get('raw_body_persisted')) is bool
+        and type(row.get('message_memory_id')) is str
+        and re.fullmatch(r'[A-Za-z0-9._:-]{1,128}',row['message_memory_id']) is not None)
+
+
 class GatewayService:
     def __init__(
         self,
@@ -772,7 +782,8 @@ class GatewayService:
             allowed={'state','text','provider_state','render_state','mode','judgment','intention','message_memory_id',
                 'exchange_record_id','raw_body_persisted','route','respond_to_memory_ids'}
             for message,row in zip(body.messages,rows):
-                if row.get('state') not in {'SHADOW_REPLY_CANDIDATE','SHADOW_INPUT_REVIEWED_NO_REPLY','ALREADY_REVIEWED_NO_REPLAY','ALREADY_REVIEWED_SOURCE_RETIRED'}:
+                if (row.get('state') not in {'SHADOW_REPLY_CANDIDATE','SHADOW_INPUT_REVIEWED_NO_REPLY','ALREADY_REVIEWED_NO_REPLAY','ALREADY_REVIEWED_SOURCE_RETIRED'}
+                        and not _verified_silence(row)):
                     raise ApiError('CORE_SEQUENCE_UNVERIFIED',503)
                 safe.append({**{k:v for k,v in row.items() if k in allowed},
                     'client_message_id':message.client_message_id,'external_delivery':False})
@@ -852,6 +863,9 @@ class GatewayService:
             if result.get("ok") is not True:
                 raise ApiError("CORE_INPUT_REJECTED", 409)
             row = result["result"]
+            silence = _verified_silence(row)
+            if row.get('state')=='CORE_INPUT_REVIEWED_NO_REPLY' and not silence:
+                raise ApiError('CORE_REPLY_UNVERIFIED',503)
             safe = {
                 k: row[k]
                 for k in (
@@ -871,6 +885,10 @@ class GatewayService:
                 )
                 if k in row
             }
+            # Older clients read absence as no reply binding. An empty list on
+            # an individual receipt signaled malformed coalesced speech.
+            if silence:
+                safe.pop('respond_to_memory_ids')
             safe.update(external_delivery=False, completion_kind="SUBJECT_REVIEW_NOT_SOCIAL_DELIVERY")
             return safe
 
@@ -912,7 +930,7 @@ class GatewayService:
                 raise ApiError(state if isinstance(state, str) else "PROVIDER_READINESS_UNAVAILABLE", 409)
 
         def verified_review(row):
-            if row.get('state') in {'SHADOW_REPLY_CANDIDATE','ALREADY_REVIEWED_NO_REPLAY','ALREADY_REVIEWED_SOURCE_RETIRED'}:
+            if row.get('state') in {'SHADOW_REPLY_CANDIDATE','CORE_INPUT_REVIEWED_NO_REPLY','ALREADY_REVIEWED_NO_REPLAY','ALREADY_REVIEWED_SOURCE_RETIRED'}:
                 return True
             return (row.get('state')=='SHADOW_INPUT_REVIEWED_NO_REPLY'
                 and row.get('render_state')=='DEFERRED_TO_CONTINUATION' and 'text' in row and row['text'] is None
