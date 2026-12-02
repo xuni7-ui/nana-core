@@ -16,9 +16,9 @@ import stat
 
 from ..actions import OperatorAuthority
 from ..contracts import CoreError
-from ..storage import digest
+from ..storage import canonical, digest
 from .privacy import _atomic, _json_object, _load
-from .store import ContinuityStore, REBUILDABLE_LOOKUP_INDEXES
+from .store import COLD_BODY_PREFIX, ContinuityStore, REBUILDABLE_LOOKUP_INDEXES
 
 
 def _signature(path):
@@ -116,6 +116,63 @@ def _has_registered_withdrawal_suffix(db, cutoff, intents):
             return False
         present = True
     return present
+
+
+def read_located_body(store, artifact_id, locator):
+    quarantine = store.one('core_meta', 'recovery_quarantine')
+    if not quarantine or quarantine['value_json'] != 'true':
+        raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+    expected = store.db.execute(
+        'SELECT sha256,completeness,created_event_id FROM artifacts WHERE artifact_id=?', (artifact_id,)
+    ).fetchone()
+    if not expected or expected['completeness'] != 'COMPLETE':
+        raise CoreError('COLD_HISTORY_INTEGRITY')
+    try:
+        name = json.loads(locator)
+    except (ValueError, TypeError):
+        raise CoreError('COLD_HISTORY_INTEGRITY') from None
+    if not isinstance(name, str):
+        raise CoreError('COLD_HISTORY_INTEGRITY')
+    path = Path(name)
+    journal = store.privacy.read()
+    if (not path.is_absolute() or path.resolve() != path or name not in journal['backups']
+            or store.privacy.applied != digest(journal['intents'])):
+        raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE')
+    try:
+        before = _signature(path)
+        if path.samefile(store.path):
+            raise CoreError('COLD_HISTORY_INTEGRITY')
+        lock_fd = os.open(str(path) + '.lock', os.O_RDWR | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            if (_load(Path(str(path) + '.privacy.json')) != {'anchor_path': str(store.privacy.path.resolve())}
+                    or _signature(path) != before):
+                raise CoreError('COLD_HISTORY_INTEGRITY')
+            _require_checkpointed(path)
+            db = sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)
+            try:
+                identity = db.execute('SELECT identity_id FROM identities').fetchone()
+                quarantine = db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
+                row = db.execute(
+                    'SELECT sha256,completeness,created_event_id,payload FROM artifacts WHERE artifact_id=?',
+                    (artifact_id,),
+                ).fetchone()
+                if (identity != (journal['identity_id'],) or quarantine != ('true',)
+                        or not row or row[:3] != tuple(expected)
+                        or not isinstance(row[3], bytes) or digest(row[3]) != expected['sha256']):
+                    raise CoreError('COLD_HISTORY_INTEGRITY')
+            finally:
+                db.close()
+            _require_checkpointed(path)
+            current = store.privacy.read()
+            if (_signature(path) != before or name not in current['backups']
+                    or digest(current['intents']) != store.privacy.applied):
+                raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE')
+            return row[3]
+        finally:
+            os.close(lock_fd)
+    except (OSError, sqlite3.Error):
+        raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE') from None
 
 
 class ColdHistoryService:
@@ -244,6 +301,15 @@ class ColdHistoryService:
 
     def rehydrate(self, archive, target, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
         """Restore exact missing bodies into an already managed quarantine copy."""
+        return self._change_review_bodies(archive, target, memory_ids, scopes, privacy_classes, entity_ids,
+                                          authority=authority, detach=False)
+
+    def detach_review_bodies(self, archive, target, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
+        """Qualify detached note bodies on a managed, non-runnable review copy."""
+        return self._change_review_bodies(archive, target, memory_ids, scopes, privacy_classes, entity_ids,
+                                          authority=authority, detach=True)
+
+    def _change_review_bodies(self, archive, target, memory_ids, scopes, privacy_classes, entity_ids, *, authority, detach):
         if authority is not self.authority:
             raise CoreError('UNAUTHENTICATED_OPERATOR')
         guard = self._owner()
@@ -275,7 +341,7 @@ class ColdHistoryService:
             try:
                 count = 0
                 for row in verified:
-                    count += self._rehydrate_body(target, row)
+                    count += self._change_review_body(target, row, view.path, detach=detach)
                 if guard:
                     guard()
                 target.db.execute('COMMIT')
@@ -313,7 +379,7 @@ class ColdHistoryService:
             return self.rehydrate(archive, target, memory_ids, scopes=scopes, privacy_classes=privacy_classes,
                                   entity_ids=entity_ids, authority=authority)
 
-    def _rehydrate_body(self, target, verified):
+    def _change_review_body(self, target, verified, archive, *, detach):
         memory_id = verified['memory_id']
         current = self.store.one('memories', memory_id)
         copied = target.one('memories', memory_id)
@@ -332,11 +398,27 @@ class ColdHistoryService:
                                    (artifact_id,)).fetchone()
         if not header or (header['sha256'], header['completeness']) != (checksum, 'COMPLETE'):
             raise CoreError('COLD_HISTORY_INTEGRITY')
+        locator_key = COLD_BODY_PREFIX + artifact_id
+        if detach:
+            from .memory import is_user_note
+
+            if not is_user_note({**current, 'source_provenance': json.loads(evidence['provenance_json'])}):
+                raise CoreError('COLD_HISTORY_DETACH_NOTE_REQUIRED')
+            locator = canonical(str(archive.resolve()))
+            saved = target.one('core_meta', locator_key)
+            if header['payload'] is None and saved and saved['value_json'] == locator:
+                return 0
+            if header['payload'] != body or saved:
+                raise CoreError('COLD_HISTORY_INTEGRITY')
+            target.db.execute('INSERT INTO core_meta(key,value_json) VALUES(?,?)', (locator_key, locator))
+            target.db.execute('UPDATE artifacts SET payload=NULL WHERE artifact_id=?', (artifact_id,))
+            return 1
         if header['payload'] is not None:
             if header['payload'] != body:
                 raise CoreError('COLD_HISTORY_INTEGRITY')
             return 0
         target.db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (body, artifact_id))
+        target.db.execute('DELETE FROM core_meta WHERE key=?', (locator_key,))
         return 1
 
 

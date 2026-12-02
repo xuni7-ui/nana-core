@@ -17,6 +17,7 @@ from uuid import UUID
 
 from ..contracts import CoreError
 from ..storage import canonical, digest, uid
+from .store import COLD_BODY_PREFIX
 
 
 def _atomic(path, data):
@@ -388,6 +389,7 @@ class PrivacyJournal:
                     "UPDATE artifacts SET payload=NULL,sha256='',completeness='UNAVAILABLE' WHERE artifact_id=?",
                     (artifact,),
                 )
+                db.execute('DELETE FROM core_meta WHERE key=?', (COLD_BODY_PREFIX + artifact,))
             if changes:
                 now = self.store.clock.utc_now_us()
                 db.execute(
