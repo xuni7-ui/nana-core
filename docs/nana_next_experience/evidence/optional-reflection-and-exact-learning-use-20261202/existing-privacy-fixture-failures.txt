@@ -1,0 +1,5 @@
+Candidate combined command: 11 failed, 70 passed.
+Previous checksum-verified Core c5645873, whose source tree matches revision429:
+test_private_learning_selection: 8 failed, 16 passed
+test_deliberated_direction: 3 failed, 54 passed
+These fixtures expect a PERSONAL lesson to change a PROJECT plan. Both sources keep the original PROJECT method. Old combined reproduction hit the memory limit; it completed when split by file.

@@ -1,0 +1,71 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+_ test_verified_failure_preserves_reflection_or_exact_learning_choice[REFLECT] _
+tests/open_autonomy/test_learning.py:243: in test_verified_failure_preserves_reflection_or_exact_learning_choice
+    cycle = r.subject.cognize(event, model=Review(), authority=r.authority, policy=policy)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/bslot.GizIuY/core/src/nana_core/continuity/subject/loop.py:814: in cognize
+    result = DeliberationSession(assembler).run(model, context, request, policy)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/bslot.GizIuY/core/src/nana_core/continuity/cognition.py:160: in run
+    raw = model.propose(envelope)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+tests/open_autonomy/test_learning.py:234: in propose
+    assert set(programs) == {first.learning_key, selected.learning_key}
+E   AssertionError: assert set() == {'learn.numbe...ceipt-totals'}
+E
+E     Extra items in the right set:
+E     'learn.receipt-totals'
+E     'learn.numbers'
+E     Use -v to get more diff
+__ test_verified_failure_preserves_reflection_or_exact_learning_choice[REST] ___
+tests/open_autonomy/test_learning.py:243: in test_verified_failure_preserves_reflection_or_exact_learning_choice
+    cycle = r.subject.cognize(event, model=Review(), authority=r.authority, policy=policy)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/bslot.GizIuY/core/src/nana_core/continuity/subject/loop.py:814: in cognize
+    result = DeliberationSession(assembler).run(model, context, request, policy)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/bslot.GizIuY/core/src/nana_core/continuity/cognition.py:160: in run
+    raw = model.propose(envelope)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+tests/open_autonomy/test_learning.py:234: in propose
+    assert set(programs) == {first.learning_key, selected.learning_key}
+E   AssertionError: assert set() == {'learn.numbe...ceipt-totals'}
+E
+E     Extra items in the right set:
+E     'learn.receipt-totals'
+E     'learn.numbers'
+E     Use -v to get more diff
+__ test_verified_failure_preserves_reflection_or_exact_learning_choice[LEARN] __
+tests/open_autonomy/test_learning.py:243: in test_verified_failure_preserves_reflection_or_exact_learning_choice
+    cycle = r.subject.cognize(event, model=Review(), authority=r.authority, policy=policy)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/bslot.GizIuY/core/src/nana_core/continuity/subject/loop.py:814: in cognize
+    result = DeliberationSession(assembler).run(model, context, request, policy)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/bslot.GizIuY/core/src/nana_core/continuity/cognition.py:160: in run
+    raw = model.propose(envelope)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+tests/open_autonomy/test_learning.py:234: in propose
+    assert set(programs) == {first.learning_key, selected.learning_key}
+E   AssertionError: assert set() == {'learn.numbe...ceipt-totals'}
+E
+E     Extra items in the right set:
+E     'learn.receipt-totals'
+E     'learn.numbers'
+E     Use -v to get more diff
+_ test_verified_failure_preserves_reflection_or_exact_learning_choice[UNBOUND] _
+tests/open_autonomy/test_learning.py:248: in test_verified_failure_preserves_reflection_or_exact_learning_choice
+    assert len(jobs) == int(choice == 'LEARN')
+E   AssertionError: assert 1 == 0
+E    +  where 1 = len([{'job_id': 'd63ccd9f-0463-45ab-be68-9e73b2bce3af', 'occurrence_key': 'learning:2c087339c5f57a407822375e6fe7ea7d559046362e86653faf642724b54d2ae4', 'due_at_us': 1791590404000000, 'state': 'DONE', ...}])
+E    +  and   0 = int('UNBOUND' == 'LEARN'
+E
+E       - LEARN
+E       + UNBOUND)
+=========================== short test summary info ============================
+FAILED tests/open_autonomy/test_learning.py::test_verified_failure_preserves_reflection_or_exact_learning_choice[REFLECT]
+FAILED tests/open_autonomy/test_learning.py::test_verified_failure_preserves_reflection_or_exact_learning_choice[REST]
+FAILED tests/open_autonomy/test_learning.py::test_verified_failure_preserves_reflection_or_exact_learning_choice[LEARN]
+FAILED tests/open_autonomy/test_learning.py::test_verified_failure_preserves_reflection_or_exact_learning_choice[UNBOUND]
+4 failed, 10 deselected in 1.12s

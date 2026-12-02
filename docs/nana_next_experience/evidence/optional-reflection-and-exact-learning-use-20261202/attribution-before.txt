@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_later_project_use_does_not_qualify_a_different_private_lesson_with_the_same_method _
+tests/independent_life/test_runtime.py:79: in test_later_project_use_does_not_qualify_a_different_private_lesson_with_the_same_method
+    assert app.work.assess_later_use() is None
+E   AssertionError: assert {'later_use_assessment_id': '1888c966-986d-4387-970f-f5f9805de9e7', 'source_memory_id': 'ba57d8fe-6719-45c0-b8cd-2aa116fb8bf2'} is None
+E    +  where {'later_use_assessment_id': '1888c966-986d-4387-970f-f5f9805de9e7', 'source_memory_id': 'ba57d8fe-6719-45c0-b8cd-2aa116fb8bf2'} = assess_later_use()
+E    +    where assess_later_use = <nana_core.continuity.project_work.service.ProjectWork object at 0x7f8eb7224410>.assess_later_use
+E    +      where <nana_core.continuity.project_work.service.ProjectWork object at 0x7f8eb7224410> = <nana_core.life.application.LifeApplication object at 0x7f8eb717eae0>.work
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_runtime.py::test_later_project_use_does_not_qualify_a_different_private_lesson_with_the_same_method
+1 failed, 4 deselected in 1.85s
