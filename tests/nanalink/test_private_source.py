@@ -56,8 +56,8 @@ def test_forged_private_source_cannot_bypass_authority(tmp_path):
 
 
 def test_owned_http_pump_budget_dedupe_and_no_social_send(tmp_path):
-    from tests.living_release_v4.test_bilibili_runtime import equipped
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.test_bilibili_runtime import equipped
+    from tests.platform_and_release.bilibili_loopback import counterpart
     from tests.nanalink.test_bilibili_notifications import notification_front
     from nana_core.nanalink.private_source import poll_dynamics
     home=tmp_path/'home';initialize(home);cfg=load_config(home);clock=VirtualClock(now_us=1_791_590_699_000_000)
@@ -119,7 +119,7 @@ def test_revoked_retention_withdraws_original_memory_after_restart(tmp_path):
 def test_private_platform_source_recalled_in_qq_and_phone_and_withdrawn(tmp_path):
     from tests.nanalink.test_onebot_network import network
     from tests.independent_life.test_dialogue import relay
-    from tests.living_release_v4.test_platform_runtime import equip
+    from tests.platform_and_release.test_platform_runtime import equip
     from nana_core.life.platform_runtime import QQChannelBinding, SecretReference
     import time
     home=tmp_path/'home';initialize(home);cfg=load_config(home);clock=VirtualClock(now_us=time.time_ns()//1000)
@@ -154,7 +154,7 @@ def test_private_platform_source_recalled_in_qq_and_phone_and_withdrawn(tmp_path
         from nana_core.life.live_api.auth import AuthService
         from nana_core.life.live_api.bridge import GatewayService
         from nana_core.life.live_api.server import ApiServer
-        from tests.first_life_android_v2.test_http_integration import http,login,base,ORIGIN,PW
+        from tests.nana_space.test_http_integration import http,login,base,ORIGIN,PW
         _,lineage,_=existing_identity(home)
         binding=Binding(subject_id=identity,lineage_binding=lineage,privacy=('PUBLIC','PROJECT','PERSONAL'))
         epoch=app.runtime.lease.epoch
@@ -217,7 +217,7 @@ def test_config_revocation_closes_source_before_next_original_memory_read(tmp_pa
 def test_dynamic_read_rejects_account_credential_rotation_before_network():
     from nana_core.life.bilibili_account import BilibiliAccountPolicy, BilibiliAccountTransport
     from nana_core.life.secret_binding import MemorySecretResolver
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.bilibili_loopback import counterpart
     from tests.nanalink.test_bilibili_notifications import notification_front
     secrets = MemorySecretResolver()
     secrets.bind('test.cookie', 'FIXTURE_COOKIE_ACCOUNT_42')
@@ -239,8 +239,8 @@ def test_dynamic_read_rejects_account_credential_rotation_before_network():
 
 
 def test_dynamic_pump_does_not_attribute_rotated_account_or_retry(tmp_path):
-    from tests.living_release_v4.test_bilibili_runtime import equipped
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.test_bilibili_runtime import equipped
+    from tests.platform_and_release.bilibili_loopback import counterpart
     from tests.nanalink.test_bilibili_notifications import notification_front
     from nana_core.nanalink.private_source import poll_dynamics
     home = tmp_path / 'home'; initialize(home); cfg = load_config(home); clock = VirtualClock(now_us=1_791_590_699_000_000)
@@ -274,7 +274,7 @@ def test_dynamic_pump_does_not_attribute_rotated_account_or_retry(tmp_path):
 
 @pytest.mark.parametrize('phase',['account','dynamic'])
 def test_dynamic_poll_stops_if_private_access_is_revoked_during_read(tmp_path,phase):
-    from tests.living_release_v4.test_bilibili_runtime import equipped
+    from tests.platform_and_release.test_bilibili_runtime import equipped
     from nana_core.nanalink.private_source import poll_dynamics
     home=tmp_path/'home';initialize(home);cfg=load_config(home);clock=VirtualClock()
     binding=SurfaceBinding(binding_id='bili.private',platform='bilibili.account',adapter='bilibili.account',
@@ -312,7 +312,7 @@ def test_dynamic_poll_stops_if_private_access_is_revoked_during_read(tmp_path,ph
 def test_private_notification_pages_reject_changed_account_between_pages():
     from nana_core.life.bilibili_account import BilibiliAccountPolicy, BilibiliAccountTransport
     from nana_core.life.secret_binding import MemorySecretResolver
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.bilibili_loopback import counterpart
     from tests.nanalink.test_bilibili_notifications import notification_front
     secrets = MemorySecretResolver(); secrets.bind('test.cookie', 'FIXTURE_COOKIE_ACCOUNT_42')
     with counterpart() as (upstream, _), notification_front(upstream.endpoint) as (url, front):
@@ -330,7 +330,7 @@ def test_private_notification_pages_reject_changed_account_between_pages():
 def test_private_dm_read_rejects_rotated_account_credential_before_network():
     from nana_core.life.bilibili_account import BilibiliAccountPolicy, BilibiliAccountTransport
     from nana_core.life.secret_binding import MemorySecretResolver
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.bilibili_loopback import counterpart
     secrets = MemorySecretResolver(); secrets.bind('test.cookie', 'FIXTURE_COOKIE_ACCOUNT_42')
     with counterpart() as (upstream, state):
         transport = BilibiliAccountTransport(secrets, cookie_ref='test.cookie', csrf_ref='test.csrf',
@@ -350,7 +350,7 @@ def test_private_dm_read_rejects_rotated_account_credential_before_network():
 def test_synthetic_bilibili_account_requires_actual_loopback_transport(tmp_path):
     from nana_core.life.bilibili_account import BilibiliAccountPolicy, BilibiliAccountTransport
     from nana_core.life.secret_binding import MemorySecretResolver
-    from tests.living_release_v4.test_bilibili_runtime import equipped
+    from tests.platform_and_release.test_bilibili_runtime import equipped
     secrets = MemorySecretResolver()
     with pytest.raises(CoreError, match='BILIBILI_LOOPBACK_ORIGIN_REQUIRED'):
         BilibiliAccountTransport(secrets, cookie_ref='test.cookie', csrf_ref='test.csrf',

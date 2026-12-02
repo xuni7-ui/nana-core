@@ -1,4 +1,0 @@
-...S10 transfer comparison: policy=PROPOSER_ONLY, first=BLOCKED, other_practice=CASEFOLD, matching_practice=NFKC_CASEFOLD, redirected=DONE, withdrawn=BLOCKED, proposer_calls=0, real_model_calls=0
-.S10 transfer comparison: policy=PRACTICE_COMPARE, first=BLOCKED, other_practice=CASEFOLD, matching_practice=NFKC_CASEFOLD, redirected=DONE, withdrawn=BLOCKED, proposer_calls=0, real_model_calls=0
-.
-5 passed, 26 deselected in 1.16s

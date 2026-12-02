@@ -15,26 +15,30 @@ on:
       - tools/nana_quality/source_index.py
       - tests/first_life_integration/conftest.py
       - .source-checkout
-      - docs/guides/**
-      - docs/README.md
-      - docs/nanalink/adapter-development.md
-      - docs/nana_next_experience/REPOSITORY_REFOUNDATION.md
+      - docs/**
+      - plugins/**
+      - src/bili_agent/**
+      - src/c5v/**
+      - src/plugins/**
+      - bridge/**
+      - materials/**
+      - patches/**
       - apps/nana-space/README.md
       - CONTRIBUTING.md
       - SECURITY.md
       - CHANGELOG.md
       - AGENTS.md
       - README.md
-      - docs/nana_next_experience/GOVERNANCE_SOURCE_MAP.md
+      - docs/architecture/source-map.md
       - tools/nana_next_experience/check_governance_links.py
       - tools/nana_portable_cloud/build.py
       - packaging/portable/runtime-files.txt
       - tests/engineering_quality/test_boundary.py
       - tests/engineering_quality/test_portable_missing_import.py
       - tools/nana_next_experience/verify_delivery.py
-      - tools/nana_first_life_android_v2/installed_gateway_probe.py
+      - tools/nana_space/installed_gateway_probe.py
       - tools/nana_next_experience/qualification/verify-dev.py
-      - tests/first_life_android_v2/test_delivery_consistency.py
+      - tests/nana_space/test_delivery_consistency.py
       - requirements-core-dev.lock
 
 permissions:
@@ -53,7 +57,9 @@ jobs:
       - name: Check changed Python and source asset boundaries
         run: |
           git diff --no-renames --exit-code --name-only --diff-filter=ACMR HEAD^1 HEAD -- \
-            artifacts/ CLOUD_DEPLOY_HANDOFF/ NANA_CORE_LIVING_V4_RELEASE/
+            artifacts/ CLOUD_DEPLOY_HANDOFF/ NANA_CORE_LIVING_V4_RELEASE/ \
+            src/bili_agent/ src/c5v/ src/plugins/ bridge/ materials/ patches/ \
+            docs/nana_next_experience/evidence/ docs/oss_architecture_harvest_01/
           python3 -m venv /tmp/nana-governance-tests
           ruff_requirement=$(sed -n '/^ruff==/p' requirements-quality.lock)
           pytest_requirement=$(sed -n '/^pytest==/p' requirements-core-dev.lock)
@@ -65,7 +71,7 @@ jobs:
       - name: Check source navigation
         run: python3 tools/nana_next_experience/check_governance_links.py
       - name: Check standalone qualification script parity
-        run: cmp tools/nana_first_life_android_v2/installed_gateway_probe.py tools/nana_next_experience/qualification/verify-dev.py
+        run: cmp tools/nana_space/installed_gateway_probe.py tools/nana_next_experience/qualification/verify-dev.py
       - name: Check portable import boundary
         run: |
           export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.
@@ -73,4 +79,4 @@ jobs:
           /tmp/nana-governance-tests/bin/python -m pytest -q tests/engineering_quality/test_boundary.py::test_reviewed_manifest_closes_imports_and_keeps_dynamic_assets
       - name: Check delivery component consistency
         run: |
-          PYTHONDONTWRITEBYTECODE=1 /tmp/nana-governance-tests/bin/python -m pytest -q tests/first_life_android_v2/test_delivery_consistency.py
+          PYTHONDONTWRITEBYTECODE=1 /tmp/nana-governance-tests/bin/python -m pytest -q tests/nana_space/test_delivery_consistency.py

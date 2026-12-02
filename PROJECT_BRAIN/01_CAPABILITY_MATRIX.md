@@ -8,7 +8,7 @@
 
 ## 1. 口径与审计边界
 
-[历史edda审计范围；本轮实施范围见CLOSURE] 初次af52371已冻结框架与63条criteria；本次快进继承并独立复核，不另立矩阵、不更改criteria分母。逐条结果可见[机器可读核账记录](../docs/nana_master_framework_foundation_audit_v1_evidence/audit.json)。初审未运行应用测试；独立复核实际执行21项当前tracked、18项历史测试快照对当前Core、6项边界测试及offline probe，并只读staging进度。不调用模型、不读取私人历史、不改运行配置或生产。
+[历史edda审计范围；本轮实施范围见CLOSURE] 初次af52371已冻结框架与63条criteria；本次快进继承并独立复核，不另立矩阵、不更改criteria分母。逐条结果可见[机器可读核账记录](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_master_framework_foundation_audit_v1_evidence/audit.json)。初审未运行应用测试；独立复核实际执行21项当前tracked、18项历史测试快照对当前Core、6项边界测试及offline probe，并只读staging进度。不调用模型、不读取私人历史、不改运行配置或生产。
 
 [历史实测证据复用] 既有真实进程/受控OS效果与虚拟/fixture资格按原范围保留；最近全仓记录为1300 passed /12 skipped，见REGRESSION。此数字不是本轮运行，不把E12或opt-in screen跳过项写成新通过。
 
@@ -331,7 +331,7 @@
 ### PORT
 
 - [tests/portable_subject/test_package.py](../tests/portable_subject/test_package.py)
-- [docs/nana_cloud_daily_life_shared_presence_v1_evidence/portability.json](../docs/nana_cloud_daily_life_shared_presence_v1_evidence/portability.json)
+- [docs/nana_cloud_daily_life_shared_presence_v1_evidence/portability.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_daily_life_shared_presence_v1_evidence/portability.json)
 
 ### MEM
 
@@ -355,13 +355,13 @@
 
 - [tests/affective_autonomy/test_dispositions.py](../tests/affective_autonomy/test_dispositions.py)
 - [tests/affective_autonomy/test_experience.py](../tests/affective_autonomy/test_experience.py)
-- [docs/nana_affective_autonomy_v1_evidence/scenario_matrix.json](../docs/nana_affective_autonomy_v1_evidence/scenario_matrix.json)
+- [docs/nana_affective_autonomy_v1_evidence/scenario_matrix.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_affective_autonomy_v1_evidence/scenario_matrix.json)
 
 ### OLDREL
 
-- [docs/nana_relational_autonomy_v1_evidence/social_appetite_ablation.json](../docs/nana_relational_autonomy_v1_evidence/social_appetite_ablation.json)
-- [docs/nana_relational_autonomy_v1_evidence/recovery_matrix.json](../docs/nana_relational_autonomy_v1_evidence/recovery_matrix.json)
-- [docs/nana_relational_autonomy_v1_evidence/targeted_tests.xml](../docs/nana_relational_autonomy_v1_evidence/targeted_tests.xml)
+- [docs/nana_relational_autonomy_v1_evidence/social_appetite_ablation.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_relational_autonomy_v1_evidence/social_appetite_ablation.json)
+- [docs/nana_relational_autonomy_v1_evidence/recovery_matrix.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_relational_autonomy_v1_evidence/recovery_matrix.json)
+- [docs/nana_relational_autonomy_v1_evidence/targeted_tests.xml](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_relational_autonomy_v1_evidence/targeted_tests.xml)
 
 ### LIFE
 
@@ -378,32 +378,32 @@
 
 ### CDL
 
-- [docs/nana_cloud_daily_life_shared_presence_v1_evidence/qualification.json](../docs/nana_cloud_daily_life_shared_presence_v1_evidence/qualification.json)
-- [docs/nana_cloud_daily_life_shared_presence_v1_evidence/portability.json](../docs/nana_cloud_daily_life_shared_presence_v1_evidence/portability.json)
+- [docs/nana_cloud_daily_life_shared_presence_v1_evidence/qualification.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_daily_life_shared_presence_v1_evidence/qualification.json)
+- [docs/nana_cloud_daily_life_shared_presence_v1_evidence/portability.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_daily_life_shared_presence_v1_evidence/portability.json)
 
 ### 24H
 
-- [docs/nana_cloud_first_life_launch_v1_evidence/context_repair_staging_observation.json](../docs/nana_cloud_first_life_launch_v1_evidence/context_repair_staging_observation.json)
+- [docs/nana_cloud_first_life_launch_v1_evidence/context_repair_staging_observation.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_first_life_launch_v1_evidence/context_repair_staging_observation.json)
 
 ### WORLD
 
 - [src/nana_core/continuity/world_loop/world.py](../src/nana_core/continuity/world_loop/world.py)
 - [tests/world_loop/test_foundation.py](../tests/world_loop/test_foundation.py)
-- [docs/nana_real_cognition_world_loop_v1_evidence/qualification.json](../docs/nana_real_cognition_world_loop_v1_evidence/qualification.json)
+- [docs/nana_real_cognition_world_loop_v1_evidence/qualification.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_real_cognition_world_loop_v1_evidence/qualification.json)
 
 ### SCREEN
 
-- [docs/nana_h2_live_real_screen_v1_evidence/qualification.json](../docs/nana_h2_live_real_screen_v1_evidence/qualification.json)
+- [docs/nana_h2_live_real_screen_v1_evidence/qualification.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_h2_live_real_screen_v1_evidence/qualification.json)
 
 ### PROVIDER
 
-- [docs/nana_provider_capability_routing_v1_evidence/qualification.json](../docs/nana_provider_capability_routing_v1_evidence/qualification.json)
-- [docs/nana_cloud_first_life_launch_v1_evidence/deepseek_functional_qualification.json](../docs/nana_cloud_first_life_launch_v1_evidence/deepseek_functional_qualification.json)
+- [docs/nana_provider_capability_routing_v1_evidence/qualification.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_provider_capability_routing_v1_evidence/qualification.json)
+- [docs/nana_cloud_first_life_launch_v1_evidence/deepseek_functional_qualification.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_first_life_launch_v1_evidence/deepseek_functional_qualification.json)
 
 ### CONTEXT
 
 - [src/nana_core/continuity/current_state.py](../src/nana_core/continuity/current_state.py)
-- [docs/nana_cloud_first_life_launch_v1_evidence/human_review_context_repair.json](../docs/nana_cloud_first_life_launch_v1_evidence/human_review_context_repair.json)
+- [docs/nana_cloud_first_life_launch_v1_evidence/human_review_context_repair.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_first_life_launch_v1_evidence/human_review_context_repair.json)
 
 ### PLAN
 
@@ -419,8 +419,8 @@
 
 ### RAE
 
-- [docs/nana_real_action_experience_evolution_v1_evidence/qualification.json](../docs/nana_real_action_experience_evolution_v1_evidence/qualification.json)
-- [docs/nana_real_action_experience_evolution_v1_evidence/self_extension.json](../docs/nana_real_action_experience_evolution_v1_evidence/self_extension.json)
+- [docs/nana_real_action_experience_evolution_v1_evidence/qualification.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_real_action_experience_evolution_v1_evidence/qualification.json)
+- [docs/nana_real_action_experience_evolution_v1_evidence/self_extension.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_real_action_experience_evolution_v1_evidence/self_extension.json)
 
 ### LEARN
 
@@ -432,17 +432,17 @@
 
 - [src/nana_core/continuity/open_agency/code_skills.py](../src/nana_core/continuity/open_agency/code_skills.py)
 - [tests/open_autonomy/test_code_skills.py](../tests/open_autonomy/test_code_skills.py)
-- [docs/nana_e1e6_open_autonomy_v1_evidence/qualification.json](../docs/nana_e1e6_open_autonomy_v1_evidence/qualification.json)
+- [docs/nana_e1e6_open_autonomy_v1_evidence/qualification.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_e1e6_open_autonomy_v1_evidence/qualification.json)
 
 ### SHARE
 
 - [src/nana_core/continuity/subject/growth_life.py](../src/nana_core/continuity/subject/growth_life.py)
 - [tests/controlled_hands/test_boundaries.py](../tests/controlled_hands/test_boundaries.py)
-- [docs/nana_vision_first_shared_growth_v2_evidence/life_causal_change.json](../docs/nana_vision_first_shared_growth_v2_evidence/life_causal_change.json)
+- [docs/nana_vision_first_shared_growth_v2_evidence/life_causal_change.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_vision_first_shared_growth_v2_evidence/life_causal_change.json)
 
 ### REGRESSION
 
-- [docs/nana_cloud_first_life_launch_v1_evidence/context_repair_test_summary.txt](../docs/nana_cloud_first_life_launch_v1_evidence/context_repair_test_summary.txt)
+- [docs/nana_cloud_first_life_launch_v1_evidence/context_repair_test_summary.txt](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_first_life_launch_v1_evidence/context_repair_test_summary.txt)
 
 ### MODEL_SWAP
 
@@ -470,17 +470,17 @@
 
 ### RECHECK
 
-- [docs/nana_master_framework_foundation_audit_v1_evidence/focused_tests.txt](../docs/nana_master_framework_foundation_audit_v1_evidence/focused_tests.txt)
-- [docs/nana_master_framework_foundation_audit_v1_evidence/relational_current_core_tests.txt](../docs/nana_master_framework_foundation_audit_v1_evidence/relational_current_core_tests.txt)
-- [docs/nana_master_framework_foundation_audit_v1_evidence/relational_snapshot.json](../docs/nana_master_framework_foundation_audit_v1_evidence/relational_snapshot.json)
+- [docs/nana_master_framework_foundation_audit_v1_evidence/focused_tests.txt](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_master_framework_foundation_audit_v1_evidence/focused_tests.txt)
+- [docs/nana_master_framework_foundation_audit_v1_evidence/relational_current_core_tests.txt](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_master_framework_foundation_audit_v1_evidence/relational_current_core_tests.txt)
+- [docs/nana_master_framework_foundation_audit_v1_evidence/relational_snapshot.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_master_framework_foundation_audit_v1_evidence/relational_snapshot.json)
 
 ### SCOPE_PROBE
 
 - [src/nana_core/continuity/subject/context_fit.py](../src/nana_core/continuity/subject/context_fit.py)
 - [src/nana_core/continuity/open_agency/learning.py](../src/nana_core/continuity/open_agency/learning.py)
 - [tools/nana_foundation_audit/probe_topic_scope.py](../tools/nana_foundation_audit/probe_topic_scope.py)
-- [docs/nana_master_framework_foundation_audit_v1_evidence/topic_scope_probe.json](../docs/nana_master_framework_foundation_audit_v1_evidence/topic_scope_probe.json)
-- [docs/nana_master_framework_foundation_audit_v1_evidence/context_boundary_tests.txt](../docs/nana_master_framework_foundation_audit_v1_evidence/context_boundary_tests.txt)
+- [docs/nana_master_framework_foundation_audit_v1_evidence/topic_scope_probe.json](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_master_framework_foundation_audit_v1_evidence/topic_scope_probe.json)
+- [docs/nana_master_framework_foundation_audit_v1_evidence/context_boundary_tests.txt](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_master_framework_foundation_audit_v1_evidence/context_boundary_tests.txt)
 
 ## 9. Foundation Closure V1（当前，固定criteria不变）
 
@@ -493,11 +493,11 @@
 
 ### CLOSURE
 
-- [实现与限制](../docs/nana_foundation_closure_v1_implementation.md)
-- [实际经历需要闭环](../docs/nana_foundation_closure_v1_evidence/experience_need.json)
-- [问题重构与无Grant对照](../docs/nana_foundation_closure_v1_evidence/problem_framing.json)
-- [当前语义组合，明确为合成](../docs/nana_foundation_closure_v1_evidence/semantic_chain_offline.json)
-- [原staging只读观察](../docs/nana_foundation_closure_v1_evidence/staging_observation.json)
+- [实现与限制](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_foundation_closure_v1_implementation.md)
+- [实际经历需要闭环](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_foundation_closure_v1_evidence/experience_need.json)
+- [问题重构与无Grant对照](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_foundation_closure_v1_evidence/problem_framing.json)
+- [当前语义组合，明确为合成](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_foundation_closure_v1_evidence/semantic_chain_offline.json)
+- [原staging只读观察](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_foundation_closure_v1_evidence/staging_observation.json)
 
 ## S5-C06 LIVE FOLLOWUP — current delta
 
@@ -505,7 +505,7 @@ One new explicitly authorized DeepSeek PROJECT call, HTTP200, same original iden
 
 ### S5_LIVE
 
-- [Live chain, source lifecycle and reopen metadata](../docs/nana_foundation_closure_v1_evidence/semantic_chain_live.json)
+- [Live chain, source lifecycle and reopen metadata](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_foundation_closure_v1_evidence/semantic_chain_live.json)
 - [One-dispatch qualification tool](../tools/nana_foundation_closure/live_once.py)
 - [Offline guard and integration tests](../tests/foundation_closure/test_live_once.py)
 
@@ -519,7 +519,7 @@ No Foundation definition, criterion ID, denominator or status is changed.
 S2/S3/S4/S5/S6/S7/S8/S9 + Shared Life/Surface/Governance gain an opt-in bounded
 attention queue, explicit owned source intake/research, sealed browser/form Hand,
 original C goal lifecycle review and original G practice-selection strategy.
-See [implementation](../docs/nana_open_life_expansion_v1_implementation.md).
+See [implementation](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_open_life_expansion_v1_implementation.md).
 Current evidence is owned/dev + synthetic semantic interpretation; final growth
 qualification is separate from Foundation and Human Review. S10 deep changes,
 real cloud/social/devices and human First-Life/Beta remain outside this evidence.
@@ -549,7 +549,7 @@ general world comprehension/meta-learning. Track A no longer waits for Track B.
 
 固定63条criteria、ID、定义和Foundation状态不变。S2–S9/三横轴增加五服务、结构化Browser、三源矛盾研究与9步多Hand项目、噪声G/I/技能退休、三surface与12实际进程切点、2000事件检索、官方B8迁移和更新便携包的受控证据。
 
-本轮整体PARTIAL_EXTERNAL_LIMIT：原b6450e1只有3939.795642475秒最后健康快照，环境boot更换/owner消失且无final；不宣称5h。当前a47b672全仓与安装结果见[status](../docs/nana_real_world_controlled_expansion_v1_status.md)及[机器资格](../docs/nana_real_world_controlled_expansion_v1_evidence/qualification.json)。这是Advanced资格差额，不推翻既有S4原24h Foundation资格，不把S10高级项变成First-Life前置。Human/First-Life/Beta未升级。
+本轮整体PARTIAL_EXTERNAL_LIMIT：原b6450e1只有3939.795642475秒最后健康快照，环境boot更换/owner消失且无final；不宣称5h。当前a47b672全仓与安装结果见[status](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_real_world_controlled_expansion_v1_status.md)及[机器资格](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_real_world_controlled_expansion_v1_evidence/qualification.json)。这是Advanced资格差额，不推翻既有S4原24h Foundation资格，不把S10高级项变成First-Life前置。Human/First-Life/Beta未升级。
 
 
 ## Precision V2 FINAL — scoped engineering qualification / 2026-10-24

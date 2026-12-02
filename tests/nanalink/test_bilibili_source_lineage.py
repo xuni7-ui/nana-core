@@ -9,8 +9,8 @@ from nana_core.continuity.world_loop.attention import ConcernService
 from nana_core.continuity.world_loop.cognition import CognitionSession
 from nana_core.continuity.world_loop.harness import provider_harness
 from nana_core.life.bilibili import BilibiliPublicTransport
-from tests.living_release_v4.bilibili_loopback import counterpart
-from tests.living_release_v4.test_bilibili_reads import grant, proposal, setup
+from tests.platform_and_release.bilibili_loopback import counterpart
+from tests.platform_and_release.test_bilibili_reads import grant, proposal, setup
 from tests.world_loop.helpers import fresh, policy
 
 

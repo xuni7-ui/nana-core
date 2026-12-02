@@ -13,7 +13,7 @@ python3 tools/nana_next_experience/verify_delivery.py \
 
 2026-12-01 核对的交付提交为 `dc3806ecfe581695f3d855ecc33f8364bce08448`，
 选择 Core `266272a`、Web `b873a4a` 与 Android 409。其他候选的源码、回执和资格见
-[当前状态](../../PROJECT_BRAIN/09_STATE.md)和[客户端交接](../nana_next_experience/CODEX_B_QUEUE.md)。
+[当前状态](../../PROJECT_BRAIN/09_STATE.md)和[客户端交接](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/CODEX_B_QUEUE.md)。
 版本码相同的候选也需要分别核对源码、签名证书和升级路径。
 
 ## 恢复历史交付

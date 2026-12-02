@@ -16,7 +16,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-from tools.nana_first_life_android_v2.install_runtime_tree import manifest as runtime_manifest
+from tools.nana_space.install_runtime_tree import manifest as runtime_manifest
 from tools.nana_living_release_v4.docker_api import Docker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,7 +71,7 @@ def copy_inputs(root, build, work):
     for name in ("deploy.py", "docker_api.py", "integrity.py", "oci_identity.py", "operator_stage.py", "proposal.py", "switch_release.py", "host_facts.py", "legacy_archive.py", "prepare_channels.py"):
         shutil.copyfile(ROOT / "tools/nana_living_release_v4" / name, tools / name)
     for directory, names in (
-        ("nana_first_life_android_v2", ("install_runtime_tree.py",)),
+        ("nana_space", ("install_runtime_tree.py",)),
         ("nana_first_life_unified_release", ("issue_pairing.py", "container_check.py", "operator_check.py", "patch_operator_flags.py")),
     ):
         for name in names:
@@ -82,9 +82,10 @@ def copy_inputs(root, build, work):
         # Archives are already delivered once at the root.
         if path.name not in {"core.tar.gz", "web.tar.gz"}:
             shutil.copyfile(path, target / path.name)
-    shutil.copyfile(ROOT / "docs/nana_living_release_v4/DEPLOY.md", root / "README.md")
-    for name in ("HOST_TASK_CARD.md", "PLATFORM_CONNECTION.md", "PRIVATE_CONTEXT.md"):
-        shutil.copyfile(ROOT / "docs/nana_living_release_v4" / name, root / name)
+    archived = "748cd0bed6f8be1fb6286919d58f54829e04d7bb"
+    for name in ("DEPLOY.md", "HOST_TASK_CARD.md", "PLATFORM_CONNECTION.md", "PRIVATE_CONTEXT.md"):
+        document = subprocess.check_output(["git", "show", f"{archived}:docs/nana_living_release_v4/{name}"], cwd=ROOT)
+        (root / ("README.md" if name == "DEPLOY.md" else name)).write_bytes(document)
 
 
 def verify_apk_web(apk, web):

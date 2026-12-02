@@ -1937,7 +1937,7 @@ Runtime4205f31 adds explicit stopped-owner recovery through original exclusive S
 
 ### 2026-11-11 · 用户创新优先与分级验证
 
-同一A/B主任务采纳[用户实施补充](../docs/nana_next_experience/task_inputs/INNOVATION_FIRST_AND_ENGINEERING_SIMPLIFICATION_2026_11_11.md)。能力、自主性、体验和可验证成长优先；探索定向对照、集成受影响回归、发行/迁移才完整验证。SUPERSEDES普通源码小改自动重复全仓/双构建/安装的执行习惯，不改变必要身份/数据/授权/投递保证、原十域和生产边界。已定位artifact403单列，不重复耗时。下一能力开发继续原C自主性/自然交流/学习迁移，不能把精简流程本身当总任务。
+同一A/B主任务采纳[用户实施补充](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/INNOVATION_FIRST_AND_ENGINEERING_SIMPLIFICATION_2026_11_11.md)。能力、自主性、体验和可验证成长优先；探索定向对照、集成受影响回归、发行/迁移才完整验证。SUPERSEDES普通源码小改自动重复全仓/双构建/安装的执行习惯，不改变必要身份/数据/授权/投递保证、原十域和生产边界。已定位artifact403单列，不重复耗时。下一能力开发继续原C自主性/自然交流/学习迁移，不能把精简流程本身当总任务。
 
 - 2026-11-16 CST｜A集成PR14独有产品消费者，重叠续页/Java沿较新A；保留echo与权限/预算，optional等待提示异常只降未知不抹已读/不自动重试，真实服务端节流仍强制。只在现役模块扩展，C/D/G/Store与63标准不动。新视觉增补沿原单主任务及A/B/NanaLink分工；证据product-branch-integration-20261115。
 
@@ -1966,4 +1966,4 @@ Runtime4205f31 adds explicit stopped-owner recovery through original exclusive S
 
 [实测] 源码候选保留构建输入、资格和下载入口。已有大体积交付从固定提交按原目录、校验及兼容输入恢复。
 继续沿用独立交付分支与原 CURRENT。质量门复用现有 Ruff 版本、检查已改 Python 及历史资产目录，
-并以 Git 派生索引提供路径和依赖。见[工程重整记录](../docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
+并以 Git 派生索引提供路径和依赖。见[工程重整记录](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。

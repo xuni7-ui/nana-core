@@ -7,10 +7,10 @@ import pytest
 from nana_core.integration.exporter import bundle
 from nana_core.life.live_api.contracts import ApiError
 from nana_core.life.live_api.adapters import reconcile_legacy
-from tests.first_life_android_v2.test_http_integration import running, http, login, base
-from tests.first_life_android_v2.test_supervisor import owned
-from tools.nana_first_life_android_v2.living_preflight import inspect_existing
-from tools.nana_first_life_android_v2.legacy_plan import prepare, read_explicit
+from tests.nana_space.test_http_integration import running, http, login, base
+from tests.nana_space.test_supervisor import owned
+from tools.nana_space.living_preflight import inspect_existing
+from tools.nana_space.legacy_plan import prepare, read_explicit
 from nana_core.life.live_api.supervisor import existing_identity
 from nana_core.storage import digest
 

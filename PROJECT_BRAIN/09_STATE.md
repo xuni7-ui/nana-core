@@ -69,10 +69,7 @@ A revision419 验证证据指纹锚：`9286a5656f63f48e81fdd9de71c5796fba66a85ef
 
 ## 独立工程重整 · NANA_REPOSITORY_REFOUNDATION
 
-[实测] 独立工作线 `dev/nana-repository-refoundation`。交接组合 `41279de8` 固定 A `6344566e`、B 产品 `e4c52b7f`、
-B 统一候选 `755bc2d3`、C `e004e792`、交付 `dc3806ec`。实际变更、度量、分支收口与接续见
-[工程重整记录](../docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
-A/B 原任务、CURRENT 与冻结条目由各原入口维护。
+公开产品候选 `review/nana-core-product`。基线 A `d76e5499`、B `cc64ea3b`、完整历史树 `748cd0be`。此候选的源码入口和证据恢复见[产品文档](../docs/README.md)及[历史恢复](../docs/reference/history.md)。上面机器可读的证据路径均相对于 `748cd0be`，保留 A 的原文本和指纹。正式 main、原创许可及应用素材分发由维护者确认。
 
 A revision380 安装证据指纹锚：`1f227095a9d24cda043bbd631a3059af5f4b1ccfd6eb1c5bfa0d7a39008a0c17`。
 
@@ -2885,7 +2882,7 @@ Source a917c03 accepts explicit four-mode feedback bound to a current source in 
 
 ### 2026-11-08 · 独立治理分支本地记录（待集成）
 
-基线 `b75ba7f8c74bfa98fefb518d8e028d731bd6c483`；治理分支补充源码归属与链接检查，详见 [治理源码索引](../docs/nana_next_experience/GOVERNANCE_SOURCE_MAP.md) 和 11 CHANGELOG。本记录不改变上方现役主任务状态或任何运行/交付资格；集成前须与现役最新状态逐项核对。
+基线 `b75ba7f8c74bfa98fefb518d8e028d731bd6c483`；治理分支补充源码归属与链接检查，详见 [治理源码索引](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/GOVERNANCE_SOURCE_MAP.md) 和 11 CHANGELOG。本记录不改变上方现役主任务状态或任何运行/交付资格；集成前须与现役最新状态逐项核对。
 
 ### 2026-11-08 · 治理分支同名模块证据（待集成）
 

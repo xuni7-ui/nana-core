@@ -1,3 +1,0 @@
-Package path: /tmp/n315a/src/nana_core/__init__.py
-..                                                                       [100%]
-2 passed in 0.22s

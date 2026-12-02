@@ -1,1 +1,0 @@
-Default proposal schema matches a83b8035. Group interpretation alone advertises GROUP_OBSERVE.

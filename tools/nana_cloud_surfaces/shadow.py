@@ -30,7 +30,7 @@ def bilibili(payload,*,topic='daily'):
         raise CoreError('CLOUD_BILI_FIXTURE_FIELDS')
     # This module's imports have no account/credential side effects. Do not import
     # bili_event_pump, bili_agent or fetch_channel: they own legacy execution.
-    from bili_agent.bili_event_source import normalize
+    from nana_core.nanalink.bilibili_events import normalize
     event=normalize(payload['channel'],payload['item'])
     if not event:raise CoreError('CLOUD_BILI_SOURCE_ID_REQUIRED')
     return SurfaceObservation(binding_id='bili.shadow',event_id=event['eid'],

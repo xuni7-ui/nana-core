@@ -1,4 +1,4 @@
-from tests.first_life_android_v2.test_http_integration import running as running, http, login, base
+from tests.nana_space.test_http_integration import running as running, http, login, base
 from nana_core.life.live_api.provider_settings import projection
 
 

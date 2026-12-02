@@ -6,7 +6,7 @@ from nana_core.nanalink.login import LoginBroker, BilibiliQRProvider
 from nana_core.life.provider_vault import DurableSecretResolver
 from nana_core.life.secret_binding import MemorySecretResolver
 from nana_core.life.config import load_config
-from tests.first_life_android_v2.test_http_integration import running, http, login, base  # noqa: F401
+from tests.nana_space.test_http_integration import running, http, login, base  # noqa: F401
 from tests.nanalink.test_console_setup import body
 
 COOKIE='SESSDATA=FIXTURE_ONLY_SESSION_NOT_REAL;DedeUserID=42;bili_jct=FIXTUREONLYCSRF00000000000000'

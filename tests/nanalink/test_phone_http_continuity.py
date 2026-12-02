@@ -13,9 +13,9 @@ from nana_core.life.live_api.server import ApiServer
 from nana_core.nanalink.contracts import Account
 from nana_core.nanalink.bilibili_dynamic import normalize_dynamic
 from nana_core.nanalink.private_source import PrivateDynamicBridge
-from tests.first_life_android_v2.test_supervisor import owned
-from tests.first_life_android_v2.test_continuous_inputs import setup,running_owner
-from tests.first_life_android_v2.test_http_integration import http,login,base,ORIGIN,PW
+from tests.nana_space.test_supervisor import owned
+from tests.nana_space.test_continuous_inputs import setup,running_owner
+from tests.nana_space.test_http_integration import http,login,base,ORIGIN,PW
 from tests.independent_life.test_dialogue import relay
 
 

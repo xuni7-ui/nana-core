@@ -1,3 +1,0 @@
-installed runtime / SQLite 3.53.1
-..                                                                       [100%]
-2 passed, 25 deselected in 3.12s

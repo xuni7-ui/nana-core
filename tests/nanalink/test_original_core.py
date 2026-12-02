@@ -14,9 +14,9 @@ from nana_core.nanalink.adapters import qq_adapter,bilibili_adapter
 from nana_core.nanalink.feed import FeedAdapter, FeedCoreBridge
 from tests.person_self.conftest import initialize
 from tests.independent_life.test_dialogue import relay
-from tests.living_release_v4.test_platform_runtime import equip
-from tests.living_release_v4.test_bilibili_runtime import equipped
-from tests.living_release_v4.bilibili_loopback import counterpart as bili_counterpart
+from tests.platform_and_release.test_platform_runtime import equip
+from tests.platform_and_release.test_bilibili_runtime import equipped
+from tests.platform_and_release.bilibili_loopback import counterpart as bili_counterpart
 from tests.nanalink.test_onebot_network import network
 
 
@@ -191,7 +191,7 @@ def test_feed_bridge_rechecks_host_binding_and_adapter_authorization(tmp_path):
 
 
 def test_original_core_ws_unknown_survives_restart_without_extra_send_or_model(tmp_path):
-    from tests.living_release_v4.test_platform_runtime import initialize_channel
+    from tests.platform_and_release.test_platform_runtime import initialize_channel
     from types import SimpleNamespace
     from nana_core.nanalink.core_bridge import CoreBridge,ChannelRoute
     home=tmp_path/'home';clock=VirtualClock()

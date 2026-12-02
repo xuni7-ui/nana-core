@@ -36,7 +36,7 @@ def test_existing_storyboard_handoff_preserves_time_privacy_and_withdrawal(tmp_p
     from nana_core.life.bilibili import BilibiliPublicTransport
     from nana_core.life.bilibili_frames import BilibiliFrameService
     from nana_core.nanalink.video_handoff import storyboard_samples
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.bilibili_loopback import counterpart
     with counterpart() as (opener, platform), fresh(tmp_path/'subject.db', Clock()) as runtime:
         platform['video_duration'] = 12
         transport = BilibiliPublicTransport(authorized=True, origin='SYNTHETIC_FIXTURE', request_limit=9,
@@ -72,7 +72,7 @@ def test_invalid_or_inconsistent_duration_never_claims_planning_readiness(tmp_pa
     from nana_core.life.bilibili import BilibiliPublicTransport
     from nana_core.life.bilibili_frames import BilibiliFrameService
     from nana_core.nanalink.video_handoff import storyboard_samples
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.bilibili_loopback import counterpart
     with counterpart() as (opener, platform), fresh(tmp_path/'subject.db', Clock()) as runtime:
         if duration is not None:
             platform['video_duration'] = duration
@@ -98,7 +98,7 @@ def test_storyboard_projection_rechecks_source_after_last_frame_read(tmp_path, m
     from nana_core.life.bilibili import BilibiliPublicTransport
     from nana_core.life.bilibili_frames import BilibiliFrameService
     from nana_core.nanalink.video_handoff import storyboard_samples
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.bilibili_loopback import counterpart
     with counterpart() as (opener, platform), fresh(tmp_path/'subject.db', Clock()) as runtime:
         platform['video_duration'] = 12
         transport = BilibiliPublicTransport(authorized=True, origin='SYNTHETIC_FIXTURE', request_limit=9,
@@ -127,7 +127,7 @@ def test_multipart_video_uses_duration_for_the_cid_requested_by_media(tmp_path):
     from nana_core.life.bilibili import BilibiliPublicTransport
     from nana_core.life.bilibili_frames import BilibiliFrameService
     from nana_core.nanalink.video_handoff import storyboard_samples
-    from tests.living_release_v4.bilibili_loopback import counterpart
+    from tests.platform_and_release.bilibili_loopback import counterpart
 
     with counterpart() as (opener, platform), fresh(tmp_path/'subject.db', Clock()) as runtime:
         platform['video_duration'] = 600

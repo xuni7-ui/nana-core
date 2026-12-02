@@ -1,7 +1,0 @@
-{
-  "archive": "/tmp/nana-portable-backup-digest.NxAWDX/build/nana-first-life-portable-v1.tar.gz",
-  "sha256": "f5bdf50e726da466f5e6e068ef04a4d5b67a7063902fadfdcf35bec4c5255488",
-  "source_commit": "de8b55e87236b64e2f798d6d86ad5ebcaf99e06e",
-  "bundle_files": 313,
-  "new_provider_calls": 0
-}

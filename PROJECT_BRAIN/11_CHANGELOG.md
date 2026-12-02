@@ -4688,7 +4688,7 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 ## 2026-12-01 · NANA_REPOSITORY_REFOUNDATION · 构建与工程入口
 
 - [实测] 便携构建按固定 commit 批量读取 Git blobs，原字节、动态资产闭包和模式仍校验。与旧构建器在同一 A 提交、wheel 及 feature 三组成对验证，产物相同，耗时中位 2.721/1.339 秒。提取共享导入分析后再次对照同摘要。23 项构建、交付和闭包回归通过。
-- [实测] 按 Git 树派生全量目录及 Core 静态依赖索引，补充新开发者、NanaLink SDK、Nana Space、许可与公开贡献入口，新增增量 Python 质量检查。现役入口本地链接共 237 项通过。固定 A/B/C 关系与下一批见 [工程重整记录](../docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
+- [实测] 按 Git 树派生全量目录及 Core 静态依赖索引，补充新开发者、NanaLink SDK、Nana Space、许可与公开贡献入口，新增增量 Python 质量检查。现役入口本地链接共 237 项通过。固定 A/B/C 关系与下一批见 [工程重整记录](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
 
 ## 2026-12-01 · NANA_REPOSITORY_REFOUNDATION · 验证入口与来源
 
@@ -4764,3 +4764,8 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 
 - [实测] 在独立 `review/nana-core-main` 分支准备默认源码入口及现有 NanaLink PR 检查。候选覆盖重整与固定 A/B/C 合流，以当前 GitHub main 为祖先。Core、产品、便携及 API 源码和对应集成候选一致。
 - [文档] 原创许可与正式 main 切换需维护者确认。已有签名、CURRENT、历史分支和回退操作按原入口处理。
+
+## 2026-12-03 · NANA_REPOSITORY_REFOUNDATION · 产品源码投影
+
+- [文档] 公开候选继承 A `d76e5499`、B `cc64ea3b` 及 PR #43 组合。固定 `748cd0be` 保留原路径、独立实验、早期平台及原始工程证据。产品树按当前 Core、Nana Space、NanaLink、部署和扩展职责组织。
+- [文档] 必要的已批准输入移动至产品示例与测试夹具。运行方仍核对原摘要，保留同一主体与旧命令。AstrBot 官方兼容入口在可选插件目录。

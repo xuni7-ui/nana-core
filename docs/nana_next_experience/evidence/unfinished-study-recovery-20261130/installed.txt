@@ -1,4 +1,0 @@
-Core application, control, note study, and cold history loaded from the install slot
-................                                                         [100%]
-16 passed, 56 deselected in 9.84s
-Installed Core modules imported: 157

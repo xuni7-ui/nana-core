@@ -3,7 +3,6 @@
 No LLM credentials, ambient project walk or unreviewed adoption. Each request
 installs only finite program descriptions; the original C chooses its intention.
 """
-import hashlib
 import json
 import time
 from pathlib import Path
@@ -23,7 +22,8 @@ from ..open_agency.learning import LearningCase, LearningSpec
 from ..autonomy.governance import GovernanceController
 from ...presence.runtime import NanaRuntime
 from ...presence.contracts import RuntimeConfig, LivingRuntimeConfig, RuntimeEvent, Cause, SECOND, HOUR
-from .port import ProjectMaterial, ProjectMaterialPort, read_material, read_material_bytes,expected_material
+from .materials import material_for as material_for
+from .port import ProjectMaterial as ProjectMaterial, ProjectMaterialPort, read_material as read_material, read_material_bytes as read_material_bytes, expected_material
 from .oracle import expected_inventory
 
 
@@ -178,12 +178,3 @@ class ProjectWork:
 
     def artifacts(self):
         return tuple(sorted(str(p) for p in self.port.output.iterdir() if p.suffix in {'.md','.json'}))
-
-
-def material_for(repo, relative_path):
-    # Caller supplies one explicit approved repository file; never auto-discover.
-    task_type='MARKDOWN_OUTLINE' if Path(relative_path).suffix=='.md' else 'PYTHON_API'
-    raw=read_material_bytes(repo,relative_path,task_type=task_type)
-    material=ProjectMaterial(task_type=task_type,material_id='m'+hashlib.sha256(relative_path.encode()+raw).hexdigest()[:20],relative_path=relative_path,sha256=hashlib.sha256(raw).hexdigest())
-    read_material(repo,material)
-    return material

@@ -1,6 +1,6 @@
 import pytest
 from nana_core.life.config import load_config
-from tests.first_life_android_v2.test_http_integration import running, http, login, base
+from tests.nana_space.test_http_integration import running, http, login, base
 
 
 def body(service,key,method='qq.onebot',kind='private'):

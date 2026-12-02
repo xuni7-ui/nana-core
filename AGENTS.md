@@ -2,17 +2,17 @@
 
 ## CURRENT ENTRY CONTRACT — Master Framework Freeze V1（2026-10-20）
 
-**2026-11-30 Nana Space 软件分工。** B 负责 Nana Space Web、Android 及软件体验精修。A 负责 Core 主线，并向 B 交接服务端契约、可复用制品、版本对应关系与验收记录。恢复工作时优先查阅 [当前 Space 交接](docs/nana_next_experience/CODEX_B_QUEUE.md)。
+**2026-11-30 Nana Space 软件分工。** B 负责 Nana Space Web、Android 及软件体验精修。A 负责 Core 主线，并向 B 交接服务端契约、可复用制品、版本对应关系与验收记录。恢复工作时优先查阅 [当前 Space 交接](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/CODEX_B_QUEUE.md)。
 
 **2026-11-26 专项固定终点与主线分工。** 已交接或 `CLOSED_HANDOFF` 的专项保持结项。新的专项按明确输入输出独立安装、运行和验收，通过稳定 CLI、HTTP API、SDK 或现有插件协议一次性交付。A 按实际收益复用成熟工具，保留已融合成果，核心研发照常推进。B 视频成果只作为轻量感知输入，原 S5/S2/S3/S8 统一负责理解、经历、情感与学习。QQ 协议端、平台通信和通用媒体可独立运行。A 负责原主体、认知、成长、行为决策与最终产品融合，专项无需跟踪 A 的每次提交或等待内部契约。
 
-**2026-11-13机制级深化：** [十域因果协同增补](docs/nana_next_experience/task_inputs/TEN_DOMAIN_MECHANISM_AND_CAUSAL_SYNERGY_2026_11_13.md)归入同一主任务与原A–H。内心/情感、C多动机、S8迁移及自然生活优先；短念不强制成任务/入库，不设情绪总分或第二权威。原Foundation保留，高级因果靠后续行为/同预算消融证明；A做Core，B做多端/模型/源码研究/独立原型，按影响分级验证。
+**2026-11-13机制级深化：** [十域因果协同增补](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/TEN_DOMAIN_MECHANISM_AND_CAUSAL_SYNERGY_2026_11_13.md)归入同一主任务与原A–H。内心/情感、C多动机、S8迁移及自然生活优先；短念不强制成任务/入库，不设情绪总分或第二权威。原Foundation保留，高级因果靠后续行为/同预算消融证明；A做Core，B做多端/模型/源码研究/独立原型，按影响分级验证。
 
-**用户当前实施原则（2026-11-11）：** [创新优先与工程负担精简](docs/nana_next_experience/task_inputs/INNOVATION_FIRST_AND_ENGINEERING_SIMPLIFICATION_2026_11_11.md)适用于同一A/B任务。能力、自主性、体验、可验证成长优先；探索定向对照，集成相关回归，发行/迁移才完整验证。复用已验证成果，已定位外部403单列；必要身份/数据/授权/真实投递保证及冻结框架继续保留。
+**用户当前实施原则（2026-11-11）：** [创新优先与工程负担精简](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/INNOVATION_FIRST_AND_ENGINEERING_SIMPLIFICATION_2026_11_11.md)适用于同一A/B任务。能力、自主性、体验、可验证成长优先；探索定向对照，集成相关回归，发行/迁移才完整验证。复用已验证成果，已定位外部403单列；必要身份/数据/授权/真实投递保证及冻结框架继续保留。
 
-**[复用优先、元思考与工程效率 V1.0（2026-11-22）](docs/nana_next_experience/task_inputs/REUSE_METATHINKING_AND_ENGINEERING_EFFICIENCY_V1_2026_11_22.md)**。适用于 A、B、C 和后续执行者。依次考虑复用内部实现、继承已交付成果、采用成熟标准库或工具、做最小适配，最后才自研。重大决策或阶段切换时核对实际收益、重复程度和机会成本。已完成、有成熟替代、收益不足或不再服务目标的工作可以自主合并、替换或收口。验证按风险分级，普通改动用定向测试，接线用相关回归，重要架构变更跑必要的完整回归，正式发行做交付和体验验收。沿用未受影响的可信证据。持续主体、内心因果、长期记忆、S8–S10 和共同生活是核心研发方向。把已证实能改进选择的方法逐步纳入现有学习、插件和自扩展流程，保留独立验证与原授权。
+**[复用优先、元思考与工程效率 V1.0（2026-11-22）](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/REUSE_METATHINKING_AND_ENGINEERING_EFFICIENCY_V1_2026_11_22.md)**。适用于 A、B、C 和后续执行者。依次考虑复用内部实现、继承已交付成果、采用成熟标准库或工具、做最小适配，最后才自研。重大决策或阶段切换时核对实际收益、重复程度和机会成本。已完成、有成熟替代、收益不足或不再服务目标的工作可以自主合并、替换或收口。验证按风险分级，普通改动用定向测试，接线用相关回归，重要架构变更跑必要的完整回归，正式发行做交付和体验验收。沿用未受影响的可信证据。持续主体、内心因果、长期记忆、S8–S10 和共同生活是核心研发方向。把已证实能改进选择的方法逐步纳入现有学习、插件和自扩展流程，保留独立验证与原授权。
 
-**2026-11-12高优先级增补：** [持续内心生活与动机因果（含13节）](docs/nana_next_experience/task_inputs/PERSISTENT_INNER_LIFE_AND_MOTIVATIONAL_CAUSALITY_2026_11_12.md)继承同一主任务，原C内的持续状态先影响选择再表达；允许自主形成思想，事实/猜想/私念/承诺分开，不造第二主体、Store、Planner或内心Agent。A负责内心认知和原C/D/G十域因果；B负责通用多端、自然交互、开源深入研究、隔离原型及独立对照，不并行改写A的Core。下文较早的B治理范围不是对B新职责的限制。
+**2026-11-12高优先级增补：** [持续内心生活与动机因果（含13节）](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/task_inputs/PERSISTENT_INNER_LIFE_AND_MOTIVATIONAL_CAUSALITY_2026_11_12.md)继承同一主任务，原C内的持续状态先影响选择再表达；允许自主形成思想，事实/猜想/私念/承诺分开，不造第二主体、Store、Planner或内心Agent。A负责内心认知和原C/D/G十域因果；B负责通用多端、自然交互、开源深入研究、隔离原型及独立对照，不并行改写A的Core。下文较早的B治理范围不是对B新职责的限制。
 
 **当前补充：**本节中“本轮 Foundation”等是历史阶段描述，不是当前任务；以 `PROJECT_BRAIN/09_STATE.md`、用户授权及实际 Git/运行回执为准。开发前核对现役分支、任务继承和现有实现，按职责扩展原模块，保持单主体/Store/Loop；实现、测试、接线、部署和真实体验分开报告。参见 `docs/nana_next_experience/SOURCE_NAVIGATION_AUDIT.md`。A/B按上方2026-11-12更新分工继续；既有仓库整理仍保护真实消费者、封签交付和原始证据。
 
@@ -30,17 +30,17 @@
 
 ## 1. 项目定位
 
-本仓库是 **nana-core**：奈奈工程的事实、源码与协作仓库。独立 Core 的源码入口和历史 AstrBot 集成见 [源码导航](docs/nana_next_experience/SOURCE_NAVIGATION_AUDIT.md)；具体运行环境和版本须凭现场回执核验。
+本仓库是 **nana-core**：奈奈工程的事实、源码与协作仓库。独立 Core 的源码入口和历史 AstrBot 集成见 [源码导航](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/SOURCE_NAVIGATION_AUDIT.md)；具体运行环境和版本须凭现场回执核验。
 
 本仓库**不是** AstrBot 的分支，**不是**任一插件的上游镜像，**是**奈奈工程的权威事实源与可控开发副本。
 
 ## 2. 目录约定
 
-现役开发分支为 `dev/nana-core-next-experience-codex`。仓库布局与使用入口见 [README](README.md)，模块边界见 [源码地图](docs/nana_next_experience/GOVERNANCE_SOURCE_MAP.md)。
+现役开发分支为 `dev/nana-core-next-experience-codex`。仓库布局与使用入口见 [README](README.md)，模块边界见 [源码地图](docs/architecture/source-map.md)。
 
 - `src/nana_core/`、`apps/nana-space/`：独立Core与客户端。
 - `tools/`、`packaging/`、`deployment/`：已有工程工具、构建输入和显式部署模板。
-- `docs/guides/`：当前使用指南；`docs/nana_next_experience/`：现役精修资料。
+- `docs/guides/`：产品使用指南；过程证据从 [历史恢复](docs/reference/history.md) 追溯。
 - `PROJECT_BRAIN/`：权威规范与事实账本；历史证据与交付快照保留其原范围。
 
 目录整理优先移动普通文档/模板并修正引用；有已知消费者的旧入口保留兼容。密封清单、正式交付、第三方许可与原始证据不得仅因年代或体积删除。已明确授权的低风险治理沿用用户持续授权；生产和真实权限边界不变。

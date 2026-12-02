@@ -4,7 +4,7 @@ from tools.nana_person_self.evaluation import measure
 
 
 def test_fixed_twenty_case_inventory_and_no_automatic_naturalness_score():
-    root=Path(__file__).resolve().parents[2]/'docs/nana_persistent_person_self_v1_evidence'
+    root=Path(__file__).resolve().parents[2]/'tests/fixtures/conversation-review'
     suite=json.loads((root/'heldout_conversations.json').read_text())
     assert len(suite['cases'])==20 and len({c['id'] for c in suite['cases']})==20
     assert all(c['human_result']=='NOT_RUN' for c in suite['cases'])

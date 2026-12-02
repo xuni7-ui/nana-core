@@ -1,11 +1,11 @@
-"""Standalone foreground life. No AstrBot, QQ, capture, production or social send."""
+"""Initialize, run, inspect or transfer an independent Nana Core subject."""
 
 import argparse, json, os, selectors, signal, sys, time
 from collections import deque
 from pathlib import Path
 from contextlib import nullcontext
 from ..contracts import CoreError
-from ..continuity.project_work.service import material_for
+from ..continuity.project_work.materials import material_for
 from ..continuity.provider_config import ProviderConfigService, ProviderConfigurationAuthority
 from ..presence.cli import status as runtime_status
 from .config import LifeConfig, home_path, write_config, load_config, apply_resource_limits, DAILY_PROVIDER_DEFAULTS
@@ -13,13 +13,13 @@ from .application import LifeApplication
 
 DEMO_SOURCES = ("src/nana_core/continuity/recurrence.py", "src/nana_core/continuity/extensions.py")
 DOC_SOURCES = (
-    "docs/nana_h2_perception_ingress_v1_frontend_contract.md",
-    "docs/nana_h2_live_real_screen_v1_frontend_contract.md",
+    "examples/project-materials/perception-ingress.md",
+    "examples/project-materials/controlled-display.md",
 )
 DOC_TRAIN = (
-    "README.md",
-    "docs/nana_provider_capability_routing_v1_frontend_contract.md",
-    "docs/bridge_node_rebuild.md",
+    "examples/project-materials/subject-quickstart.md",
+    "examples/project-materials/provider-routing.md",
+    "examples/project-materials/bridge-node.md",
 )
 DEMO_TRAIN = (
     "src/nana_core/continuity/identity.py",
@@ -270,7 +270,7 @@ def main():
     init = sub.add_parser("init")
     init.add_argument("--home", type=Path, required=True)
     init.add_argument("--project", type=Path, required=True)
-    init.add_argument("--demo-materials", action="store_true")
+    init.add_argument("--sample-materials", "--demo-materials", dest="demo_materials", action="store_true")
     init.add_argument("--source", action="append")
     init.add_argument("--practice")
     init.add_argument("--heldout")

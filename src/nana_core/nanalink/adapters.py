@@ -150,7 +150,7 @@ def bilibili_adapter(workflow):
 
 def bilibili_notification(account, channel, item, *, now_us):
     """Reuse C.4 pure normalizer; NEVER start legacy agent/pump/LLM/send loop."""
-    from ._c4_source import normalize
+    from .bilibili_events import normalize
     from .contracts import Event, Segment
     from ..storage import digest
     row = normalize(channel, item, my_mid=int(account.account_id))

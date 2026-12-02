@@ -2,7 +2,7 @@ import re
 import secrets
 import pytest
 from tools.nana_first_life_unified_release.issue_pairing import issue
-from tests.first_life_android_v2.test_http_integration import running as running, http, login
+from tests.nana_space.test_http_integration import running as running, http, login
 
 
 def test_official_issuer_and_original_pairing_session_work_together(running):  # noqa: F811

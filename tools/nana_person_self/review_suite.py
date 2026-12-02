@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--home',type=Path);p.add_argument('--case');p.add_argument('--execute',action='store_true');p.add_argument('--retain-shared-life',action='store_true');a=p.parse_args()
-    suite=json.loads((ROOT/'docs/nana_persistent_person_self_v1_evidence/heldout_conversations.json').read_text())
+    suite=json.loads((ROOT/'tests/fixtures/conversation-review/heldout_conversations.json').read_text())
     if not a.execute:
         print(json.dumps({'provider_calls':0,'human_review':'NOT_RUN','cases':suite['cases']},ensure_ascii=False,indent=2));return
     if not a.home or not a.case:p.error('--execute requires --home and exactly one --case')

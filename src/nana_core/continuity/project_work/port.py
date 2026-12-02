@@ -8,52 +8,11 @@ import hashlib
 import json
 import os
 import re
-from pathlib import Path, PurePosixPath
-from ...contracts import CoreError, DTO, Receipt, Verification
+from pathlib import Path
+from ...contracts import CoreError, Receipt, Verification
 from ...storage import canonical, digest
-from pydantic import Field
-from typing import Literal
 from .analysis import inventory
-
-
-class ProjectMaterial(DTO):
-    material_id: str = Field(pattern=r'^[a-z][a-z0-9_-]{0,47}$')
-    relative_path: str = Field(min_length=1, max_length=240)
-    sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
-    privacy_class: str = 'PROJECT'
-    task_type: Literal['PYTHON_API','MARKDOWN_OUTLINE'] = 'PYTHON_API'
-
-
-def read_material_bytes(root, relative_path, *, task_type="PYTHON_API"):
-    """Read one explicit task-typed .py/.md file before computing manifest digest."""
-    rel = PurePosixPath(relative_path)
-    if rel.is_absolute() or '..' in rel.parts or not rel.parts or rel.suffix != {'PYTHON_API':'.py','MARKDOWN_OUTLINE':'.md'}.get(task_type):
-        raise CoreError('PROJECT_MANIFEST_DENIED')
-    root = Path(root).absolute()
-    if root != root.resolve():raise CoreError('PROJECT_ROOT_SYMLINK')
-    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        for part in rel.parts[:-1]:
-            new = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-            os.close(fd); fd = new
-        filefd = os.open(rel.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-        import stat
-        with os.fdopen(filefd, 'rb') as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):raise CoreError('PROJECT_REGULAR_FILE_REQUIRED')
-            raw = stream.read(6145)
-    except OSError:
-        raise CoreError('PROJECT_SOURCE_UNAVAILABLE') from None
-    finally:
-        os.close(fd)
-    if not raw or len(raw)>6144:raise CoreError('PROJECT_SOURCE_BOUND')
-    return raw
-
-
-def read_material(root, material):
-    if material.privacy_class != 'PROJECT':raise CoreError('PROJECT_MANIFEST_DENIED')
-    raw=read_material_bytes(root, material.relative_path,task_type=material.task_type)
-    if hashlib.sha256(raw).hexdigest() != material.sha256:raise CoreError('PROJECT_SOURCE_CHANGED')
-    return {'filename': material.relative_path, 'sha256': material.sha256, 'source': raw.decode('utf-8')}
+from .materials import ProjectMaterial as ProjectMaterial, read_material as read_material, read_material_bytes as read_material_bytes
 
 
 class ProjectMaterialPort:

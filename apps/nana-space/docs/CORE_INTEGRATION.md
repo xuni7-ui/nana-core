@@ -20,7 +20,7 @@
 | `client.perception_command(SourceCommand(...))` / `request_capture(...)` | owner 内 typed transition、独立 policy | 本 App 不采集真实传感器 |
 | Surface / Continuity 前端投影 | 既有 application facade 与单 owner ingress | 未来按正式访问边界接入 |
 
-Provider 契约见 [原文](../../../docs/nana_provider_capability_routing_v1_frontend_contract.md)，Perception 见 [原文](../../../docs/nana_h2_perception_ingress_v1_frontend_contract.md)，受控屏幕扩展见 [原文](../../../docs/nana_h2_live_real_screen_v1_frontend_contract.md)。这些文档明确是应用服务契约，并不自动提供对浏览器开放的 REST、SSE 或 WebSocket 服务。
+Provider 契约见 [原文](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_provider_capability_routing_v1_frontend_contract.md)，Perception 见 [原文](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_h2_perception_ingress_v1_frontend_contract.md)，受控屏幕扩展见 [原文](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_h2_live_real_screen_v1_frontend_contract.md)。这些文档明确是应用服务契约，并不自动提供对浏览器开放的 REST、SSE 或 WebSocket 服务。
 
 `continuity/application.py` 的 `FrontendSession` 是进程内 client。通用 `FrontendProjection` 为 `{kind, derived: true, data_json: string, execution_authority: false}`；view kinds 包括 SELF、CONTINUITY、RELATIONSHIP、PERSONALITY、LIVING_SELF、MEMORY_SUMMARY、GOALS_COMMITMENTS_PROJECTS、RUNTIME、PROVIDERS、PROVIDER_SETTINGS、PERCEPTION_SETTINGS、PERCEPTION_STATUS、LIVING_RUNTIME、LIVING_JOURNAL、RESOURCE_STATE、OPEN_AUTONOMY、WORLD_LOOP。CONTINUITY 仍受独立 tier 约束。存在 view kind 不代表该实例已装配相应能力。
 

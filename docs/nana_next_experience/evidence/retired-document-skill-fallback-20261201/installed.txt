@@ -1,4 +1,0 @@
-Archive, original C, learning and planner loaded from the installed Core
-............................                                             [100%]
-28 passed, 32 deselected in 13.32s
-Installed Core modules imported: 160

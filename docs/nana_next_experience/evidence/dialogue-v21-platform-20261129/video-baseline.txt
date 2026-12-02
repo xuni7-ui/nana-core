@@ -1,9 +1,0 @@
-F                                                                        [100%]
-=================================== FAILURES ===================================
-______ test_multipart_video_uses_duration_for_the_cid_requested_by_media _______
-tests/nanalink/test_bilibili_video_history.py:138: in test_multipart_video_uses_duration_for_the_cid_requested_by_media
-    assert reading.payload['cid'] == 8 and reading.payload['duration_seconds'] == 5
-E   assert (8 == 8 and 600 == 5)
-=========================== short test summary info ============================
-FAILED tests/nanalink/test_bilibili_video_history.py::test_multipart_video_uses_duration_for_the_cid_requested_by_media
-1 failed, 8 deselected in 0.96s

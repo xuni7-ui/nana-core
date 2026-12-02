@@ -60,10 +60,9 @@ jobs:
           PYTHONPATH: src:.
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          work/venv/bin/python tools/nanalink_sync_c4.py --check
-          work/venv/bin/python -m tools.nana_first_life_android_v2.schema
+          work/venv/bin/python -m tools.nana_space.schema
           git diff --exit-code -- contracts/nana-space-live-v2 apps/nana-space/src/data/v2.generated.ts
-          work/venv/bin/python -m pytest -q tests/nanalink tests/engineering_quality/test_nanalink_portable_closure.py tests/person_self/test_nanalink_media_choice.py tests/living_release_v4/test_platform_bridge.py tests/living_release_v4/test_platform_runtime.py tests/living_release_v4/test_platform_joint.py tests/living_release_v4/test_platform_settings.py tests/living_release_v4/test_platform_events.py tests/living_release_v4/test_platform_credentials.py tests/living_release_v4/test_bilibili_runtime.py tests/living_release_v4/test_bilibili_account.py --junitxml=work/nanalink.xml
+          work/venv/bin/python -m pytest -q tests/nanalink tests/engineering_quality/test_nanalink_portable_closure.py tests/person_self/test_nanalink_media_choice.py tests/platform_and_release/test_platform_bridge.py tests/platform_and_release/test_platform_runtime.py tests/platform_and_release/test_platform_joint.py tests/platform_and_release/test_platform_settings.py tests/platform_and_release/test_platform_events.py tests/platform_and_release/test_platform_credentials.py tests/platform_and_release/test_bilibili_runtime.py tests/platform_and_release/test_bilibili_account.py --junitxml=work/nanalink.xml
           work/venv/bin/python tools/nanalink_benchmark.py > work/benchmark.json
       - uses: actions/setup-node@v4
         with:

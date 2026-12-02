@@ -74,12 +74,12 @@ Runtime archive is built locally from pinned official CPython3.12.14 (PSF/histor
   [Core 配置](pyproject.toml)、[NanaLink 锁](requirements-nanalink.lock)、
   [Web 锁](apps/nana-space/package-lock.json)和 [Android Wrapper](apps/nana-space/android/gradle/wrapper/gradle-wrapper.properties)。
   Nana Space 素材按[应用来源说明](apps/nana-space/docs/ASSETS.md)单独登记。
-- AstrBot 派生补丁及 Iris 定制继续按 [上游登记](upstream/sources.md)和各目录许可追溯。
+- AstrBot 派生补丁及 Iris 定制继续按 [上游登记](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/upstream/sources.md)和各目录许可追溯。
   NanaLink 的 OneBot 兼容与 QQ 官方适配使用本仓库实现，外部连接器和宿主各自有来源与许可。
   [NanaLink 继承记录](docs/nanalink/INHERITANCE.md)
 - dsh-see-now、video-watch-plus 与 video-watch-skill 的固定源与许可证记录于
-  [视频覆盖研究](docs/nana_next_experience/evidence/video-coverage-prototype-20261116/README.md)。
+  [视频覆盖研究](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/evidence/video-coverage-prototype-20261116/README.md)。
   对应成果包括原型、输出比较及独立实现的时间覆盖策略；采用范围查
-  [当前源码及研究来源](docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
+  [当前源码及研究来源](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_next_experience/REPOSITORY_REFOUNDATION.md)。
 - AstrBot、Home Assistant 和 OpenHands 的公开代码布局作为本次工程组织参考。
   本次使用本项目已有接口和标准库。项目原创许可沿用维护者待决定状态。

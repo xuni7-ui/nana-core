@@ -1,9 +1,0 @@
-F                                                                        [100%]
-=================================== FAILURES ===================================
-_ test_expanded_original_g_requires_new_qualification_and_later_use_survives_restart _
-tests/independent_life/test_retrieval_growth_expanded.py:71: in test_expanded_original_g_requires_new_qualification_and_later_use_survives_restart
-    assert lesson[0] in fit['source_record_ids']
-E   AssertionError: assert '814380ae-14f6-4946-bd8a-97d55b1b4d6f' in ['1db55567-e880-47c4-9119-f2d579beaf5d']
-=========================== short test summary info ============================
-FAILED tests/independent_life/test_retrieval_growth_expanded.py::test_expanded_original_g_requires_new_qualification_and_later_use_survives_restart
-1 failed, 4 deselected in 1.22s

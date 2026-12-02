@@ -48,14 +48,14 @@ import {
 import { SubjectAvatar } from "../avatar/SubjectAvatar";
 
 import { usePreferences } from "../app/preferences";
-import "./v3/v3.css";
+import "./shell/space.css";
 import {
   destinations,
   destination,
   sourcePage,
   navigationSpaces,
   type Destination,
-} from "./v3/navigation";
+} from "./shell/navigation";
 import {
   HomeView,
   V3Card,
@@ -63,22 +63,22 @@ import {
   RecordCards,
   BackupView,
   ConnectionView,
-} from "./v3/LifeViews";
-import { ChatPane, type Turn } from "./v3/ChatPane";
-import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
+} from "./life/LifeViews";
+import { ChatPane, type Turn } from "./conversation/ChatPane";
+import { ModelSetup, type ModelSetupPhase } from "./models/ModelSetup";
 import { mergeModelCatalog, readModelCatalog, type ModelCatalog } from "../data/model-catalog";
 import { readinessLabel } from "../data/readiness";
-import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
-import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
-import { DataConsole } from "./next/DataConsole";
-import { ReceiptLookup } from "./next/ReceiptLookup";
+import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./models/ProviderRuntimeSettings";
+import { ProviderRouteStatus } from "./models/ProviderRouteStatus";
+import { DataConsole } from "./memory/DataConsole";
+import { ReceiptLookup } from "./operations/ReceiptLookup";
 import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
 import { providerCommand, modelCommand, routeCommand } from "../data/provider-commands";
-import "./next/experience.css";
-import { ModelCenter } from "./v3/ModelCenter";
-import { MemoryCenter } from "./v3/MemoryCenter";
-import { BilibiliView } from "./v3/BilibiliView";
-import { PlatformPanel } from "./v3/PlatformPanel";
+import "./shell/experience.css";
+import { ModelCenter } from "./models/ModelCenter";
+import { MemoryCenter } from "./memory/MemoryCenter";
+import { BilibiliView } from "./connections/BilibiliView";
+import { PlatformPanel } from "./connections/PlatformPanel";
 import { mergeRetainedTurns, retainedTurns, pendingReceiptTurns, sharedCandidates, vaultMetadata, hasCurrentProviderCredential, sequenceTextWireBytes, sequenceReceiptTurns, messageReceiptTurns } from "../data/living";
 import { languageFeedbackSample, languageFeedbackResponseBinding, reviewableResponse, type FeedbackChoice } from "../data/feedback";
 const v3Icons = {

@@ -14,6 +14,8 @@ test = ["pytest==9.1.1"]
 quality = ["ruff==0.14.1", "mypy==1.18.2"]
 
 [project.scripts]
+nana-core = "nana_core.life.__main__:main"
+nanalink = "nana_core.nanalink.__main__:main"
 nana-presence = "nana_core.presence.cli:main"
 nana-iris-export = "nana_core.integration.exporter:main"
 nana-cloud-preflight = "nana_core.integration.preflight:main"

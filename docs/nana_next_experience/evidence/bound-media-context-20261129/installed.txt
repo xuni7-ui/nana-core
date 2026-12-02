@@ -1,5 +1,0 @@
-Installed Core: /dev/shm/nana-cognitive-recall-install.MKBy9g/core/src/nana_core/__init__.py
-Python: 3.12.14 SQLite: 3.53.1
-Test-only input fixture: /workspace/nana-next-refinement-work/src/nana_core/presence/fixtures.py
-...........                                                              [100%]
-11 passed in 2.73s

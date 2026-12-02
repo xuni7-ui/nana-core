@@ -1,9 +1,0 @@
-....F                                                                    [100%]
-=================================== FAILURES ===================================
-_ test_restart_recovers_the_original_proposal_or_choice_without_minting_lesson[eligible-True] _
-tests/independent_life/test_retrieval_growth.py:204: in test_restart_recovers_the_original_proposal_or_choice_without_minting_lesson
-    assert original_key in restored
-E   AssertionError: assert 'learn.note-retrieval.936be9f032a95d9070f59b7d' in {'learn.note-retrieval.fixture.1', 'learn.note-retrieval.fixture.10', 'learn.note-retrieval.fixture.11', 'learn.note-retrieval.fixture.12', 'learn.note-retrieval.fixture.13', 'learn.note-retrieval.fixture.14', ...}
-=========================== short test summary info ============================
-FAILED tests/independent_life/test_retrieval_growth.py::test_restart_recovers_the_original_proposal_or_choice_without_minting_lesson[eligible-True]
-1 failed, 4 passed, 12 deselected in 1.78s

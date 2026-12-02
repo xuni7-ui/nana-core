@@ -1,3 +1,0 @@
-Qualified application code from the installed ec2719c7 Core
-.                                                                        [100%]
-1 passed, 21 deselected in 0.24s

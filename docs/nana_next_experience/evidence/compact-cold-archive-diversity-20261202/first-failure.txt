@@ -1,2 +1,0 @@
-Fixture initially exceeded 2048-character note bound and was rejected. Both workloads regenerated under supported limit.
-A mixed word-list entry also exceeded the limit after joining; the fixture now caps the final text before submitting.

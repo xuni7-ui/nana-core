@@ -20,7 +20,7 @@ Web 与 Android 使用 [Nana Space 开发入口](../../apps/nana-space/README.md
 
 ## 找源码和既有能力
 
-按[源码地图](../nana_next_experience/GOVERNANCE_SOURCE_MAP.md)查询权威入口，再读取实际提交的目录、
+按[源码地图](../architecture/source-map.md)查询权威入口，再读取实际提交的目录、
 模块依赖和直接调用方。索引只解析 Git 对象和 Python AST，适合在读取实现前筛选文件。
 
 ```sh
@@ -62,4 +62,10 @@ python3 -m tools.nana_quality.source_index --domain S8
 - 模型接入复用 `ProviderConfigService` 和 `RuntimeProviderFactory`。实际调用遵守已有隐私、预算及 UNKNOWN 规则。
 - 平台适配器使用 [NanaLink SDK 与适配器指南](../nanalink/adapter-development.md)。宿主批准的 entry point 和账号通过原 Core owner 接入。
 - 客户端使用 [v2 Schema](../../contracts/nana-space-live-v2/)和现有 BFF。Android 只桥接设备侧能力，共用 Web 构建及契约。
-- 历史 AstrBot 宿主适配见[存档](../archive/legacy-platforms/README.md)和[第三方来源](../../LICENSES_AND_PROVENANCE.md)。
+- 历史 AstrBot 宿主适配见[存档](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/archive/legacy-platforms/README.md)和[第三方来源](../../LICENSES_AND_PROVENANCE.md)。
+
+## 安装名称和升级
+
+新用法以 `nana-core` 和 `nanalink` 两个命令为入口。当前 Python 分发仍安装为 `nana-core-offline`，这样既有环境可原位更新元数据而不与另一分发争用 `nana_core` 文件。`python -m nana_core.life`、`python -m nana_core.nanalink` 与原受控命令继续可用。未来 `nana-core` 分发需要发布支持迁移时，先备份原主体并在单独虚拟环境验证；一个环境只安装一个提供 `nana_core` 的分发。迁移解释器和命令时使用同一个受控 home 路径。
+
+既有源码材料清单继续使用原路径名、摘要与 ID。有限的原批准文档在产品树中的新位置保留原字节；原路径无法提供匹配内容时，Core 读取对应副本并再次验证已有摘要。需要更早的其他文档版本时，从原提交恢复对应输入。[历史恢复](../reference/history.md)

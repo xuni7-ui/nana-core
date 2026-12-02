@@ -14,8 +14,10 @@ DOCUMENTS = (
     "docs/README.md",
     "docs/guides/deliveries.md",
     "docs/guides/development.md",
-    "docs/nana_next_experience/GOVERNANCE_SOURCE_MAP.md",
-    "docs/nana_next_experience/REPOSITORY_REFOUNDATION.md",
+    "docs/architecture/source-map.md",
+    "docs/reference/history.md",
+    "docs/reference/api.md",
+    "docs/guides/models.md",
     "docs/nanalink/adapter-development.md",
 )
 

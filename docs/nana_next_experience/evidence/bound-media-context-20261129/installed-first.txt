@@ -1,6 +1,0 @@
-Installed Core: /dev/shm/nana-cognitive-recall-install.MKBy9g/core/src/nana_core/__init__.py
-Python: 3.12.14 SQLite: 3.53.1
-ImportError while loading conftest '/workspace/nana-next-refinement-work/tests/affective_autonomy/conftest.py'.
-/workspace/nana-next-refinement-work/tests/affective_autonomy/conftest.py:9: in <module>
-    from nana_core.presence.fixtures import memory,concern
-E   ModuleNotFoundError: No module named 'nana_core.presence.fixtures'

@@ -1,5 +1,5 @@
 import type { LanguageSample, MemoryUseFeedback } from "./v2.generated";
-import type { Turn } from "../features/v3/ChatPane";
+import type { Turn } from "../features/conversation/ChatPane";
 
 export type FeedbackTag = "TOO_VERBOSE" | "NATURAL" | "TOO_TERSE";
 export type FeedbackChoice = FeedbackTag | MemoryUseFeedback;

@@ -8,28 +8,28 @@
 首次获取源码时使用 Git 部分克隆。历史交付的内容按需获取。
 
 ```sh
-git clone --filter=blob:none --single-branch --branch dev/nana-core-next-experience-codex https://github.com/xuni7-ui/nana-core.git
+git clone --filter=blob:none --single-branch https://github.com/xuni7-ui/nana-core.git
 cd nana-core
 ```
 
 在较早提交上可用 `git sparse-checkout set --stdin < .source-checkout` 限制工作树；
 `git sparse-checkout disable` 恢复完整工作树。历史包及原封签见[交付索引](deliveries.md)。
 
-在现役开发分支仓库根目录，使用 Python 3.12；实际 SQLite 绑定须 >=3.51.3，
+在产品源码根目录，使用 Python 3.12；实际 SQLite 绑定须 >=3.51.3，
 并支持 JSON/FTS5。已有合格开发环境可直接使用下面命令。
 全新环境先 `python3.12 -m venv .venv`，再 `.venv/bin/python -m pip install -e .`；
 运行依赖仅现有 pydantic。测试依赖不是启动必需，不会安装 AstrBot。
 
 ```bash
-.venv/bin/python -m nana_core.life init \
-  --home /tmp/my-nana-life --project "$PWD" --demo-materials --allow-local-artifacts
-.venv/bin/python -m nana_core.life run --home /tmp/my-nana-life
+.venv/bin/nana-core init \
+  --home /tmp/my-nana-life --project "$PWD" --sample-materials --allow-local-artifacts
+.venv/bin/nana-core run --home /tmp/my-nana-life
 ```
 
 `init`只创建一次。重复启动只执行`run`，保持相同 home 和 identity_id。
 默认前台运行最多一小时；Ctrl-C/SIGTERM 或 `/quit` 保存退出。
 文件与 SQLite 都在私有 home，报告在 home/reports；输入仓库不被修改。
-`--demo-materials`明确批准本仓库两份真实 Python 源码和三份独立训练材料，
+`--sample-materials`明确批准本仓库两份真实 Python 源码和三份独立训练材料，
 不扫描目录。可用 `--source ... --practice ... --heldout ... --transfer ...`
 替换为你明确批准的非隐私 Python 文件（每份<=6144字节、最多16份）。
 源码不执行，只提取声明/行号并经独立编译器符号表核验。
@@ -58,7 +58,7 @@ cd nana-core
 第二事实来源。受支持的源码定位会在来源删除后失效。
 
 脚本模式在命令后加`--json`；无人输入持续演练用`run --headless --seconds 30`。
-只读健康检查：`.venv/bin/python -m nana_core.life status --home /tmp/my-nana-life`。
+只读健康检查：`.venv/bin/nana-core status --home /tmp/my-nana-life`。
 不要让两个进程使用同一个 home；第二 writer 会被拒绝。不要把生产 Store 指向这里。
 
 ## 模型槽与真实语义边界

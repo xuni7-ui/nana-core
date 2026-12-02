@@ -128,7 +128,7 @@ def test_selected_image_binds_original_endorsed_contact_and_withdraws(app, scena
     assert cycle.realization_target.media.source_memory_id == mid
     assert not r.store.all('actions') and not r.store.all('grants')
     from nana_core.nanalink.media import MediaCache
-    from tests.living_release_v4.test_platform_bridge import equipped, propose
+    from tests.platform_and_release.test_platform_bridge import equipped, propose
     from tests.nanalink.test_onebot_network import network
     from nana_core.life.platform_bridge import OneBotHTTPTransport
     from nana_core.life.platform_runtime import SecretReference
@@ -234,7 +234,7 @@ def test_unverified_media_descriptor_cannot_be_offered(app):
 
 def test_host_cannot_impose_attachment_without_original_c(tmp_path):
     from nana_core.continuity.autonomy.contracts import MediaSelection
-    from tests.living_release_v4.test_platform_bridge import TARGET, candidate
+    from tests.platform_and_release.test_platform_bridge import TARGET, candidate
     from nana_core.continuity import ContinuityStore
     from nana_core.actions import OperatorAuthority
     from nana_core.presence.authority import VirtualClock

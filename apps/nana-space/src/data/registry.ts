@@ -59,7 +59,7 @@ export const contractRegistry: ContractRegistration[] = [
     maturity: "BACKEND_AVAILABLE",
     version: "schema_version: 1",
     transport: "Python projection / typed CAS",
-    source: "docs/nana_provider_capability_routing_v1_frontend_contract.md",
+    source: "examples/project-materials/provider-routing.md",
     description:
       "设置投影与 expected_revision 已有。secret_state 可展示，凭据不进入浏览器。Nana Space 未连接修改命令。",
     executionAuthority: false,
@@ -70,7 +70,7 @@ export const contractRegistry: ContractRegistration[] = [
     maturity: "BACKEND_AVAILABLE",
     version: "schema_version: 1",
     transport: "Python projection / typed CAS",
-    source: "docs/nana_h2_perception_ingress_v1_frontend_contract.md",
+    source: "examples/project-materials/perception-ingress.md",
     description:
       "状态、来源修订与独立权限已有；启用不等于授权，REQUESTED 不等于采集完成。",
     executionAuthority: false,
@@ -81,7 +81,7 @@ export const contractRegistry: ContractRegistration[] = [
     maturity: "BACKEND_AVAILABLE",
     version: "B10 / H2 controlled screen",
     transport: "Host-bound metadata",
-    source: "docs/nana_h2_live_real_screen_v1_frontend_contract.md",
+    source: "examples/project-materials/controlled-display.md",
     description:
       "资格仅为自建受控 OS 窗口；不代表用户桌面或 Android 屏幕已接入。",
     executionAuthority: false,

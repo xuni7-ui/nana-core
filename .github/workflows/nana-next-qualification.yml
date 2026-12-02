@@ -49,10 +49,10 @@ on:
       - tests/world_loop/test_perception_reuse.py
       - src/nana_core/life/bilibili_frames.py
       - src/nana_core/continuity/world_loop/semantics.py
-      - tests/living_release_v4/test_bilibili_frames.py
+      - tests/platform_and_release/test_bilibili_frames.py
       - tests/h1_semantics/**
       - tests/h1_live_semantics/**
-      - tests/living_release_v4/test_bilibili_frame_unknown.py
+      - tests/platform_and_release/test_bilibili_frame_unknown.py
       - src/nana_core/continuity/retrieval_growth.py
       - src/nana_core/continuity/open_agency/world.py
       - tests/independent_life/test_retrieval_text_profile.py
@@ -90,7 +90,7 @@ on:
       - src/nana_core/continuity/world_loop/concern_source.py
       - src/nana_core/continuity/world_loop/attention.py
       - tests/continuous_self/test_memory.py
-      - tests/living_release_v4/test_concern_source.py
+      - tests/platform_and_release/test_concern_source.py
       - src/nana_core/continuity/store.py
       - src/nana_core/life/inspector.py
       - tests/first_life_integration/test_private_intent.py
@@ -106,11 +106,11 @@ on:
       - src/nana_core/life/live_api/provider_models.py
       - src/nana_core/life/live_api/server.py
       - src/nana_core/life/live_api/auth.py
-      - tests/first_life_android_v2/test_response_authorization.py
-      - tests/first_life_android_v2/test_provider_runtime_settings.py
+      - tests/nana_space/test_response_authorization.py
+      - tests/nana_space/test_provider_runtime_settings.py
       - src/nana_core/life/live_api/bridge.py
       - src/nana_core/life/live_api/contracts.py
-      - tests/first_life_android_v2/test_long_feedback.py
+      - tests/nana_space/test_long_feedback.py
       - tests/person_self/test_long_feedback_binding.py
       - tests/person_self/test_inner_communication.py
       - tests/person_self/test_communication_strategy.py
@@ -142,16 +142,13 @@ on:
       - tests/person_self/test_attention_eligibility.py
       - src/nana_core/continuity/subject/growth_life.py
       - tests/person_self/test_growth_inner_choice.py
-      - tests/living_release_v4/test_platform_runtime.py
-      - tests/living_release_v4/test_bilibili_synthetic_binding.py
-      - tests/living_release_v4/test_bilibili_runtime.py
+      - tests/platform_and_release/test_platform_runtime.py
+      - tests/platform_and_release/test_bilibili_synthetic_binding.py
+      - tests/platform_and_release/test_bilibili_runtime.py
       - src/nana_core/life/bilibili_account.py
       - src/nana_core/life/bilibili_runtime.py
       - tools/nana_next_experience/qualification/inner_communication_v1.py
       - tests/open_autonomy/test_delivery.py
-      - tools/nana_astrbot_shadow/bridge_wire.py
-      - src/plugins/astrbot_plugin_nana_shadow_observer/bridge_wire.py
-      - tests/nana_shadow/test_r044_filesystem.py
       - src/nana_core/life/control.py
       - src/nana_core/life/surfaces.py
       - src/nana_core/life/__main__.py
@@ -166,16 +163,16 @@ on:
       - src/nana_core/continuity/provider_routing.py
       - tests/provider_routing/**
       - src/nana_core/continuity/person_self.py
-      - tests/first_life_android_v2/test_continuous_inputs.py
-      - tests/first_life_android_v2/test_deferred_reply_receipt.py
-      - tests/first_life_android_v2/test_http_continuation.py
-      - tests/first_life_android_v2/test_conversation_sequence.py
-      - tests/first_life_android_v2/test_message_sequence_http.py
-      - tools/nana_first_life_android_v2/schema.py
-      - tools/nana_first_life_android_v2/dev_serve.py
+      - tests/nana_space/test_continuous_inputs.py
+      - tests/nana_space/test_deferred_reply_receipt.py
+      - tests/nana_space/test_http_continuation.py
+      - tests/nana_space/test_conversation_sequence.py
+      - tests/nana_space/test_message_sequence_http.py
+      - tools/nana_space/schema.py
+      - tools/nana_space/dev_serve.py
       - tests/independent_life/test_dialogue.py
-      - tools/nana_first_life_android_v2/b1_backup.py
-      - tests/first_life_android_v2/test_rev3_operator.py
+      - tools/nana_space/b1_backup.py
+      - tests/nana_space/test_rev3_operator.py
       - apps/nana-space/**
 
 permissions:
@@ -227,7 +224,7 @@ jobs:
               except subprocess.CalledProcessError:
                   client_workflow_changed=True  # newly introduced/missing workflow
           core=explicit or any(p.startswith(('src/nana_core/','tools/nana_','packaging/portable/','tests/','contracts/','requirements-core-dev.lock')) for p in paths)
-          client=manual or client_workflow_changed or any(p.startswith(('apps/nana-space/','contracts/nana-space-live-v2/','src/nana_core/life/live_api/','tools/nana_first_life_android_v2/schema.py')) for p in paths)
+          client=manual or client_workflow_changed or any(p.startswith(('apps/nana-space/','contracts/nana-space-live-v2/','src/nana_core/life/live_api/','tools/nana_space/schema.py')) for p in paths)
           native_world=explicit or any(any(marker in p for marker in ('world_loop/cognition.py','world_loop/anthropic.py','world_loop/semantics.py','world_loop/perception.py','continuity/provider_routing.py','tests/provider_routing/','tests/world_loop/','tests/h2_perception/','tests/h1_semantics/','tests/h1_live_semantics/','life/bilibili_frames.py','test_bilibili_frames.py','test_bilibili_frame_unknown.py')) for p in paths)
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
               out.write(f'core={str(core).lower()}\nclient={str(client).lower()}\nnative_world={str(native_world).lower()}\n')
@@ -359,8 +356,8 @@ jobs:
           base=os.environ.get('NANA_CHANGE_BASE') or 'HEAD^'
           if set(base)=={'0'}: base='HEAD^'
           changed=subprocess.check_output(['git','diff','--no-renames','--name-only',base,'HEAD'],text=True).splitlines()
-          if any(path in {'src/nana_core/life/live_api/contracts.py','tools/nana_first_life_android_v2/schema.py','src/nana_core/life/live_api/provider_settings.py','src/nana_core/life/live_api/platform_settings.py','src/nana_core/life/live_api/platform_credentials.py','src/nana_core/life/live_api/memory_notes.py'} for path in changed):
-              subprocess.run([sys.executable,'-m','tools.nana_first_life_android_v2.schema'],check=True)
+          if any(path in {'src/nana_core/life/live_api/contracts.py','tools/nana_space/schema.py','src/nana_core/life/live_api/provider_settings.py','src/nana_core/life/live_api/platform_settings.py','src/nana_core/life/live_api/platform_credentials.py','src/nana_core/life/live_api/memory_notes.py'} for path in changed):
+              subprocess.run([sys.executable,'-m','tools.nana_space.schema'],check=True)
               subprocess.run(['git','diff','--exit-code','--','contracts/nana-space-live-v2/api-v2.schema.json','contracts/nana-space-live-v2/openapi.json','apps/nana-space/src/data/v2.generated.ts'],check=True)
           from tools.nana_next_experience.qualification.affected_tests import selected_tests
           selected=selected_tests(changed)

@@ -1,4 +1,4 @@
-import type { Turn } from "../features/v3/ChatPane";
+import type { Turn } from "../features/conversation/ChatPane";
 import type { MemoryUseSource } from "./feedback";
 
 const record = (value: unknown): Record<string, unknown> | null =>

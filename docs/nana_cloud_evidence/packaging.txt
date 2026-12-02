@@ -1,9 +1,0 @@
-Processing /workspace/nana-core
-  Preparing metadata (pyproject.toml): started
-  Preparing metadata (pyproject.toml): finished with status 'done'
-Building wheels for collected packages: nana-core-offline
-  Building wheel for nana-core-offline (pyproject.toml): started
-  Building wheel for nana-core-offline (pyproject.toml): finished with status 'done'
-  Created wheel for nana-core-offline: filename=nana_core_offline-0.1.0-py3-none-any.whl size=126276 sha256=7ca0d3db781b2243c377262c5469aa8092ae077203a1ec6e35f7169c8f87e161
-  Stored in directory: /tmp/pip-ephem-wheel-cache-m1f96dnn/wheels/ad/02/f1/77592dfa3337fad6311bf93dcc927b3376f5de5fe8372143b0
-Successfully built nana-core-offline

@@ -73,9 +73,9 @@ def main():
     epoch = int(subprocess.check_output(["git", "show", "-s", "--format=%ct", commit], cwd=ROOT))
     web_archive(context / "web.tar.gz", epoch)
     paths = {"Dockerfile": "tools/nana_living_release_v4/Dockerfile", "unpack.py": "tools/nana_portable_cloud/unpack.py",
-             "extract_web.py": "deployment/first-life-v2/docker/extract_web.py",
-             "container_entry.py": "deployment/first-life-v2/docker/container_entry.py",
-             "loopback_relay.py": "deployment/first-life-v2/docker/loopback_relay.py",
+             "extract_web.py": "deployment/nana-space/docker/extract_web.py",
+             "container_entry.py": "deployment/nana-space/docker/container_entry.py",
+             "loopback_relay.py": "deployment/nana-space/docker/loopback_relay.py",
              "compact_venv.py": "tools/nana_living_release_v4/compact_venv.py",
              "install_compatible.py": "tools/nana_living_release_v4/install_compatible.py"}
     for name, source in paths.items():

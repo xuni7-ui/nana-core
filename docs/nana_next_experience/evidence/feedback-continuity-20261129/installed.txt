@@ -1,4 +1,0 @@
-Installed Core: /dev/shm/nana-feedback-continuity-install.ZkxgHw/core/src/nana_core/__init__.py
-Python: 3.12.14 SQLite: 3.53.1
-........                                                                 [100%]
-8 passed in 7.84s

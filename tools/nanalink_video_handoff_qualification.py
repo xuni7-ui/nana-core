@@ -19,7 +19,7 @@ from nana_core.continuity.memory import MemoryService
 from nana_core.life.bilibili import BilibiliPublicTransport, BilibiliSourceAdapter
 from nana_core.life.bilibili_frames import BilibiliFrameService
 from nana_core.nanalink.video_handoff import storyboard_samples
-from tests.living_release_v4.bilibili_loopback import counterpart
+from tests.platform_and_release.bilibili_loopback import counterpart
 from tests.world_loop.helpers import fresh, policy
 
 B_SHA = '86d1edb572fdeadd43cc110a174f9d83509c18ca'

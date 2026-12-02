@@ -9,7 +9,7 @@ from .sidecar import SidecarConfig, OneBotSidecar
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True)
-    parser.add_argument('--adapter-vault', required=True, help='isolated adapter-only host vault; never the full Core vault')
+    parser.add_argument('--adapter-vault', help='isolated adapter-only host vault; required to run the sidecar')
     parser.add_argument('--management-state', help='private host infrastructure file for persistent pause/version selection')
     parser.add_argument('--check', action='store_true', help='validate config without resolving secrets or opening connections')
     args = parser.parse_args()
@@ -20,6 +20,8 @@ def main():
     if args.check:
         print('NANALINK_CONFIG_VALID; no account or network accessed')
         return
+    if not args.adapter_vault:
+        parser.error('--adapter-vault is required to run the sidecar')
 
     async def run():
         from ..life.provider_vault import DurableSecretResolver

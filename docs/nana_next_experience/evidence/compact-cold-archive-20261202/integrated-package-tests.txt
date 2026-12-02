@@ -1,4 +1,0 @@
-Qualified installed source 5a43c6903f1a66f81b571fce3fd59d7fe0760afc
-...........                                                              [100%]
-11 passed, 49 deselected in 7.33s
-Verified packaged Core modules: 165

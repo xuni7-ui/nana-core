@@ -21,7 +21,7 @@ def preflight(home,*,live=False,resolver=None):
     home=Path(home).absolute();checks={};head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=REPO,text=True).strip()
     checks['lineage']=subprocess.run(['git','merge-base','--is-ancestor',BASE,head],cwd=REPO).returncode==0
     checks['branch']=subprocess.check_output(['git','branch','--show-current'],cwd=REPO,text=True).strip()==BRANCH
-    audit=json.loads((REPO/'docs/nana_master_framework_foundation_audit_v1_evidence/audit.json').read_text())
+    audit=json.loads((REPO/'tests/fixtures/foundation/audit.json').read_text())
     checks['foundation']=all(d['foundation_status']=='FOUNDATION_QUALIFIED' for d in audit['domains'] if d['id']!='S10')
     if not home.is_dir() or home!=home.resolve() or home.stat().st_uid!=os.getuid() or home.stat().st_mode&0o077:raise CoreError('FIRST_LIFE_PRIVATE_HOME_REQUIRED')
     from nana_core.life.inspector import _regular

@@ -1,2 +1,0 @@
-# Preserve captured test output exactly, including console whitespace.
-*.txt -text -whitespace

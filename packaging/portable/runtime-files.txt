@@ -85,6 +85,7 @@ src/nana_core/continuity/project_work/__init__.py
 src/nana_core/continuity/project_work/analysis.py
 src/nana_core/continuity/project_work/documents.py
 src/nana_core/continuity/project_work/oracle.py
+src/nana_core/continuity/project_work/materials.py
 src/nana_core/continuity/project_work/port.py
 src/nana_core/continuity/project_work/service.py
 src/nana_core/continuity/projects.py
@@ -259,7 +260,7 @@ src/nana_core/life/live_api/platform_login.py
 src/nana_core/life/live_api/platform_setup.py
 src/nana_core/life/official_transport.py
 src/nana_core/nanalink/__init__.py
-src/nana_core/nanalink/_c4_source.py
+src/nana_core/nanalink/bilibili_events.py
 src/nana_core/nanalink/adapters.py
 src/nana_core/nanalink/bilibili_dynamic.py
 src/nana_core/nanalink/console.py

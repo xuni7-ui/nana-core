@@ -69,9 +69,9 @@ TEST_GROUPS = [
             "test_bilibili_frame_unknown.py",
         ),
         [
-            "tests/living_release_v4/test_bilibili_frame_unknown.py",
-            "tests/living_release_v4/test_bilibili_frames.py",
-            "tests/living_release_v4/test_bilibili_life.py",
+            "tests/platform_and_release/test_bilibili_frame_unknown.py",
+            "tests/platform_and_release/test_bilibili_frames.py",
+            "tests/platform_and_release/test_bilibili_life.py",
             "tests/h1_semantics",
             "tests/h1_live_semantics",
             "tests/independent_life/test_unknown_background_contract.py",
@@ -187,7 +187,7 @@ TEST_GROUPS = [
             "tests/continuous_self/test_cognition.py",
             "tests/continuous_self/test_privacy.py",
             "tests/continuous_self/test_privacy_copy_increment.py",
-            "tests/living_release_v4/test_concern_source.py",
+            "tests/platform_and_release/test_concern_source.py",
             "tests/living_autonomy/test_maintenance.py",
             "tests/independent_life/test_note_cache_maintenance.py",
             "tests/world_loop/test_independent_concern_sources.py",
@@ -410,27 +410,27 @@ TEST_GROUPS = [
         [
             "tests/continuous_self/test_privacy.py",
             "tests/nanalink/test_management.py",
-            "tests/living_release_v4/test_archive_ingress.py",
-            "tests/first_life_android_v2/test_gateway_release_entry.py",
-            "tests/first_life_android_v2/test_auth_contract.py",
-            "tests/first_life_android_v2/test_provider_models.py",
+            "tests/platform_and_release/test_archive_ingress.py",
+            "tests/nana_space/test_gateway_release_entry.py",
+            "tests/nana_space/test_auth_contract.py",
+            "tests/nana_space/test_provider_models.py",
         ],
     ),
     (
         ("live_api/auth.py", "live_api/server.py", "test_response_authorization.py"),
         [
-            "tests/first_life_android_v2/test_response_authorization.py",
-            "tests/first_life_android_v2/test_auth_contract.py",
-            "tests/first_life_android_v2/test_http_integration.py",
-            "tests/first_life_android_v2/test_chat_stream_http.py",
+            "tests/nana_space/test_response_authorization.py",
+            "tests/nana_space/test_auth_contract.py",
+            "tests/nana_space/test_http_integration.py",
+            "tests/nana_space/test_chat_stream_http.py",
         ],
     ),
     (
-        ("tests/independent_life/test_dialogue.py", "tools/nana_first_life_android_v2/dev_serve.py"),
+        ("tests/independent_life/test_dialogue.py", "tools/nana_space/dev_serve.py"),
         [
             "tests/independent_life/test_dialogue.py",
             "tests/independent_life/test_streaming.py",
-            "tests/first_life_android_v2/test_chat_stream_http.py",
+            "tests/nana_space/test_chat_stream_http.py",
         ],
     ),
     (
@@ -451,9 +451,9 @@ TEST_GROUPS = [
             "tests/person_self/test_learning.py",
             "tests/person_self/test_dialogue_integration.py",
             "tests/person_self/test_communication_strategy.py",
-            "tests/living_release_v4/test_platform_runtime.py",
-            "tests/first_life_android_v2/test_long_feedback.py",
-            "tests/first_life_android_v2/test_http_integration.py",
+            "tests/platform_and_release/test_platform_runtime.py",
+            "tests/nana_space/test_long_feedback.py",
+            "tests/nana_space/test_http_integration.py",
         ],
     ),
     (
@@ -465,16 +465,16 @@ TEST_GROUPS = [
             "test_bilibili_synthetic_binding.py",
         ),
         [
-            "tests/living_release_v4/test_bilibili_runtime.py",
-            "tests/living_release_v4/test_bilibili_synthetic_binding.py",
-            "tests/living_release_v4/test_bilibili_reads.py",
-            "tests/living_release_v4/test_bilibili_frames.py",
-            "tests/living_release_v4/test_bilibili_life.py",
+            "tests/platform_and_release/test_bilibili_runtime.py",
+            "tests/platform_and_release/test_bilibili_synthetic_binding.py",
+            "tests/platform_and_release/test_bilibili_reads.py",
+            "tests/platform_and_release/test_bilibili_frames.py",
+            "tests/platform_and_release/test_bilibili_life.py",
         ],
     ),
     (
         ("test_platform_runtime.py",),
-        ["tests/living_release_v4/test_platform_runtime.py", "tests/person_self/test_communication_strategy.py"],
+        ["tests/platform_and_release/test_platform_runtime.py", "tests/person_self/test_communication_strategy.py"],
     ),
     (
         (
@@ -493,7 +493,7 @@ TEST_GROUPS = [
             "tests/independent_life/test_note_recall.py",
             "tests/continuous_self/test_context.py",
             "tests/person_self/test_context_selection_efficiency.py",
-            "tests/living_release_v4/test_private_context.py",
+            "tests/platform_and_release/test_private_context.py",
         ],
     ),
     (
@@ -505,9 +505,9 @@ TEST_GROUPS = [
             "test_provider_runtime_settings.py",
         ),
         [
-            "tests/first_life_android_v2/test_provider_runtime_settings.py",
-            "tests/first_life_android_v2/test_provider_models.py",
-            "tests/first_life_android_v2/test_http_integration.py",
+            "tests/nana_space/test_provider_runtime_settings.py",
+            "tests/nana_space/test_provider_models.py",
+            "tests/nana_space/test_http_integration.py",
         ],
     ),
     (
@@ -584,13 +584,13 @@ TEST_GROUPS = [
             "test_message_sequence_http.py",
         ),
         [
-            "tests/first_life_android_v2/test_http_continuation.py",
-            "tests/first_life_android_v2/test_deferred_reply_receipt.py",
-            "tests/first_life_android_v2/test_message_sequence_http.py",
-            "tests/first_life_android_v2/test_conversation_sequence.py",
-            "tests/first_life_android_v2/test_continuous_inputs.py",
-            "tests/first_life_android_v2/test_http_integration.py",
-            "tests/first_life_android_v2/test_chat_stream_http.py",
+            "tests/nana_space/test_http_continuation.py",
+            "tests/nana_space/test_deferred_reply_receipt.py",
+            "tests/nana_space/test_message_sequence_http.py",
+            "tests/nana_space/test_conversation_sequence.py",
+            "tests/nana_space/test_continuous_inputs.py",
+            "tests/nana_space/test_http_integration.py",
+            "tests/nana_space/test_chat_stream_http.py",
             "tests/independent_life/test_dialogue.py",
             "tests/independent_life/test_streaming.py",
             "tests/person_self/test_history_bound.py",
@@ -607,15 +607,7 @@ TEST_GROUPS = [
             "tests/person_self/test_memory_use_feedback.py",
         ],
     ),
-    (
-        ("bridge_wire.py", "test_r044_filesystem.py"),
-        [
-            "tests/nana_shadow/test_r044_filesystem.py",
-            "tests/nana_shadow/test_r044_races.py",
-            "tests/nana_shadow/test_r044_privacy.py",
-        ],
-    ),
-    (("b1_backup.py", "test_rev3_operator.py"), ["tests/first_life_android_v2/test_rev3_operator.py"]),
+    (("b1_backup.py", "test_rev3_operator.py"), ["tests/nana_space/test_rev3_operator.py"]),
     (
         ("nana_portable_cloud/", "packaging/portable/", "requirements-core-dev.lock"),
         [
@@ -638,7 +630,7 @@ def selected_tests(changed):
         }
     )
     if not selected:
-        selected = ["tests/first_life_android_v2/test_http_integration.py"]
+        selected = ["tests/nana_space/test_http_integration.py"]
     if WORKFLOW in changed:
         # Workflow edits exercise the original host dependency and media path.
         selected = sorted(

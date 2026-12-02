@@ -1,4 +1,0 @@
-Relationship, deliberation and learning loaded from the install slot
-............                                                             [100%]
-12 passed, 37 deselected in 5.13s
-Installed Core modules imported: 149. Checkout supplied one synthetic fixture.

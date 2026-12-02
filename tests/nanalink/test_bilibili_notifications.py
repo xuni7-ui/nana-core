@@ -16,8 +16,8 @@ from nana_core.nanalink.contracts import Outcome
 from nana_core.presence.authority import VirtualClock
 from tests.person_self.conftest import initialize
 from tests.independent_life.test_dialogue import relay
-from tests.living_release_v4.test_bilibili_runtime import equipped
-from tests.living_release_v4.bilibili_loopback import counterpart
+from tests.platform_and_release.test_bilibili_runtime import equipped
+from tests.platform_and_release.bilibili_loopback import counterpart
 
 
 @contextmanager

@@ -131,6 +131,6 @@ Master是规范，Matrix是证据支持的能力账，09是当前任务快照。
 - [实测] `docs/nana_core_development_validation.md`：权限边界、真实文件只读适配/HTTP 协议测试；E12 未运行。
 - [实测] `docs/nana_core_development_evidence/`：安全元信息、实际节点/JUnit、CLI、SIGKILL/回环 HTTP 证据。
 
-- Phase III 最终交付（C-046）：[工程报告](../docs/nana_core_phase3_entry.md)、[真实Iris映射](../docs/nana_core_phase3_iris_mapping.md)、[实际验收清单](../docs/nana_core_phase3_evidence/final_delivery.json)。E12仍NOT_RUN，公网仍BLOCKED。
+- Phase III 最终交付（C-046）：[工程报告](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_core_phase3_entry.md)、[真实Iris映射](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_core_phase3_iris_mapping.md)、[实际验收清单](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_core_phase3_evidence/final_delivery.json)。E12仍NOT_RUN，公网仍BLOCKED。
 
-- Cloud bridge C-053：[真实状态与接线架构](../docs/nana_cloud_integration_architecture.md)、[未来部署设计](../docs/nana_cloud_deployment.md)、[首次只读Shadow操作手册](../docs/nana_cloud_shadow_runbook.md)、[实际验收](../docs/nana_cloud_evidence/final_delivery.json)。尚未接入生产。
+- Cloud bridge C-053：[真实状态与接线架构](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_integration_architecture.md)、[未来部署设计](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_deployment.md)、[首次只读Shadow操作手册](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_shadow_runbook.md)、[实际验收](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_cloud_evidence/final_delivery.json)。尚未接入生产。

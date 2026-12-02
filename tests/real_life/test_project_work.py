@@ -119,3 +119,23 @@ def test_actual_failure_offered_as_concern_can_choose_rest_instead_of_learning(t
         post(r,'rest-control',(mid,));result=r.step()['cycle']
         assert result.intention.behavior=='REST' and not result.goal_candidate_id
         assert not r.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
+
+
+def test_existing_approved_document_keeps_its_name_id_and_digest_after_relocation(tmp_path):
+    from nana_core.contracts import CoreError
+    from nana_core.continuity.project_work.materials import material_for, read_material
+
+    old_name = 'docs/bridge_node_rebuild.md'
+    original = tmp_path / old_name
+    original.parent.mkdir()
+    original.write_text('# Approved example\n', encoding='utf-8')
+    approved = material_for(tmp_path, old_name)
+    relocated = tmp_path / 'examples/project-materials/bridge-node.md'
+    relocated.parent.mkdir(parents=True)
+    original.rename(relocated)
+    assert read_material(tmp_path, approved) == {
+        'filename': old_name, 'sha256': approved.sha256, 'source': '# Approved example\n',
+    }
+    relocated.write_text('# Changed source\n', encoding='utf-8')
+    with pytest.raises(CoreError, match='PROJECT_SOURCE_CHANGED'):
+        read_material(tmp_path, approved)

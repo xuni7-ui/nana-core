@@ -1,4 +1,0 @@
-Isolated portable source 0863acf939c2a2a4c7228978d31ea1a9758d70be; Python 3.12.14; SQLite 3.53.1
-...................                                                      [100%]
-19 passed, 72 deselected in 16.06s
-Verified 166 imported Core modules from the extracted bundle

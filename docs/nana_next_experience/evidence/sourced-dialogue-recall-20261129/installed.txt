@@ -1,4 +1,0 @@
-Installed Core: /dev/shm/nana-sourced-recall-verified.peDRBx/core/src/nana_core/__init__.py
-Python: 3.12.14 SQLite: 3.53.1
-.......                                                                  [100%]
-7 passed in 4.76s

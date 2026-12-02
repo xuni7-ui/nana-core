@@ -219,9 +219,16 @@ def test_explicit_installed_plugin_factory_without_core_change(monkeypatch):
     assert registry.slots[key].adapter.account.platform=='webfeed'
 
 
-def test_c4_packaged_normalizer_is_exact_original_snapshot():
-    from tools.nanalink_sync_c4 import generated,TARGET
-    assert TARGET.read_text()==generated()
+def test_bilibili_normalizer_preserves_source_identifiers_without_guessing():
+    from nana_core.nanalink.bilibili_events import normalize
+
+    item = {'id': 9, 'user': {'mid': '8'}, 'item': {
+        'business_id': '12', 'source_id': '34', 'uri': '/video/BV1test', 'source_content': 'fixture',
+    }}
+    event = normalize('reply', item, my_mid=8)
+    assert (event['eid'], event['bvid'], event['message'], event['is_mine']) == ('reply:12:34', 'BV1test', 'fixture', True)
+    del item['item']['source_id']
+    assert normalize('reply', item) is None
 
 
 def test_feed_actual_owned_http_conditional_fetch():

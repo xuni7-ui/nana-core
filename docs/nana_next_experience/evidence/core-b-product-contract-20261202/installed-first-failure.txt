@@ -1,1 +1,0 @@
-Initial harness using the qualified runtime lacked pytest; only the test runner path was added before retry.
