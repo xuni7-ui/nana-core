@@ -1,12 +1,12 @@
-"""Read-only cold views of original managed backups; the live Store stays truth.
+"""Managed cold views and body placement under the original Store authority.
 
-No history is removed and no backup is activated. A sealed copy is compacted
-only by dropping known rebuildable indexes. Source correction/deletion and the
-original privacy journal always outrank an old snapshot. Changed snapshots must
-be recreated, never silently resealed or read as current facts.
+Sealed backups drop only known rebuildable indexes. Explicit stopped changes
+can relocate retained note bodies while preserving the original event chain.
+Source correction and the withdrawal journal take precedence over a snapshot.
 """
 import fcntl
 import hashlib
+from contextlib import contextmanager
 from itertools import zip_longest
 import json
 import os
@@ -19,7 +19,8 @@ from ..contracts import CoreError
 from ..json_support import unique_object
 from ..storage import canonical, digest
 from .privacy import _atomic, _load
-from .store import COLD_BODY_PREFIX, ContinuityStore, REBUILDABLE_LOOKUP_INDEXES
+from ..storage.development_schema import ACTIVE_COLD_LAYOUT, LATEST
+from .store import COLD_BODY_PREFIX, ContinuityStore, REBUILDABLE_LOOKUP_INDEXES, active_cold_layout
 
 
 def _signature(path):
@@ -124,7 +125,7 @@ def read_located_body(store, artifact_id, *, withdrawal_fingerprint):
     if locator is None:
         return None
     quarantine = store.one('core_meta', 'recovery_quarantine')
-    if not quarantine or quarantine['value_json'] != 'true':
+    if not quarantine or (quarantine['value_json'] != 'true' and not active_cold_layout(store.db)):
         raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
     expected = store.db.execute(
         'SELECT sha256,completeness,created_event_id FROM artifacts WHERE artifact_id=?', (artifact_id,)
@@ -312,6 +313,74 @@ class ColdHistoryService:
         """Qualify detached note bodies on a managed, non-runnable review copy."""
         return self._change_review_bodies(archive, target, memory_ids, scopes, privacy_classes, entity_ids,
                                           authority=authority, detach=True)
+
+    def _require_stopped_main(self, authority):
+        if authority is not self.authority:
+            raise CoreError('UNAUTHENTICATED_OPERATOR')
+        store = self.store
+        if store.schema_target != LATEST or store.db.in_transaction or getattr(store, '_runtime_guard', None):
+            raise CoreError('STOP_FOR_COLD_LAYOUT_CHANGE')
+        lease = store.one('runtime_lease', store.identity['identity_id'])
+        if lease and lease['state'] == 'ACTIVE':
+            raise CoreError('STOP_FOR_COLD_LAYOUT_CHANGE')
+        quarantine = store.one('core_meta', 'recovery_quarantine')
+        anchor = Path(str(store.path.resolve()) + '.privacy.json')
+        if (not quarantine or quarantine['value_json'] != 'false' or store.one('core_meta', 'portable.retired')
+                or store.privacy.path.resolve() != anchor):
+            raise CoreError('COLD_LAYOUT_AUTHORITATIVE_STORE_REQUIRED')
+        store.ensure_privacy_current()
+        if store.has_cold_bodies() and not active_cold_layout(store.db):
+            raise CoreError('COLD_HISTORY_INTEGRITY')
+
+    @contextmanager
+    def _layout_change(self):
+        store = self.store
+        with store.privacy._locked():
+            store.privacy.ensure_current()
+            store.db.execute('BEGIN IMMEDIATE')
+            try:
+                yield
+                store.db.execute('COMMIT')
+            except BaseException:
+                if store.db.in_transaction:
+                    store.db.execute('ROLLBACK')
+                raise
+
+    def detach_main_bodies(self, archive, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
+        """Move explicitly selected retained note bodies to their registered archive."""
+        self._require_stopped_main(authority)
+        if not 1 <= len(memory_ids) <= 64:
+            raise CoreError('COLD_HISTORY_REHYDRATE_BATCH_INVALID')
+        view = self._open(archive, scopes, privacy_classes, entity_ids, recover_after_withdrawal=True)
+        lock_fd = os.open(str(view.path) + '.lock', os.O_RDWR | os.O_NOFOLLOW)
+        try:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise CoreError('COLD_HISTORY_BUSY') from None
+            verified = [view.memory(memory_id) for memory_id in dict.fromkeys(memory_ids)]
+            with self._layout_change():
+                count = sum(self._change_review_body(self.store, row, view.path, detach=True) for row in verified)
+                if count:
+                    _require_checkpointed(view.path)
+                    if _signature(view.path) != view.signature:
+                        raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
+                    self.store.db.execute(f'PRAGMA user_version={ACTIVE_COLD_LAYOUT}')
+            return count
+        finally:
+            os.close(lock_fd)
+
+    def rollback_main_layout(self, *, authority):
+        """Restore all surviving bodies before allowing the old writer to open."""
+        self._require_stopped_main(authority)
+        if not active_cold_layout(self.store.db):
+            return 0
+        with self._layout_change():
+            count = self.store._restore_cold_bodies(self.store.db)
+            if self.store.db.execute("SELECT 1 FROM artifacts WHERE completeness='COMPLETE' AND payload IS NULL LIMIT 1").fetchone():
+                raise CoreError('COLD_HISTORY_INTEGRITY')
+            self.store.db.execute(f'PRAGMA user_version={LATEST}')
+        return count
 
     def _change_review_bodies(self, archive, target, memory_ids, scopes, privacy_classes, entity_ids, *, authority, detach):
         if authority is not self.authority:

@@ -8,6 +8,14 @@ from pathlib import Path
 from ..contracts import CoreError
 
 LATEST = 13
+ACTIVE_COLD_LAYOUT = 14
+
+
+def subject_schema_version(db):
+    physical = db.execute("PRAGMA user_version").fetchone()[0]
+    return LATEST if physical == ACTIVE_COLD_LAYOUT else physical
+
+
 EXTENSION_KEYS = {
     2: {"identity_revisions": "revision_id"},
     3: {"entities": "entity_id", "continuity_evidence": "evidence_id",

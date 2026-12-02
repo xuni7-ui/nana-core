@@ -11,7 +11,7 @@ from ..clock import Clock
 from ..contracts import DTO,CoreError
 from ..storage import digest
 from ..storage.sqlite_store import Store,KEYS
-from ..storage.development_schema import keys_for
+from ..storage.development_schema import keys_for, subject_schema_version
 from ..continuity.privacy import PrivacyJournal,_load
 from ..continuity.records import RecordService
 from ..continuity.autonomy.relationships import relationship_influence
@@ -57,7 +57,7 @@ class _ReadView:
     """Only existing Store read primitives; no transaction or mutation methods."""
     def __init__(self,db,path,scope,privacy):
         self.db,self.path,self.scope,self.allowed=db,path,scope,privacy
-        self.clock=Clock();self.schema_target=db.execute('PRAGMA user_version').fetchone()[0]
+        self.clock=Clock();self.schema_target=subject_schema_version(db)
         if self.schema_target!=13:raise CoreError('INSPECTOR_SCHEMA_UNSUPPORTED')
         self.keys={**KEYS,**keys_for(self.schema_target)}
         identities=db.execute('SELECT * FROM identities LIMIT 2').fetchall()
