@@ -495,6 +495,39 @@ def test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without
         assert not platform["sent"]
 
 
+def test_exact_group_quote_survives_unrelated_live_turns_without_broadcasting_their_context(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    with counterpart() as (url, platform), relay(home, "CHAT") as (router, calls), LifeApplication(home, router=router) as app:
+        app.pause()
+
+        def incoming(mid, group, text, quote=None):
+            parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
+            platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": group, "time": mid,
+                "sender": {"user_id": 43}, "message": [*parts, {"type": "text", "data": {"text": text}}]}
+
+        link = transport(url)
+        mine = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="77")
+        other = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="78")
+        incoming(1, 77, "A Saturday handoff was considered.")
+        first = mine.receive(1)
+        for mid in range(2, 9):
+            incoming(mid, 78, "收到。")
+            assert other.receive(mid)["render_state"] == "C_CHOSE_SILENCE"
+        incoming(9, 77, "Does that handoff still work?", quote=1)
+        assert mine.receive(9)["render_state"] == "UNVERIFIED_MODEL_WORDING"
+        assert len(calls) == 4
+        for request in calls[-2:]:
+            frame = request["role_input"]["dialogue"]
+            prior, = frame["recent_turns"]
+            assert prior["message_memory_id"] == first["message_memory_id"]
+            assert prior["group_message"]["message_ref"] == frame["group_message"]["quoted_recent_message_ref"]
+            assert frame["recent_history_truncated"] is False
+        assert not platform["sent"]
+
+
 def test_unbound_group_uses_own_personality_without_inheriting_private_relationship(tmp_path):
     from nana_core.continuity.relational.bootstrap import SubjectBootstrapAuthority, SubjectBootstrapService
     from nana_core.continuity.relational.contracts import RelationalAnchorSpec, SubjectPersonalitySeed
