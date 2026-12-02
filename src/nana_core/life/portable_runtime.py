@@ -405,6 +405,18 @@ def execute(root, a):
             source_commit=release["source_commit"],
             pending_effects=a.pending_effects,
         )
+    if name == "compact-storage":
+        from .durability import MB, compact_offline
+
+        config = load_config(home)
+        database = private_path(home / "subject") / "self.db"
+        if not database.is_file():
+            raise CoreError("EXISTING_SUBJECT_REQUIRED_NO_AUTO_INIT")
+        if owner_alive(status(database)):
+            raise CoreError("STOP_FOR_STORAGE_COMPACTION")
+        with ContinuityStore(database, schema_target=13) as store:
+            reserve = max(config.min_free_disk_mb, config.state_disk_reserve_mb) * MB
+            return compact_offline(store, reserve_bytes=reserve)
     if name == "backup":
         if owner_alive(status(home / "subject/self.db")):
             raise CoreError("STOP_FOR_PORTABLE_BACKUP")
@@ -446,6 +458,7 @@ def main(root=None):
         "emergency-stop",
         "chat",
         "backup",
+        "compact-storage",
         "export",
         "pause",
         "resume",
