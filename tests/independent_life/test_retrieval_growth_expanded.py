@@ -30,6 +30,42 @@ def fillers(app, count=17):
                  request_id=f'filler-{i}')['memory_id'] for i in range(count)]
 
 
+def test_g_batch_reuses_one_scope_snapshot_and_refuses_mid_evaluation_withdrawal(tmp_path, monkeypatch):
+    home = tmp_path / 'home'
+    initialize_expanded(home)
+    with LifeApplication(home, clock=VirtualClock()) as app:
+        ids = notes(app)
+        fillers(app, 29)
+        evaluator = app.runtime.work.note_retrieval_growth.evaluator
+        snapshot = evaluator.snapshot('project-work', max_notes=32)
+        cases = tuple(case_for(snapshot, (term,), term.lower()) for term in ('ORION', 'ATLAS', 'LYRA'))
+        original_snapshot = evaluator.snapshot
+        opened = []
+
+        def count_snapshot(scope, **kwargs):
+            opened.append(scope)
+            return original_snapshot(scope, **kwargs)
+
+        monkeypatch.setattr(evaluator, 'snapshot', count_snapshot)
+        saved = evaluator.evaluate('UNICODE_WORDS', cases)
+        assert saved['all_passed'] and saved['checked'] == 3
+        assert [case['actual'] for case in saved['cases']] == [[memory_id] for memory_id in ids]
+        assert opened == ['project-work']
+
+        original_lookup = evaluator.lookup
+
+        def withdraw_after_lookup(*args):
+            rows = original_lookup(*args)
+            app.forget(ids[0])
+            return rows
+
+        monkeypatch.setattr(evaluator, 'lookup', withdraw_after_lookup)
+        with pytest.raises(CoreError, match='NOTE_STRATEGY_SOURCE_CHANGED'):
+            evaluator.evaluate('UNICODE_WORDS', cases[:1])
+        assert app.runtime.store.one('memories', ids[0])['lifecycle'] == 'DELETED'
+        assert app.runtime.store.one('memories', ids[1])['lifecycle'] == 'ACTIVE'
+
+
 def test_expanded_original_g_requires_new_qualification_and_later_use_survives_restart(tmp_path):
     from nana_core.continuity.lived_language import LanguageSample, LanguageService, MemoryUseFeedback
     from nana_core.life.conversation import history
@@ -128,6 +164,7 @@ def test_expanded_scope_rejects_33_notes_and_cannot_forge_legacy_qualification(t
 
 def test_recording_date_bounds_qualified_later_use_and_literal_priority(tmp_path):
     from datetime import datetime, timezone
+    from nana_core.continuity.retrieval_growth import recall_with_qualified_method
 
     home = tmp_path / 'home'
     initialize_expanded(home)
@@ -146,6 +183,10 @@ def test_recording_date_bounds_qualified_later_use_and_literal_priority(tmp_path
           LifeApplication(home, clock=clock, router=router) as app):
         app.pause()
         later = notes(app, ('ALTAIR',), prefix='day-following')[0]
+        fillers(app, 32)
+        with pytest.raises(CoreError, match='NOTE_STRATEGY_SCOPE_BOUND'):
+            recall_with_qualified_method(app.runtime.store, app.runtime.authority, 'project-user',
+                                         ('project-work',), ('PROJECT',), ('ORION',))
         question = 'What ALTAIR note did I save on 2026-11-14?'
         reply = app.chat(question, privacy='PROJECT', message_id='dated.qualified')
         assert reply['judgment'] == 'WATCH'
