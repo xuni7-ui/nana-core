@@ -164,6 +164,42 @@ def test_release_rechecks_outstanding_work_after_owner_stops(tmp_path, monkeypat
         supervisor.close()
 
 
+def test_release_rejects_legacy_writer_for_active_cold_layout_before_stopping(tmp_path, monkeypatch):
+    from nana_core.actions import OperatorAuthority
+    from nana_core.continuity import ContinuityStore
+    from nana_core.continuity.cold_history import ColdHistoryService
+    from nana_core.life.application import LifeApplication
+    from nana_core.life.memory_notes import save
+
+    home, binding, release = owned(tmp_path)
+    legacy = tmp_path / 'legacy'
+    entry = legacy / 'src/nana_core/life/__main__.py'
+    entry.parent.mkdir(parents=True)
+    entry.touch()
+    (legacy / 'runtime.json').write_text('{"source_commit":"' + '1' * 40 + '"}')
+    older = release.model_copy(update={'release_id': 'legacy', 'root': str(legacy), 'source_commit': '1' * 40})
+    with LifeApplication(home) as app:
+        mid = save(app, text='SYNTHETIC original retained note', privacy='PROJECT',
+                   request_id='release.cold-layout')['memory_id']
+    authority = OperatorAuthority()
+    with ContinuityStore(home / 'subject/self.db', schema_target=13) as store:
+        history = ColdHistoryService(store, authority)
+        archive = tmp_path / 'archive' / 'cold.db'
+        history.create(archive, authority=authority)
+        history.detach_main_bodies(archive, (mid,), scopes=('project-work',), privacy_classes=('PROJECT',),
+                                   entity_ids=('project-user',), authority=authority)
+    supervisor = Supervisor(home, tmp_path / 'host', binding, [release, older], active_release=release.release_id)
+    stopped = []
+    monkeypatch.setattr(supervisor, 'stop', lambda: stopped.append(True))
+    try:
+        supervisor._require_memory_ingress_contract(release)
+        with pytest.raises(ApiError, match='INCOMPATIBLE_ACTIVE_COLD_LAYOUT'):
+            supervisor.change_release(older.release_id, rollback=True)
+        assert not stopped and supervisor.state.read()['active_release'] == release.release_id
+    finally:
+        supervisor.close()
+
+
 @pytest.mark.parametrize('location', ['schedule', 'queue', 'late-schedule', 'retired'])
 def test_release_preserves_pending_method_until_a_compatible_owner_can_read_it(tmp_path, monkeypatch, location):
     from nana_core.continuity.subject.contracts import SubjectInput

@@ -14,6 +14,7 @@ from nana_core.life.config import load_config
 from nana_core.life.provider import provider_status
 from nana_core.host_requirements import unix_socket_path
 from nana_core.contracts import CoreError
+from nana_core.storage.development_schema import subject_schema_version
 
 
 def inspect_existing(home, *, subject_id, lineage_binding):
@@ -28,7 +29,7 @@ def inspect_existing(home, *, subject_id, lineage_binding):
         db.execute("PRAGMA query_only=ON")
         started = time.monotonic()
         db.set_progress_handler(lambda: int(time.monotonic() - started > 2), 1000)
-        if db.execute("PRAGMA user_version").fetchone()[0] != 13:
+        if subject_schema_version(db) != 13:
             raise ValueError("EXPLICIT_VERSION_MIGRATION_REQUIRED")
         quick = db.execute("PRAGMA quick_check").fetchall()
         foreign = db.execute("PRAGMA foreign_key_check").fetchone()
