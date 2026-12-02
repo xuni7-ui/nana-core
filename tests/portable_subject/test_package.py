@@ -314,6 +314,24 @@ def test_definitely_oversized_export_does_not_retire_the_source(subject, tmp_pat
     MemoryService(store).entity('still-writable', 'PERSON')
 
 
+def test_large_multibyte_event_history_is_rejected_before_retirement(subject, tmp_path, monkeypatch):
+    from nana_core.continuity import portable
+
+    store, _ = subject
+    with store.transaction('synthetic.large_event', {'text': '归' * (52 * 1024)}):
+        pass
+    monkeypatch.setattr(portable, 'MAX_PACKAGE', 128 * 1024)
+    authority = PortableTransferAuthority()
+    path = tmp_path / 'large-history.zip'
+    with pytest.raises(CoreError, match='PORTABLE_PACKAGE_SIZE_LIMIT'):
+        SubjectPackageService(store, authority).export(
+            path, destination_id=str(uuid4()), source_commit=BASE, authority=authority,
+        )
+    assert not path.exists()
+    assert store.one('core_meta', 'portable.retired') is None
+    MemoryService(store).entity('authority-remains-available', 'PERSON')
+
+
 def test_portable_import_can_retry_after_publication_failure(subject, tmp_path, monkeypatch):
     import os
 
@@ -384,3 +402,15 @@ def test_rebuildable_index_substitution_is_not_ignored(subject, tmp_path,index_n
     with pytest.raises(CoreError, match='PORTABLE_SCHEMA_DRIFT'):
         SubjectPackageService(store, authority).export(
             tmp_path/'bad-index.zip', destination_id=str(uuid4()), source_commit=BASE, authority=authority)
+    assert store.one('core_meta', 'portable.retired') is None
+
+
+def test_ordinary_sql_names_are_not_skipped_as_internal_schema(subject, tmp_path):
+    store, _ = subject
+    store.db.execute('CREATE TABLE sqliteLegacy (unused TEXT)')
+    authority = PortableTransferAuthority()
+    with pytest.raises(CoreError, match='PORTABLE_SCHEMA_DRIFT'):
+        SubjectPackageService(store, authority).export(
+            tmp_path / 'unrecognized-schema.zip', destination_id=str(uuid4()), source_commit=BASE, authority=authority,
+        )
+    assert store.one('core_meta', 'portable.retired') is None
