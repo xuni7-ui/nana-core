@@ -16,7 +16,7 @@ def main():
     a = p.parse_args()
     if not re.fullmatch("[a-f0-9]{40}", a.source):
         raise ValueError("EXACT_COMMIT_REQUIRED")
-    original = Path(__file__).resolve().parents[1] / "nana_first_life_android_v2/cloud_docker_probe.py"
+    original = Path(__file__).resolve().parents[1] / "nana_space/cloud_docker_probe.py"
     spec = importlib.util.spec_from_file_location("original_cloud_probe", original)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

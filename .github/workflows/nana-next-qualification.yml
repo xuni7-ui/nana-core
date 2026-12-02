@@ -18,8 +18,6 @@ on:
       - tests/controlled_world/test_crash_campaign.py
       - tools/nana_next_experience/qualification/affected_tests.py
       - tools/nana_portable_cloud/unpack.py
-      - tools/nana_next_experience/experiments/video_coverage.py
-      - tests/nana_next_experience/test_video_coverage_prototype.py
       - packaging/portable/**
       - src/nana_core/nanalink/**
       - tests/nanalink/**

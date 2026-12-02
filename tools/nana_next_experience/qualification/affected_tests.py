@@ -37,10 +37,6 @@ TEST_GROUPS = [
         ],
     ),
     (
-        ("experiments/video_coverage.py", "test_video_coverage_prototype.py"),
-        ["tests/nana_next_experience/test_video_coverage_prototype.py"],
-    ),
-    (
         (
             "subject/policy.py",
             "subject/loop.py",

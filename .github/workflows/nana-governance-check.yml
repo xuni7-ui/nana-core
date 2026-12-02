@@ -23,6 +23,7 @@ on:
       - bridge/**
       - materials/**
       - patches/**
+      - tools/nana_next_experience/experiments/**
       - apps/nana-space/README.md
       - CONTRIBUTING.md
       - SECURITY.md
@@ -59,7 +60,7 @@ jobs:
           git diff --no-renames --exit-code --name-only --diff-filter=ACMR HEAD^1 HEAD -- \
             artifacts/ CLOUD_DEPLOY_HANDOFF/ NANA_CORE_LIVING_V4_RELEASE/ \
             src/bili_agent/ src/c5v/ src/plugins/ bridge/ materials/ patches/ \
-            docs/nana_next_experience/evidence/ docs/oss_architecture_harvest_01/
+            docs/nana_next_experience/evidence/ docs/oss_architecture_harvest_01/ tools/nana_next_experience/experiments/
           python3 -m venv /tmp/nana-governance-tests
           ruff_requirement=$(sed -n '/^ruff==/p' requirements-quality.lock)
           pytest_requirement=$(sed -n '/^pytest==/p' requirements-core-dev.lock)
