@@ -7,7 +7,7 @@ from pathlib import Path
 from nana_core.life.live_api.auth import AuthService
 from nana_core.life.live_api.bridge import GatewayService
 from nana_core.life.live_api.contracts import Binding, Role
-from nana_core.life.live_api.server import ApiServer
+from nana_core.life.live_api.server import ApiServer, Handler
 
 
 class FixtureHost:
@@ -44,6 +44,15 @@ class QualificationGateway(GatewayService):
         return "ios-qualification-fixture"
 
 
+class QualificationHandler(Handler):
+    def _headers(self, code, content_type, length, **kwargs):
+        path = self.path.split("?", 1)[0]
+        if path in {"/", "/index.html", "/api/nana-space/v2/session", "/api/nana-space/v2/bootstrap",
+                    "/api/nana-space/v2/host/confirmations", "/api/nana-space/v2/host/operations"}:
+            print(f"{self.command} {path} {code}", flush=True)
+        super()._headers(code, content_type, length, **kwargs)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, required=True)
@@ -57,6 +66,7 @@ def main():
     tls.load_cert_chain(args.work / "tls.crt", args.work / "tls.key")
     with ApiServer(("127.0.0.1", args.port), service, public_origin=f"https://127.0.0.1:{args.port}",
                    web_root=args.web, tls_context=tls) as server:
+        server.RequestHandlerClass = QualificationHandler
         server.serve_forever()
 
 

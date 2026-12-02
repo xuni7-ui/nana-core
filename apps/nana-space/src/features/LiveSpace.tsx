@@ -160,6 +160,7 @@ const reasons: Record<string, string> = {
   PROVIDER_CATALOG_CONTINUATION_UNSUPPORTED: "当前客户端暂不支持目录续页，请更新客户端或手动填写模型名称。",
   SECRET_UNAVAILABLE: "尚未绑定可用的服务商凭据。",
   MEMORY_SEARCH_NARROW_QUERY: "这次查找范围太大，请换一个更具体的词句。",
+  MEMORY_ARCHIVE_UNAVAILABLE: "归档记忆暂时无法读取，请稍后重试。",
   MEMORY_NOTE_REJECTED:"这条备注未获核验；请检查来源、保存范围和当前版本。不要重复提交原请求。",
   MEMORY_NOTE_TARGET_STALE:"这条备注已经变化或被撤回。请刷新后选择当前版本再更新，原请求未执行。",
   MEMORY_NOTE_TARGET_DENIED:"只能更新你保存的备注；原始经历和外部来源请通过原有纠错或撤回流程处理。",

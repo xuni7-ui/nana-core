@@ -46,6 +46,7 @@ test_status=0
 xcodebuild -project NanaSpace.xcodeproj -scheme NanaSpace -configuration Debug \
   -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/nana-sim" \
   -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/nana-ios-ui.xcresult" test || test_status=$?
+cat "$work/server.log"
 
 # Verify the original ledger independently of WebKit's accessibility tree.
 "$work/venv/bin/python" - "$work/state/operations.json" <<'PY'
