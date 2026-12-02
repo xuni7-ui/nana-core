@@ -22,6 +22,8 @@ from .surfaces import SurfaceObservation
 
 LIMIT = 16384
 MAX_PENDING_INPUTS = 4
+PROVIDER_CANDIDATE_FIELDS = {"provider_profile_id", "model_profile_id", "configuration_revision"}
+PROVIDER_PROFILE_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9._-]{0,95}")
 
 
 def dispatch(app, request, *, observed_at_us=None, respond_to=()):
@@ -29,7 +31,7 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
         raise CoreError("CLOUD_TYPED_REQUEST_REQUIRED")
     op = request.get("operation")
     legacy = getattr(app, 'legacy_imports', None)
-    if legacy is not None and op != 'control':
+    if legacy is not None and op not in ('control', 'provider-candidate-readiness'):
         legacy.reconcile()
     if op=='qq-message' and set(request)=={'operation','channel_id','message_id'}:
         channels = [c for c in getattr(app.config, 'qq_channels', ()) if c.channel_id == request.get('channel_id')]
@@ -66,6 +68,15 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
         if request["privacy"] not in {"PUBLIC", "PROJECT", "PERSONAL"}:
             raise CoreError("PRIVACY_DENIED")
         return app.provider_readiness(privacy=request["privacy"])
+    if op == "provider-candidate-readiness" and set(request) == {"operation", *PROVIDER_CANDIDATE_FIELDS}:
+        candidate = {key: request[key] for key in PROVIDER_CANDIDATE_FIELDS}
+        if (type(candidate["configuration_revision"]) is not int
+                or not 1 <= candidate["configuration_revision"] <= 999999999
+                or any(type(candidate[key]) is not str or not PROVIDER_PROFILE_ID.fullmatch(candidate[key])
+                       for key in ("provider_profile_id", "model_profile_id"))):
+            raise CoreError("PROVIDER_CANDIDATE_QUERY_REQUIRED")
+        from .readiness import provider_readiness
+        return provider_readiness(app, privacy="PROJECT", candidate=candidate)
     mutating = op in {"surface", "surface-sequence", "backup", "self-profile", "language-feedback", "review-expression-learning", "bilibili-ingest", "bilibili-interpret", "legacy-import-batch", "legacy-withdraw", "memory-note"} or (
         op == "control" and request.get("command") == "resume"
     )

@@ -9,11 +9,13 @@ from ..contracts import CoreError
 
 LATEST = 13
 ACTIVE_COLD_LAYOUT = 14
+COMPACT_COLD_LAYOUT = 15
+COLD_LAYOUT_CONTRACTS = {ACTIVE_COLD_LAYOUT: 1, COMPACT_COLD_LAYOUT: 2}
 
 
 def subject_schema_version(db):
     physical = db.execute("PRAGMA user_version").fetchone()[0]
-    return LATEST if physical == ACTIVE_COLD_LAYOUT else physical
+    return LATEST if physical in COLD_LAYOUT_CONTRACTS else physical
 
 
 EXTENSION_KEYS = {

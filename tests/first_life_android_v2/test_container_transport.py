@@ -218,3 +218,23 @@ def test_compose_relay_mapping_keeps_host_listener_private():
     assert "127.0.0.1:18765:18766" in compose and 'network_mode: host' not in compose
     module = load('loopback_relay')
     assert module.LISTEN == ('0.0.0.0', 18766) and module.UPSTREAM == ('127.0.0.1', 18765)
+
+
+def test_web_archive_extracts_only_the_root_app_manifest(tmp_path):
+    extractor = load('extract_web')
+    for name in ('manifest.webmanifest', 'nested/manifest.webmanifest'):
+        archive = tmp_path / 'web.tgz'
+        with tarfile.open(archive, 'w:gz') as tar:
+            for path, data in (('index.html', b'<!doctype html>'), (name, b'{"start_url":"/index.html?source=live"}')):
+                member = tarfile.TarInfo('nana-space-web/' + path)
+                member.size = len(data)
+                tar.addfile(member, io.BytesIO(data))
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        root = tmp_path / 'web'
+        if name == 'manifest.webmanifest':
+            result = extractor.extract(archive, digest, root)
+            assert (Path(result['path']) / name).read_bytes() == b'{"start_url":"/index.html?source=live"}'
+        else:
+            with pytest.raises(ValueError, match='WEB_ARCHIVE_MEMBER_DENIED'):
+                extractor.extract(archive, digest, root)
+            assert not (root / digest).exists()

@@ -293,7 +293,8 @@ def test_stopped_detach_moves_only_managed_review_note_bodies(root, tmp_path):
         assert MemoryService(copy).read(mid)['text'] == body
 
 
-def test_stopped_main_layout_retains_notes_identity_and_atomic_rollback(root, tmp_path):
+@pytest.mark.parametrize('compact', (False, True))
+def test_stopped_main_layout_retains_notes_identity_and_atomic_rollback(root, tmp_path, compact, monkeypatch):
     from contextlib import closing
     from nana_core.continuity import ContinuityStore
     from nana_core.continuity.memory import MemoryService
@@ -308,10 +309,29 @@ def test_stopped_main_layout_retains_notes_identity_and_atomic_rollback(root, tm
         ids = [save(app, text='SYNTHETIC cold note ' + name, privacy='PROJECT',
                     request_id='active.cold.' + name)['memory_id'] for name in ('survivor', 'another', 'withdrawal')]
         detach = A(command='detach-cold-main', home=home, archive=archive, memory_id=ids,
-                   scope='project-work', privacy='PROJECT', entity_id='project-user')
+                   scope='project-work', privacy='PROJECT', entity_id='project-user', compact=compact)
         with pytest.raises(CoreError, match='STOP_FOR_COLD_LAYOUT_CHANGE'):
             execute(root, detach)
-    execute(root, A(command='backup', home=home, output=archive, cold=True))
+    version = 15 if compact else 14
+    if compact:
+        from nana_core.continuity.cold_history import ColdHistoryService
+
+        original = ColdHistoryService._change_review_body
+
+        def interrupt(self, target, row, archive_path, *, detach):
+            if row['memory_id'] == ids[1]:
+                raise CoreError('SYNTHETIC_INTERRUPTED_COMPACT_DETACH')
+            return original(self, target, row, archive_path, detach=detach)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(ColdHistoryService, '_change_review_body', interrupt)
+            with pytest.raises(CoreError, match='SYNTHETIC_INTERRUPTED_COMPACT_DETACH'):
+                execute(root, detach)
+        with ContinuityStore(main, schema_target=13) as store:
+            assert store.db.execute('PRAGMA user_version').fetchone()[0] == 13
+            assert not store.has_cold_bodies() and MemoryService(store).read(ids[0])['text'].endswith('survivor')
+    else:
+        execute(root, A(command='backup', home=home, output=archive, cold=True))
     assert execute(root, detach)['detached_bodies'] == 3
     assert execute(root, detach)['detached_bodies'] == 0
     assert preflight(root, home, starting=True)['state'] == 'PREFLIGHT_PASS'
@@ -336,7 +356,7 @@ def test_stopped_main_layout_retains_notes_identity_and_atomic_rollback(root, tm
         with pytest.raises(CoreError, match='COLD_HISTORY_SOURCE_UNAVAILABLE'):
             execute(root, rollback)
         with closing(sqlite3.connect(main)) as db:
-            assert db.execute('PRAGMA user_version').fetchone() == (14,)
+            assert db.execute('PRAGMA user_version').fetchone() == (version,)
     finally:
         missing.rename(archive)
     with closing(sqlite3.connect(archive, isolation_level=None)) as db:
@@ -346,7 +366,7 @@ def test_stopped_main_layout_retains_notes_identity_and_atomic_rollback(root, tm
         with pytest.raises(CoreError, match='COLD_HISTORY_INTEGRITY'):
             execute(root, rollback)
         with closing(sqlite3.connect(main)) as db:
-            assert db.execute('PRAGMA user_version').fetchone() == (14,)
+            assert db.execute('PRAGMA user_version').fetchone() == (version,)
             assert db.execute('SELECT payload FROM artifacts WHERE artifact_id=?', (artifacts[0],)).fetchone() == (None,)
     finally:
         with closing(sqlite3.connect(archive, isolation_level=None)) as db:

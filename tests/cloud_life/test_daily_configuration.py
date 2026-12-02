@@ -80,6 +80,43 @@ def test_remote_zero_cost_readiness_is_not_reported_ready_and_never_resolves_key
         assert not life.runtime.store.all('cognitive_requests')
 
 
+def test_candidate_readiness_uses_exact_model_without_reserving_or_replacing_default(tmp_path):
+    from nana_core.life.control import dispatch
+
+    router, settings, authority, _, ports = fixture_router(tmp_path)
+    remote = ProviderProfile(provider_profile_id="remote.candidate", display_name="Candidate",
+                             protocol="OPENAI_COMPATIBLE_CHAT", base_url="https://example.test/v1",
+                             locality="REMOTE", secret_ref="remote.candidate",
+                             permitted_privacy=("PUBLIC", "PROJECT"))
+    update(settings, authority, "UPSERT_PROVIDER", provider=remote)
+    update(settings, authority, "UPSERT_MODEL", model=model("model.candidate", "remote.candidate"))
+    route = settings.load().routes[0].model_copy(update={"permitted_privacy": ("PUBLIC", "PROJECT")})
+    update(settings, authority, "SET_CAPABILITY_ROUTE", route=route)
+    resolver = router.factory._RuntimeProviderFactory__resolver
+    resolver.refs.add("remote.candidate")
+    router.factory.policy = RoutingPolicy(allow_remote=True, allowed_remote_hosts=("example.test",))
+    home = tmp_path / "life"
+    initialize(home, provider_cost_ceiling_micro=1000)
+    with LifeApplication(home) as life:
+        app = SimpleNamespace(config=life.config, runtime=life.runtime, home=tmp_path / "host",
+                              router=router, session=None, policy=policy().model_copy(
+                                  update={"remote_privacy": ("PUBLIC", "PROJECT")}))
+        app.legacy_imports = SimpleNamespace(reconcile=lambda: pytest.fail("readiness attempted legacy writes"))
+        revision = settings.load().revision
+        request = {"operation": "provider-candidate-readiness", "provider_profile_id": "remote.candidate",
+                   "model_profile_id": "model.candidate", "configuration_revision": revision}
+        ready = dispatch(app, request)
+        assert ready["state"] == "READY_LOCAL_GATES", ready
+        assert ready["route"]["selection"] == "EXACT_MODEL"
+        assert ready["route"]["model_profile_id"] == "model.candidate"
+        assert ready["network_calls"] == 0 and ready["dispatch_happened"] is False
+        assert dispatch(app, {**request, "configuration_revision": revision - 1})["state"] == "PROVIDER_CONFIG_REVISION_CONFLICT"
+        assert dispatch(app, {**request, "provider_profile_id": "fixture.a"})["state"] == "PRE_DISPATCH_UNAVAILABLE"
+        assert settings.load().routes[0].primary_model_profile_id == "model.a"
+        assert not life.runtime.store.all("cognitive_requests")
+        assert resolver.resolved == 0 and not any(port.calls for port in ports)
+
+
 def test_portable_new_home_uses_daily_profile_without_creating_an_identity(tmp_path):
     from nana_core.life.portable_runtime import configuration
     materials=tmp_path/'materials';materials.mkdir()

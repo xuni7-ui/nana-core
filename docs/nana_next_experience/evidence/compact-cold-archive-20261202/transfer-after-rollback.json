@@ -1,0 +1,7 @@
+{
+  "standard_v1_export_after_compact_rollback": true,
+  "older_release_restored_same_lineage": true,
+  "source_retired": true,
+  "surviving_body_readable": true,
+  "withdrawals_before_and_after_rollback_preserved": 2
+}

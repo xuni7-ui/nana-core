@@ -17,6 +17,7 @@ from pathlib import Path
 from pydantic import Field
 from ...contracts import DTO
 from ...json_support import unique_object
+from ..control import PROVIDER_CANDIDATE_FIELDS, PROVIDER_PROFILE_ID
 from .contracts import (
     ApiError,
     Login,
@@ -282,7 +283,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(202,{'contract':'nana-space-live/v2',**result})
             return
         allowed_query = ({"cursor"} if route == "events" else
-                         {"provider_profile_id", "profile_revision", "after_id"} if route == "providers/models" else set())
+                         {"provider_profile_id", "profile_revision", "after_id"} if route == "providers/models" else
+                         PROVIDER_CANDIDATE_FIELDS if route == "providers/candidate-readiness" else set())
         if set(query) - allowed_query:
             raise ApiError("QUERY_INVALID")
         if route == "session" and self.command == "POST":
@@ -403,6 +405,16 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "providers/credentials":
                 from .provider_settings import credential_status
                 value = credential_status(service, principal)
+            elif route == "providers/candidate-readiness":
+                if set(query) != PROVIDER_CANDIDATE_FIELDS:
+                    raise ApiError("PROVIDER_CANDIDATE_QUERY_REQUIRED", 400)
+                candidate = {key: query[key][0] for key in PROVIDER_CANDIDATE_FIELDS}
+                if (not re.fullmatch(r"[1-9][0-9]{0,8}", candidate["configuration_revision"])
+                        or not all(PROVIDER_PROFILE_ID.fullmatch(candidate[key])
+                                   for key in ("provider_profile_id", "model_profile_id"))):
+                    raise ApiError("PROVIDER_CANDIDATE_QUERY_REQUIRED", 400)
+                candidate["configuration_revision"] = int(candidate["configuration_revision"])
+                value = service.provider_candidate_readiness(principal, candidate)
             elif route == "providers/models":
                 from .provider_models import discover,MODEL_ID
                 if not {'provider_profile_id','profile_revision'}<=set(query) or any(len(v)!=1 for v in query.values()):
@@ -550,11 +562,12 @@ class Handler(BaseHTTPRequestHandler):
             or target.stat().st_size > 8 * 1024 * 1024
         ):
             raise ApiError("NOT_FOUND", 404)
-        if target.suffix not in {".html", ".js", ".css", ".svg", ".png", ".webp", ".woff2", ".ico"}:
+        is_manifest = relative == "manifest.webmanifest"
+        if not is_manifest and target.suffix not in {".html", ".js", ".css", ".svg", ".png", ".webp", ".woff2", ".ico"}:
             raise ApiError("NOT_FOUND", 404)
         if target.name == "index.html" and query.get("source") != ["live"]:
             raise ApiError("LIVE_ENTRY_REQUIRED", 403)
         raw = target.read_bytes()
-        kind = mimetypes.guess_type(target)[0] or "application/octet-stream"
+        kind = "application/manifest+json" if is_manifest else (mimetypes.guess_type(target)[0] or "application/octet-stream")
         self._headers(200, kind, len(raw))
         self.wfile.write(raw)

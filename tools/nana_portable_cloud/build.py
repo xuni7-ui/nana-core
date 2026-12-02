@@ -156,6 +156,10 @@ def build(destination, wheels, revision="HEAD", *, features=()):
     selected = parse_runtime_manifest(manifest[MANIFEST_PATH])
     packaging = [name for name in tree if name.startswith("packaging/portable/") and name != MANIFEST_PATH]
     sources = read_committed_blobs(tree, [*selected, *packaging, UNPACK_PATH])
+    storage_source = sources.get("src/nana_core/storage/development_schema.py", b"")
+    cold_contract = int(b"ACTIVE_COLD_LAYOUT = 14" in storage_source)
+    if b"COMPACT_COLD_LAYOUT = 15" in storage_source:
+        cold_contract = 2
     secret_contract = 1
     secret_source = sources.get("src/nana_core/life/secret_binding.py", b"")
     for node in ast.parse(secret_source).body:
@@ -212,8 +216,7 @@ def build(destination, wheels, revision="HEAD", *, features=()):
                 "bundle_version": 1,
                 "source_commit": commit,
                 "schema_version": 13,
-                **({"active_cold_contract": 1} if b'ACTIVE_COLD_LAYOUT = 14' in
-                   sources.get('src/nana_core/storage/development_schema.py', b'') else {}),
+                **({"active_cold_contract": cold_contract} if cold_contract else {}),
                 "supported_platform": "Linux x86_64 / CPython3.12 / glibc>=" + ("2.34" if "cryptography" in dependencies else "2.27" if "pillow" in dependencies else "2.17"),
                 "build_timestamp": datetime.fromtimestamp(epoch, timezone.utc).isoformat(),
                 "timestamp_policy": "SOURCE_COMMIT_TIMESTAMP_REPRODUCIBLE",

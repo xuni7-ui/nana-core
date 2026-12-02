@@ -1,0 +1,13 @@
+{
+  "core_source": "c56458737d3b87984c63c5beb1813b50d1804b6d",
+  "b_source": "e8c8c4aca24e122b09a711e461eb1b15e73f6708",
+  "served_exact_b_public_assets": {
+    "manifest.webmanifest": "1486bb62f5c703e11e400ce786442eaa6ff9698fb56a8b788f68a5251a774392",
+    "icons/nana-space-180.png": "f47b2cfcdf6d6b1de0275a79baf11eab334b9c07f4f4e93635bd87ff369f428f",
+    "icons/nana-space-192.png": "f72dd7090a148cea306520cfa414cf24761209d8a9a53f983b5155688fe0c8df",
+    "icons/nana-space-512.png": "1e8616d8c400b42ff79ee7f708ded7cdda94a73a39aaf2fbbe38b46594dbdd3d"
+  },
+  "index": "SYNTHETIC_STATIC_SHELL_NOT_B_WEB_BUNDLE",
+  "same_subject": true,
+  "new_provider_calls": 0
+}
