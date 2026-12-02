@@ -22,7 +22,7 @@ from ..contracts import CoreError, DTO
 from ..storage import canonical, digest, uid
 from ..storage.development_schema import LATEST, install
 from .privacy import _atomic, _json_object
-from .store import ContinuityStore
+from .store import ContinuityStore, has_cold_bodies
 
 MAX_PACKAGE=64*1024*1024
 _FILES={'subject.sqlite','privacy.json','manifest.json'}
@@ -81,6 +81,26 @@ def _expected_schema(version):
         install(db,1,version)
         return _schema_digest(db)
     finally:db.close()
+
+
+def _check_local_bodies(db):
+    # Portable databases carry the bytes, including those needed by legacy
+    # readers. Read BLOBs incrementally under the caller's private Store lock.
+    if has_cold_bodies(db):
+        raise CoreError('PORTABLE_EXTERNAL_BODY_REFERENCE')
+    for rowid, checksum, completeness, payload_type in db.execute(
+        'SELECT rowid,sha256,completeness,typeof(payload) FROM artifacts'
+    ):
+        if completeness == 'UNAVAILABLE' and payload_type == 'null' and checksum == '':
+            continue
+        if completeness != 'COMPLETE' or payload_type != 'blob':
+            raise CoreError('PORTABLE_ARTIFACT_INTEGRITY')
+        computed = hashlib.sha256()
+        with db.blobopen('artifacts', 'payload', rowid, readonly=True) as payload:
+            for block in iter(lambda: payload.read(128 * 1024), b''):
+                computed.update(block)
+        if computed.hexdigest() != checksum:
+            raise CoreError('PORTABLE_ARTIFACT_INTEGRITY')
 
 
 def _manifest(raw):
@@ -200,6 +220,7 @@ class SubjectPackageService:
         body_bytes = s.db.execute('SELECT coalesce(sum(length(payload)), 0) FROM artifacts').fetchone()[0]
         if body_bytes >= MAX_PACKAGE:
             raise CoreError('PORTABLE_PACKAGE_SIZE_LIMIT')
+        _check_local_bodies(s.db)
         old=s.one('core_meta','portable.retired')
         if old:
             transfer=json.loads(old['value_json'])
@@ -327,6 +348,8 @@ class SubjectPackageService:
         if not received or (received['transfer_id'],received['destination_id'])!=(transfer_id,destination_id):raise CoreError('PORTABLE_ACTIVATION_MISMATCH')
         authority.assert_destination(destination_id,s.path.parent)
         if received['state']=='ACTIVE':raise CoreError('PORTABLE_ALREADY_ACTIVATED')
+        s.ensure_privacy_current()
+        _check_local_bodies(s.db)
         def guard():
             current=json.loads(s.one('core_meta','portable.received')['value_json'])
             if current!=received:raise CoreError('PORTABLE_ACTIVATION_STALE')
@@ -367,6 +390,7 @@ def _qualify_import(staged, manifest, privacy, package_sha256):
                 or transfer.get('pending_effects', False) != manifest.pending_effects
                 or db.execute('SELECT max(seq) FROM events').fetchone()[0] != manifest.export_event_cutoff):
             raise CoreError('PORTABLE_LINEAGE_INVALID')
+        _check_local_bodies(db)
         received = {'state': 'QUARANTINED', 'transfer_id': manifest.transfer_id,
                     'destination_id': manifest.destination_id, 'package_sha256': package_sha256,
                     'pending_effects': manifest.pending_effects}
