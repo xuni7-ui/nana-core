@@ -1297,7 +1297,7 @@ export function LiveSpace() {
       modelSetupProgress.current={draft:{...draft},suffix,pid:"provider.next-"+suffix,
         mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false,
         nativeSetup:isNative() && bootstrap?.capabilities.native_secret_binding===true,
-        checkBeforeActivation:bootstrap?.capabilities.provider_candidate_readiness===true};
+        checkBeforeActivation:typeof bootstrap?.capabilities.provider_candidate_readiness === "boolean"};
     }
     const progress=modelSetupProgress.current;
     const currentStep=()=>{
@@ -1386,10 +1386,16 @@ export function LiveSpace() {
               : "供应商与模型已保存。请使用已授权手机绑定凭据，再手动选择默认模型；当前路由未变。");
             await refresh();return;
           }
-          if(progress.checkBeforeActivation || b.capabilities.provider_candidate_readiness===true){
+          const preflight = b.capabilities.provider_candidate_readiness;
+          if (progress.checkBeforeActivation || typeof preflight === "boolean") {
             progress.checkBeforeActivation=true;
             progress.approvedPreflightRevision=undefined;
             setModelSetupCandidateReady(false);
+            if (preflight !== true) {
+              setModelSetupPhase("REVIEW_MODEL");
+              setStatus("同一主体的 Core 暂未提供候选预检。候选已保存，当前默认模型保持不变。");
+              return;
+            }
             setStatus("正在查看候选模型的授权和预算…");
             try {
               const state=await client.current.providerCandidateReadiness(pid,mid,settings.revision);
@@ -2164,7 +2170,7 @@ export function LiveSpace() {
                 disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true}
                 canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true}
                 key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft}
-                checkBeforeActivation={bootstrap?.capabilities.provider_candidate_readiness===true}
+                candidatePreflight={bootstrap?.capabilities.provider_candidate_readiness}
                 candidateReady={modelSetupCandidateReady}
                 onNew={clearModelSetup} onSetup={setupModel}
                 onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}
