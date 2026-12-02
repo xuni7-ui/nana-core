@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 412,
-  "as_of_us": 1796182361484199,
+  "revision": 415,
+  "as_of_us": 1796185516291207,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "便携迁移在发布前校验谱系并应用撤回，发布故障可干净重试。确定超限在源退役前拒绝。72项通过，固定08b17f96独立解包并完成原CLI恢复。",
+    "隐私锚按实际字节读取，保留原上限、拒绝读时增长和截短。4 MiB迁移导出/导入Python峰值降至约0.92/0.72 MB，同摘要，55项通过。",
+    "便携迁移流式验证和传输正文，原V1包对照摘要一致，身份和撤回保留。4 MiB样本预检Python峰值18.9→0.71 MB，55项相关通过。",
     "冷档案封存逐条核对原事件链，末事件相同仍能拒绝中间丢失或改写。31项分组通过。",
     "原停机维护可回收SQLite空页。合成主库实际回收2 MiB，事件、正文摘要和撤回锚逐项保持。33项通过，固定7c0758f6候选bootstrap及CLI通过。",
     "原I生成技能退役后，项目仍用原G独立验证的方法完成第四份新文档，未调用退役技能。28项相关，固定6aa81b58离线安装28项，含冷档案撤回和C/计划隐私。",
     "原C与现有计划按当前隐私级别采用已学方法。PROJECT保留基线与真实质量失败，PERSONAL仍能复用已验证方法并完成。51项相关，固定f39c9203离线安装26项。",
-    "冷档案流式验证主库依赖边、证据与正文绑定。三种链接丢失或错指拒绝封存，在副本锁内丢弃本次坏副本。正常副本撤回清空派生正文。34项相关。",
-    "固定bb1f8e63服务端安装槽通过12项网关、原owner与跨端来源复验。合成B站→手机HTTP同主体延续，跨级隔离和撤回生效。",
-    "原C选择同项目时，原G按来源的实际隐私级别复用作业。原PERSONAL完成后重启，PROJECT仍能独立完成，同级去重。39项相关、固定bb1f8e63离线安装20项。",
-    "冷档案封存逐条对齐主库正文ID、摘要与完整状态。副本正文与摘要同改且SQLite检查通过时仍拒绝封存，保留主库正文。27项相关。"
+    "冷档案流式验证主库依赖边、证据与正文绑定。三种链接丢失或错指拒绝封存，在副本锁内丢弃本次坏副本。正常副本撤回清空派生正文。34项相关。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -33,14 +33,14 @@
     "S10已接原C反思与原G负迁移对后续提名的反馈。当前范围为作用域/练习材料/方法精确匹配，尚需更多实际学习分布、深改及长期资格。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/portable-prepublication-20261202/README.md",
+    "docs/nana_next_experience/evidence/privacy-sized-read-20261202/README.md",
+    "docs/nana_next_experience/evidence/portable-streaming-20261202/README.md",
     "docs/nana_next_experience/evidence/cold-event-chain-binding-20261202/README.md",
     "docs/nana_next_experience/evidence/stopped-storage-compaction-20261202/README.md",
     "docs/nana_next_experience/evidence/retired-document-skill-fallback-20261201/README.md",
     "docs/nana_next_experience/evidence/c-planner-learning-privacy-20261201/README.md",
-    "docs/nana_next_experience/evidence/cold-withdrawal-link-binding-20261201/README.md",
-    "docs/nana_next_experience/evidence/installed-gateway-continuity-20261201/README.md",
-    "docs/nana_next_experience/evidence/learning-job-reuse-privacy-20261201/README.md",
-    "docs/nana_next_experience/evidence/cold-live-artifact-binding-20261201/README.md"
+    "docs/nana_next_experience/evidence/cold-withdrawal-link-binding-20261201/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->

@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "version": "before",
+      "archive_bytes": 4218304,
+      "archive_sha256": "4e13ee389aeb0592b6ba0295523cca58f08b72c34fb770aeb391596581346670",
+      "export_peak_python_bytes": 16812460,
+      "export_seconds": 0.2809,
+      "inspect_peak_python_bytes": 709807,
+      "inspect_seconds": 0.0411,
+      "import_peak_python_bytes": 16818852,
+      "import_seconds": 0.0814
+    },
+    {
+      "version": "after",
+      "archive_bytes": 4218304,
+      "archive_sha256": "4e13ee389aeb0592b6ba0295523cca58f08b72c34fb770aeb391596581346670",
+      "export_peak_python_bytes": 919636,
+      "export_seconds": 0.2518,
+      "inspect_peak_python_bytes": 709747,
+      "inspect_seconds": 0.0429,
+      "import_peak_python_bytes": 715627,
+      "import_seconds": 0.0766
+    }
+  ],
+  "same_archive_bytes": true,
+  "current_identity_equal": true,
+  "artifact_hash_equal": true
+}
