@@ -1,6 +1,5 @@
 """Focused deployment-tool safety checks; actual installation evidence is separate."""
 
-import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -10,7 +9,7 @@ import pytest
 TOOLS = Path(__file__).resolve().parents[2] / "tools/nana_first_life_unified_release"
 sys.path.insert(0, str(TOOLS))
 from propose_config import proposal
-from stage import metadata
+from stage import metadata, original_installer
 
 
 def test_proposal_preserves_binding_and_authority_and_is_explicit_about_capability():
@@ -43,11 +42,7 @@ def test_version_pin_and_duplicate_alias_fail_closed(tmp_path):
 
 
 def test_runtime_installer_defaults_stay_bound_to_original_seal(tmp_path):
-    spec = importlib.util.spec_from_file_location(
-        "runtime_installer", TOOLS.parent / "nana_first_life_android_v2/install_runtime_tree.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = original_installer()
     assert module.IMAGE == "sha256:0d8426762cef4bc19b12a7930361fbc9a9c4096628ffb0ee4024407ec5a1a5ee"
     with pytest.raises(ValueError, match="PINNED_IMAGE_REQUIRED"):
         module.manifest(tmp_path / "absent.tar", image_id="latest")

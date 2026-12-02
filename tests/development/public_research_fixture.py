@@ -1,17 +1,17 @@
 """One bounded operator-authorized public research card, never retry UNKNOWN."""
 import json
 from pathlib import Path
-from ..actions import ActionKernel,OperatorAuthority
-from ..clock import Clock
-from ..contracts import CAPABILITIES,GrantSpec,Observation,VERIFY_CAPABILITY
-from ..development.public_http import PublicHTTPTransport,WebSpec
-from ..development.web_source import WebSourcePort
-from ..development.web_lab import cite_completed_goal
-from ..fake_world import FakeWorld
-from ..migration.routing import CapabilityRouter
-from ..planning import FixtureModel
-from ..runtime import Runtime
-from ..storage import Store
+from nana_core.actions import ActionKernel,OperatorAuthority
+from nana_core.clock import Clock
+from nana_core.contracts import CAPABILITIES,GrantSpec,Observation,VERIFY_CAPABILITY
+from nana_core.development.public_http import PublicHTTPTransport,WebSpec
+from nana_core.development.web_source import WebSourcePort
+from nana_core.development.web_lab import cite_completed_goal
+from nana_core.fake_world import FakeWorld
+from nana_core.migration.routing import CapabilityRouter
+from nana_core.planning import FixtureModel
+from nana_core.runtime import Runtime
+from nana_core.storage import Store
 
 
 def run(output,url='https://example.com/'):

@@ -1,6 +1,7 @@
 """Finite admitted response survives access expiry; new requests and revocation do not."""
 import http.client as http_client
 import json
+from threading import Event
 import pytest
 from nana_core.life.live_api.auth import AuthService
 from nana_core.life.live_api.contracts import ApiError, Role
@@ -64,6 +65,18 @@ def test_expired_session_pruning_keeps_only_an_active_bounded_response(tmp_path)
     assert not auth.responses
 
 
+def observe_response_finished(service, monkeypatch):
+    finished = Event()
+    end_response = service.auth.end_response
+
+    def observe_end_response(permit):
+        end_response(permit)
+        finished.set()
+
+    monkeypatch.setattr(service.auth, 'end_response', observe_end_response)
+    return finished
+
+
 @pytest.mark.parametrize('route',['messages','messages/sequence','messages/stream'])
 @pytest.mark.parametrize('change',['expiry','logout','roles'])
 def test_real_http_core_completion_after_access_expiry_or_revocation(tmp_path,monkeypatch,route,change):
@@ -75,6 +88,8 @@ def test_real_http_core_completion_after_access_expiry_or_revocation(tmp_path,mo
         headers=login(server,service)
         http(server,'bootstrap',headers=headers)
         token=headers['Cookie'].split('=',1)[1].split(';',1)[0]
+        response_finished = observe_response_finished(service, monkeypatch)
+
         def advance(home,command,**kwargs):
             if command.get('operation') in {'surface','surface-sequence','surface-stream'}:
                 now[0]=601
@@ -106,6 +121,7 @@ def test_real_http_core_completion_after_access_expiry_or_revocation(tmp_path,mo
             assert 'A deliberately synthetic language response' in str(result)
         assert len(calls)==(4 if route.endswith('sequence') else 2)
         assert http(server,'bootstrap',headers=headers)[0]==401
+        assert response_finished.wait(timeout=5)
         assert not service.auth.responses
 
 
@@ -121,6 +137,8 @@ def test_real_sse_prefix_and_remaining_frames_recheck_bounded_response(tmp_path,
         service.auth.clock=lambda:now[0]
         headers=login(server,service)
         token=headers['Cookie'].split('=',1)[1].split(';',1)[0]
+        response_finished = observe_response_finished(service, monkeypatch)
+
         def during(home,command,**kwargs):
             if command.get('operation')=='surface-stream':
                 progress=kwargs['progress']
@@ -157,4 +175,5 @@ def test_real_sse_prefix_and_remaining_frames_recheck_bounded_response(tmp_path,
             assert restored['state']=='VERIFIED' and restored['result']['text']==response_text
             assert len(calls)==2
         assert http(server,'bootstrap',headers=headers)[0]==401
+        assert response_finished.wait(timeout=5)
         assert not service.auth.responses

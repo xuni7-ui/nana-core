@@ -14,7 +14,7 @@ def test_dns_failure_stage_is_distinct_from_proxy_or_http(tmp_path,monkeypatch):
 
 
 def test_public_probe_never_accepts_arbitrary_operator_url_or_creates_workspace(tmp_path):
-    from nana_core.phase3.public_probe import run
+    from .public_research_fixture import run
     root=tmp_path/'must-not-exist'
     with pytest.raises(ValueError,match='operator-approved'):
         run(root,'https://arbitrary.example.invalid/private')

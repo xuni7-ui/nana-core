@@ -5,7 +5,7 @@ from nana_core.clock import ManualClock
 from nana_core.memory import MemoryView,shadow_compare
 from nana_core.migration.iris import IrisAdapter
 from nana_core.migration.iris_fixtures import fixtures
-from nana_core.phase3.memory_rehearsal import run,DATASETS
+from .memory_rehearsal import DATASETS, run
 from nana_core.storage import Store
 
 

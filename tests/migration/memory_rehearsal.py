@@ -1,13 +1,13 @@
 """Non-private real-schema migration rehearsal, explicit process restart and replay."""
 import argparse,json,os,subprocess,sys
 from pathlib import Path
-from ..clock import ManualClock
-from ..contracts import ModelRequest,Observation
-from ..memory import MemoryView,shadow_compare
-from ..migration.iris import IrisAdapter
-from ..migration.iris_fixtures import fixtures
-from ..planning import FixtureModel,ContextBuilder
-from ..storage import Store,canonical,digest
+from nana_core.clock import ManualClock
+from nana_core.contracts import Observation
+from nana_core.memory import MemoryView,shadow_compare
+from nana_core.migration.iris import IrisAdapter
+from nana_core.migration.iris_fixtures import fixtures
+from nana_core.planning import FixtureModel,ContextBuilder
+from nana_core.storage import Store,canonical,digest
 
 DATASETS=('synthetic:iris-schema-v030',)
 
@@ -79,10 +79,10 @@ def session(path,phase):
 
 def run(output):
     root=Path(output);root.mkdir(parents=True,exist_ok=False)
-    env={'PATH':os.environ.get('PATH',''),'PYTHONPATH':str(Path(__file__).resolve().parents[2])}
+    env={'PATH':os.environ.get('PATH',''),'PYTHONPATH':str(Path(__file__).resolve().parents[2] / 'src')}
     results=[]
     for phase in ('import','restart'):
-        proc=subprocess.run([sys.executable,'-m','nana_core.phase3.memory_rehearsal','--session',phase,'--output',str(root/'core.db')],
+        proc=subprocess.run([sys.executable,str(Path(__file__).resolve()),'--session',phase,'--output',str(root/'core.db')],
             env=env,capture_output=True,text=True,timeout=30)
         if proc.returncode:raise RuntimeError('rehearsal worker failed '+str(proc.returncode))
         results.append(json.loads(proc.stdout))

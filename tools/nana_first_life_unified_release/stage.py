@@ -37,7 +37,7 @@ DOCKER = [
 def original_installer():
     path = Path(__file__).with_name("install_runtime_tree.py")
     if not path.is_file():
-        path = Path(__file__).resolve().parents[1] / "nana_first_life_android_v2/install_runtime_tree.py"
+        path = Path(__file__).resolve().parents[1] / "nana_space/install_runtime_tree.py"
     spec = importlib.util.spec_from_file_location("original_runtime_install", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

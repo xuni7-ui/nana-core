@@ -1,5 +1,6 @@
 """Owned HTTP -> existing provider ledger -> original C; no real provider calls."""
 import json
+from threading import Event
 import pytest
 from nana_core.contracts import CoreError
 from nana_core.life.application import LifeApplication
@@ -62,17 +63,31 @@ def test_provider_resource_uses_original_ledger_then_c_chooses_without_private_c
 def test_resource_audit_does_not_hide_new_sources_withdrawal_or_foreground_preemption(tmp_path,change):
     from nana_core.presence.contracts import RuntimeEvent,Cause
     home=tmp_path/'home';initialize(home)
-    with provider_harness(proposer=candidate,delay=.1) as (transport,state),LifeApplication(home,clock=VirtualClock()) as app:
+    request_received = Event()
+    release_response = Event()
+
+    def wait_for_control(request):
+        request_received.set()
+        assert release_response.wait(timeout=5)
+        return candidate(request)
+
+    with provider_harness(proposer=wait_for_control) as (transport,state),LifeApplication(home,clock=VirtualClock()) as app:
         app.pause();r=app.runtime;mid,event=event_for(app)
         before=len(r.store.all('subject_cycles'));changed=[]
+
         def control():
-            if changed:return
+            if changed:
+                return
+            assert request_received.wait(timeout=5)
             changed.append(True)
-            if change=='new-source':capture(r,'independent-new-observation',{'SYNTHETIC':'a new independent occurrence'})
-            elif change=='withdraw':app.forget(mid)
-            else:
-                incoming=event.model_copy(update={'source_key':'development.new-foreground','kind':'INTERACTION','origin':'USER'})
-                r.submit(RuntimeEvent(event_type='USER_EVENT',trigger='INCOMING_EVENT',input=incoming,causes=(Cause(kind='MEMORY',reference_id=mid),),due_at_us=r.clock.utc_now_us()))
+            try:
+                if change=='new-source':capture(r,'independent-new-observation',{'SYNTHETIC':'a new independent occurrence'})
+                elif change=='withdraw':app.forget(mid)
+                else:
+                    incoming=event.model_copy(update={'source_key':'development.new-foreground','kind':'INTERACTION','origin':'USER'})
+                    r.submit(RuntimeEvent(event_type='USER_EVENT',trigger='INCOMING_EVENT',input=incoming,causes=(Cause(kind='MEMORY',reference_id=mid),),due_at_us=r.clock.utc_now_us()))
+            finally:
+                release_response.set()
         r.control_progress=control
         session=CognitionSession(r,transport,app.policy)
         code='PREEMPTED_NO_AUTOMATIC_RETRY' if change=='foreground' else 'STALE_CONTEXT'

@@ -24,7 +24,7 @@ selected. Debian runtime uses OpenSSL3.5.7 from its old container; Ubuntu3.0.13 
 not a compatible direct host runtime. The exact supplied archive has now passed isolated Debian13 ssl/hashlib/sqlite,
 loaded-library, validated TLS, nonroot four-volume and original Core lifecycle
 qualification. Matching an OS name alone remains insufficient; see
-../../../docs/nana_first_life_android_v2/CLOUD_RUNTIME_VALIDATION.md. Actual cloud
+[原云端运行时验证](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_first_life_android_v2/CLOUD_RUNTIME_VALIDATION.md). Actual cloud
 production deployment is NOT_RUN.
 
 Build context must be the exact .dockerignore allowlist. `runtime.tar.gz` must
@@ -82,7 +82,7 @@ are not introduced as mandatory dependencies or new compilation work.
 
 
 Final supplied-SDK qualification and reproducible build commands are in
-`docs/nana_first_life_android_v2/CLOUD_RUNTIME_VALIDATION.md` at repository root.
+[原云端运行时验证](https://github.com/xuni7-ui/nana-core/blob/748cd0bed6f8be1fb6286919d58f54829e04d7bb/docs/nana_first_life_android_v2/CLOUD_RUNTIME_VALIDATION.md).
 Preserve archive mtimes; private Python build probes use -I -B so the original
 sealed .pyc files are not regenerated. After offline install/export all4766
 original hashes and10 targets were reverified. Actual final image digest:
