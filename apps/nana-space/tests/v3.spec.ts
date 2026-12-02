@@ -319,7 +319,7 @@ async function installMock(page: Page): Promise<MockState> {
   return state;
 }
 async function open(page: Page, hash = "home") {
-  await page.goto(`/index.html?source=live#${hash}`);
+  await page.goto(`/index.html?source=live#${hash}`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("main")).toHaveAttribute("data-subject-id", SUBJECT);
 }
 async function go(page: Page, target: string, source = target) {

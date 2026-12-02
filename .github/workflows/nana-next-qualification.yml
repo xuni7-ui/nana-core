@@ -14,6 +14,8 @@ on:
     paths:
       - .github/workflows/nana-next-qualification.yml
       - tools/nana_portable_cloud/build.py
+      - tools/nana_controlled_world/crash_worker.py
+      - tests/controlled_world/test_crash_campaign.py
       - tools/nana_next_experience/qualification/affected_tests.py
       - tools/nana_portable_cloud/unpack.py
       - tools/nana_next_experience/experiments/video_coverage.py

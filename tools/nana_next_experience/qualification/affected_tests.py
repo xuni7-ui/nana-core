@@ -8,6 +8,10 @@ WORKFLOW = ".github/workflows/nana-next-qualification.yml"
 
 TEST_GROUPS = [
     (
+        ("nana_controlled_world/crash_worker.py", "controlled_world/test_crash_campaign.py"),
+        ["tests/controlled_world/test_crash_campaign.py"],
+    ),
+    (
         ("open_life/meta_learning.py", "open_agency/learning.py", "test_meta_learning.py"),
         [
             "tests/open_life/test_meta_learning.py",
