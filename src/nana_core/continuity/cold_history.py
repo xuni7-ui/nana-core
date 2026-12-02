@@ -352,6 +352,15 @@ class ColdHistoryService:
 
     def rehydrate_copy(self, archive, destination, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
         """Open an existing managed review file through the original writer lock."""
+        return self._change_copy(archive, destination, memory_ids, scopes, privacy_classes, entity_ids,
+                                 authority=authority, detach=False)
+
+    def detach_copy(self, archive, destination, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
+        """Keep qualified note bodies in the archive of an existing managed review copy."""
+        return self._change_copy(archive, destination, memory_ids, scopes, privacy_classes, entity_ids,
+                                 authority=authority, detach=True)
+
+    def _change_copy(self, archive, destination, memory_ids, scopes, privacy_classes, entity_ids, *, authority, detach):
         if authority is not self.authority:
             raise CoreError('UNAUTHENTICATED_OPERATOR')
         self._owner()
@@ -376,8 +385,8 @@ class ColdHistoryService:
         finally:
             db.close()
         with ContinuityStore(path, self.store.clock, schema_target=self.store.schema_target) as target:
-            return self.rehydrate(archive, target, memory_ids, scopes=scopes, privacy_classes=privacy_classes,
-                                  entity_ids=entity_ids, authority=authority)
+            return self._change_review_bodies(archive, target, memory_ids, scopes, privacy_classes, entity_ids,
+                                              authority=authority, detach=detach)
 
     def _change_review_body(self, target, verified, archive, *, detach):
         memory_id = verified['memory_id']

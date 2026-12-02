@@ -45,6 +45,13 @@ from its subject's cold backup while the owner is stopped.
 Repeat `--memory-id` for up to 64 supplied IDs in a batch. The command checks
 the live source and withdrawal journal. The result stays quarantined.
 
+Use `detach-cold-copy` with the same options to move selected retained note
+bodies out of an existing managed review database. The stopped Subject's own
+database stays intact. Keep the registered archive at its original private path.
+The review Store reads the verified bodies from there and still follows the
+original withdrawal journal. Use `rehydrate-cold-copy` to make the selected
+bodies local again. Detaching does not itself reclaim allocated SQLite pages.
+
 Logs: <home>/runtime.log and runtime.log.1, bounded sanitized health/queue metadata.
 Foreground output reports lifecycle, never secret/transcript/raw thought by
 default. Provider attempt/error/parser metadata remains in the original governed

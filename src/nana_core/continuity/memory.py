@@ -483,8 +483,7 @@ class MemoryService:
             raise CoreError('NOTE_RECALL_INDEX_DEFINITION_MISMATCH')
         coverage_hint=' INDEXED BY memory_note_gram_coverage' if coverage else hint
         use_cold_bodies = bool(terms and isinstance(self.store, ContinuityStore) and self.store.has_cold_bodies())
-        payload = 'coalesce(a.payload,nana_cold_body(a.artifact_id))' if use_cold_bodies else 'a.payload'
-        match = ' OR '.join(f'instr(lower(CAST({payload} AS TEXT)),lower(?))>0' for _ in terms) or '1'
+        match = ' OR '.join('instr(lower(CAST(a.payload AS TEXT)),lower(?))>0' for _ in terms) or '1'
         cold_error = None
 
         def cold_body(artifact_id):
@@ -499,6 +498,10 @@ class MemoryService:
 
         if use_cold_bodies:
             db.create_function('nana_cold_body', 1, cold_body)
+            match = ' OR '.join(
+                'instr(lower(CAST(coalesce(a.payload,nana_cold_body(a.artifact_id)) AS TEXT)),lower(?))>0'
+                for _ in terms
+            )
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
         try:
             prefix="WITH "
