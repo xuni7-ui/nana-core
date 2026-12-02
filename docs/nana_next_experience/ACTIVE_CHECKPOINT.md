@@ -1,3 +1,7 @@
+## 当前 Core 与 B 产品契约 revision428
+
+Core 已接 B 预检和根清单。固定c5645873离线解包含原C/G、冷布局及网关路径；B e8c8c4ac四项公开材料实读。B 苹果模拟器CI通过，完整客户端匹配、签名真机、真实模型/自然度/实际跨日、异机灾备和生产仍待。 [证据](evidence/core-b-product-contract-20261202/README.md)
+
 ## 当前 原S10独立评估反例 revision427
 
 原G记录独立评估反例，补齐既有迁移失败反馈。受控原版2处重复失败，修复后两种策略均在重启同一主体后改善未见后续案件，非匹配及撤回保持，51项相关。继续从当前B固定候选核对原Core就绪接口、联合安装及真实或更广长期资格。 [证据](evidence/learning-qualification-counterexample-20261202/README.md)

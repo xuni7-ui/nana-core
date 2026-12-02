@@ -12,6 +12,8 @@ B 接手 Nana Space 软件精修，包括 Web、Android 和使用体验。A 继�
 
 - **2026-12-01 服务端接续**。固定 Core `bb1f8e63` 已独立离线安装。原网关和发布槽 owner 通过 12 项合成跨端、连续消息、反馈、隐私撤回复验。客户端兼容入口按上述连续消息契约。此版供 B 用作后端验证基线，现有客户端制品继续按原资格使用。 [构建与摘要](evidence/learning-job-reuse-privacy-20261201/README.md) · [网关证据](evidence/installed-gateway-continuity-20261201/README.md)
 
+- **2026-12-02 服务端接收**。固定 A `c5645873` 接入 PR #42 的只读精确预检和原 Web 清单。启用取自同主体实际 Core 能力，模型未预留或派发。B `e8c8c4ac` 的清单和三个图标在固定 A 包实读，客户端仍沿 B 工作线完成合包。苹果模拟器采用 B `014fad2f` 的 CI 回执，设备签名与匹配联合验收保留。 [服务端与版本证据](evidence/core-b-product-contract-20261202/README.md)
+
 ## 历史工程记录
 
 - **已完成并继承**：A的通用客户端文案与有界原生模型目录读取；PR11/12/13仓库焕新；原连续输入、凭据/Vault、预算、UNKNOWN与路由。不重复治理或另做同类实现。

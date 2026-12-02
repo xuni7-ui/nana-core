@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 427,
-  "as_of_us": 1796231173019657,
+  "revision": 428,
+  "as_of_us": 1796231539106496,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "固定c5645873接收B精确模型预检和主屏幕清单。原运行进程声明版本，同主体精确候选只读无派发。66源码、8制品；固定B四项公开资源实读。",
     "修复原S10只记迁移失败、漏独立评估反例。固定0e2f8423同主体重启改选，非匹配任务保持原选择，撤回停止影响；51相关，无真实模型。",
     "固定5a43c690紧凑活跃归档新建档后净省440KiB（64条合成）。物理15旧写者栅栏、回填回退后旧版物理撤回与原V1同谱系恢复。133源码、11制品定向。",
     "原现役库停机冷布局物理14隔离旧写者，回填后恢复13与原V1迁移。固定099e6e9f对旧152fb0a8同主体演练。复用归档净节省512KiB，新建整库归档净增1700KiB。131源码、10制品定向。",
     "原G同范围独立案件复用稳定快照，来源突变即拒绝。明确记录日期先定候选后应用原容量，跨午夜基线ASK→候选WATCH，撤回后ASK。53项相关，固定152fb0a8解包15项。",
     "便携搬迁在退役前核对精确 SQLite 结构和正文加事件编码字节下界。替换索引、额外表、确定超限均拒绝且源可用。59项相关，固定c20ccabe。",
     "搬迁正文于退役、发布、激活逐关核验。51项定向。固定旧05ab与新1b5ebc双解包，实跑同主体旧新版再开、自包含复核回读及旧版接收新V1，撤回保留。",
-    "便携迁移拒绝隔离源；PRIVATE方法按原边界使用，不兼容PROJECT端口在预留和执行前明确阻挡。原C/原G后续PERSONAL计划经Kernel完成，PROJECT保留基线。固定0863acf9独立解包19项。",
-    "原 Inspector/BFF 只读浏览和精确搜索保留受管隔离冷笔记，越权正文不读、损坏明确、撤回有效。40项相关，固定4d7f6aab。"
+    "便携迁移拒绝隔离源；PRIVATE方法按原边界使用，不兼容PROJECT端口在预留和执行前明确阻挡。原C/原G后续PERSONAL计划经Kernel完成，PROJECT保留基线。固定0863acf9独立解包19项。"
   ],
   "open_gates": [
     "生成中CLI/Web/TLS4视口与9a2历史双槽安装已受控。c79297c 同源Android .dev 已编译验签；手机、真实投递、自然度、实际跨日、签发仍待。连续消息/私人意向/C自主交流继续。",
@@ -29,21 +29,23 @@
     "完整模型特定请求Token/费用/超时及更多协议/产品待；失败响应数字计量已有，真实Provider用量/费用仍待。原生目录受控、c79297c编译验签，真实手机及最终签发待。",
     "初始有界方法可给C一次自愿私念机会，原反馈修订/后续交流保留；多倾向/情感意义、G独立未见迁移仍待。待处理method_ref已有旧读取器拒选及兼容双槽安装证据；新联合b6f82f86含时间范围、原D续排及有源反馈增量，原A–H/最终产品/模型/自然度/长期继承。",
     "2026-11-22续办实核当前源码、/tmp联合候选和近期日志仍在。2026-11-17曾重建并失去旧安装，本批不沿用旧20万统计作为新性能或生产验收。",
-    "CURRENT仍266272a/409。最新受控联合候选b6f82f86已独立双槽安装和当前Core/HTTP/侧车回归，复用固定客户端。真实模型、平台、真机、跨日和生产待。",
+    "CURRENT仍266272a/409。固定c5645873与B e8c8c4ac完成服务端和四项静态资源闭包；B苹果014fad2f模拟器CI通过。完整B候选合包、真机签名和生产待。",
     "原S10反馈覆盖独立评估与迁移失败，经精确匹配、同主体重启、撤回消融。更广生活学习分布、深改与长期资格仍待。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/core-b-product-contract-20261202/README.md",
     "docs/nana_next_experience/evidence/learning-qualification-counterexample-20261202/README.md",
     "docs/nana_next_experience/evidence/compact-cold-archive-20261202/README.md",
     "docs/nana_next_experience/evidence/active-cold-layout-20261202/README.md",
     "docs/nana_next_experience/evidence/g-snapshot-dated-recall-20261202/README.md",
     "docs/nana_next_experience/evidence/portable-source-prerequisites-20261202/README.md",
     "docs/nana_next_experience/evidence/portable-artifact-closure-20261202/README.md",
-    "docs/nana_next_experience/evidence/migration-source-and-private-learning-20261202/README.md",
-    "docs/nana_next_experience/evidence/readonly-cold-note-projection-20261202/README.md"
+    "docs/nana_next_experience/evidence/migration-source-and-private-learning-20261202/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision428 验证证据指纹锚：`c849975116eaaed130a34807cdd755efaa50d8691e7f249a2f6e9fc20a8c9d25`。
 
 A revision427 验证证据指纹锚：`70fac7144779e69f09a34da322473302832900b99bad7dfa116b8abb90eadcdd`。
 
