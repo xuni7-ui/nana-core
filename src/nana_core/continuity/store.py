@@ -1,6 +1,6 @@
 """Same Store, writer lock, artifact store, transactions and identity authority."""
 
-from ..storage.development_schema import ACTIVE_COLD_LAYOUT, LATEST
+from ..storage.development_schema import COLD_LAYOUT_CONTRACTS, LATEST
 from ..storage.sqlite_store import Store
 from ..contracts import CoreError
 from pathlib import Path
@@ -20,8 +20,12 @@ def has_cold_bodies(db):
     return db.execute("SELECT 1 FROM core_meta WHERE key GLOB 'storage.cold-body.*' LIMIT 1").fetchone() is not None
 
 
+def cold_layout_contract(db):
+    return COLD_LAYOUT_CONTRACTS.get(db.execute("PRAGMA user_version").fetchone()[0], 0)
+
+
 def active_cold_layout(db):
-    return db.execute("PRAGMA user_version").fetchone()[0] == ACTIVE_COLD_LAYOUT
+    return bool(cold_layout_contract(db))
 
 
 REBUILDABLE_LOOKUP_INDEXES = {
@@ -84,7 +88,7 @@ class ContinuityStore(Store):
     def _logical_version(self, physical):
         # The feature fence changes body placement, while all projections
         # and event contracts continue to use the established schema 13.
-        if self.schema_target == LATEST and physical == ACTIVE_COLD_LAYOUT:
+        if self.schema_target == LATEST and physical in COLD_LAYOUT_CONTRACTS:
             return LATEST
         return physical
 

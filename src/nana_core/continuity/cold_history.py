@@ -13,13 +13,57 @@ import os
 from pathlib import Path
 import sqlite3
 import stat
+import zlib
 
 from ..actions import OperatorAuthority
 from ..contracts import CoreError
 from ..storage import canonical, digest
 from .privacy import _atomic, _json_object, _load
-from ..storage.development_schema import ACTIVE_COLD_LAYOUT, LATEST
-from .store import COLD_BODY_PREFIX, ContinuityStore, REBUILDABLE_LOOKUP_INDEXES, active_cold_layout
+from ..storage.development_schema import ACTIVE_COLD_LAYOUT, COMPACT_COLD_LAYOUT, LATEST
+from .store import COLD_BODY_PREFIX, ContinuityStore, REBUILDABLE_LOOKUP_INDEXES, active_cold_layout, cold_layout_contract
+
+
+COMPACT_ARCHIVE_KEY = 'storage.compact-note-archive'
+MAX_NOTE_BYTES = 2048 * 4
+
+# The original PrivacyJournal, including legacy writers after a rollback,
+# uses these same column names to erase its projected memory/evidence rows.
+# Version zero with tables also keeps ordinary Store initialization fenced.
+_COMPACT_ARCHIVE_SCHEMA = """
+CREATE TABLE identities (identity_id TEXT PRIMARY KEY);
+CREATE TABLE core_meta (key TEXT PRIMARY KEY,value_json TEXT NOT NULL);
+CREATE TABLE artifacts (
+    artifact_id TEXT PRIMARY KEY, sha256 TEXT, completeness TEXT, created_event_id TEXT, payload BLOB
+);
+CREATE TABLE memories (
+    memory_id TEXT PRIMARY KEY, source_evidence_id TEXT, payload_artifact_id TEXT,
+    lifecycle TEXT, assessment TEXT, updated_at_us INTEGER
+);
+CREATE TABLE continuity_evidence (evidence_id TEXT PRIMARY KEY, payload_artifact_id TEXT, state TEXT);
+CREATE TABLE memory_dependencies (parent_kind TEXT,parent_id TEXT,memory_id TEXT);
+CREATE TABLE memory_terms (memory_id TEXT);
+CREATE TABLE events (
+    event_id TEXT PRIMARY KEY, kind TEXT, schema_version INTEGER, identity_id TEXT,
+    observed_at_us INTEGER, recorded_at_us INTEGER, data_json TEXT
+);
+"""
+
+
+def _is_compact_archive(db):
+    return db.execute('SELECT value_json FROM core_meta WHERE key=?', (COMPACT_ARCHIVE_KEY,)).fetchone() == ('1',)
+
+
+def _unpack_note(payload):
+    if not isinstance(payload, bytes) or len(payload) > MAX_NOTE_BYTES + 64:
+        raise CoreError('COLD_HISTORY_INTEGRITY')
+    try:
+        decoder = zlib.decompressobj()
+        body = decoder.decompress(payload, MAX_NOTE_BYTES + 1)
+    except zlib.error:
+        raise CoreError('COLD_HISTORY_INTEGRITY') from None
+    if len(body) > MAX_NOTE_BYTES or not decoder.eof or decoder.unused_data:
+        raise CoreError('COLD_HISTORY_INTEGRITY')
+    return body
 
 
 def _signature(path):
@@ -157,13 +201,28 @@ def read_located_body(store, artifact_id, *, withdrawal_fingerprint):
             try:
                 identity = db.execute('SELECT identity_id FROM identities').fetchone()
                 quarantine = db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()
+                compact = _is_compact_archive(db)
+                if compact and cold_layout_contract(store.db) < 2:
+                    raise CoreError('COLD_HISTORY_INTEGRITY')
                 row = db.execute(
-                    'SELECT sha256,completeness,created_event_id,payload FROM artifacts WHERE artifact_id=?',
-                    (artifact_id,),
+                    'SELECT sha256,completeness,created_event_id,payload FROM artifacts WHERE artifact_id=?'
+                    + (' AND length(payload)<=?' if compact else ''),
+                    (artifact_id, MAX_NOTE_BYTES + 64) if compact else (artifact_id,),
                 ).fetchone()
                 if (identity != (journal['identity_id'],) or quarantine != ('true',)
-                        or not row or row[:3] != tuple(expected)
-                        or not isinstance(row[3], bytes) or digest(row[3]) != expected['sha256']):
+                        or not row or row[:3] != tuple(expected)):
+                    raise CoreError('COLD_HISTORY_INTEGRITY')
+                if compact:
+                    links = (
+                        'SELECT m.memory_id,e.evidence_id,e.payload_artifact_id FROM memories m '
+                        'JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id '
+                        "WHERE m.payload_artifact_id=? AND e.state='AVAILABLE'"
+                    )
+                    original = store.db.execute(links, (artifact_id,)).fetchone()
+                    if original is None or db.execute(links, (artifact_id,)).fetchone() != tuple(original):
+                        raise CoreError('COLD_HISTORY_INTEGRITY')
+                body = _unpack_note(row[3]) if compact else row[3]
+                if not isinstance(body, bytes) or digest(body) != expected['sha256']:
                     raise CoreError('COLD_HISTORY_INTEGRITY')
             finally:
                 db.close()
@@ -172,7 +231,7 @@ def read_located_body(store, artifact_id, *, withdrawal_fingerprint):
             if (_signature(path) != before or name not in current['backups']
                     or digest(current['intents']) != withdrawal_fingerprint):
                 raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE')
-            return row[3]
+            return body
         finally:
             os.close(lock_fd)
     except (OSError, sqlite3.Error):
@@ -364,10 +423,131 @@ class ColdHistoryService:
                     _require_checkpointed(view.path)
                     if _signature(view.path) != view.signature:
                         raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
-                    self.store.db.execute(f'PRAGMA user_version={ACTIVE_COLD_LAYOUT}')
+                    if not active_cold_layout(self.store.db):
+                        self.store.db.execute(f'PRAGMA user_version={ACTIVE_COLD_LAYOUT}')
             return count
         finally:
             os.close(lock_fd)
+
+    def detach_compact_main_bodies(self, archive, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
+        self._require_stopped_main(authority)
+        if not 1 <= len(memory_ids) <= 64:
+            raise CoreError('COLD_HISTORY_REHYDRATE_BATCH_INVALID')
+        from .memory import MemoryService, is_user_note
+
+        path = self.store._private_path(Path(archive).absolute())
+        if path.resolve() != path or (path.exists() and path.samefile(self.store.path)):
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        memory = MemoryService(self.store)
+        verified = []
+        for memory_id in dict.fromkeys(memory_ids):
+            head = self.store.one('memories', memory_id)
+            if (not head or head['scope'] not in scopes or head['entity_id'] not in entity_ids
+                    or head['privacy_class'] not in privacy_classes):
+                raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE')
+            locator = self.store.one('core_meta', COLD_BODY_PREFIX + head['payload_artifact_id'])
+            if locator and locator['value_json'] != canonical(str(path)):
+                raise CoreError('COLD_HISTORY_COMPACT_NOTE_ALREADY_LOCATED')
+            row = memory.read(memory_id)
+            if (not is_user_note(row) or len(row['text'].encode()) > MAX_NOTE_BYTES
+                    or self.store.db.execute(
+                        'SELECT 1 FROM memory_dependencies WHERE memory_id=? '
+                        "AND (parent_kind!='EVIDENCE' OR parent_id!=?) LIMIT 1",
+                        (memory_id, row['source_evidence_id']),
+                    ).fetchone()):
+                raise CoreError('COLD_HISTORY_COMPACT_NOTE_REQUIRED')
+            verified.append(row)
+
+        lock_fd = os.open(str(path) + '.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise CoreError('COLD_HISTORY_BUSY') from None
+            existed = path.exists()
+            sidecar = Path(str(path) + '.privacy.json')
+            link = {'anchor_path': str(self.store.privacy.path.resolve())}
+            if sidecar.exists() and _load(sidecar) != link:
+                raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE')
+            if existed:
+                if not sidecar.exists() or str(path) not in self.store.privacy.read()['backups']:
+                    raise CoreError('COLD_HISTORY_SOURCE_UNAVAILABLE')
+                _signature(path)
+                _require_checkpointed(path)
+            else:
+                if any(Path(str(path) + suffix).exists() for suffix in ('-wal', '-shm', '-journal')):
+                    raise CoreError('COLD_HISTORY_UNCHECKPOINTED')
+                self.store.privacy.register_copy(path)
+            with self._layout_change():
+                self._save_compact_archive(path, verified, existed=existed)
+                count = sum(self._change_review_body(self.store, row, path, detach=True) for row in verified)
+                if count:
+                    self.store.db.execute(f'PRAGMA user_version={COMPACT_COLD_LAYOUT}')
+            return count
+        finally:
+            os.close(lock_fd)
+
+    def _save_compact_archive(self, path, verified, *, existed):
+        store = self.store
+        db = (sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) if existed
+              else sqlite3.connect(path, isolation_level=None))
+        complete = False
+        try:
+            if existed:
+                if (not _is_compact_archive(db)
+                        or db.execute('SELECT identity_id FROM identities').fetchone() != (store.identity['identity_id'],)
+                        or db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone() != ('true',)):
+                    raise CoreError('COLD_HISTORY_INTEGRITY')
+            else:
+                path.chmod(0o600)
+                db.executescript('BEGIN IMMEDIATE;\n' + _COMPACT_ARCHIVE_SCHEMA)
+                db.execute('INSERT INTO identities VALUES (?)', (store.identity['identity_id'],))
+                db.executemany('INSERT INTO core_meta VALUES (?,?)',
+                               ((COMPACT_ARCHIVE_KEY, '1'), ('recovery_quarantine', 'true')))
+            for row in verified:
+                mid, eid, aid = (row[key] for key in ('memory_id', 'source_evidence_id', 'payload_artifact_id'))
+                current = store.one('memories', mid)
+                evidence = store.one('continuity_evidence', eid)
+                if (not current or any(current[k] != row[k] for k in current)
+                        or not evidence or evidence['state'] != 'AVAILABLE'):
+                    raise CoreError('COLD_HISTORY_SOURCE_CHANGED')
+                header = store.db.execute('SELECT sha256,completeness,created_event_id FROM artifacts WHERE artifact_id=?',
+                                          (aid,)).fetchone()
+                body = row['text'].encode()
+                if not header or header['sha256'] != digest(body) or header['completeness'] != 'COMPLETE':
+                    raise CoreError('COLD_HISTORY_INTEGRITY')
+                memory_link = (mid, eid, aid, row['lifecycle'], row['assessment'], row['updated_at_us'])
+                evidence_link = (eid, evidence['payload_artifact_id'], 'AVAILABLE')
+                if existed:
+                    archived = db.execute(
+                        'SELECT sha256,completeness,created_event_id,payload FROM artifacts '
+                        'WHERE artifact_id=? AND length(payload)<=?', (aid, MAX_NOTE_BYTES + 64),
+                    ).fetchone()
+                    if (not archived or archived[:3] != tuple(header) or _unpack_note(archived[3]) != body
+                            or db.execute('SELECT * FROM memories WHERE memory_id=?', (mid,)).fetchone() != memory_link
+                            or db.execute('SELECT * FROM continuity_evidence WHERE evidence_id=?', (eid,)).fetchone() != evidence_link):
+                        raise CoreError('COLD_HISTORY_INTEGRITY')
+                else:
+                    db.execute('INSERT INTO artifacts VALUES (?,?,?,?,?)', (aid, *header, zlib.compress(body)))
+                    db.execute('INSERT INTO memories VALUES (?,?,?,?,?,?)', memory_link)
+                    db.execute('INSERT OR IGNORE INTO continuity_evidence VALUES (?,?,?)', evidence_link)
+            if not existed:
+                db.execute('COMMIT')
+            complete = True
+        except BaseException:
+            if db.in_transaction:
+                db.execute('ROLLBACK')
+            raise
+        finally:
+            db.close()
+            if not existed and not complete:
+                path.unlink(missing_ok=True)
+        if not existed:
+            fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
 
     def rollback_main_layout(self, *, authority):
         """Restore all surviving bodies before allowing the old writer to open."""
