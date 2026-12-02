@@ -54,6 +54,9 @@ def test_unknown_frame_never_replays_but_an_independent_frame_can_continue_withi
         assert unknown['state']=='UNKNOWN' and metrics['calls']==1
         original=dict(app.runtime.store.one('cognitive_requests',unknown['request_id']))
         identity=app.runtime.identity_id;metrics['delay']=0
+        # The timeout is deliberate for the first request. Its replay and the
+        # independent request are checked without a short loopback deadline.
+        app.config.provider_timeout_ms=3000
         def verify(service):
             result=service.interpret(frames[1])
             assert result['state']=='SAMPLED_FRAME_INTERPRETED' and metrics['calls']==2
