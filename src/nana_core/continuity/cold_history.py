@@ -18,7 +18,7 @@ from ..actions import OperatorAuthority
 from ..contracts import CoreError
 from ..storage import digest
 from .privacy import _atomic, _json_object
-from .store import REBUILDABLE_LOOKUP_INDEXES
+from .store import ContinuityStore, REBUILDABLE_LOOKUP_INDEXES
 
 
 def _signature(path):
@@ -212,6 +212,74 @@ class ColdHistoryService:
         _require_checkpointed(path)
         if _signature(path)!=before:raise CoreError('COLD_HISTORY_CHANGED_RECREATE_REQUIRED')
         return ColdHistoryView(self.store,path,seal,before,tuple(scopes),tuple(privacy_classes),tuple(entity_ids))
+
+    def rehydrate(self, archive, target, memory_ids, *, scopes, privacy_classes, entity_ids, authority):
+        """Restore exact missing bodies into an already managed quarantine copy."""
+        if authority is not self.authority:
+            raise CoreError('UNAUTHENTICATED_OPERATOR')
+        guard = self._owner()
+        if not 1 <= len(memory_ids) <= 64:
+            raise CoreError('COLD_HISTORY_REHYDRATE_BATCH_INVALID')
+        if (not isinstance(target, ContinuityStore) or target.db.in_transaction
+                or getattr(target, '_runtime_guard', None)
+                or target.schema_target != self.store.schema_target
+                or target.identity['identity_id'] != self.store.identity['identity_id']
+                or target.privacy.path.resolve() != self.store.privacy.path.resolve()
+                or target.path.samefile(self.store.path)):
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        quarantine = target.one('core_meta', 'recovery_quarantine')
+        if not quarantine or quarantine['value_json'] != 'true':
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+
+        view = self.open(archive, scopes=scopes, privacy_classes=privacy_classes, entity_ids=entity_ids)
+        if target.path.samefile(view.path):
+            raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+        verified = [view.memory(memory_id) for memory_id in dict.fromkeys(memory_ids)]
+        with self.store.privacy._locked():
+            # A newly recorded withdrawal must win even between archive read and
+            # copy update. The normal source guard already ran during readback.
+            if str(target.path.resolve()) not in self.store.privacy.read()['backups']:
+                raise CoreError('COLD_HISTORY_REHYDRATE_TARGET_INVALID')
+            self.store.privacy.ensure_current()
+            target.privacy.ensure_current()
+            target.db.execute('BEGIN IMMEDIATE')
+            try:
+                count = 0
+                for row in verified:
+                    count += self._rehydrate_body(target, row)
+                if guard:
+                    guard()
+                target.db.execute('COMMIT')
+            except BaseException:
+                target.db.execute('ROLLBACK')
+                raise
+        return count
+
+    def _rehydrate_body(self, target, verified):
+        memory_id = verified['memory_id']
+        current = self.store.one('memories', memory_id)
+        copied = target.one('memories', memory_id)
+        if (not current or not copied or any(current[key] != verified[key] for key in current)
+                or not _same_body_binding(copied, current)):
+            raise CoreError('COLD_HISTORY_SOURCE_CHANGED')
+        evidence_id, event_id = current['source_evidence_id'], current['event_id']
+        evidence = self.store.one('continuity_evidence', evidence_id)
+        if (not evidence or evidence['state'] != 'AVAILABLE' or target.one('continuity_evidence', evidence_id) != evidence
+                or target.event(event_id) != self.store.event(event_id)):
+            raise CoreError('COLD_HISTORY_SOURCE_CHANGED')
+        artifact_id = current['payload_artifact_id']
+        body = verified['text'].encode()
+        checksum = digest(body)
+        header = target.db.execute('SELECT sha256,completeness,payload FROM artifacts WHERE artifact_id=?',
+                                   (artifact_id,)).fetchone()
+        if not header or (header['sha256'], header['completeness']) != (checksum, 'COMPLETE'):
+            raise CoreError('COLD_HISTORY_INTEGRITY')
+        if header['payload'] is not None:
+            if header['payload'] != body:
+                raise CoreError('COLD_HISTORY_INTEGRITY')
+            return 0
+        target.db.execute('UPDATE artifacts SET payload=? WHERE artifact_id=?', (body, artifact_id))
+        return 1
 
 
 class ColdHistoryView:
