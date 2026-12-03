@@ -19,7 +19,7 @@ from ..subject import SubjectInput
 from ..subject.opportunities import ConcernCue
 from ..open_agency.contracts import Objective, Operator
 from ..open_agency.service import OpenGoalPolicy
-from ..open_agency.learning import LearningCase, LearningSpec
+from ..open_agency.learning import LearningCase, LearningSpec, evaluation_input_key
 from ..autonomy.governance import GovernanceController
 from ...presence.runtime import NanaRuntime
 from ...presence.contracts import RuntimeConfig, LivingRuntimeConfig, RuntimeEvent, Cause, SECOND, HOUR
@@ -190,7 +190,8 @@ class ProjectWork:
         spec = LearningSpec.model_validate_json(canonical(agency.records.read(parent[0], include_history=True)['payload']['spec']))
         # The oracle analyzes the file contents. A copy under a different path
         # can be useful work, but it does not provide a new evaluation input.
-        return all(not isinstance(case.data, dict) or case.data.get('source') != source['source']
+        current = evaluation_input_key(spec.domain, source)
+        return all(evaluation_input_key(spec.domain, case.data) != current
                    for case in (*spec.practice, *spec.evaluation, *spec.transfer))
 
     def goal_for(self, material_id):
