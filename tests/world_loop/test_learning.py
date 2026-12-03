@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from nana_core.contracts import CoreError
 from nana_core.storage import canonical
@@ -8,6 +10,7 @@ from nana_core.continuity.subject.opportunities import ConcernCue
 from nana_core.continuity.subject import SubjectInput
 from nana_core.presence.contracts import RuntimeEvent,Cause
 from nana_core.continuity.memory import MemoryService
+from nana_core.continuity.records import RecordService
 from .helpers import *
 
 @pytest.mark.parametrize('counter_data,expected,inapplicable', [
@@ -158,25 +161,30 @@ def test_later_success_population_cannot_hide_a_persisted_counterexample_on_rest
         assert not r.store.all('cognitive_requests')
 
 
+def _learn_public_numeric_lesson(runtime):
+    runtime.work.configure_open_learning((numeric_learning(),))
+    cue = ConcernCue(cue_kind='DISCOVERY', motivation_source='SELF_DEVELOPMENT', topic_key='numbers',
+                     program_id='learn.numbers', possible_behaviors=('LEARN',))
+    memory = MemoryService(runtime.store)
+    text = cue.model_dump_json()
+    evidence = memory.capture(EvidenceInput(provenance=Provenance(source_namespace='synthetic.public-method',
+        source_reference='cue', source_kind='DIRECT_OBSERVATION'), text=text, privacy_class='PUBLIC',
+        observed_time_us=runtime.clock.utc_now_us()))
+    source = memory.add(MemoryCandidate(entity_id='observer', scope='world', memory_type=MemoryType.PROSPECTIVE,
+        epistemic_kind='OBSERVATION', source_evidence_id=evidence, text=text, predicate_key='concern.numbers'))
+    event = SubjectInput(source_key='synthetic.public-method', kind='WAKE', origin='SELF_WAKE',
+                         entity_id='observer', scope='world', source_memory_ids=(source,),
+                         observed_at_us=runtime.clock.utc_now_us())
+    runtime.submit(RuntimeEvent(event_type='SELF_EVENT', trigger='SELF_TRIGGER', input=event,
+                  causes=(Cause(kind='MEMORY', reference_id=source),), due_at_us=runtime.clock.utc_now_us()))
+    runtime.drain(32)
+    lesson, = runtime.store.all('lessons')
+    return lesson
+
+
 def test_private_success_cannot_reactivate_a_public_method(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as runtime:
-        runtime.work.configure_open_learning((numeric_learning(),))
-        cue = ConcernCue(cue_kind='DISCOVERY', motivation_source='SELF_DEVELOPMENT', topic_key='numbers',
-                         program_id='learn.numbers', possible_behaviors=('LEARN',))
-        memory = MemoryService(runtime.store)
-        text = cue.model_dump_json()
-        evidence = memory.capture(EvidenceInput(provenance=Provenance(source_namespace='synthetic.public-method',
-            source_reference='cue', source_kind='DIRECT_OBSERVATION'), text=text, privacy_class='PUBLIC',
-            observed_time_us=runtime.clock.utc_now_us()))
-        source = memory.add(MemoryCandidate(entity_id='observer', scope='world', memory_type=MemoryType.PROSPECTIVE,
-            epistemic_kind='OBSERVATION', source_evidence_id=evidence, text=text, predicate_key='concern.numbers'))
-        event = SubjectInput(source_key='synthetic.public-method', kind='WAKE', origin='SELF_WAKE',
-                             entity_id='observer', scope='world', source_memory_ids=(source,),
-                             observed_at_us=runtime.clock.utc_now_us())
-        runtime.submit(RuntimeEvent(event_type='SELF_EVENT', trigger='SELF_TRIGGER', input=event,
-                      causes=(Cause(kind='MEMORY', reference_id=source),), due_at_us=runtime.clock.utc_now_us()))
-        runtime.drain(32)
-        lesson, = runtime.store.all('lessons')
+        lesson = _learn_public_numeric_lesson(runtime)
         lesson_id = lesson['lesson_id']
         review = EpisodeLearning(runtime.store, runtime.authority, scopes=('world',), privacy_classes=('PUBLIC', 'PERSONAL'))
         assert review.records.read(lesson['record_id'])['privacy_class'] == 'PUBLIC'
@@ -222,3 +230,54 @@ def test_private_success_cannot_reactivate_a_public_method(tmp_path):
         assert renewed[1] == 'NUMERIC_SUM' and renewed[0] != restored[0]
         support = review.records.support(renewed[0])
         assert new_source in support and recovery_source not in support
+
+
+@pytest.mark.parametrize('history', ['exact', 'withdrawn', 'superseded'])
+def test_original_owner_binds_only_the_current_historical_recovery(tmp_path,history):
+    path=tmp_path/'s'/'self.db'
+    with fresh(path) as runtime:
+        lesson=_learn_public_numeric_lesson(runtime)
+        lesson_id=lesson['lesson_id']
+        review=EpisodeLearning(runtime.store,runtime.authority,scopes=('world',),privacy_classes=('PUBLIC',))
+        review.experiences.suspend(lesson_id,runtime.authority)
+        sources, assessments = [], []
+        for index in range(3):
+            key=f'old-confirmation-{index}'
+            case=LearningCase(case_id=key,context=key,data=[10+index,1.25],expected=11.25+index)
+            source=capture(runtime,key,{'strategy_episode':{'episode_key':key,'lesson_id':lesson_id,
+                'case':case.model_dump(mode='json')}},kind='SYSTEM_VERIFICATION')
+            assessment=review.assess(lesson_id,source,authority=runtime.authority)
+            sources.append(source)
+            assessments.append(runtime.store.one('strategy_assessments',assessment)['record_id'])
+        # Reproduce the original three committed entries in the previous format.
+        review.experiences.test_lesson(lesson_id)
+        review.experiences.activate(lesson_id,runtime.authority)
+        with runtime.store.transaction('world.strategy_revalidated',{'lesson_id':lesson_id,
+                'support_records':assessments[:2]}) as tx:
+            legacy_id=tx.event_id
+        if history=='withdrawn':
+            MemoryService(runtime.store,runtime.authority).forget(sources[0],runtime.authority)
+        if history=='superseded':
+            review.experiences.suspend(lesson_id,runtime.authority)
+            review.experiences.test_lesson(lesson_id)
+            review.experiences.activate(lesson_id,runtime.authority)
+        before=runtime.store.one('lessons',lesson_id)
+        config,clock,identity=runtime.config,runtime.clock,runtime.identity_id
+
+    with NanaRuntime(path,config,clock=clock) as runtime:
+        assert runtime.identity_id==identity
+        lesson=runtime.store.one('lessons',lesson_id)
+        records=RecordService(runtime.store)
+        if history=='exact':
+            head=records.read(lesson['record_id'])
+            assert lesson['state']=='ACTIVE' and lesson['record_id']!=before['record_id']
+            data=json.loads(runtime.store.event(head['event_id'])['data_json'])['data']
+            assert data['legacy_event_id']==legacy_id and set(data['support_records'])==set(assessments[:2])
+            assert not set(sources[2:]) & set(records.support(lesson['record_id']))
+        elif history=='withdrawn':
+            assert lesson['state']=='SUSPENDED' and lesson['record_id']==before['record_id']
+        else:
+            assert lesson==before
+        assert not runtime.store.all('actions') and not runtime.store.all('cognitive_requests')
+    with NanaRuntime(path,config,clock=clock) as runtime:
+        assert runtime.store.one('lessons',lesson_id)==lesson

@@ -41,6 +41,11 @@ class NanaRuntime:
             IdentityService(self.store, self.authority)
             if not self.store.one("entities", config.entity_id):
                 raise CoreError("RUNTIME_ENTITY_BINDING_REQUIRED")
+            if config.schema_target >= 13:
+                from ..continuity.world_loop.learning import EpisodeLearning
+
+                EpisodeLearning(self.store, self.authority, scopes=config.scopes,
+                                privacy_classes=config.privacy_classes).bind_legacy_recoveries()
             self.subject = SubjectLoop(self.store, scopes=config.scopes, privacy_classes=config.privacy_classes)
             self.queue = EventQueue(self.store, config, self.lease)
             self.scheduler = Scheduler(self.store, config, self.queue)
