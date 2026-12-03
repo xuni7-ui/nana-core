@@ -106,7 +106,28 @@ const hostControlLabels = {
   START: "启动原主体", STOP: "停止 Core", RESTART: "重启并核验同一身份", BACKUP: "一致性备份",
 };
 type HostControl = keyof typeof hostControlLabels;
-type HostRecovery = {id: string; operation: HostControl; checking: boolean; error?: string};
+type HostAttempt = {id: string; operation: HostControl};
+type HostRecovery = HostAttempt & {checking: boolean; error?: string};
+const hostAttemptStorageKey = "nana-space.host-attempt.v1";
+const hostAttemptLimit = 8;
+function readHostAttempts(scope: string): HostAttempt[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(hostAttemptStorageKey) ?? "null");
+    if (!saved || saved.scope !== scope || !Array.isArray(saved.attempts)) return [];
+    return saved.attempts.slice(-hostAttemptLimit).flatMap((raw: unknown) => {
+      const row = object(raw);
+      return typeof row.id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id) &&
+        typeof row.operation === "string" && Object.hasOwn(hostControlLabels, row.operation)
+        ? [{id: row.id, operation: row.operation as HostControl}] : [];
+    });
+  } catch { return []; }
+}
+function storeHostAttempts(scope: string, attempts: HostAttempt[]) {
+  try {
+    if (attempts.length) sessionStorage.setItem(hostAttemptStorageKey, JSON.stringify({scope, attempts}));
+    else sessionStorage.removeItem(hostAttemptStorageKey);
+  } catch { /* The current tab still tracks pending requests when storage is disabled. */ }
+}
 type RuntimeRestart = {revision:number; ownerEpoch:number; run:string};
 type RuntimeBudgetAttempt = RuntimeRestart & {id:string; providerId:string; profileRevision:number};
 function runtimeRestartFromReceipt(response: Envelope, attempt?: RuntimeBudgetAttempt): RuntimeRestart | undefined {
@@ -311,6 +332,24 @@ export function LiveSpace() {
   }, []);
   const [receipt, setReceipt] = useState<Record<string, unknown> | null>(null);
   const [hostRecovery, setHostRecovery] = useState<HostRecovery[]>([]);
+  const hostAttempts = useRef<{scope: string; attempts: HostAttempt[]}>({scope: "", attempts: []});
+  const clearHostAttempts = useCallback(() => {
+    hostAttempts.current = {scope: "", attempts: []};
+    storeHostAttempts("", []);
+    setHostRecovery(current => current.length ? [] : current);
+  }, []);
+  const updateHostAttempts = (id: string, operation?: HostControl) => {
+    const current = hostAttempts.current;
+    if (!current.scope) return;
+    const updated = current.attempts.filter(attempt => attempt.id !== id);
+    if (operation) updated.push({id, operation});
+    const attempts = updated.slice(-hostAttemptLimit);
+    current.attempts = attempts;
+    storeHostAttempts(current.scope, attempts);
+    setHostRecovery(rows => attempts.map(attempt =>
+      rows.find(row => row.id === attempt.id) ?? {...attempt, checking: false},
+    ));
+  };
   const [notifications, setNotifications] =
     useState("未请求系统通知权限；后台推送未资格");
   const [browsing, setBrowsing] = useState(false);
@@ -400,12 +439,24 @@ export function LiveSpace() {
     setProviderRuntime(null);
     if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)){
       clearModelSetup();
-      setHostRecovery([]);
+      clearHostAttempts();
       setRuntimeRestart(undefined);
       runtimeBudgetAttempt.current=undefined;
     }
-  }, [clearQueuedInputs,clearModelSetup]);
+  }, [clearQueuedInputs,clearModelSetup,clearHostAttempts]);
   const accept = useCallback((b: Envelope) => {
+    const roles = object(b.data).roles;
+    if (Array.isArray(roles)) {
+      if (roles.includes("HOST_ADMIN")) {
+        const scope = JSON.stringify([b.realm, b.subject_id, b.lineage_binding, b.session_generation]);
+        if (hostAttempts.current.scope !== scope) {
+          const attempts = readHostAttempts(scope);
+          hostAttempts.current = {scope, attempts};
+          storeHostAttempts(scope, attempts);
+          setHostRecovery(attempts.map(attempt => ({...attempt, checking:false})));
+        }
+      } else clearHostAttempts();
+    }
     if (current.current?.capabilities.shared_life_retention === true && b.capabilities.shared_life_retention !== true) {
       setRememberDraft(false);
       setRememberConnection(false);
@@ -430,7 +481,7 @@ export function LiveSpace() {
     previousRun.current = b.run_generation;
     current.current = b;
     setBootstrap(b);
-  }, [clearQueuedInputs,clearModelSetup]);
+  }, [clearQueuedInputs,clearModelSetup,clearHostAttempts]);
   const acceptPrivacy = useCallback((data: Record<string, unknown>) => {
     const watermark = data.privacy_watermark;
     if (typeof watermark !== "string") return;
@@ -1059,36 +1110,40 @@ export function LiveSpace() {
     else setBusy(true);
     const version = sessionVersion.current;
     const id = crypto.randomUUID();
+    let scope = "";
     let submitted = false;
-    const recover = () => setHostRecovery(current => [...current.slice(-7),
-      {id, operation, checking:false}]);
     try {
       const b = await fresh();
+      scope = hostAttempts.current.scope;
+      if (!scope) return;
       const confirmation = await client.current.confirm({
         operation,
         expected_revision: b.revision,
       });
-      if (version !== sessionVersion.current) return;
+      if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
+      updateHostAttempts(id, operation);
       submitted = true;
       const r = await client.current.write("host.operation", {
         ...writeBase(b, id),
         operation,
         confirmation_id: confirmation,
       });
-      if (version !== sessionVersion.current) return;
+      if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       const value = object(r.data);
       if(value.receipt_id!==id || value.operation!==operation || typeof value.dispatch_happened!=="boolean")
         throw new V2Error("UNKNOWN_VERIFY_ONLY");
-      if(value.state==="UNKNOWN" || value.state==="REQUESTED" || value.state==="ADMITTED" || value.state==="RUNNING") recover();
-      else if(!["VERIFIED","REJECTED","FAILED","REVOKED"].includes(String(value.state)))throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      if (["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(value.state))) updateHostAttempts(id);
+      else if (!["UNKNOWN", "REQUESTED", "ADMITTED", "RUNNING"].includes(String(value.state))) throw new V2Error("UNKNOWN_VERIFY_ONLY");
       setReceipt(value);
       await refresh().catch(() => {});
     } catch (e) {
-      if(version!==sessionVersion.current)return;
+      if (version !== sessionVersion.current || (scope && scope !== hostAttempts.current.scope)) return;
       if(submitted && (!(e instanceof V2Error) || !/SESSION|IDENTITY|CONTRACT|SCOPE|STALE_RUN_NO_REPLAY/.test(e.code))){
-        recover();
         setNotice("宿主操作的结果待确认，请核验原请求编号。");
-      }else fail(e);
+      } else {
+        if (submitted) updateHostAttempts(id);
+        fail(e);
+      }
     } finally {
       if (priority) { priorityPending.current=false; setPriorityBusy(false); }
       else if (version === sessionVersion.current) setBusy(false);
@@ -1097,22 +1152,23 @@ export function LiveSpace() {
   const verifyHostRecovery = async (entry: HostRecovery) => {
     if(entry.checking)return;
     const version=sessionVersion.current;
+    const scope = hostAttempts.current.scope;
     const mark = (checking: boolean, error?: string) => setHostRecovery(current => current.map(row =>
       row.id===entry.id ? {...row,checking,error} : row));
     mark(true);
     try {
       const value=object((await client.current.receipt(entry.id)).data);
-      if(version!==sessionVersion.current)return;
+      if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       if(value.receipt_id!==entry.id || value.operation!==entry.operation || typeof value.dispatch_happened!=="boolean")
         throw new V2Error("RESULT_UNVERIFIED");
       if(!["VERIFIED","REJECTED","FAILED","REVOKED"].includes(String(value.state))){
         mark(false,"宿主回执的结果仍待确认。");
         return;
       }
-      setHostRecovery(current => current.filter(row => row.id!==entry.id));
+      updateHostAttempts(entry.id);
       setReceipt(value);
     }catch(error){
-      if(version!==sessionVersion.current)return;
+      if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       if(error instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(error.code))fail(error);
       else mark(false,"暂时无法读取原回执，请稍后再次核验。");
     }
@@ -1576,7 +1632,7 @@ export function LiveSpace() {
     setRememberDraft(false);
     setRememberConnection(false);
     setReceipt(null);
-    setHostRecovery([]);
+    clearHostAttempts();
     setRuntimeRestart(undefined);
     runtimeBudgetAttempt.current=undefined;
     setBackupStatus(null);
@@ -2792,7 +2848,7 @@ export function LiveSpace() {
                 {hostRecovery.map(entry => (
                   <div key={entry.id}>
                     <dl className="v3-facts"><div><dt>{hostControlLabels[entry.operation]}</dt><dd>{entry.id}</dd></div></dl>
-                    <button className="v3-button soft" disabled={!healthy || entry.checking}
+                    <button className="v3-button soft" disabled={!healthy || busy || priorityBusy || entry.checking}
                       onClick={() => void verifyHostRecovery(entry)}>
                       {entry.checking ? "正在核验…" : "核验宿主回执"}
                     </button>
