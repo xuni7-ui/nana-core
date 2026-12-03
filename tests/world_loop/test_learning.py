@@ -87,7 +87,7 @@ def test_transport_hypothesis_reuses_original_nine_stages_and_reflection_stays_p
 
 
 @pytest.mark.parametrize('counter_privacy',['PUBLIC','PERSONAL'])
-def test_later_success_population_cannot_hide_a_persisted_counterexample_on_restart(tmp_path,counter_privacy):
+def test_later_success_population_cannot_hide_a_persisted_counterexample_on_restart(tmp_path,counter_privacy,monkeypatch):
     """Recent good episodes cannot certify a method whose older defect remains."""
     from nana_core.presence.runtime import NanaRuntime
     from nana_core.continuity.records import RecordService
@@ -134,12 +134,25 @@ def test_later_success_population_cannot_hide_a_persisted_counterexample_on_rest
         assert r.store.db.total_changes==writes
         if counter_privacy=='PERSONAL':
             restricted=EpisodeLearning(r.store,r.authority,scopes=('world',),privacy_classes=('PUBLIC',))
-            with pytest.raises(CoreError,match='INDEPENDENT_REVALIDATION_REQUIRED'):
-                restricted.revalidate(lesson_id,authority=r.authority)
+            source = r.store.one('memories', counter)
+            review_record = r.store.one('continuity_records', r.store.one('strategy_assessments', aid)['record_id'])
+            private_artifacts = {source['payload_artifact_id'], review_record['payload_artifact_id']}
+            read_artifact = r.store.artifact
+
+            def visible_artifact(artifact_id):
+                assert artifact_id not in private_artifacts, 'Restricted review read a private counterexample'
+                return read_artifact(artifact_id)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(r.store, 'artifact', visible_artifact)
+                with pytest.raises(CoreError,match='INDEPENDENT_REVALIDATION_REQUIRED'):
+                    restricted.revalidate(lesson_id,authority=r.authority)
         assert r.store.one('lessons',lesson_id)['state']=='SUSPENDED'
         assert r.work.open_learning.strategy('numbers','world') is None
         # Withdrawal still removes this evidence's influence; no permanent ban.
         MemoryService(r.store,r.authority).set_lifecycle(counter,'SUPPRESSED',r.authority)
+        if counter_privacy=='PERSONAL':
+            review = restricted
         assert review.revalidate(lesson_id,authority=r.authority)['state']=='ACTIVE'
         assert r.work.open_learning.strategy('numbers','world')
         assert not r.store.all('cognitive_requests')

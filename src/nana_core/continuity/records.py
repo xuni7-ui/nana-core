@@ -65,10 +65,11 @@ class RecordService:
                     pending.append(edge["parent_id"])
         return tuple(sorted(memories))
 
-    def current_support(self, record_id):
+    def current_support(self, record_id, *, read_payload=True):
+        read_memory = self.memory.read if read_payload else self.memory.metadata
         for memory_id in self.support(record_id):
             try:
-                self.memory.read(memory_id)
+                read_memory(memory_id)
             except CoreError:
                 return False
         return True

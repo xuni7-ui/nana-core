@@ -1,3 +1,7 @@
+## 当前 限域复验与私密反例 revision445
+
+原 G 在低权限复验中以原支持元数据确认私密反例是否仍有效，正文保持隔离；撤回后公开证据可恢复方法。33 学习及 58 记忆隐私回归。前一固定 Core `9a0a0c6f` 独立安装、预检及包内两项通过。进一步安装、真实模型、真机及跨日继续。 [证据](evidence/opaque-private-method-counterexample-20261203/README.md)
+
 ## 当前 原方法恢复证据范围 revision444
 
 原 G 的 PUBLIC 方法不再由 PERSONAL 成功恢复，64 条私密记录也不挤走有效公开复验。原独立反例核对保留，学习模块冷导入通过，33 项相关回归。安装制品及真实资格继续。 [证据](evidence/scoped-method-revalidation-20261203/README.md)
