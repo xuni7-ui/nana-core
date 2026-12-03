@@ -1,3 +1,7 @@
+## 当前 项目考核与方法恢复的独立输入 revision439
+
+固定325450c0。原G训练和留出内容重叠的改名副本在资格前拦截，暂停方法复验需要真实独立输入。24入口、26最终。PERSONAL真实执行仍需限域授权端口和可撤回的效果来源，平台真实验收继续。 [证据](evidence/distinct-project-qualification-20261203/README.md)
+
 ## 当前 原项目迁移独立输入 revision438
 
 固定f7a87a8c。原课程封存内容排除改名副本重复计成功，三个项目仍完成。27项相关。实际授权的PERSONAL端口、更广迁移、本地客户端匹配及真实验收继续。 [证据](evidence/distinct-project-transfer-20261203/README.md)
