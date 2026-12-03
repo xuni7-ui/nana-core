@@ -1,3 +1,7 @@
+## 当前 B 固定 Web 与两份安装 Core 联合验证 revision442
+
+固定 B `50fb334b`、Core 主槽 `58d422f` 及备槽 `7131161e`。实际回环 TLS 四视口验证原升级、回执恢复、回退和同一笔记；两槽独立安装，原生产选择仍为266272a/409。B 获服务端制品和契约回执，真机、真实模型、跨日和签发继续。 [证据](evidence/b-web-two-installed-core-20261203/README.md)
+
 ## 当前 宿主已登记版本投影 revision441
 
 接收 B `50fb334b` 中 `b1919ca8` 的原网关投影。实际 HTTP 两项通过，保留宿主管理员边界、原绑定确认和同主体切换回退。Web 构建及不同制品联合验收遇执行器断线，按开放项继续。 [证据](evidence/b-registered-release-projection-20261203/README.md)
