@@ -1,3 +1,7 @@
+## 当前 私密计划复查 revision437
+
+固定633db7bc。沿原SOURCED_LIFE解决PERSONAL计划复查误进开发素材入口导致Runtime异常。新合格方法真实改变同一目标新版计划，PROJECT端口仍保持原隐私。29项相关。后续推进获授权PERSONAL执行与实际学习归因、匹配客户端和真实验收。 [证据](evidence/private-project-review-route-20261203/README.md)
+
 ## 当前 离线 Core 安装续办 revision436
 
 固定b7ad8782。旧安装在已有Python、未引导pip时重试失败。修订包两次同摘要，实测在独立目录重试成功，预检通过。26源码、6安装消费者，覆盖原学习、群聊和实际本地HTTP。随后继续授权PRIVATE学习复用、联合产品及真实环境验收。 [证据](evidence/portable-install-retry-20261203/README.md)
