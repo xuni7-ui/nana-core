@@ -187,7 +187,7 @@ def _run_first_learning_episode(tmp_path,monkeypatch,wanted,*,reconsider=None):
     import itertools,uuid,time
     wall_started=time.perf_counter();cpu_started=time.process_time()
     ids=itertools.count(300000);monkeypatch.setattr('nana_core.storage.sqlite_store.uuid.uuid4',lambda:uuid.UUID(int=next(ids)))
-    home=tmp_path/'home';initialize(home);clock=VirtualClock();seen=[]
+    home=tmp_path/'home';initialize(home,private_analysis=True);clock=VirtualClock();seen=[]
     def choose(request):
         ctx=json.loads(request.context_json);manifest=ctx['manifest']
         frame=next(json.loads(b['data_json']) for b in ctx['blocks'] if b['kind']=='SUBJECT_APPRAISAL')
@@ -238,6 +238,9 @@ def _run_first_learning_episode(tmp_path,monkeypatch,wanted,*,reconsider=None):
             'action_states':[a['state'] for a in actions],'later_model_calls':len(later.runtime.store.all('cognitive_requests'))-1}))
         assert method==('PYTHON_AST_API' if wanted=='LEARN' else 'PYTHON_TOP_DEFS')
         assert (goal['state']=='COMPLETED')==(wanted=='LEARN')
+        assert compute['resource'].endswith('/private-inventory')
+        assert json.loads(kernel.payload(compute,'result_json'))['data_privacy']=='PERSONAL'
+        assert not later.work.artifacts()
         assert all(a['state']=='SUCCEEDED' for a in actions) and len(later.runtime.store.all('cognitive_requests'))==1
         from pathlib import Path
         db=Path(later.runtime.store.db.execute('PRAGMA database_list').fetchone()[2])

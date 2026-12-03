@@ -10,10 +10,12 @@ import sqlite3
 import time
 
 from ..contracts import CoreError
-from ..storage import uid
+from ..storage import canonical, digest, uid
 from .contracts import EvidenceInput, MemoryCandidate, MemoryType
 
 PRIVACY_RANK = {"PUBLIC": 0, "PROJECT": 1, "PERSONAL": 2, "SECRET": 3}
+PRIVATE_PROJECT_ACTION = 'recorded.project.private-analysis'
+PRIVATE_PROJECT_CHECK = 'recorded.project.private-check'
 
 # Rebuildable lookup terms share the original memory_terms deletion lifecycle.
 # Completeness is per immutable payload; old binaries/long notes remain scanned.
@@ -91,6 +93,45 @@ class MemoryService:
             (provenance.source_namespace, provenance.source_reference, provenance.source_revision),
         ).fetchone()
 
+    def _verified_private_project(self, candidate):
+        from ..actions import OperatorAuthority
+
+        p = candidate.provenance
+        if (self.store.schema_target < 13 or candidate.privacy_class != 'PERSONAL'
+                or p.source_kind != 'SYSTEM_VERIFICATION' or p.source_revision != '1' or p.coverage != 'FULL'
+                or candidate.retention_consent_ref is not None or not isinstance(self._authority, OperatorAuthority)):
+            return False
+        if p.source_namespace == PRIVATE_PROJECT_ACTION:
+            from .records import RecordService
+
+            action = self.store.one('actions', p.source_reference)
+            if not action or action['state'] != 'SUCCEEDED' or not action['goal_id'] or not action['plan_id']:
+                return False
+            suffix = {'world.observe': 'private-source', 'world.compute': 'private-inventory'}.get(action['capability'])
+            if not suffix or not re.fullmatch(r'project://[a-z][a-z0-9_-]{0,47}/' + suffix, action['resource']):
+                return False
+            records = RecordService(self.store)
+            record_id = json.loads(action['result_json']).get('action_payload_record')
+            head = self.store.one('continuity_records', record_id) if record_id else None
+            if (not head or head['record_kind'] != 'ACTION_PAYLOAD' or head['lifecycle'] != 'ACTIVE'
+                    or head['privacy_class'] != 'PERSONAL' or not records.current_support(record_id)):
+                return False
+            payload = records.read(record_id)['payload']
+            verified = self.store.event(json.loads(action['body_json'])['verification_event_id'])
+            return (verified['recorded_at_us'] == candidate.observed_time_us
+                    and payload.get('data_privacy') == 'PERSONAL' and canonical(payload) == candidate.text)
+        if p.source_namespace == PRIVATE_PROJECT_CHECK:
+            from .learning import StructuredQualityCheck
+
+            result = self.read(p.source_reference)
+            check = StructuredQualityCheck.model_validate_json(candidate.text)
+            actual = json.loads(result['text'])
+            return (result['source_provenance']['source_namespace'] == PRIVATE_PROJECT_ACTION
+                    and result['privacy_class'] == 'PERSONAL' and check.result_memory_id == p.source_reference
+                    and check.result_artifact_digest == digest(self.store.artifact(result['payload_artifact_id']))
+                    and check.passed == (digest(actual['data']) == check.expected_digest))
+        return False
+
     def _capture(self, candidate: EvidenceInput, *, tx=None):
         if tx is None:
             self._fresh()
@@ -136,7 +177,9 @@ class MemoryService:
             legacy=p.source_kind=='USER_STATEMENT' and re.fullmatch(r'Local input reviewed meaning: (?:VENT|CHAT|HELP|SHARE|CORRECTION|DECLINE_DEPTH|DECLINE_DELIVERY|REOPEN|REOPEN_DELIVERY|FOCUS|UNCLEAR|IMPORTANT|PROJECT_STATUS)',candidate.text)
             pending=p.source_kind=='DIRECT_OBSERVATION' and candidate.text==PENDING_LOCAL_RECEIPT
             if self.store.schema_target<13 or candidate.privacy_class not in {'PUBLIC','PROJECT','PERSONAL'} or not (legacy or pending):raise CoreError('LOCAL_METADATA_ONLY')
-        project=p.domain=="DEVELOPMENT_PROJECT" and candidate.privacy_class=="PROJECT" and self.store.schema_target>=13
+        project = p.domain == 'DEVELOPMENT_PROJECT' and (
+            self._verified_private_project(candidate) if p.source_namespace in {PRIVATE_PROJECT_ACTION, PRIVATE_PROJECT_CHECK}
+            else candidate.privacy_class == 'PROJECT' and self.store.schema_target >= 13)
         if p.domain=="DEVELOPMENT_PROJECT" and not project:raise CoreError("PROJECT_DEVELOPMENT_INGRESS_ONLY")
         if p.domain!="SYNTHETIC_ONLY" and not project and not local and not consented and not legacy and not own and not platform and (self.store.schema_target<13 or candidate.privacy_class!="PUBLIC"):
             raise CoreError("PUBLIC_DEVELOPMENT_INGRESS_ONLY")

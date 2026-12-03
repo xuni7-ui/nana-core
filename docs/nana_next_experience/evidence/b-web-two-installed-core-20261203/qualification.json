@@ -1,0 +1,69 @@
+{
+  "primary": {
+    "archive": "/workspace/nana-b50-integrated.jvQkNu/build/nana-first-life-portable-v1.tar.gz",
+    "sha256": "fa4f9c5baa4532ee0c1fdd81b2c7c6347fa2effe26d0c8e16c8b1d5bfcaf294c",
+    "source_commit": "58d422f93ba98250b22877744de05e81a2fd232c",
+    "bundle_files": 313,
+    "new_provider_calls": 0
+  },
+  "previous_core": {
+    "source_commit": "7131161e4d790565d4439d3a21e96476943beb84",
+    "sha256": "b2a11f9e3336b7861bb812ccbaec0307953a3d41df24ab5d2ff776d18fe9bc8d"
+  },
+  "web": {
+    "source_commit": "50fb334b509472a44acfea23ec88a48343b029de",
+    "inputs": 101,
+    "files": 46,
+    "sha256": "4ef7f7f748c37cdd908cd0f57b104a27ed493404cb2803dfdcbb5c30e091858e"
+  },
+  "chromium": {
+    "desktop": {
+      "assertion": "✓  1 [desktop] › tests/unified.spec.ts:18:1 › Original host switches and rolls back one subject through exact release receipts (6.2s)",
+      "result": "1 passed (7.4s)",
+      "ledger_verified": {
+        "MEMORY_NOTE": 1,
+        "ROLLBACK": 1,
+        "UPGRADE": 1
+      },
+      "log_sha256": "8aeb42993d8d10d5424a80031e8675dceb7937bbdad8e6c129e682f64be81a1c",
+      "log": "/workspace/nana-b50-integrated.jvQkNu/attempt-desktop.PrlFjK/browser.txt"
+    },
+    "phone-360": {
+      "assertion": "✓  1 [phone-360] › tests/unified.spec.ts:18:1 › Original host switches and rolls back one subject through exact release receipts (5.8s)",
+      "result": "1 passed (7.1s)",
+      "ledger_verified": {
+        "MEMORY_NOTE": 1,
+        "ROLLBACK": 1,
+        "UPGRADE": 1
+      },
+      "log_sha256": "c179dd9b735c850eff2462565137466bd4ecbe41978cdfdfc2a7c26464c9ad78",
+      "log": "/workspace/nana-b50-integrated.jvQkNu/attempt-phone-360.B9OZ4T/browser.txt"
+    },
+    "phone-390": {
+      "assertion": "✓  1 [phone-390] › tests/unified.spec.ts:18:1 › Original host switches and rolls back one subject through exact release receipts (6.0s)",
+      "result": "1 passed (6.8s)",
+      "ledger_verified": {
+        "MEMORY_NOTE": 1,
+        "ROLLBACK": 1,
+        "UPGRADE": 1
+      },
+      "log_sha256": "7c3782e2f255863427c597e29ea0119a0b40aa396f123458abaa7bef764a17db",
+      "log": "/workspace/nana-b50-integrated.jvQkNu/attempt-phone-390.rz4IJB/browser.txt"
+    },
+    "phone-412": {
+      "assertion": "✓  1 [phone-412] › tests/unified.spec.ts:18:1 › Original host switches and rolls back one subject through exact release receipts (6.0s)",
+      "result": "1 passed (6.9s)",
+      "ledger_verified": {
+        "MEMORY_NOTE": 1,
+        "ROLLBACK": 1,
+        "UPGRADE": 1
+      },
+      "log_sha256": "346519d4f5c3e88ae2e1354c33c04db8d842500718e0fcb3d3035bb265486203",
+      "log": "/workspace/nana-b50-integrated.jvQkNu/attempt-phone-412.YNTnFs/browser.txt"
+    }
+  },
+  "initial_browser": "/workspace/nana-b50-integrated.jvQkNu/browser.txt",
+  "initial_browser_log_sha256": "1e9e5a0f01af74db541a25c90c326d30387ca82427701d08190d449efc47125a",
+  "preflight_sha256": "668bbad0ddbded9143ab9895f52aee86ffaa19af89230b86c4efc6f6e9d49f85",
+  "actual_provider_calls": 0
+}

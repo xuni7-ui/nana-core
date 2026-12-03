@@ -2,6 +2,7 @@
 import json
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
+from ..memory import PRIVATE_PROJECT_ACTION
 from ..records import RecordService
 from ..learning import ExperienceService
 from ..open_agency.learning import IndependentEvaluator, LearningCase, PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
@@ -11,12 +12,45 @@ class EpisodeLearning:
     def __init__(self,store,authority,*,scopes,privacy_classes,evaluator=None):
         self.store,self.authority,self.scopes,self.privacy=store,authority,tuple(scopes),tuple(privacy_classes)
         self.records=RecordService(store);self.experiences=ExperienceService(store,authority);self.evaluator=evaluator or IndependentEvaluator()
-    def assess(self,lesson_id,source_memory_id,*,authority):
+    def _assessment_source(self, source_memory_id, authority):
         if authority is not self.authority:raise CoreError('UNAUTHENTICATED_OPERATOR')
         memory=self.records.memory.read(source_memory_id)
         if memory['scope'] not in self.scopes or memory['privacy_class'] not in self.privacy or memory['authority']!='DIRECT':raise CoreError('STRATEGY_EPISODE_SOURCE_REQUIRED')
+        return memory
+
+    def assess(self,lesson_id,source_memory_id,*,authority):
+        memory = self._assessment_source(source_memory_id, authority)
         try:
-            body=json.loads(memory['text'])['strategy_episode'];case=LearningCase.model_validate_json(canonical(body['case']));key=body['episode_key']
+            body = json.loads(memory['text'])['strategy_episode']
+        except (KeyError,TypeError,ValueError):raise CoreError('STRATEGY_EPISODE_INVALID') from None
+        return self._assess(lesson_id, source_memory_id, memory, body)
+
+    def assess_private_project(self, lesson_id, result_memory_id, episode, *, authority):
+        """Bind a reuse review to the original private result without copying it into project evidence."""
+        memory = self._assessment_source(result_memory_id, authority)
+        provenance = memory['source_provenance']
+        actual = json.loads(memory['text'])
+        if (memory['privacy_class'] != 'PERSONAL' or provenance['source_namespace'] != PRIVATE_PROJECT_ACTION
+                or provenance['source_kind'] != 'SYSTEM_VERIFICATION' or provenance['source_reference'] != episode['action_id']
+                or actual.get('origin') != 'LOCAL_SOURCE_ANALYSIS' or digest(actual['data']) != episode['actual_result_digest']
+                or actual.get('source_digest') != episode['case']['data']['sha256']):
+            raise CoreError('STRATEGY_EPISODE_SOURCE_REQUIRED')
+        action = self.store.one('actions', provenance['source_reference'])
+        goal = self.store.one('goals', action['goal_id']) if action else None
+        lesson = self.store.one('lessons', lesson_id)
+        if not goal or not lesson:
+            raise CoreError('STRATEGY_EPISODE_SOURCE_REQUIRED')
+        plan = self.records.read(json.loads(goal['body_json'])['plan_record_id'])
+        rule = self.records.read(lesson['record_id'])['payload']['rule']
+        if (plan['privacy_class'] != 'PERSONAL' or plan['scope'] != memory['scope']
+                or plan['payload']['plan_id'] != action['plan_id'] or lesson['record_id'] not in plan['payload']['strategy_ids']
+                or rule.get('method') != actual.get('method')):
+            raise CoreError('STRATEGY_EPISODE_SOURCE_REQUIRED')
+        return self._assess(lesson_id, result_memory_id, memory, {**episode, 'actual_result_memory_id': result_memory_id})
+
+    def _assess(self, lesson_id, source_memory_id, memory, body):
+        try:
+            case=LearningCase.model_validate_json(canonical(body['case']));key=body['episode_key']
             if body['lesson_id']!=lesson_id or type(key)!=str or not 1<=len(key)<=96:raise ValueError()
         except (KeyError,TypeError,ValueError):raise CoreError('STRATEGY_EPISODE_INVALID') from None
         old=self.store.db.execute('SELECT * FROM strategy_assessments WHERE lesson_id=? AND episode_key=?',(lesson_id,key)).fetchone()

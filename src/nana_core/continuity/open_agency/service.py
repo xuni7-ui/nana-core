@@ -7,7 +7,7 @@ import json
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
 from ..records import RecordService
-from ..memory import PRIVACY_RANK
+from ..memory import MemoryService, PRIVATE_PROJECT_ACTION, PRIVACY_RANK
 from ..agency import AgencyService
 from ..agency_contracts import GoalStepRef,PlanStepView
 from ..autonomy.realization import GovernedRealization
@@ -72,7 +72,7 @@ class OpenAgencyService(AgencyService):
                 op=op.model_copy(update={'args':{**op.args,'method':strategy[1]}})
                 strategy_ids.append(strategy[0])
                 lookup=getattr(self.realization.kernel.capability,'skill_for',None)
-                skill=lookup(strategy[1]) if lookup else None
+                skill=lookup(strategy[1]) if lookup and not op.resource.endswith('/private-inventory') else None
                 if skill:
                     op=op.model_copy(update={'capability':'world.skill','args':{k:v for k,v in {**op.args,'skill_record_id':skill}.items() if k!='method'}})
                     strategy_ids.append(skill)
@@ -274,6 +274,9 @@ class OpenAgencyService(AgencyService):
         result=self.realization.kernel.payload(action,'result_json');now=self.store.clock.utc_now_us()
         verified_at=self.store.event(json.loads(action['body_json'])['verification_event_id'])['recorded_at_us']
         namespace=getattr(self.realization.kernel.capability,'evidence_namespace','synthetic.open-action')
+        if namespace=='recorded.project.local-action' and action['resource'].endswith(('/private-source','/private-inventory')):
+            namespace=PRIVATE_PROJECT_ACTION
+            memory=MemoryService(self.store,self._authority)
         existing=self.store.db.execute("SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id WHERE e.source_namespace=? AND e.source_reference=? AND m.lifecycle='ACTIVE' LIMIT 1",(namespace,aid)).fetchone()
         if existing:mid=existing[0]
         else:
