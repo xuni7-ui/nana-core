@@ -196,11 +196,14 @@ def inspect(home,*,scope,entity_id,privacy=('PUBLIC','PROJECT'),limit=16):
                     )
                     mismatch = body.get('execution_counterexample')
                     action_id = mismatch.get('action_id') if type(mismatch) is dict else None
-                    action = view.one('actions', action_id) if state == 'SUSPENDED' and type(action_id) is str else None
+                    verified_mismatch = state == 'SUSPENDED' and type(action_id) is str and db.execute(
+                        "SELECT 1 FROM actions WHERE action_id=? AND capability='world.skill' AND state='SUCCEEDED'",
+                        (action_id,),
+                    ).fetchone() is not None
                     skill_versions.append(InspectorSkill(record_id=rid, name=spec['name'], revision=spec['revision'],
                         state=_token(state), passed_cases=sum(case['passed'] for case in cases) if counted else None,
                         test_cases=len(cases) if counted else None,
-                        verified_mismatch_action_id=action_id if action and action['capability']=='world.skill' and action['state']=='SUCCEEDED' else None))
+                        verified_mismatch_action_id=action_id if verified_mismatch else None))
         for row in db.execute('SELECT c.* FROM subject_cycles c JOIN continuity_records r ON c.record_id=r.record_id WHERE r.scope=? AND r.privacy_class IN ('+marks+') ORDER BY c.revision DESC LIMIT ?',(scope,*privacy,limit)):
             if visible(row['record_id']):
                 rid=row['record_id'];refs=records.support(rid)
