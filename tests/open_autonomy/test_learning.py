@@ -137,6 +137,9 @@ def test_strategy_revalidation_requires_unseen_distinct_inputs(tmp_path, evidenc
             patch.setattr(r.store, 'artifact', reject_artifact_read)
             with pytest.raises(CoreError, match='STRATEGY_SOURCE_RETIRED'):
                 restricted.revalidate(lesson_id, authority=r.authority)
+            with pytest.raises(CoreError, match='STRATEGY_REVIEW_UNAVAILABLE'):
+                restricted.view(lesson_id)
+            assert restricted.competition('numbers') == ()
         if evidence == 'qualification_corpus':
             for case in (*spec.practice, *spec.evaluation, *spec.transfer):
                 assess(f'replay-{case.case_id}', case.data, case.expected)

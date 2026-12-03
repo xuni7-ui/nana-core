@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 448,
-  "as_of_us": 1796301180316365,
+  "revision": 451,
+  "as_of_us": 1796319139586851,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "复验摘要及方法比较先过滤可见范围，64 条私密复验不挤走两条可见公开记录，不暴露不可及课程状态。29 项。",
+    "固定 Core e5e9aea4 独立安装。两份固定旧包数据库验证健康接续、撤回暂停、重启和顺序回退。",
+    "原主体启动时兼容旧格式恢复审计。有效精确来源挂接，撤回后暂停，后继激活不改写。两份固定旧包数据与 51 项回归通过。",
     "固定 Core b3953a0a 独立安装，包内 2 项，两个版本能顺序接管同一主体，回退期间新格式撤回保持有效。旧格式历史差额已实际复现。",
     "原 G 将新恢复版绑定两条独立复验。撤回后原方法和未执行计划退出，重启后取得新证据可复验。48 相关。",
     "固定 Core 68027084 独立安装、包内成长三项，复用固定 B Web 及 58d422f 备槽，实际桌面 TLS 切换和话题边界两项。",
     "原 G 限域复验只读私密反例的有效元数据，撤回后合格公开证据可恢复。33 学习、58 记忆隐私；9a0a0c6f 独立安装两项。",
-    "原 G 先按方法可见范围选择恢复证据，私密成功不能恢复公开方法或挤走公开证据；原学习入口冷导入可用。33 相关。",
-    "原 G 有对象型回执和列表型辅助核验来源共存时，原 D 可继续处理成长机会并遵守撤回，17成长及5受控动作通过。",
-    "B 固定50fb334b的Web已编译，通过58d422f与7131161e两份独立安装Core的四视口实际TLS切换、回执恢复与回退。",
-    "吸收B b1919ca8的已登记版本只读投影。宿主管理员可获取ID及源码SHA，限额角色不可见。实际HTTP两项通过，原确认/切换/回退/同主体保持。"
+    "原 G 先按方法可见范围选择恢复证据，私密成功不能恢复公开方法或挤走公开证据；原学习入口冷导入可用。33 相关。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -30,20 +30,26 @@
     "已证原G私人课程通过获授权的PERSONAL只读密封本地文件完成未见输入、同主体重启并可撤回。原C重新考虑私人问题。真实私人材料、更多用途的限域执行、情感因果和跨日仍待。",
     "2026-11-22续办实核当前源码、/tmp联合候选和近期日志仍在。2026-11-17曾重建并失去旧安装，本批不沿用旧20万统计作为新性能或生产验收。",
     "CURRENT仍266272a/409。B Web 50fb334b 联合 Core 68027084/58d422f 桌面 TLS 通过，较早两槽四视口证据保留。B 真机签名、真实模型、平台和生产待。",
-    "S10 新恢复版成功来源撤回、计划退出、同主体重启与停机回退已在安装包验证。旧格式恢复事件实际重现仍需证据接线，其他适配器归因、S8 更广迁移、S10 深改及长期资格待验。"
+    "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/scoped-strategy-review-summaries-20261203/README.md",
+    "docs/nana_next_experience/evidence/installed-legacy-method-proof-20261203/README.md",
+    "docs/nana_next_experience/evidence/legacy-method-proof-binding-20261203/README.md",
     "docs/nana_next_experience/evidence/installed-method-proof-withdrawal-20261203/README.md",
     "docs/nana_next_experience/evidence/revalidated-method-withdrawal-20261203/README.md",
     "docs/nana_next_experience/evidence/installed-private-method-revalidation-20261203/README.md",
     "docs/nana_next_experience/evidence/opaque-private-method-counterexample-20261203/README.md",
-    "docs/nana_next_experience/evidence/scoped-method-revalidation-20261203/README.md",
-    "docs/nana_next_experience/evidence/growth-verification-support-shape-20261203/README.md",
-    "docs/nana_next_experience/evidence/b-web-two-installed-core-20261203/README.md",
-    "docs/nana_next_experience/evidence/b-registered-release-projection-20261203/README.md"
+    "docs/nana_next_experience/evidence/scoped-method-revalidation-20261203/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision451 验证证据指纹锚：`b6bba63a1697b8ebf50ce6b0a1c5fba4359332152fbaa95f2299750a8b95fed5`。
+
+A revision450 验证证据指纹锚：`fe8e5a496e21d70e34279a13c63d9b80d041b08d64d70e2633c86096bad319b9`。
+
+A revision449 验证证据指纹锚：`27fc98c9a20e94c8f9000f76f3b1ae316f32d19a79b5c4b7b29ef4adb596cc27`。
 
 A revision448 验证证据指纹锚：`80e0a121ff51e1663029d23a01dddd495915c79a0dd8ce640bf1afd04cf61796`。
 
