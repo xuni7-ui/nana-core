@@ -15,15 +15,24 @@ async function messageReceipt(page: Page, request: Request, state: "REJECTED" | 
   return receipt;
 }
 
-test("Original host switches and rolls back one subject through exact release receipts", async ({page}) => {
+test("Original host switches and rolls back one subject through exact release receipts", async ({page}, info) => {
   const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
   test.skip(!target.release_switch_qualification, "Requires the explicit DEV alternate release fixture");
-  await page.goto("/index.html?source=live#runtime");
+  await page.goto("/index.html?source=live#memories");
   await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
   await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
   await page.getByRole("button", {name:"安全连接", exact:true}).click();
+  await expect(page.getByRole("button", {name:"查找更早记忆", exact:true})).toBeVisible();
+  const note = `SYNTHETIC release preservation ${info.project.name}`;
+  await page.getByRole("button", {name:"写一条备注", exact:true}).click();
+  await page.getByLabel("记忆草稿内容").fill(note);
+  await page.getByLabel("同意将这条用户备注保存到云端记忆").check();
+  await page.getByRole("button", {name:"保存备注", exact:true}).click();
+  await expect(page.getByText(note, {exact:true})).toBeVisible();
+  await page.goto("/index.html?source=live#runtime");
   const releases = page.getByRole("region", {name:"宿主版本管理", exact:true});
   const active = releases.locator("code");
+  const selection = releases.getByRole("combobox", {name:"目标版本", exact:true});
   await expect(active).toHaveText("owned-dev");
   const baseline = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
   const mutations: Array<[string, string, string]> = [];
@@ -41,7 +50,7 @@ test("Original host switches and rolls back one subject through exact release re
       result:{release_id:"alternate-dev", subject_id:target.subject_id}});
     await route.abort("failed");
   }, {times:1});
-  await releases.getByLabel("目标版本", {exact:true}).selectOption("alternate-dev");
+  await selection.selectOption("alternate-dev");
   page.once("dialog", async dialog => { expect(dialog.message()).toContain("alternate-dev"); await dialog.accept(); });
   await releases.getByRole("button", {name:"切换到目标版本", exact:true}).click();
   await expect(page.getByText("宿主操作的结果待确认，请核验原请求编号。", {exact:true})).toBeVisible();
@@ -53,7 +62,7 @@ test("Original host switches and rolls back one subject through exact release re
   await expect(pending).toHaveCount(0);
   await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
 
-  await releases.getByLabel("目标版本", {exact:true}).selectOption("owned-dev");
+  await selection.selectOption("owned-dev");
   page.once("dialog", async dialog => { expect(dialog.message()).toContain("owned-dev"); await dialog.accept(); });
   const rollback = page.waitForResponse(response => response.url().endsWith("/host/operations") && response.request().method() === "POST");
   await releases.getByRole("button", {name:"回退到目标版本", exact:true}).click();
@@ -64,6 +73,8 @@ test("Original host switches and rolls back one subject through exact release re
   expect(current.subject_id).toBe(baseline.subject_id);
   expect(current.lineage_binding).toBe(baseline.lineage_binding);
   expect(current.owner_epoch).toBeGreaterThan(baseline.owner_epoch);
+  await page.goto("/index.html?source=live#memories");
+  await expect(page.getByText(note, {exact:true})).toBeVisible();
   expect(mutations).toEqual([
     ["confirmations", "UPGRADE", "alternate-dev"], ["operations", "UPGRADE", "alternate-dev"],
     ["confirmations", "ROLLBACK", "owned-dev"], ["operations", "ROLLBACK", "owned-dev"],
