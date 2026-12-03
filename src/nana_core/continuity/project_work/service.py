@@ -19,7 +19,7 @@ from ..subject import SubjectInput
 from ..subject.opportunities import ConcernCue
 from ..open_agency.contracts import Objective, Operator
 from ..open_agency.service import OpenGoalPolicy
-from ..open_agency.learning import LearningCase, LearningSpec
+from ..open_agency.learning import LearningCase, LearningSpec, evaluation_input_key, qualification_spec
 from ..autonomy.governance import GovernanceController
 from ...presence.runtime import NanaRuntime
 from ...presence.contracts import RuntimeConfig, LivingRuntimeConfig, RuntimeEvent, Cause, SECOND, HOUR
@@ -125,9 +125,9 @@ class ProjectWork:
                     (rid,domain)).fetchone()
                 if lesson:
                     rule=records.read(rid)['payload']['rule']
-                    if rule.get('kind')=='METHOD_SELECTION':lessons.append((lesson,rule['method']))
+                    if rule.get('kind')=='METHOD_SELECTION':lessons.append((lesson,rule))
             if len(lessons)!=1:continue
-            lesson,method=lessons[0]
+            lesson,rule=lessons[0];method=rule['method']
             actions=r.store.db.execute("SELECT * FROM actions WHERE resource=? AND capability IN ('world.compute','world.skill') AND state='SUCCEEDED' ORDER BY rowid LIMIT 16",('project://'+material.material_id+'/inventory',)).fetchall()
             results=[]
             for action in actions:
@@ -167,12 +167,26 @@ class ProjectWork:
                             records=(head['record_id'],lesson['record_id']),memories=(mid[0],))
                 r.refresh_attention()
                 return {'execution_mismatch_record_id':mismatch,'source_memory_id':mid[0]}
+            if actual_digest==expected_digest and not self._unseen_material(rule['trial_record_id'],source):
+                continue
             episode={'episode_key':key,'lesson_id':lesson['lesson_id'],'case':case.model_dump(mode='json'),'action_id':action['action_id'],'actual_result_digest':actual_digest}
             reuse=capture(r,key,{'strategy_episode':episode},kind='SYSTEM_VERIFICATION',parents=(mid[0],))
             assessment=review.assess(lesson['lesson_id'],reuse,authority=r.authority)
             r.refresh_attention()
             return {'later_use_assessment_id':assessment,'source_memory_id':reuse}
         return None
+
+    def _unseen_material(self, trial_record_id, source):
+        # Read the historical learning input sealed by this exact trial.
+        # Host configuration may have changed since qualification.
+        spec = qualification_spec(self.runtime.work.agency.records, trial_record_id)
+        if not spec:
+            return False
+        # The oracle analyzes the file contents. A copy under a different path
+        # can be useful work, but it does not provide a new evaluation input.
+        current = evaluation_input_key(spec.domain, source)
+        return all(evaluation_input_key(spec.domain, case.data) != current
+                   for case in (*spec.practice, *spec.evaluation, *spec.transfer))
 
     def goal_for(self, material_id):
         obj=self.objects[material_id]

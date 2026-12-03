@@ -1,3 +1,19 @@
+## 当前 项目考核与方法恢复的独立输入 revision439
+
+固定325450c0。原G训练和留出内容重叠的改名副本在资格前拦截，暂停方法复验需要真实独立输入。24入口、26最终。PERSONAL真实执行仍需限域授权端口和可撤回的效果来源，平台真实验收继续。 [证据](evidence/distinct-project-qualification-20261203/README.md)
+
+## 当前 原项目迁移独立输入 revision438
+
+固定f7a87a8c。原课程封存内容排除改名副本重复计成功，三个项目仍完成。27项相关。实际授权的PERSONAL端口、更广迁移、本地客户端匹配及真实验收继续。 [证据](evidence/distinct-project-transfer-20261203/README.md)
+
+## 当前 私密计划复查 revision437
+
+固定633db7bc。沿原SOURCED_LIFE解决PERSONAL计划复查误进开发素材入口导致Runtime异常。新合格方法真实改变同一目标新版计划，PROJECT端口仍保持原隐私。29项相关。后续推进获授权PERSONAL执行与实际学习归因、匹配客户端和真实验收。 [证据](evidence/private-project-review-route-20261203/README.md)
+
+## 当前 离线 Core 安装续办 revision436
+
+固定b7ad8782。旧安装在已有Python、未引导pip时重试失败。修订包两次同摘要，实测在独立目录重试成功，预检通过。26源码、6安装消费者，覆盖原学习、群聊和实际本地HTTP。随后继续授权PRIVATE学习复用、联合产品及真实环境验收。 [证据](evidence/portable-install-retry-20261203/README.md)
+
 ## 当前 原 Hands 效果与方法归因 revision435
 
 固定3dd3edef。原计划课程、准备动作与核验应用结果绑定，保留失败及实际后续迁移。22项相关，最终2路径复验。原任务继续其他适配器、S8/S10更广迁移、匹配产品及真实验收。 [证据](evidence/owned-effect-learning-attribution-20261202/README.md)

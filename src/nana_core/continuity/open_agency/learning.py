@@ -15,6 +15,16 @@ from ..learning import ExperienceService
 from .world import ComputeArgs, METHOD_INPUT_REJECTION_CODES, transform, bounded_data
 
 STAGES = ("OBSERVE", "VALUE", "HYPOTHESIZE", "BASELINE", "PRACTICE", "EVALUATE", "TRANSFER", "CONSOLIDATE", "MONITOR")
+PROJECT_SOURCE_DOMAINS = {"python-api", "markdown-outline"}
+
+
+def evaluation_input_key(domain, data):
+    if (domain in PROJECT_SOURCE_DOMAINS and isinstance(data, dict)
+            and set(data) == {"filename", "sha256", "source"} and isinstance(data["source"], str)):
+        # The project methods and independent oracles use the source contents.
+        # Renaming an identical input does not leave it unobserved.
+        return ("source", data["source"])
+    return ("data", digest(data))
 
 
 class LearningCase(DTO):
@@ -78,6 +88,26 @@ class LearningSpec(DTO):
         for method in (self.baseline_method, *self.hypotheses):
             ComputeArgs(method=method)
         return self
+
+    def evaluation_inputs_disjoint(self):
+        practice, evaluation, transfer = (
+            {evaluation_input_key(self.domain, case.data) for case in group}
+            for group in (self.practice, self.evaluation, self.transfer)
+        )
+        return not (practice & evaluation or practice & transfer or evaluation & transfer)
+
+
+def qualification_spec(records, trial_record_id):
+    """Read the immutable learning revision behind an executed trial."""
+    parent = records.store.db.execute(
+        "SELECT r.record_id FROM record_dependencies d JOIN continuity_records r ON r.record_id=d.parent_id "
+        "WHERE d.record_id=? AND d.parent_kind='RECORD' AND r.record_kind='OPEN_LEARNING'",
+        (trial_record_id,),
+    ).fetchone()
+    if not parent:
+        return None
+    payload = records.read(parent[0], include_history=True)['payload']
+    return LearningSpec.model_validate_json(canonical(payload['spec']))
 
 
 class MethodStrategyRule(DTO):
@@ -427,6 +457,11 @@ class LearningService:
                     tx.update("jobs", job["job_id"], record_id=newrid, state="BLOCKED", revision=job["revision"] + 1)
                 return {"work_id": job["job_id"], "reason": "CONTEXT_TOPIC_CLOSED"}
         stage = STAGES[job["cursor"]]
+        # Validate new qualification work without rejecting historical specs
+        # during startup. Pending legacy jobs also pass this before activation.
+        if (stage in {"OBSERVE", "CONSOLIDATE"} and spec.domain in PROJECT_SOURCE_DOMAINS
+                and not spec.evaluation_inputs_disjoint()):
+            return self._terminal(job, "CANCELLED", "LEARNING_INPUTS_OVERLAP")
         new = json.loads(canonical(body))
         next_cursor = job["cursor"] + 1
         # Computation/validation happens BEFORE advancing cursor. An exception,

@@ -59,6 +59,35 @@ def test_document_recipe_and_oracle_boundary():
 
 
 
+def test_renamed_qualification_file_does_not_count_as_independent_later_use(tmp_path):
+    import shutil
+
+    repo = tmp_path/'approved'
+    for name in (*SOURCES[:2], *TRAIN):
+        target = repo/name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO/name, target)
+    shutil.copyfile(REPO/TRAIN[1], repo/'renamed.py')
+    home = tmp_path/'life'
+    baseline, repeated, unseen = tuple(material_for(repo, name) for name in (SOURCES[0], 'renamed.py', SOURCES[1]))
+    practice, heldout, transfer = tuple(material_for(repo, name) for name in TRAIN)
+    write_config(home, LifeConfig(project_root=str(repo), materials=(baseline, repeated, unseen),
+        practice=practice, heldout=heldout, transfer=transfer,
+        max_autonomous_materials=3, activity_interval_seconds=.5))
+
+    with LifeApplication(home, clock=VirtualClock(), bootstrap_grant=True) as app:
+        advance(app, 160)
+        assert repeated.sha256 == heldout.sha256 and repeated.relative_path != heldout.relative_path
+        assert all(app.work.goal_for(m.material_id)['state'] == 'COMPLETED' for m in (baseline, repeated, unseen))
+        assert len(app.work.artifacts()) == 6
+        records = RecordService(app.runtime.store)
+        assessments = app.runtime.store.all('strategy_assessments')
+        cases = [records.read(row['record_id'])['payload']['episode']['case']['data']['filename'] for row in assessments]
+        assert cases == [unseen.relative_path]
+        assert assessments[0]['verdict'] == 'SUCCESS'
+        assert app.work.assess_later_use() is None
+
+
 def test_retired_document_skill_does_not_block_the_independently_verified_method(tmp_path, monkeypatch):
     from nana_core.continuity.project_work.port import ProjectMaterialPort
 

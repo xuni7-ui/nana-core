@@ -189,10 +189,18 @@ class OpenAgencyService(AgencyService):
             if m['observed_time_us']<work['updated_at_us']:continue
             if self.store.db.execute("SELECT 1 FROM actions WHERE goal_id=? AND state IN ('READY','DISPATCHING','UNKNOWN','PENDING_VERIFY')",(goal['goal_id'],)).fetchone():continue
             project=any(op['resource'].startswith(('project://','hands://')) for op in plan['steps'])
-            key=('development.open.review.' if project else 'synthetic.open.review.')+digest([goal['goal_id'],goal['version'],strategy[0]])
+            if project and head['privacy_class'] not in {'PUBLIC','PROJECT'}:
+                # As with private plan steps, review the retained source in
+                # the subject's own wake path without downgrading its scope.
+                domain, namespace = 'SOURCED_LIFE', 'local.open.review.'
+            elif project:
+                domain, namespace = 'DEVELOPMENT_MATERIAL', 'development.open.review.'
+            else:
+                domain, namespace = 'SYNTHETIC_ONLY', 'synthetic.open.review.'
+            key=namespace+digest([goal['goal_id'],goal['version'],strategy[0]])
             if self.store.db.execute('SELECT 1 FROM subject_events WHERE source_key=?',(key,)).fetchone():continue
             ref=GoalReviewRef(goal_id=goal['goal_id'],version=goal['version'],cause_memory_id=mid)
-            inp=SubjectInput(domain='DEVELOPMENT_MATERIAL' if project else 'SYNTHETIC_ONLY',source_key=key,kind='WAKE',origin='SELF_WAKE',entity_id=entity_id,scope=head['scope'],observed_at_us=self.store.clock.utc_now_us(),source_memory_ids=(mid,),task_class=goal['template'],privacy_class=head['privacy_class'],goal_review=ref)
+            inp=SubjectInput(domain=domain,source_key=key,kind='WAKE',origin='SELF_WAKE',entity_id=entity_id,scope=head['scope'],observed_at_us=self.store.clock.utc_now_us(),source_memory_ids=(mid,),task_class=goal['template'],privacy_class=head['privacy_class'],goal_review=ref)
             return RuntimeEvent(event_type='GOAL_EVENT',trigger='GOAL_TRIGGER',input=inp,causes=(Cause(kind='EXPERIENCE',reference_id=exp['experience_id']),),due_at_us=self.store.clock.utc_now_us(),priority=2)
         return None
 
