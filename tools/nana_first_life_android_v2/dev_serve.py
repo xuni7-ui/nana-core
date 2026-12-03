@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--port", type=int, default=18445)
     parser.add_argument("--allow-provider-configuration", action="store_true", help="Explicit synthetic development-only config test opt-in")
     parser.add_argument("--web-root",type=Path,help="Explicit compiled Web assets for the same source qualification")
+    parser.add_argument("--alternate-release", type=Path, help="An already installed portable bundle for DEV version-switch qualification")
     parser.add_argument("--allow-provider-runtime-budget",action="store_true",help="Explicit fresh DEV metadata/budget setting qualification; no model key or inference")
     parser.add_argument("--allow-private-context", action="store_true", help="Synthetic owned DEV only: explicit PERSONAL surface retention and host scope")
     parser.add_argument("--synthetic-sequence",action="store_true",help="Explicit fresh DEV original-owner + zero-cost loopback sequence probe; no real/private provider")
@@ -65,8 +66,16 @@ def main():
         binding = binding.model_copy(update={"privacy": ("PUBLIC", "PROJECT", "PERSONAL")})
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     release = Release(release_id="owned-dev", source_commit=source, root=str(ROOT), python=sys.executable)
+    releases = [release]
+    if a.alternate_release:
+        alternate = a.alternate_release.resolve(strict=True)
+        metadata = json.loads((alternate / "runtime.json").read_text())
+        candidate = Release(release_id="alternate-dev", source_commit=metadata["source_commit"],
+                            root=str(alternate), python=str(alternate / ".venv/bin/python"))
+        candidate.validate_local()
+        releases.append(candidate)
     with ExitStack() as cleanup:
-        supervisor = Supervisor(home, work / "host", binding, [release], active_release="owned-dev")
+        supervisor = Supervisor(home, work / "host", binding, releases, active_release="owned-dev")
         cleanup.callback(supervisor.close)
         release_fixture=threading.Event()
         if a.synthetic_sequence:
@@ -159,6 +168,7 @@ def main():
                     "realm": "OWNED_DEVELOPMENT_ONLY",
                     "private_context_qualification": a.allow_private_context,
                     "runtime_budget_qualification":a.allow_provider_runtime_budget,
+                    "release_switch_qualification": a.alternate_release is not None,
                     "synthetic_sequence_qualification":a.synthetic_sequence,
                     "synthetic_continuation_qualification":a.synthetic_continuation,
                     "synthetic_release_marker":str(work/"release.fixture") if a.synthetic_sequence else None,

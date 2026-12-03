@@ -72,6 +72,7 @@ import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/Provide
 import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
 import { DataConsole } from "./next/DataConsole";
 import { ReceiptLookup } from "./next/ReceiptLookup";
+import { HostReleaseControls } from "./next/HostReleaseControls";
 import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
 import { providerCommand, modelCommand, routeCommand } from "../data/provider-commands";
 import "./next/experience.css";
@@ -104,9 +105,11 @@ type ActiveChat = {owner: object; item: ChatInput; admitted: boolean; claimed: b
   stopped: boolean; pending: Promise<void> | null; requireModel: boolean};
 const hostControlLabels = {
   START: "启动原主体", STOP: "停止 Core", RESTART: "重启并核验同一身份", BACKUP: "一致性备份",
+  UPGRADE: "切换版本", ROLLBACK: "回退版本",
 };
+const immediateHostControls = ["START", "STOP", "RESTART", "BACKUP"] as const;
 type HostControl = keyof typeof hostControlLabels;
-type HostAttempt = {id: string; operation: HostControl};
+type HostAttempt = {id: string; operation: HostControl; releaseId?: string};
 type HostRecovery = HostAttempt & {checking: boolean; error?: string};
 const hostAttemptStorageKey = "nana-space.host-attempt.v1";
 const hostAttemptLimit = 8;
@@ -118,7 +121,9 @@ function readHostAttempts(scope: string): HostAttempt[] {
       const row = object(raw);
       return typeof row.id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id) &&
         typeof row.operation === "string" && Object.hasOwn(hostControlLabels, row.operation)
-        ? [{id: row.id, operation: row.operation as HostControl}] : [];
+        ? [{id: row.id, operation: row.operation as HostControl,
+          releaseId: typeof row.releaseId === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(row.releaseId)
+            ? row.releaseId : undefined}] : [];
     });
   } catch { return []; }
 }
@@ -338,11 +343,11 @@ export function LiveSpace() {
     storeHostAttempts("", []);
     setHostRecovery(current => current.length ? [] : current);
   }, []);
-  const updateHostAttempts = (id: string, operation?: HostControl) => {
+  const updateHostAttempts = (id: string, operation?: HostControl, releaseId?: string) => {
     const current = hostAttempts.current;
     if (!current.scope) return;
     const updated = current.attempts.filter(attempt => attempt.id !== id);
-    if (operation) updated.push({id, operation});
+    if (operation) updated.push({id, operation, releaseId});
     const attempts = updated.slice(-hostAttemptLimit);
     current.attempts = attempts;
     storeHostAttempts(current.scope, attempts);
@@ -1096,12 +1101,14 @@ export function LiveSpace() {
     const receipt=object(response.data);setReceipt(receipt);await refresh();
     return {id,state:String(receipt.state)};
   };
-  const host = async (operation: HostControl) => {
+  const host = async (operation: HostControl, releaseId?: string) => {
+    const release = releaseId ? { release_id: releaseId } : {};
+    const prompt = releaseId
+      ? `确认${hostControlLabels[operation]}到 ${releaseId}？原主体将短暂停机，结果以宿主回执为准。`
+      : `确认请求云端 ${operation}？这不会创建新主体；最终状态以服务端核验为准。`;
     if (
       (busy && operation !== "STOP") || priorityPending.current ||
-      !window.confirm(
-        `确认请求云端 ${operation}？这不会创建新主体；最终状态以服务端核验为准。`,
-      )
+      !window.confirm(prompt)
     )
       return;
     const priority = operation === "STOP";
@@ -1116,21 +1123,30 @@ export function LiveSpace() {
       const b = await fresh();
       scope = hostAttempts.current.scope;
       if (!scope) return;
+      if (releaseId && object(b.data.host).release_id === releaseId) {
+        setNotice("目标版本已经是当前版本。");
+        await refresh();
+        return;
+      }
       const confirmation = await client.current.confirm({
         operation,
         expected_revision: b.revision,
+        ...release,
       });
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
-      updateHostAttempts(id, operation);
+      updateHostAttempts(id, operation, releaseId);
       submitted = true;
       const r = await client.current.write("host.operation", {
         ...writeBase(b, id),
         operation,
+        ...release,
         confirmation_id: confirmation,
       });
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       const value = object(r.data);
       if(value.receipt_id!==id || value.operation!==operation || typeof value.dispatch_happened!=="boolean")
+        throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      if (releaseId && value.state === "VERIFIED" && object(value.result).release_id !== releaseId)
         throw new V2Error("UNKNOWN_VERIFY_ONLY");
       if (["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(value.state))) updateHostAttempts(id);
       else if (!["UNKNOWN", "REQUESTED", "ADMITTED", "RUNNING"].includes(String(value.state))) throw new V2Error("UNKNOWN_VERIFY_ONLY");
@@ -1160,6 +1176,9 @@ export function LiveSpace() {
       const value=object((await client.current.receipt(entry.id)).data);
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       if(value.receipt_id!==entry.id || value.operation!==entry.operation || typeof value.dispatch_happened!=="boolean")
+        throw new V2Error("RESULT_UNVERIFIED");
+      const reportedRelease = object(value.result).release_id;
+      if (entry.releaseId && value.state === "VERIFIED" && reportedRelease !== undefined && reportedRelease !== entry.releaseId)
         throw new V2Error("RESULT_UNVERIFIED");
       if(!["VERIFIED","REJECTED","FAILED","REVOKED"].includes(String(value.state))){
         mark(false,"宿主回执的结果仍待确认。");
@@ -1801,7 +1820,7 @@ export function LiveSpace() {
   ));
   const controls = (
     <div className="v3-actions" id={page==="runtime" ? "runtime-host-controls" : undefined} tabIndex={page==="runtime" ? -1 : undefined}>
-      {(Object.keys(hostControlLabels) as HostControl[]).map((op) => (
+      {immediateHostControls.map((op) => (
         <button
           key={op}
           className="v3-button soft"
@@ -2551,6 +2570,10 @@ export function LiveSpace() {
                     服务端单次确认。不会通过 APK 创建 genesis 或执行任意 Shell。
                   </p>
                 </V3Card>
+                {admin && healthy && typeof hostState.release_id === "string" && Array.isArray(data.registered_releases) && (
+                  <HostReleaseControls active={hostState.release_id} registered={data.registered_releases}
+                    disabled={busy || priorityBusy} onRequest={(operation, id) => void host(operation, id)} />
+                )}
                 <V3Card title="当前活动与未确认结果">
                   <RecordCards items={items} />
                 </V3Card>
@@ -2847,7 +2870,7 @@ export function LiveSpace() {
                 <h2>待核验宿主操作</h2>
                 {hostRecovery.map(entry => (
                   <div key={entry.id}>
-                    <dl className="v3-facts"><div><dt>{hostControlLabels[entry.operation]}</dt><dd>{entry.id}</dd></div></dl>
+                    <dl className="v3-facts"><div><dt>{hostControlLabels[entry.operation]}{entry.releaseId && ` · ${entry.releaseId}`}</dt><dd>{entry.id}</dd></div></dl>
                     <button className="v3-button soft" disabled={!healthy || busy || priorityBusy || entry.checking}
                       onClick={() => void verifyHostRecovery(entry)}>
                       {entry.checking ? "正在核验…" : "核验宿主回执"}
