@@ -2,7 +2,7 @@
 import json
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
-from ..memory import PRIVATE_PROJECT_ACTION
+from ..memory import PRIVATE_PROJECT_ACTION, PRIVACY_RANK
 from ..records import RecordService
 from ..learning import ExperienceService
 from ..open_agency.learning import IndependentEvaluator, LearningCase, PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
@@ -138,12 +138,21 @@ class EpisodeLearning:
                 raise CoreError('INDEPENDENT_REVALIDATION_REQUIRED')
             seen_project_inputs = {evaluation_input_key(spec.domain, case.data)
                                    for case in (*spec.practice, *spec.evaluation, *spec.transfer)}
-        rows=self.store.db.execute('SELECT * FROM strategy_assessments WHERE lesson_id=? ORDER BY rowid DESC LIMIT 64',(lesson_id,)).fetchall()
+        # Positive evidence can only restore use at its own visibility or narrower.
+        # An authorized reviewer seeing both lanes cannot promote PERSONAL success
+        # into the support for a method that callers can use as PUBLIC.
+        support_privacy=tuple(p for p in self.privacy if PRIVACY_RANK[p]<=PRIVACY_RANK[lesson_head['privacy_class']])
+        visible_marks=','.join('?' for _ in self.privacy)
+        support_marks=','.join('?' for _ in support_privacy)
+        rows=self.store.db.execute(
+            'SELECT a.* FROM strategy_assessments a JOIN continuity_records h ON h.record_id=a.record_id '
+            'WHERE a.lesson_id=? AND h.scope=? AND h.lifecycle=\'ACTIVE\' '
+            f'AND h.privacy_class IN ({visible_marks}) '
+            f"AND (a.verdict='COUNTEREXAMPLE' OR (a.verdict='SUCCESS' AND h.privacy_class IN ({support_marks}))) "
+            'ORDER BY a.rowid DESC LIMIT 64', (lesson_id,lesson_head['scope'],*self.privacy,*support_privacy))
         support=[]
         for row in rows:
-            head=self.store.one('continuity_records',row['record_id'])
-            if (not head or head['scope']!=lesson_head['scope'] or head['privacy_class'] not in self.privacy
-                    or head['lifecycle']!='ACTIVE' or not self.records.current_support(row['record_id'])):continue
+            if not self.records.current_support(row['record_id']):continue
             if row['verdict']=='COUNTEREXAMPLE':break
             if row['verdict']=='SUCCESS':
                 episode=self.records.read(row['record_id'])['payload']['episode']

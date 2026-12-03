@@ -1,3 +1,7 @@
+## 当前 原方法恢复证据范围 revision444
+
+原 G 的 PUBLIC 方法不再由 PERSONAL 成功恢复，64 条私密记录也不挤走有效公开复验。原独立反例核对保留，学习模块冷导入通过，33 项相关回归。安装制品及真实资格继续。 [证据](evidence/scoped-method-revalidation-20261203/README.md)
+
 ## 当前 原成长回流与辅助核验材料 revision443
 
 已复现辅助核验清单导致原 D 读取退出。修订后原成长机会继续进入选择，撤回原辅助来源仍终止投影。17成长及5受控动作验证。B 两安装槽资格固定在上一候选。后续进入独立更广的 S8 实际结果归因和 S10 退化恢复，外部真实验收保持开放。 [证据](evidence/growth-verification-support-shape-20261203/README.md)

@@ -143,3 +143,48 @@ def test_later_success_population_cannot_hide_a_persisted_counterexample_on_rest
         assert review.revalidate(lesson_id,authority=r.authority)['state']=='ACTIVE'
         assert r.work.open_learning.strategy('numbers','world')
         assert not r.store.all('cognitive_requests')
+
+
+def test_private_success_cannot_reactivate_a_public_method(tmp_path):
+    with fresh(tmp_path/'s'/'self.db') as runtime:
+        runtime.work.configure_open_learning((numeric_learning(),))
+        cue = ConcernCue(cue_kind='DISCOVERY', motivation_source='SELF_DEVELOPMENT', topic_key='numbers',
+                         program_id='learn.numbers', possible_behaviors=('LEARN',))
+        memory = MemoryService(runtime.store)
+        text = cue.model_dump_json()
+        evidence = memory.capture(EvidenceInput(provenance=Provenance(source_namespace='synthetic.public-method',
+            source_reference='cue', source_kind='DIRECT_OBSERVATION'), text=text, privacy_class='PUBLIC',
+            observed_time_us=runtime.clock.utc_now_us()))
+        source = memory.add(MemoryCandidate(entity_id='observer', scope='world', memory_type=MemoryType.PROSPECTIVE,
+            epistemic_kind='OBSERVATION', source_evidence_id=evidence, text=text, predicate_key='concern.numbers'))
+        event = SubjectInput(source_key='synthetic.public-method', kind='WAKE', origin='SELF_WAKE',
+                             entity_id='observer', scope='world', source_memory_ids=(source,),
+                             observed_at_us=runtime.clock.utc_now_us())
+        runtime.submit(RuntimeEvent(event_type='SELF_EVENT', trigger='SELF_TRIGGER', input=event,
+                      causes=(Cause(kind='MEMORY', reference_id=source),), due_at_us=runtime.clock.utc_now_us()))
+        runtime.drain(32)
+        lesson, = runtime.store.all('lessons')
+        lesson_id = lesson['lesson_id']
+        review = EpisodeLearning(runtime.store, runtime.authority, scopes=('world',), privacy_classes=('PUBLIC', 'PERSONAL'))
+        assert review.records.read(lesson['record_id'])['privacy_class'] == 'PUBLIC'
+
+        def assess(key, data, expected, privacy='PUBLIC'):
+            case = LearningCase(case_id=key, context=key, data=data, expected=expected)
+            episode = {'episode_key':key, 'lesson_id':lesson_id, 'case':case.model_dump(mode='json')}
+            source = capture(runtime, key, {'strategy_episode':episode}, kind='SYSTEM_VERIFICATION', privacy=privacy)
+            return source, review.assess(lesson_id, source, authority=runtime.authority)
+
+        counter, _ = assess('counter', [.1, .2], .3)
+        MemoryService(runtime.store, runtime.authority).set_lifecycle(counter, 'SUPPRESSED', runtime.authority)
+        assess('private-a', [9, 1.25], 10.25, 'PERSONAL')
+        assess('private-b', [15, 1.25], 16.25, 'PERSONAL')
+        with pytest.raises(CoreError, match='INDEPENDENT_REVALIDATION_REQUIRED'):
+            review.revalidate(lesson_id, authority=runtime.authority)
+        assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC') is None
+
+        assess('public-a', [10, 1.25], 11.25)
+        assess('public-b', [12, 1.25], 13.25)
+        for index in range(64):
+            assess(f'private-reuse-{index}', [index, .75], index+.75, 'PERSONAL')
+        assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
+        assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC')[1] == 'NUMERIC_SUM'
