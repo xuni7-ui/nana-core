@@ -9,7 +9,6 @@ from pydantic import Field,model_serializer
 from ...contracts import DTO,CoreError
 from ...storage import digest
 from ..memory import PRIVATE_PROJECT_ACTION
-from ..open_agency.learning import PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
 from ..records import RecordService
 
 class GrowthChangeView(DTO):
@@ -43,6 +42,8 @@ def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None,
         if not head or head['scope']!=scope or head['privacy_class'] not in privacy_classes or head['lifecycle']!='ACTIVE' or not records.current_support(rid):return None
     review=records.read(row['record_id'])['payload'];rule=records.read(lesson['record_id'])['payload']['rule']
     if rule.get('kind')!='METHOD_SELECTION':return None
+    from ..open_agency.learning import PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
+
     trial=records.read(rule['trial_record_id'])['payload'];case=review['episode']['case']
     trial_id = rule['trial_record_id']
     inputs = _training_cache.get(trial_id) if _training_cache is not None else None
