@@ -88,7 +88,15 @@ def test_project_revalidation_needs_distinct_contents(tmp_path, aliases):
 
         second = source('second.py', 'TrulyDifferent')
         assess('second-use', second, expected_material('PYTHON_API', second))
+        if aliases == 'later':
+            for index in range(64):
+                renamed = {**novel, 'filename': f'renamed-{index}.py'}
+                assess(f'old-material-copy-{index}', renamed, expected_material('PYTHON_API', renamed))
         assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
+        event=runtime.store.db.execute("SELECT data_json FROM events WHERE kind='world.strategy_revalidated'").fetchone()
+        support=json.loads(event[0])['data']['support_records']
+        examples={review.records.read(rid)['payload']['episode']['case']['data']['source'] for rid in support}
+        assert examples=={novel['source'],second['source']}
 
 
 def test_learning_heldout_transfer_changes_actual_later_plan_and_judgment(tmp_path):

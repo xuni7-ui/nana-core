@@ -227,8 +227,11 @@ class EpisodeLearning:
             'WHERE a.lesson_id=? AND h.scope=? AND h.lifecycle=\'ACTIVE\' '
             f'AND h.privacy_class IN ({visible_marks}) '
             f"AND (a.verdict='COUNTEREXAMPLE' OR (a.verdict='SUCCESS' AND h.privacy_class IN ({support_marks}){allowed_support})) "
-            'ORDER BY a.rowid DESC LIMIT 64',
+            'ORDER BY a.rowid DESC',
             (lesson_id,lesson_head['scope'],*self.privacy,*support_privacy,*((canonical(legacy[1]),) if legacy else ())))
+        # Revalidation is an explicit review. Stop at two independent cases or
+        # the current counterexample, rather than spending a fixed row window
+        # on renamed copies and overlooking older independent evidence.
         support=[]
         for row in rows:
             if not self.records.current_support(row['record_id']):continue
