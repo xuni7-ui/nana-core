@@ -15,6 +15,7 @@ from ..experience import OUTPUT_PRODUCERS
 from ..planning import PlanCompiler
 from ..storage import canonical, digest, uid
 from .contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
+from .memory import MemoryService, PRIVATE_PROJECT_ACTION, PRIVATE_PROJECT_CHECK
 from .records import RecordService
 from .subject.social import InteractionRule,propose_social
 from .lived_language import ExpressionFeedbackCheck, ExpressionRule, expression_qualification, sample_from_memory, report_matches
@@ -123,12 +124,14 @@ class ExperienceService:
             result_artifact_digest=digest(self.store.artifact(result['payload_artifact_id'])),
             expected_digest=expected_digest,passed=digest(actual.get('data'))==expected_digest)
         namespace='recorded.project.structured-check' if result['source_provenance']['domain']=='DEVELOPMENT_PROJECT' else 'synthetic.structured-check'
+        if result['source_provenance']['source_namespace'] == PRIVATE_PROJECT_ACTION:
+            namespace = PRIVATE_PROJECT_CHECK
         previous=self.store.db.execute("SELECT observed_time_us FROM continuity_evidence WHERE source_namespace=? AND source_reference=?",(namespace,result_memory_id)).fetchone()
         now=previous[0] if previous else self.store.clock.utc_now_us()
         # This numeric check concerns the actual result evidence. Its derived
         # memory below still inherits the result's full private cause lineage.
         source_privacy=self.records.memory.evidence(result['source_evidence_id'])['privacy_class']
-        eid=self.records.memory.capture(EvidenceInput(provenance=Provenance(domain='DEVELOPMENT_PROJECT' if namespace.startswith('recorded.project.') else 'SYNTHETIC_ONLY',source_namespace=namespace,source_reference=result_memory_id,source_kind='SYSTEM_VERIFICATION'),text=check.model_dump_json(),privacy_class=source_privacy,observed_time_us=now))
+        eid=MemoryService(self.store, authority).capture(EvidenceInput(provenance=Provenance(domain='DEVELOPMENT_PROJECT' if namespace.startswith('recorded.project.') else 'SYNTHETIC_ONLY',source_namespace=namespace,source_reference=result_memory_id,source_kind='SYSTEM_VERIFICATION'),text=check.model_dump_json(),privacy_class=source_privacy,observed_time_us=now))
         return self.records.memory.add(MemoryCandidate(entity_id=result['entity_id'],scope=result['scope'],memory_type=MemoryType.EPISODIC,epistemic_kind='OBSERVATION',source_evidence_id=eid,text=check.model_dump_json(),derived_from=(result_memory_id,),confidence=1.))
 
     def _interaction_outcome(self,result):
@@ -186,7 +189,7 @@ class ExperienceService:
             if candidate.task_class!='reading_card' or check.passed != passed or check.missing_field != (None if passed else "locator"):
                 raise CoreError("EXPERIENCE_VERIFICATION_MISMATCH")
         elif isinstance(check,StructuredQualityCheck):
-            if self.store.schema_target<12 or source['source_namespace'] not in {'synthetic.structured-check','recorded.project.structured-check'} or check.passed!=(digest(actual.get('data'))==check.expected_digest):raise CoreError('EXPERIENCE_VERIFICATION_MISMATCH')
+            if self.store.schema_target<12 or source['source_namespace'] not in {'synthetic.structured-check','recorded.project.structured-check',PRIVATE_PROJECT_CHECK} or check.passed!=(digest(actual.get('data'))==check.expected_digest):raise CoreError('EXPERIENCE_VERIFICATION_MISMATCH')
         elif isinstance(check,ExpressionFeedbackCheck):
             sample=sample_from_memory(self.store,result)
             parent=self.records.read(check.sample_record_id)

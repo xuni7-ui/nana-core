@@ -68,7 +68,8 @@ class PortfolioOpportunities:
         for material in a.config.materials[:a.config.max_autonomous_materials]:
             if a.work.goal_for(material.material_id):continue
             # Source erasure tombstones remain authoritative after process restart.
-            if r.store.db.execute("SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.material' AND source_reference=? AND state='DELETED'",('input:'+material.material_id,)).fetchone():continue
+            input_key = ('private-input:' if material.private_analysis else 'input:') + material.material_id
+            if r.store.db.execute("SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.material' AND source_reference=? AND state='DELETED'",(input_key,)).fetchone():continue
             try:
                 source=a.work.request(material.material_id)
                 return {'source':'APPROVED_PROJECT_MATERIAL_OPPORTUNITY','source_memory_id':source}

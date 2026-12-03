@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import Field,model_serializer
 from ...contracts import DTO,CoreError
 from ...storage import digest
+from ..memory import PRIVATE_PROJECT_ACTION
 from ..open_agency.learning import PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
 from ..records import RecordService
 
@@ -60,8 +61,9 @@ def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None,
         if _training_cache is not None:
             _training_cache[trial_id] = inputs
     training, project_inputs = inputs
-    kind, value = evaluation_input_key(lesson['task_class'], case['data'])
-    if digest(case['data']) in training or (kind == 'source' and value in project_inputs):
+    input_digest = digest(case['data'])
+    project_key = evaluation_input_key(lesson['task_class'], case['data']) if project_inputs else None
+    if input_digest in training or (project_key and project_key[0] == 'source' and project_key[1] in project_inputs):
         if _training_contexts is not None:_training_contexts[row['lesson_id'],row['context_digest']]=inputs
         return None
     if not review['result']['all_passed']:return None
@@ -74,7 +76,14 @@ def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None,
         if m['source_provenance']['source_kind']!='SYSTEM_VERIFICATION' or m['authority']!='DIRECT' or m['epistemic_kind']!='OBSERVATION':continue
         try:body=json.loads(m['text'])
         except ValueError:continue
-        if body.get('strategy_episode')==review['episode']:verified.append(mid)
+        episode = review['episode']
+        if body.get('strategy_episode') == episode:
+            verified.append(mid)
+        elif (mid == episode.get('actual_result_memory_id') and m['privacy_class'] == 'PERSONAL'
+                and m['source_provenance']['source_namespace'] == PRIVATE_PROJECT_ACTION
+                and m['source_provenance']['source_reference'] == episode.get('action_id')
+                and digest(body.get('data')) == episode.get('actual_result_digest')):
+            verified.append(mid)
     if not verified:return None
     refs=(row['record_id'],lesson['record_id'])
     basis=()
