@@ -97,6 +97,19 @@ class LearningSpec(DTO):
         return not (practice & evaluation or practice & transfer or evaluation & transfer)
 
 
+def qualification_spec(records, trial_record_id):
+    """Read the immutable learning revision behind an executed trial."""
+    parent = records.store.db.execute(
+        "SELECT r.record_id FROM record_dependencies d JOIN continuity_records r ON r.record_id=d.parent_id "
+        "WHERE d.record_id=? AND d.parent_kind='RECORD' AND r.record_kind='OPEN_LEARNING'",
+        (trial_record_id,),
+    ).fetchone()
+    if not parent:
+        return None
+    payload = records.read(parent[0], include_history=True)['payload']
+    return LearningSpec.model_validate_json(canonical(payload['spec']))
+
+
 class MethodStrategyRule(DTO):
     kind: Literal["METHOD_SELECTION"] = "METHOD_SELECTION"
     scope: str

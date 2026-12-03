@@ -19,7 +19,7 @@ from ..subject import SubjectInput
 from ..subject.opportunities import ConcernCue
 from ..open_agency.contracts import Objective, Operator
 from ..open_agency.service import OpenGoalPolicy
-from ..open_agency.learning import LearningCase, LearningSpec, evaluation_input_key
+from ..open_agency.learning import LearningCase, LearningSpec, evaluation_input_key, qualification_spec
 from ..autonomy.governance import GovernanceController
 from ...presence.runtime import NanaRuntime
 from ...presence.contracts import RuntimeConfig, LivingRuntimeConfig, RuntimeEvent, Cause, SECOND, HOUR
@@ -179,15 +179,9 @@ class ProjectWork:
     def _unseen_material(self, trial_record_id, source):
         # Read the historical learning input sealed by this exact trial.
         # Host configuration may have changed since qualification.
-        agency = self.runtime.work.agency
-        parent = self.runtime.store.db.execute(
-            "SELECT r.record_id FROM record_dependencies d JOIN continuity_records r ON r.record_id=d.parent_id "
-            "WHERE d.record_id=? AND d.parent_kind='RECORD' AND r.record_kind='OPEN_LEARNING'",
-            (trial_record_id,),
-        ).fetchone()
-        if not parent:
+        spec = qualification_spec(self.runtime.work.agency.records, trial_record_id)
+        if not spec:
             return False
-        spec = LearningSpec.model_validate_json(canonical(agency.records.read(parent[0], include_history=True)['payload']['spec']))
         # The oracle analyzes the file contents. A copy under a different path
         # can be useful work, but it does not provide a new evaluation input.
         current = evaluation_input_key(spec.domain, source)
