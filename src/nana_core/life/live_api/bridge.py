@@ -475,6 +475,8 @@ class GatewayService:
                     {"release_id": release.release_id, "source_commit": release.source_commit}
                     for release in self.supervisor.releases.values()
                 ]
+            if page == Page.GROWTH:
+                data["skill_versions"] = [skill.model_dump(mode="json") for skill in view.skill_versions]
             coverage = "CURRENT" if status["process_ready"] else "STALE"
             if not items and coverage == "CURRENT":
                 coverage = "NO_DATA"
