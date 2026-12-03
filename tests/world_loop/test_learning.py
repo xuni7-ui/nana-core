@@ -195,9 +195,30 @@ def test_private_success_cannot_reactivate_a_public_method(tmp_path):
             review.revalidate(lesson_id, authority=runtime.authority)
         assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC') is None
 
-        assess('public-a', [10, 1.25], 11.25)
+        recovery_source, _ = assess('public-a', [10, 1.25], 11.25)
         assess('public-b', [12, 1.25], 13.25)
         for index in range(64):
             assess(f'private-reuse-{index}', [index, .75], index+.75, 'PERSONAL')
         assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
-        assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC')[1] == 'NUMERIC_SUM'
+        restored = runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC')
+        assert restored[1] == 'NUMERIC_SUM' and restored[0] != lesson['record_id']
+        assert recovery_source in review.records.support(restored[0])
+        MemoryService(runtime.store, runtime.authority).forget(recovery_source, runtime.authority)
+        assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC') is None
+        assert review.view(lesson_id)['state'] == 'SUSPENDED'
+        assert review.records.current_support(lesson['record_id'])
+        config, clock, identity = runtime.config, runtime.clock, runtime.identity_id
+
+    with NanaRuntime(tmp_path/'s'/'self.db', config, clock=clock) as runtime:
+        assert runtime.identity_id == identity
+        runtime.work.configure_open_learning((numeric_learning(),))
+        review = EpisodeLearning(runtime.store, runtime.authority, scopes=('world',), privacy_classes=('PUBLIC', 'PERSONAL'))
+        assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC') is None
+        with pytest.raises(CoreError, match='INDEPENDENT_REVALIDATION_REQUIRED'):
+            review.revalidate(lesson_id, authority=runtime.authority)
+        new_source, _ = assess('public-c', [28, 1.25], 29.25)
+        assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
+        renewed = runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC')
+        assert renewed[1] == 'NUMERIC_SUM' and renewed[0] != restored[0]
+        support = review.records.support(renewed[0])
+        assert new_source in support and recovery_source not in support
