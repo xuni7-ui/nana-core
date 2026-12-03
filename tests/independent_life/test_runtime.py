@@ -117,6 +117,28 @@ def test_legacy_project_aliases_cannot_displace_a_distinct_growth_observation(ap
     assert runtime.store.db.total_changes == before
 
 
+def test_verified_list_support_preserves_independently_checked_growth(app):
+    from nana_core.continuity.project_work.service import capture
+    from nana_core.continuity.subject.growth_life import opportunities
+
+    runtime = app.runtime
+    learning = runtime.work.open_learning
+    inventory = capture(runtime, 'auxiliary-inventory-check', ['checked-symbol'], kind='SYSTEM_VERIFICATION')
+    runtime.work.configure_open_learning(tuple(learning.specs.values()), proposer=learning.proposer,
+                                        source_memory_ids=(*learning.source_memory_ids, inventory))
+
+    advance(app, 100)
+
+    assessment, = runtime.store.all('strategy_assessments')
+    assert assessment['verdict'] == 'SUCCESS'
+    assert inventory in runtime.work.agency.records.support(assessment['record_id'])
+    view, = opportunities(runtime.store, scope='project-work', privacy_classes=('PROJECT',))
+    assert view.assessment_id == assessment['assessment_id']
+    assert view.method == 'PYTHON_AST_API'
+    MemoryService(runtime.store, runtime.authority).forget(inventory, runtime.authority)
+    assert not opportunities(runtime.store, scope='project-work', privacy_classes=('PROJECT',))
+
+
 def _post_private_project_cue(runtime, key, cue):
     from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
     from nana_core.continuity.subject import SubjectInput

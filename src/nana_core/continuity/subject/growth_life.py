@@ -70,13 +70,15 @@ def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None,
     # The published reuse observation must be independently verified, not a user
     # or model asserting that something worked. The original assessment recomputes.
     source_ids=records.support(row['record_id'])
+    episode = review['episode']
     verified=[]
     for mid in source_ids:
         m=records.memory.read(mid)
         if m['source_provenance']['source_kind']!='SYSTEM_VERIFICATION' or m['authority']!='DIRECT' or m['epistemic_kind']!='OBSERVATION':continue
         try:body=json.loads(m['text'])
         except ValueError:continue
-        episode = review['episode']
+        if not isinstance(body, dict):
+            continue
         if body.get('strategy_episode') == episode:
             verified.append(mid)
         elif (mid == episode.get('actual_result_memory_id') and m['privacy_class'] == 'PERSONAL'

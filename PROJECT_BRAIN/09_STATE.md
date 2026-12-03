@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 442,
-  "as_of_us": 1796281108832458,
+  "revision": 443,
+  "as_of_us": 1796281326368399,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原 G 有对象型回执和列表型辅助核验来源共存时，原 D 可继续处理成长机会并遵守撤回，17成长及5受控动作通过。",
     "B 固定50fb334b的Web已编译，通过58d422f与7131161e两份独立安装Core的四视口实际TLS切换、回执恢复与回退。",
     "吸收B b1919ca8的已登记版本只读投影。宿主管理员可获取ID及源码SHA，限额角色不可见。实际HTTP两项通过，原确认/切换/回退/同主体保持。",
     "固定7131161e，获明确授权的私密本地分析及真实结果独立归回原课程，旧夹具恢复11项。固定独立安装与4包内场景。",
     "固定12498b45，32个历史改名副本不再挤掉原C真正独立成长证据，21相关。",
     "固定325450c0，考核重复改名在原G资格前拦截；暂停方法复验区分训练副本、同一新资料副本及两个真正独立新输入。24入口、26最终。",
     "固定f7a87a8c，原G检查原项目课程封存资料，改名副本仍完成工作但不获独立迁移成功。同一主体真正未见文件只记一次，27项定向。",
-    "固定633db7bc，新合格PERSONAL课程经原内部唤醒导致同一私密项目原C复查和重新选择。原执行端口不降级，29相关。",
-    "固定b7ad8782，离线安装恢复未完成的pip引导，保持实际解释器验证。双构建313文件一致、独立安装和预检通过，26源码及6安装消费者。"
+    "固定633db7bc，新合格PERSONAL课程经原内部唤醒导致同一私密项目原C复查和重新选择。原执行端口不降级，29相关。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -33,17 +33,19 @@
     "原S10独立评估与迁移反例按来源撤回。核实项目技能退化可暂停，内置方法同主体重启继续。Hands真实测试文件的失败和重算分开。其他适配器归因、S8更广迁移、S10深改及长期资格待验。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/growth-verification-support-shape-20261203/README.md",
     "docs/nana_next_experience/evidence/b-web-two-installed-core-20261203/README.md",
     "docs/nana_next_experience/evidence/b-registered-release-projection-20261203/README.md",
     "docs/nana_next_experience/evidence/authorized-private-analysis-20261203/README.md",
     "docs/nana_next_experience/evidence/distinct-project-qualification-20261203/README.md",
     "docs/nana_next_experience/evidence/distinct-project-transfer-20261203/README.md",
     "docs/nana_next_experience/evidence/private-project-review-route-20261203/README.md",
-    "docs/nana_next_experience/evidence/portable-install-retry-20261203/README.md",
-    "docs/nana_next_experience/evidence/owned-effect-learning-attribution-20261202/README.md"
+    "docs/nana_next_experience/evidence/portable-install-retry-20261203/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision443 验证证据指纹锚：`07404fae573ed1b84277c8bd53981bc9c7cc2e763e788f77c797766b7ad413ce`。
 
 A revision442 验证证据指纹锚：`1981a0608be5e612bb97aaaf9737c4ff9f3efbe3020c1e3af2af2903cb3fedba`。
 
