@@ -200,14 +200,21 @@ class LearningService:
             raise CoreError("LEARNING_SCOPE_DENIED")
         if not cycle.evaluation or cycle.evaluation.normative != "ENDORSED":
             return None
-        spec = self.specs.get(cycle.proposed_program_id)
-        experience = None
-        if cycle.intention.kind == "REFLECTION" and event.reflection_experience_id:
-            experience = self.store.one("experiences", event.reflection_experience_id)
-            if experience:
-                spec = next((s for s in self.specs.values() if s.domain == experience["task_class"]), None)
+        spec = self.specs.get(cycle.proposed_program_id) if cycle.intention.behavior == "LEARN" else None
+        experience = (self.store.one("experiences", event.reflection_experience_id)
+                      if event.reflection_experience_id else None)
+        if (spec is None and experience and experience["outcome"] == "FAILURE"
+                and cycle.intention.kind == "REFLECTION" and cycle.deliberation is None):
+            # Keep the existing unambiguous offline path. An explicit reflection
+            # or several possible courses cannot adopt one by registration order.
+            matching = [candidate for candidate in self.specs.values()
+                        if candidate.domain == experience["task_class"]]
+            if len(matching) == 1:
+                spec = matching[0]
         if not spec:
             return None
+        if experience and experience["task_class"] != spec.domain:
+            experience = None
         key = digest([cycle.cycle_id, spec.learning_key, event.reflection_experience_id])
         old = self.store.db.execute("SELECT * FROM jobs WHERE occurrence_key=?", ("learning:" + key,)).fetchone()
         if old:

@@ -207,7 +207,8 @@ class SurfaceSession:
                 if result.get('render_state')=='DEFERRED_TO_CONTINUATION':
                     unanswered=(*unanswered,result['message_memory_id']);deferred_ids.add(result['message_memory_id'])
                 else:
-                    if unanswered and result.get('render_state')!='UNVERIFIED_MODEL_WORDING' and result.get('mode')!='RESPECT_BOUNDARY':
+                    if (unanswered and result.get('render_state') not in {'UNVERIFIED_MODEL_WORDING','C_CHOSE_SILENCE'}
+                            and result.get('mode')!='RESPECT_BOUNDARY'):
                         raise CoreError('SURFACE_SEQUENCE_INCOMPLETE_NO_REPLAY')
                     unanswered=()
             completed=True

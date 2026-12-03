@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import pytest
 from nana_core.life.config import LifeConfig,write_config
 from nana_core.life.application import LifeApplication
 from nana_core.continuity.project_work.service import material_for
@@ -109,3 +110,81 @@ def test_unseen_document_counterexample_retires_bad_transfer_before_another_use(
         assert len(list((home/'reports').glob('*.md')))==3
         before=len(app.runtime.store.all('actions'));advance(app,20)
         assert len(app.runtime.store.all('actions'))==before
+
+
+@pytest.mark.parametrize('compiled', [True, False])
+def test_verified_runtime_failure_is_separate_from_the_method_and_changes_future_use(tmp_path, monkeypatch, compiled):
+    import shutil
+    from nana_core.continuity.open_agency.code_skills import CodeSkillService
+    from nana_core.continuity.project_work.port import ProjectMaterialPort
+    from nana_core.life.config import update_config
+
+    repo = tmp_path / 'sources'
+    for name in (*SOURCES, *TRAIN, *DOCS):
+        dest = repo / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / name, dest)
+    (repo / 'follow-up.md').write_text('# Follow-up\n## Another approved case\n')
+    home = tmp_path / 'life'
+    config = LifeConfig(project_root=str(repo), materials=tuple(material_for(repo, name) for name in SOURCES),
+        practice=material_for(repo, TRAIN[0]), heldout=material_for(repo, TRAIN[1]), transfer=material_for(repo, TRAIN[2]),
+        document_learning=tuple(material_for(repo, name) for name in DOCS), allow_local_skills=compiled,
+        max_autonomous_materials=4, activity_interval_seconds=.5)
+    write_config(home, config)
+    real_invoke = CodeSkillService.invoke
+
+    def divergent_invoke(service, record_id, data):
+        output = real_invoke(service, record_id, data)
+        return [] if data['filename'] == SOURCES[-1] else output
+
+    real_result = ProjectMaterialPort._result
+
+    def divergent_compute(port, invocation):
+        result = real_result(port, invocation)
+        if invocation.capability == 'world.compute' and result.get('source_digest') == config.materials[-1].sha256:
+            return {**result, 'data': []}
+        return result
+
+    if compiled:
+        monkeypatch.setattr(CodeSkillService, 'invoke', divergent_invoke)
+    else:
+        monkeypatch.setattr(ProjectMaterialPort, '_result', divergent_compute)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock, bootstrap_grant=True) as app:
+        advance(app, 240)
+        store = app.runtime.store
+        identity = app.runtime.identity_id
+        failed = app.work.goal_for(config.materials[-1].material_id)
+        assert failed['state'] == 'FAILED'
+        capability = 'world.skill' if compiled else 'world.compute'
+        action = store.db.execute('SELECT * FROM actions WHERE goal_id=? AND capability=?', (failed['goal_id'], capability)).fetchone()
+        assert action['state'] == 'SUCCEEDED'  # Execution was verified, and the independent oracle failed its quality.
+        lesson = store.db.execute("SELECT * FROM lessons WHERE task_class='markdown-outline'").fetchone()
+        assert lesson['state'] == 'ACTIVE'
+        assert not store.db.execute('SELECT 1 FROM strategy_assessments WHERE lesson_id=?', (lesson['lesson_id'],)).fetchone()
+        revised = store.db.execute("SELECT r.record_id FROM continuity_records r JOIN events e ON e.event_id=r.event_id "
+            "WHERE e.source_namespace='world.execution-mismatch' AND e.source_key=?",
+            (action['action_id'],)).fetchone()
+        assert revised
+        record = RecordService(store).read(revised['record_id'])
+        assert record['record_kind'] == ('CODE_SKILL' if compiled else 'RUNTIME_WORK')
+        assert record['payload'].get('state' if compiled else 'kind') == ('SUSPENDED' if compiled else 'EXECUTION_MISMATCH')
+        execution_source = store.db.execute("SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id "
+            "WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=?", (action['action_id'],)).fetchone()[0]
+        assert app.work.assess_later_use() is None
+
+    follow = material_for(repo, 'follow-up.md')
+    update_config(home, config.model_copy(update={'revision': 2, 'materials': (*config.materials, follow)}), expected_revision=1)
+    with LifeApplication(home, clock=clock, bootstrap_grant=True) as app:
+        assert app.runtime.identity_id == identity
+        app.work.request(follow.material_id)
+        app.work.run_until(lambda: (goal := app.work.goal_for(follow.material_id)) and goal['state'] in {'COMPLETED', 'FAILED', 'BLOCKED'})
+        goal = app.work.goal_for(follow.material_id)
+        assert goal['state'] == 'COMPLETED'
+        kernel = app.runtime.work.agency.realization.kernel
+        compute = app.runtime.store.db.execute("SELECT * FROM actions WHERE goal_id=? AND capability='world.compute'", (goal['goal_id'],)).fetchone()
+        assert json.loads(kernel.payload(compute, 'args_json'))['method'] == 'MD_OUTLINE_2'
+        assert not app.runtime.store.db.execute("SELECT 1 FROM actions WHERE goal_id=? AND capability='world.skill'", (goal['goal_id'],)).fetchone()
+        app.forget(execution_source)
+        assert app.runtime.store.one('continuity_records', revised['record_id'])['lifecycle'] == 'DELETED'
+        assert app.runtime.work.open_learning.strategy('markdown-outline', 'project-work')[1] == 'MD_OUTLINE_2'

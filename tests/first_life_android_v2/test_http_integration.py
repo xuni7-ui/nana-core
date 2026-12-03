@@ -106,6 +106,27 @@ def test_public_web_app_manifest_keeps_the_live_entry_boundary(running, tmp_path
     assert read('/index.html?source=live')[0] == 200
 
 
+def test_existing_topic_boundary_returns_verified_silence_without_assistant_turn(running):
+    server, service = running
+    headers = login(server, service)
+    request = {**base(service, 'pause-topic'), 'topic': 'boundary-review', 'privacy_class': 'PROJECT',
+               'text': '不要处理这个话题'}
+    status, first, _ = http(server, 'messages', 'POST', request, headers)
+    assert status == 200 and first['data']['state'] == 'VERIFIED'
+    assert first['data']['result']['text']
+
+    follow = {**base(service, 'quiet-topic'), 'topic': 'boundary-review', 'privacy_class': 'PROJECT',
+              'text': '还是刚才的内容', 'retain_shared_life': True}
+    status, reply, _ = http(server, 'messages', 'POST', follow, headers)
+    assert status == 200 and reply['data']['state'] == 'VERIFIED'
+    value = reply['data']['result']
+    assert value['render_state'] == 'C_CHOSE_SILENCE' and value['text'] is None
+    assert value['exchange_record_id'] is None and value['reply_response_id'] is None
+    assert value['raw_body_persisted'] is True and value['external_delivery'] is False
+    assert 'respond_to_memory_ids' not in value
+    assert http(server, 'messages', 'POST', follow, headers)[1]['data']['result'] == value
+
+
 def test_web_ten_real_views_message_idempotency_and_host_stop(running):
     server, service = running
     headers = login(server, service)

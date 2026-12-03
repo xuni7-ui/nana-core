@@ -1,0 +1,50 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____ test_failed_owned_effect_does_not_credit_a_successful_method_replay ______
+
+tmp_path = PosixPath('/tmp/nh.8xR6h2/test_failed_owned_effect_does_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f0dad12b680>
+
+    def test_failed_owned_effect_does_not_credit_a_successful_method_replay(tmp_path, monkeypatch):
+        from nana_core.continuity.hands import port
+
+        tasks = (
+            ApplicationTask(task_id='base', kind='DOCUMENT', initial='Old: ', wanted='Learn to replace', context='notes'),
+            ApplicationTask(task_id='wrong', kind='DOCUMENT', initial='Draft: ', wanted='Agenda', context='calendar'),
+            ApplicationTask(task_id='later', kind='DOCUMENT', initial='Obsolete: ', wanted='Outline', context='research'),
+        )
+        prepare = port.transform
+
+        def wrong_preparation(method, source):
+            if method == 'HANDS_REPLACE' and source['task']['task_id'] == 'wrong':
+                return prepare('HANDS_APPEND', source)
+            return prepare(method, source)
+
+        monkeypatch.setattr(port, 'transform', wrong_preparation)
+        with OwnedApplication(tmp_path/'target', tasks=tasks) as host:
+            home = tmp_path/'life'
+            initialize(home, host.profile, skills=False)
+            with LifeApplication(home, bootstrap_grant=True) as app:
+                r = app.runtime
+                until(app, lambda: (app.work.goal_for('later') or {}).get('state') == 'COMPLETED')
+                until(app, lambda: bool(r.store.db.execute(
+                    "SELECT 1 FROM strategy_assessments s JOIN continuity_records c ON c.record_id=s.record_id "
+                    "JOIN artifacts a ON a.artifact_id=c.payload_artifact_id "
+                    "WHERE json_extract(CAST(a.payload AS TEXT),'$.episode.case.data.task.task_id')='later'"
+                ).fetchone()))
+                assert (Path(host.target.workspace)/'wrong.txt').read_text() == 'Draft: Agenda'
+                assert app.work.goal_for('wrong')['state'] == 'FAILED'
+                assert (Path(host.target.workspace)/'later.txt').read_text() == 'Outline'
+                assessed = [RecordService(r.store).read(row['record_id'])['payload']['episode']['case']['data']['task']['task_id']
+                            for row in r.store.all('strategy_assessments')]
+>               assert assessed == ['later']
+E               AssertionError: assert ['wrong', 'later'] == ['later']
+E
+E                 At index 0 diff: 'wrong' != 'later'
+E                 Left contains one more item: 'later'
+E                 Use -v to get more diff
+
+tests/controlled_hands/test_application.py:118: AssertionError
+=========================== short test summary info ============================
+FAILED tests/controlled_hands/test_application.py::test_failed_owned_effect_does_not_credit_a_successful_method_replay
+1 failed in 5.70s

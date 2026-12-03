@@ -1,0 +1,14 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_verified_runtime_failure_suspends_only_the_divergent_skill_and_uses_method_after_restart _
+tests/lived_growth/test_work.py:149: in test_verified_runtime_failure_suspends_only_the_divergent_skill_and_uses_method_after_restart
+    assert not store.db.execute('SELECT 1 FROM strategy_assessments WHERE lesson_id=?', (lesson['lesson_id'],)).fetchone()
+E   AssertionError: assert not <sqlite3.Row object at 0x7f6ee29ca890>
+E    +  where <sqlite3.Row object at 0x7f6ee29ca890> = <built-in method fetchone of sqlite3.Cursor object at 0x7f6ee2897c40>()
+E    +    where <built-in method fetchone of sqlite3.Cursor object at 0x7f6ee2897c40> = <sqlite3.Cursor object at 0x7f6ee2897c40>.fetchone
+E    +      where <sqlite3.Cursor object at 0x7f6ee2897c40> = <built-in method execute of sqlite3.Connection object at 0x7f6ee29e3970>('SELECT 1 FROM strategy_assessments WHERE lesson_id=?', ('b83e692f-e811-4e46-8ff2-eb9c1d14ded3',))
+E    +        where <built-in method execute of sqlite3.Connection object at 0x7f6ee29e3970> = <sqlite3.Connection object at 0x7f6ee29e3970>.execute
+E    +          where <sqlite3.Connection object at 0x7f6ee29e3970> = <nana_core.continuity.store.ContinuityStore object at 0x7f6ee2ae5c10>.db
+=========================== short test summary info ============================
+FAILED tests/lived_growth/test_work.py::test_verified_runtime_failure_suspends_only_the_divergent_skill_and_uses_method_after_restart
+1 failed, 4 deselected in 5.50s

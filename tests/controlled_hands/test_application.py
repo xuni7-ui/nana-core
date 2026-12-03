@@ -83,6 +83,46 @@ def test_overlapping_task_names_keep_opportunity_source_bound_to_exact_task(tmp_
             assert not app.runtime.store.all('actions')
 
 
+def test_failed_owned_effect_does_not_credit_a_successful_method_replay(tmp_path, monkeypatch):
+    from nana_core.continuity.hands import port
+
+    tasks = (
+        ApplicationTask(task_id='base', kind='DOCUMENT', initial='Old: ', wanted='Learn to replace', context='notes'),
+        ApplicationTask(task_id='wrong', kind='DOCUMENT', initial='Draft: ', wanted='Agenda', context='calendar'),
+        ApplicationTask(task_id='later', kind='DOCUMENT', initial='Obsolete: ', wanted='Outline', context='research'),
+    )
+    prepare = port.transform
+
+    def wrong_preparation(method, source):
+        if method == 'HANDS_REPLACE' and source['task']['task_id'] == 'wrong':
+            return prepare('HANDS_APPEND', source)
+        return prepare(method, source)
+
+    monkeypatch.setattr(port, 'transform', wrong_preparation)
+    with OwnedApplication(tmp_path/'target', tasks=tasks) as host:
+        home = tmp_path/'life'
+        initialize(home, host.profile, skills=False)
+        with LifeApplication(home, bootstrap_grant=True) as app:
+            r = app.runtime
+            until(app, lambda: (app.work.goal_for('later') or {}).get('state') == 'COMPLETED')
+            until(app, lambda: bool(r.store.db.execute(
+                "SELECT 1 FROM strategy_assessments s JOIN continuity_records c ON c.record_id=s.record_id "
+                "JOIN artifacts a ON a.artifact_id=c.payload_artifact_id "
+                "WHERE json_extract(CAST(a.payload AS TEXT),'$.episode.case.data.task.task_id')='later'"
+            ).fetchone()))
+            assert (Path(host.target.workspace)/'wrong.txt').read_text() == 'Draft: Agenda'
+            assert app.work.goal_for('wrong')['state'] == 'FAILED'
+            assert (Path(host.target.workspace)/'later.txt').read_text() == 'Outline'
+            assessed = [RecordService(r.store).read(row['record_id'])['payload']['episode']['case']['data']['task']['task_id']
+                        for row in r.store.all('strategy_assessments')]
+            assert assessed == ['later']
+            assert next(row for row in r.store.all('lessons') if row['task_class'] == 'owned-document')['state'] == 'ACTIVE'
+            assert app.work.assess_later_use() is None
+            mismatches = r.store.db.execute("SELECT source_key FROM events WHERE source_namespace='world.execution-mismatch'").fetchall()
+            assert len(mismatches) == 1
+            assert r.store.one('actions', mismatches[0][0])['goal_id'] == app.work.goal_for('wrong')['goal_id']
+
+
 def test_target_rejects_reserved_derived_objective_name_collision(tmp_path):
     task=ApplicationTask(task_id='doc',kind='DOCUMENT',wanted='finite')
     with OwnedApplication(tmp_path/'target',tasks=(task,)) as host:

@@ -465,6 +465,69 @@ def test_group_observation_keeps_context_without_creating_a_reply(tmp_path):
         assert len(calls) == 4 and not platform["sent"] and not app.runtime.store.all("actions")
 
 
+def test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without_model_call(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    with counterpart() as (url, platform), relay(home, "CHAT") as (router, calls), LifeApplication(home, router=router) as app:
+        app.pause()
+        platform["messages"].update({
+            1: {"message_id": 1, "message_type": "group", "group_id": 77, "time": 1,
+                "sender": {"user_id": 43}, "message": [{"type": "text", "data": {"text": "收到。"}}]},
+            2: {"message_id": 2, "message_type": "group", "group_id": 77, "time": 2,
+                "sender": {"user_id": 43}, "message": [{"type": "reply", "data": {"id": "1"}},
+                    {"type": "text", "data": {"text": "收到。"}}]},
+        })
+        ingress = QQIngress(app, transport(url), "qq.platform", "43", target_kind="group", target_id="77")
+        quiet = ingress.receive(1)
+        assert quiet["render_state"] == "C_CHOSE_SILENCE" and quiet["text"] is None
+        assert quiet["intention"] == "NO_ACTION" and quiet["respond_to_memory_ids"] == []
+        assert len(calls) == 0 and app.runtime.store.all("cognitive_requests") == []
+        assert ingress.receive(1)["state"] == "ALREADY_REVIEWED_NO_REPLAY"
+        assert ingress.receive(2)["render_state"] == "UNVERIFIED_MODEL_WORDING"
+        assert [call["cognitive_role"] for call in calls] == ["INTERPRET", "SOCIAL"]
+        for request in calls:
+            dialogue = request["role_input"]["dialogue"]
+            previous = dialogue["recent_turns"][0]
+            assert previous["group_message"]["message_ref"] == dialogue["group_message"]["quoted_recent_message_ref"]
+            assert previous["speaker"] == "USER"
+        assert not platform["sent"]
+
+
+def test_exact_group_quote_survives_unrelated_live_turns_without_broadcasting_their_context(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    with counterpart() as (url, platform), relay(home, "CHAT") as (router, calls), LifeApplication(home, router=router) as app:
+        app.pause()
+
+        def incoming(mid, group, text, quote=None):
+            parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
+            platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": group, "time": mid,
+                "sender": {"user_id": 43}, "message": [*parts, {"type": "text", "data": {"text": text}}]}
+
+        link = transport(url)
+        mine = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="77")
+        other = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="78")
+        incoming(1, 77, "A Saturday handoff was considered.")
+        first = mine.receive(1)
+        for mid in range(2, 9):
+            incoming(mid, 78, "收到。")
+            assert other.receive(mid)["render_state"] == "C_CHOSE_SILENCE"
+        incoming(9, 77, "Does that handoff still work?", quote=1)
+        assert mine.receive(9)["render_state"] == "UNVERIFIED_MODEL_WORDING"
+        assert len(calls) == 4
+        for request in calls[-2:]:
+            frame = request["role_input"]["dialogue"]
+            prior, = frame["recent_turns"]
+            assert prior["message_memory_id"] == first["message_memory_id"]
+            assert prior["group_message"]["message_ref"] == frame["group_message"]["quoted_recent_message_ref"]
+            assert frame["recent_history_truncated"] is False
+        assert not platform["sent"]
+
+
 def test_unbound_group_uses_own_personality_without_inheriting_private_relationship(tmp_path):
     from nana_core.continuity.relational.bootstrap import SubjectBootstrapAuthority, SubjectBootstrapService
     from nana_core.continuity.relational.contracts import RelationalAnchorSpec, SubjectPersonalitySeed
