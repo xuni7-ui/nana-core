@@ -1,3 +1,7 @@
+## 当前 原计划库存归因 revision452
+
+两个实际原 C 目标验核同一材料时，原 G 只按实际计划与动作回执归因。既有基线接触和隐私边界保留。23 项相关及两项最终定向。安装候选与真实长期资格分开。 [证据](evidence/planned-project-inventory-attribution-20261203/README.md)
+
 ## 当前 可见复验摘要 revision451
 
 原方法复验摘要和比较先按权限和作用域筛选。公开计数在 64 条后续私密记录后仍为二，不可及课程状态不显示。29 项通过。旧恢复固定安装证据仍为 e5e9aea4，其他适配器结果归因及真实长期资格仍继续。 [证据](evidence/scoped-strategy-review-summaries-20261203/README.md)

@@ -120,6 +120,7 @@ class ProjectWork:
         r=self.runtime
         agency=r.work.agency
         records=agency.records
+        kernel=agency.realization.kernel
         from ..world_loop.learning import EpisodeLearning
         from ..open_agency.learning import LearningCase
         for material in self.port.materials.values():
@@ -144,21 +145,21 @@ class ProjectWork:
             if len(lessons)!=1:continue
             lesson,rule=lessons[0];method=rule['method']
             resource = 'project://'+material.material_id+('/private-inventory' if material.private_analysis else '/inventory')
-            actions=r.store.db.execute("SELECT * FROM actions WHERE resource=? AND capability IN ('world.compute','world.skill') AND state='SUCCEEDED' ORDER BY rowid LIMIT 16",(resource,)).fetchall()
-            results=[]
-            for action in actions:
-                try:results.append((action,json.loads(agency.realization.kernel.payload(action,'result_json'))))
-                except CoreError:continue
-            # Exclude the original failure/repaired material, not just training
-            # cases. A genuinely later object must have no baseline exposure.
-            if not results or any(x['method']!=method for _,x in results):continue
-            action,actual=results[-1];key='later-'+digest([lesson['lesson_id'],material.sha256])[:40]
+            verified=next((output for output in agency._current_outputs(work)
+                if output['plan_record_id']==head['record_id'] and output['operator_id']=='inventory'),None)
+            if not verified:continue
+            action=r.store.one('actions',verified['action_id'])
+            if (not action or action['state']!='SUCCEEDED' or action['goal_id']!=goal['goal_id']
+                    or action['plan_id']!=plan['plan_id'] or action['resource']!=resource
+                    or action['capability'] not in {'world.compute','world.skill'}):continue
+            key='later-'+digest([lesson['lesson_id'],material.sha256])[:40]
             if r.store.db.execute('SELECT 1 FROM strategy_assessments WHERE lesson_id=? AND episode_key=?',(lesson['lesson_id'],key)).fetchone():continue
             if r.store.db.execute("SELECT 1 FROM events WHERE source_namespace='world.execution-mismatch' AND source_key=?",
                 (action['action_id'],)).fetchone():continue
-            verified=next((output for output in agency._current_outputs(work)
-                if output['plan_record_id']==head['record_id'] and output['action_id']==action['action_id']),None)
-            if not verified:continue
+            try:actual=json.loads(kernel.payload(action,'result_json'))
+            except CoreError:continue
+            if actual.get('method')!=method or actual.get('source_digest')!=material.sha256:continue
+            if self._has_prior_method_exposure(action,material,method):continue
             source=read_material(self.port.root,material)
             case=LearningCase(case_id='later-material',context='later-project-navigation',data=source,expected=expected_material(material.task_type,source))
             namespace = PRIVATE_PROJECT_ACTION if material.private_analysis else 'recorded.project.local-action'
@@ -196,6 +197,19 @@ class ProjectWork:
             r.refresh_attention()
             return {'later_use_assessment_id':assessment,'source_memory_id':reuse}
         return None
+
+    def _has_prior_method_exposure(self, action, material, method):
+        """A repaired or previously analyzed input is still the same occurrence."""
+        kernel=self.runtime.work.agency.realization.kernel
+        previous=self.runtime.store.db.execute(
+            "SELECT * FROM actions WHERE resource=? AND capability IN ('world.compute','world.skill') "
+            "AND state='SUCCEEDED' AND rowid<(SELECT rowid FROM actions WHERE action_id=?)",
+            (action['resource'],action['action_id']))
+        for earlier in previous:
+            try:result=json.loads(kernel.payload(earlier,'result_json'))
+            except CoreError:continue
+            if result.get('source_digest') in (None,material.sha256) and result.get('method')!=method:return True
+        return False
 
     def _unseen_material(self, trial_record_id, source):
         # Read the historical learning input sealed by this exact trial.
