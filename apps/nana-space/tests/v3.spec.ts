@@ -895,6 +895,34 @@ test("Operation lookup verifies an exact receipt without rendering a private res
   await noHorizontalOverflow(page);
 });
 
+test("SYNTHETIC host receipt recovery is scoped to the current authorized session", async ({page}) => {
+  const state = await installMock(page);
+  const key = "nana-space.host-attempt.v1";
+  const id = "02ebd399-5720-4682-8de4-1c12e33a9fa1";
+  const scope = (generation: number) => JSON.stringify(["OWNED_DEVELOPMENT_ONLY", SUBJECT, "a".repeat(64), generation]);
+  await open(page, "runtime");
+  const pending = page.getByRole("region", {name:"待核验宿主操作", exact:true});
+
+  const seed = (generation: number) => page.evaluate(({key, id, binding}) => {
+    sessionStorage.setItem(key, JSON.stringify({scope:binding, attempts:[{id,operation:"RESTART"}]}));
+  }, {key, id, binding:scope(generation)});
+  await seed(0);
+  await page.reload();
+  await expect(page.locator("main")).toHaveAttribute("data-subject-id", SUBJECT);
+  await expect(pending).toHaveCount(0);
+  await expect.poll(() => page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
+
+  await seed(1);
+  await page.reload();
+  await expect(pending).toContainText(id);
+  state.roles = ["READER"];
+  await page.reload();
+  await expect(page.locator("main")).toHaveAttribute("data-subject-id", SUBJECT);
+  await expect(pending).toHaveCount(0);
+  await expect.poll(() => page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
+  expect(state.requests.filter(request => request.path.startsWith("receipts/") || request.path === "host/operations")).toHaveLength(0);
+});
+
 test("SYNTHETIC web login connects without persisting the password", async ({page}) => {
   const state=await installMock(page);state.loggedIn=false;
   let logins=0;

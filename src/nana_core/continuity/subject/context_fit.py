@@ -177,7 +177,13 @@ def assess(store,event,source,*,topic,privacy_classes):
                             saved_note_recall='GROUNDED_NATURAL'
             if signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}:mode='RESPECT_BOUNDARY' if signal.kind.startswith('DECLINE') else 'UNCLEAR'
         except (ValueError,KeyError,TypeError):mode='UNCLEAR'
-    elif signal and signal.basis!='EXPLICIT':mode='UNCLEAR'
+    elif signal and signal.basis!='EXPLICIT':
+        # The original bound group ingress can submit a local observation of a
+        # plain acknowledgement. It offers no meaning or authority to reply.
+        surface=event.surface
+        group_observed=bool(signal.kind=='CHAT' and signal.proposal_record_id is None
+            and event.origin=='USER' and surface and is_qq_group(surface.platform,surface.conversation_id))
+        if not group_observed:mode='UNCLEAR'
     if closed:mode='RESPECT_BOUNDARY'
     allow=not closed and mode in {'HELP','IMPORTANT','REOPEN','REOPEN_DELIVERY','INDEPENDENT'}
     if mode=='IMPORTANT' and not event.source_memory_ids:mode='UNCLEAR';allow=False

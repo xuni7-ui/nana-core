@@ -1,3 +1,27 @@
+## 当前 原 Hands 效果与方法归因 revision435
+
+固定3dd3edef。原计划课程、准备动作与核验应用结果绑定，保留失败及实际后续迁移。22项相关，最终2路径复验。原任务继续其他适配器、S8/S10更广迁移、匹配产品及真实验收。 [证据](evidence/owned-effect-learning-attribution-20261202/README.md)
+
+## 当前 实际执行退化与原方法隔离 revision434
+
+固定ef7e5a97，原G不再以独立重算通过覆盖实际失败，精确暂停已核实出错的编译技能。原本地方法在重启同主体后完成另一份材料。50项相关、最终两路径复验。复用核验和撤回。后续推进其他适配器的真实结果归因、更广S8/S10和B联合、真实验收。 [证据](evidence/verified-execution-divergence-20261202/README.md)
+
+## 当前 同域热语境和精确引用 revision433
+
+固定a98d9bf9把临时存储与模型投影分开，同场合显式引用优先，其他场合流量不再在六条流量内挤掉原句。98项相关及最终8项复验。两份补充均继承主任务，阶段交付照常，按真实瓶颈继续动态资源、情感与S8/S10跨域因果。 [证据](evidence/scoped-hot-dialogue-quotes-20261202/README.md)
+
+## 当前 原 C 沉默与群聊本地路由 revision432
+
+固定271c4970。群确认语在可信来源和纯文本约束下零模型进入原C，引用仍走原语义链。原C安静无生成与兼容发言，原BFF回执可重核。99项定向。后续深化同域热语境、L1–L4与真实验收，原S8/S9/S10及A–H保持。 [证据](evidence/local-group-routing-c-silence-20261202/README.md)
+
+## 当前 复盘与精确课程归因的便携复验 revision431
+
+固定7f41ec8f同源313文件便携包验明摘要并解包，7项新Core实际消费者通过。原11项需授权PERSONAL路径的回归和B完整联合资格仍待。 [证据](evidence/optional-reflection-and-exact-learning-use-20261202/portable/README.md)
+
+## 当前 失败复盘及后续课程归因 revision430
+
+固定7f41ec8f经原C区分复盘、休息和精确选学，原项目观察器按实际计划和核验行动归因。74项定向。11项旧隐私夹具失败在revision429同源包复现，后续接真实授权PERSONAL任务与原独立评审。B 770b4ff2客户端CI成功，完整联合和真实资格仍待。 [证据](evidence/optional-reflection-and-exact-learning-use-20261202/README.md)
+
 ## 当前 紧凑冷归档多样正文复验 revision429
 
 固定c5645873与099e6e9f，以混合正文和高熵长文各64条补充原归档容量实测，计入新档案后净省820/2584KiB。两组均通过现役C/BFF回读、回填后同一主体和旧版物理撤回。原已知联合包和真实验收仍以09为准。继续原C/学习/元学习更广行为链及完整B联合资格。 [证据](evidence/compact-cold-archive-diversity-20261202/README.md)

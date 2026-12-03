@@ -1,0 +1,20 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without_model_call _
+tests/living_release_v4/test_platform_bridge.py:484: in test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without_model_call
+    assert quiet["render_state"] == "C_CHOSE_SILENCE" and quiet["text"] is None
+E   AssertionError: assert ('UNVERIFIED_MODEL_WORDING' == 'C_CHOSE_SILENCE'
+E
+E     - C_CHOSE_SILENCE
+E     + UNVERIFIED_MODEL_WORDING)
+_ test_existing_topic_boundary_returns_verified_silence_without_assistant_turn _
+tests/first_life_android_v2/test_http_integration.py:123: in test_existing_topic_boundary_returns_verified_silence_without_assistant_turn
+    assert value['render_state'] == 'C_CHOSE_SILENCE' and value['text'] is None
+E   AssertionError: assert ('NOT_RUN' == 'C_CHOSE_SILENCE'
+E
+E     - C_CHOSE_SILENCE
+E     + NOT_RUN)
+=========================== short test summary info ============================
+FAILED tests/living_release_v4/test_platform_bridge.py::test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without_model_call
+FAILED tests/first_life_android_v2/test_http_integration.py::test_existing_topic_boundary_returns_verified_silence_without_assistant_turn
+2 failed, 33 deselected in 3.44s

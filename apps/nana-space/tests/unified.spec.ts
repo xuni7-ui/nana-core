@@ -145,8 +145,13 @@ test("V3 real Core provider configuration, model route and backup receipt projec
   page.once("dialog", dialog => void dialog.accept());
   await restart.click();
   const pendingHost = page.getByRole("region", {name:"待核验宿主操作",exact:true});
+  await expect(page.getByText("宿主操作的结果待确认，请核验原请求编号。", {exact:true})).toBeVisible();
   await expect(pendingHost).toBeVisible();
   await expect(pendingHost).toContainText(restartId);
+  await page.reload();
+  await expect(pendingHost).toContainText(restartId);
+  expect(restartWrites).toBe(1);
+  expect(restartReads).toBe(0);
   await pendingHost.getByRole("button", {name:"核验宿主回执",exact:true}).click();
   await expect(pendingHost).toHaveCount(0);
   await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
@@ -158,6 +163,7 @@ test("V3 real Core provider configuration, model route and backup receipt projec
   }, {timeout:15000}).toBeGreaterThan(beforeRestart.owner_epoch);
   await expect(page.locator("main")).toHaveAttribute("data-subject-id", target.subject_id);
   await page.reload();
+  await expect(pendingHost).toHaveCount(0);
   const receiptLookup = page.getByRole("region", {name:"按编号核验操作",exact:true});
   await receiptLookup.getByRole("textbox", {name:"原请求编号",exact:true}).fill(results[2].data.receipt_id);
   await receiptLookup.getByRole("button", {name:"核验原请求",exact:true}).click();

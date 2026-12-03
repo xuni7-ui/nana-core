@@ -519,6 +519,40 @@ class CodeSkillService:
                 target_id=row["target_id"],
             )
 
+    def suspend_verified_execution(self, rid, *, action_id, memory_id, plan_record_id, authority):
+        """Suspend the implementation that produced a checked wrong result."""
+        if authority is not self.authority:
+            raise CoreError("UNAUTHENTICATED_OPERATOR")
+        skill = self.records.read(rid)
+        plan = self.records.read(plan_record_id)
+        action = self.store.one("actions", action_id)
+        evidence = self.records.memory.read(memory_id)
+        provenance = evidence["source_provenance"]
+        actual = json.loads(evidence["text"])
+        if (skill["record_kind"] != "CODE_SKILL" or skill["payload"]["state"] != "ACTIVE"
+                or not self.records.current_support(rid) or plan["record_kind"] != "AUTONOMOUS_PLAN"
+                or not action or action["state"] != "SUCCEEDED" or action["capability"] != "world.skill"
+                or action["goal_id"] != plan["payload"]["goal_id"] or action["plan_id"] != plan["payload"]["plan_id"]
+                or rid not in plan["payload"]["strategy_ids"]
+                or evidence["authority"] != "DIRECT" or provenance["source_kind"] != "SYSTEM_VERIFICATION"
+                or provenance["source_namespace"] != "recorded.project.local-action"
+                or provenance["source_reference"] != action_id or type(actual) is not dict
+                or "data" not in actual or actual.get("skill_record_id") != rid):
+            raise CoreError("SKILL_EXECUTION_MISMATCH_UNBOUND")
+        step = next((step for step in plan["payload"]["steps"] if step["resource"] == action["resource"]
+            and step["capability"] == "world.skill" and step["args"].get("skill_record_id") == rid), None)
+        actual_digest = digest(actual["data"])
+        if not step or not step.get("expected_digest") or step["expected_digest"] == actual_digest:
+            raise CoreError("SKILL_EXECUTION_MISMATCH_UNBOUND")
+        report = {"action_id": action_id, "expected_digest": step["expected_digest"], "actual_digest": actual_digest}
+        with self.store.transaction("open.code_skill_execution_suspended", {"action_id": action_id},
+                source_namespace="world.execution-mismatch", source_key=action_id) as tx:
+            suspended = self.records.create(tx, kind="CODE_SKILL", scope=skill["scope"],
+                payload={**skill["payload"], "state": "SUSPENDED", "execution_counterexample": report},
+                records=(rid, plan_record_id), memories=(memory_id,), supersedes=rid, target_id=skill["target_id"])
+        self._enabled.discard(rid)
+        return suspended
+
     def require_current(self, rid):
         if rid not in self._enabled:
             raise CoreError("CURRENT_REALM_REVIEW_REQUIRED")

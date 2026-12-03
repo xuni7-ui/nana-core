@@ -42,6 +42,44 @@ def test_source_deletion_and_revocation_fence_future_work(app):
     assert len(app.runtime.store.all('actions'))==before
 
 
+def test_later_project_use_does_not_qualify_a_different_private_lesson_with_the_same_method(app):
+    from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
+    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject.opportunities import ConcernCue
+
+    advance(app, 100)
+    app.pause()
+    runtime = app.runtime
+    learning = runtime.work.open_learning
+    assessed = runtime.store.all('strategy_assessments')
+    assert len(assessed) == 1 and assessed[0]['verdict'] == 'SUCCESS'
+    spec = learning.specs['learn.python-api']
+    text = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='PRIVATE_INTEREST', topic_key='private-api',
+                      program_id=spec.learning_key, possible_behaviors=('LEARN',)).model_dump_json()
+    memory = MemoryService(runtime.store)
+    now = runtime.clock.utc_now_us()
+    evidence = memory.capture(EvidenceInput(provenance=Provenance(domain='SYNTHETIC_ONLY',
+        source_namespace='synthetic.private-api', source_reference='interest', source_kind='MODEL_DERIVATION'),
+        privacy_class='PERSONAL', observed_time_us=now, text=text))
+    reason = memory.add(MemoryCandidate(entity_id='project-user', scope='project-work',
+        source_evidence_id=evidence, memory_type=MemoryType.EPISODIC, epistemic_kind='BELIEF', text=text,
+        predicate_key='concern.private-api'))
+    event = SubjectInput(source_key='synthetic.private-api', kind='WAKE', origin='SELF_WAKE', scope='project-work',
+        entity_id='project-user', privacy_class='PERSONAL', observed_at_us=now, source_memory_ids=(reason,))
+    cycle = runtime.subject.run(event)
+    work_id = runtime.work.after_cycle(cycle, event)['learning_work_id']
+    for _ in range(12):
+        if runtime.store.one('jobs', work_id)['state'] == 'DONE':
+            break
+        learning.slice()
+    assert runtime.store.one('jobs', work_id)['state'] == 'DONE'
+    primary = learning.strategy('python-api', 'project-work', max_privacy_class='PROJECT')
+    private = learning.strategy('python-api', 'project-work')
+    assert primary[0] != private[0] and primary[1] == private[1] == 'PYTHON_AST_API'
+    assert app.work.assess_later_use() is None
+    assert runtime.store.all('strategy_assessments') == assessed
+
+
 def test_no_privacy_raw_body_capture_and_topic_refusal(app):
     app.pause();first=app.chat('这个话题不要研究 LOCAL_CANARY_UNSTORED',topic='closed')
     assert first['mode']=='RESPECT_BOUNDARY'

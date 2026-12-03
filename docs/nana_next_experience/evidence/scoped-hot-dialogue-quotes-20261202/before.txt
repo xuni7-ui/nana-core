@@ -1,0 +1,10 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_exact_group_quote_survives_unrelated_live_turns_without_broadcasting_their_context _
+tests/living_release_v4/test_platform_bridge.py:524: in test_exact_group_quote_survives_unrelated_live_turns_without_broadcasting_their_context
+    prior, = frame["recent_turns"]
+    ^^^^^^
+E   ValueError: not enough values to unpack (expected 1, got 0)
+=========================== short test summary info ============================
+FAILED tests/living_release_v4/test_platform_bridge.py::test_exact_group_quote_survives_unrelated_live_turns_without_broadcasting_their_context
+1 failed, 21 deselected in 1.97s
