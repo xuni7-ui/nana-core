@@ -224,7 +224,8 @@ class MemoryService:
             raise CoreError("EVIDENCE_UNAVAILABLE")
         return row
 
-    def read(self, memory_id, *, include_inactive=False):
+    def metadata(self, memory_id, *, include_inactive=False):
+        """Resolve memory and evidence availability without reading its content."""
         self._fresh()
         row = self.store.one("memories", memory_id)
         if not row or row["lifecycle"] == "DELETED":
@@ -232,8 +233,12 @@ class MemoryService:
         if not include_inactive and (row["lifecycle"] != "ACTIVE" or
                 row["assessment"] not in {"CURRENT", "UNASSESSED"}):
             raise CoreError("MEMORY_NOT_CURRENT")
-        return {**row, "text": self.store.artifact(row["payload_artifact_id"]).decode(),
-                "source_provenance": json.loads(self.evidence(row["source_evidence_id"])["provenance_json"])}
+        evidence = self._available_evidence(row["source_evidence_id"])
+        return {**row, "source_provenance": json.loads(evidence["provenance_json"])}
+
+    def read(self, memory_id, *, include_inactive=False):
+        row = self.metadata(memory_id, include_inactive=include_inactive)
+        return {**row, "text": self.store.artifact(row["payload_artifact_id"]).decode()}
 
     def add(self, candidate: MemoryCandidate):
         return self._add(candidate)

@@ -280,13 +280,7 @@ class ExperienceService:
         if isinstance(rule,LearningStrategyLesson):
             checks=meta_checks(self.records,rule);compiler_version='PRACTICE_ONLY_HYPOTHESIS_SELECTION_V1'
         elif isinstance(rule,MethodStrategyRule):
-            trial=self.records.read(rule.trial_record_id)
-            data=trial['payload'];results=data.get('results',{})
-            checks={'source_backed_trial':trial['record_kind']=='LEARNING_TRIAL' and self.records.current_support(rule.trial_record_id),
-                'domain_and_method':data.get('domain')==rule.scope and data.get('method')==rule.method,
-                'heldout_and_transfer':all(results.get(k,{}).get('all_passed') and results[k].get('checked',0)>0 for k in ('EVALUATE','TRANSFER')),
-                'improvement':results.get('EVALUATE',{}).get('passed',0)>results.get('BASELINE',{}).get('passed',0),
-                'not_authority':rule.grants_authority is False}
+            checks=self._method_checks(rule)
             compiler_version='BOUNDED_OPERATOR_METHOD_V1'
         elif isinstance(rule,DispositionRule):
             checks={'source_assessment_required':rule.assessment in {'HELPFUL','HARMFUL'},'changes_review_method':lesson_method(rule)!=lesson_method(),
@@ -329,6 +323,16 @@ class ExperienceService:
             tx.update("lessons", lesson_id, state="TESTED" if all(checks.values()) else "REJECTED",
                 revision=row["revision"] + 1, tested_rule_hash=digest(rule.model_dump()), test_event_id=tx.event_id)
         return checks
+
+    def _method_checks(self, rule):
+        trial = self.records.read(rule.trial_record_id)
+        data = trial['payload']
+        results = data.get('results', {})
+        return {'source_backed_trial':trial['record_kind']=='LEARNING_TRIAL' and self.records.current_support(rule.trial_record_id),
+                'domain_and_method':data.get('domain')==rule.scope and data.get('method')==rule.method,
+                'heldout_and_transfer':all(results.get(k,{}).get('all_passed') and results[k].get('checked',0)>0 for k in ('EVALUATE','TRANSFER')),
+                'improvement':results.get('EVALUATE',{}).get('passed',0)>results.get('BASELINE',{}).get('passed',0),
+                'not_authority':rule.grants_authority is False}
 
     def activate(self, lesson_id, authority):
         self._operator(authority)

@@ -87,7 +87,7 @@ def test_transport_hypothesis_reuses_original_nine_stages_and_reflection_stays_p
 
 
 @pytest.mark.parametrize('counter_privacy',['PUBLIC','PERSONAL'])
-def test_later_success_population_cannot_hide_a_persisted_counterexample_on_restart(tmp_path,counter_privacy):
+def test_later_success_population_cannot_hide_a_persisted_counterexample_on_restart(tmp_path,counter_privacy,monkeypatch):
     """Recent good episodes cannot certify a method whose older defect remains."""
     from nana_core.presence.runtime import NanaRuntime
     from nana_core.continuity.records import RecordService
@@ -134,12 +134,91 @@ def test_later_success_population_cannot_hide_a_persisted_counterexample_on_rest
         assert r.store.db.total_changes==writes
         if counter_privacy=='PERSONAL':
             restricted=EpisodeLearning(r.store,r.authority,scopes=('world',),privacy_classes=('PUBLIC',))
-            with pytest.raises(CoreError,match='INDEPENDENT_REVALIDATION_REQUIRED'):
-                restricted.revalidate(lesson_id,authority=r.authority)
+            source = r.store.one('memories', counter)
+            review_record = r.store.one('continuity_records', r.store.one('strategy_assessments', aid)['record_id'])
+            private_artifacts = {source['payload_artifact_id'], review_record['payload_artifact_id']}
+            read_artifact = r.store.artifact
+
+            def visible_artifact(artifact_id):
+                assert artifact_id not in private_artifacts, 'Restricted review read a private counterexample'
+                return read_artifact(artifact_id)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(r.store, 'artifact', visible_artifact)
+                with pytest.raises(CoreError,match='INDEPENDENT_REVALIDATION_REQUIRED'):
+                    restricted.revalidate(lesson_id,authority=r.authority)
         assert r.store.one('lessons',lesson_id)['state']=='SUSPENDED'
         assert r.work.open_learning.strategy('numbers','world') is None
         # Withdrawal still removes this evidence's influence; no permanent ban.
         MemoryService(r.store,r.authority).set_lifecycle(counter,'SUPPRESSED',r.authority)
+        if counter_privacy=='PERSONAL':
+            review = restricted
         assert review.revalidate(lesson_id,authority=r.authority)['state']=='ACTIVE'
         assert r.work.open_learning.strategy('numbers','world')
         assert not r.store.all('cognitive_requests')
+
+
+def test_private_success_cannot_reactivate_a_public_method(tmp_path):
+    with fresh(tmp_path/'s'/'self.db') as runtime:
+        runtime.work.configure_open_learning((numeric_learning(),))
+        cue = ConcernCue(cue_kind='DISCOVERY', motivation_source='SELF_DEVELOPMENT', topic_key='numbers',
+                         program_id='learn.numbers', possible_behaviors=('LEARN',))
+        memory = MemoryService(runtime.store)
+        text = cue.model_dump_json()
+        evidence = memory.capture(EvidenceInput(provenance=Provenance(source_namespace='synthetic.public-method',
+            source_reference='cue', source_kind='DIRECT_OBSERVATION'), text=text, privacy_class='PUBLIC',
+            observed_time_us=runtime.clock.utc_now_us()))
+        source = memory.add(MemoryCandidate(entity_id='observer', scope='world', memory_type=MemoryType.PROSPECTIVE,
+            epistemic_kind='OBSERVATION', source_evidence_id=evidence, text=text, predicate_key='concern.numbers'))
+        event = SubjectInput(source_key='synthetic.public-method', kind='WAKE', origin='SELF_WAKE',
+                             entity_id='observer', scope='world', source_memory_ids=(source,),
+                             observed_at_us=runtime.clock.utc_now_us())
+        runtime.submit(RuntimeEvent(event_type='SELF_EVENT', trigger='SELF_TRIGGER', input=event,
+                      causes=(Cause(kind='MEMORY', reference_id=source),), due_at_us=runtime.clock.utc_now_us()))
+        runtime.drain(32)
+        lesson, = runtime.store.all('lessons')
+        lesson_id = lesson['lesson_id']
+        review = EpisodeLearning(runtime.store, runtime.authority, scopes=('world',), privacy_classes=('PUBLIC', 'PERSONAL'))
+        assert review.records.read(lesson['record_id'])['privacy_class'] == 'PUBLIC'
+
+        def assess(key, data, expected, privacy='PUBLIC'):
+            case = LearningCase(case_id=key, context=key, data=data, expected=expected)
+            episode = {'episode_key':key, 'lesson_id':lesson_id, 'case':case.model_dump(mode='json')}
+            source = capture(runtime, key, {'strategy_episode':episode}, kind='SYSTEM_VERIFICATION', privacy=privacy)
+            return source, review.assess(lesson_id, source, authority=runtime.authority)
+
+        counter, _ = assess('counter', [.1, .2], .3)
+        MemoryService(runtime.store, runtime.authority).set_lifecycle(counter, 'SUPPRESSED', runtime.authority)
+        assess('private-a', [9, 1.25], 10.25, 'PERSONAL')
+        assess('private-b', [15, 1.25], 16.25, 'PERSONAL')
+        with pytest.raises(CoreError, match='INDEPENDENT_REVALIDATION_REQUIRED'):
+            review.revalidate(lesson_id, authority=runtime.authority)
+        assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC') is None
+
+        recovery_source, _ = assess('public-a', [10, 1.25], 11.25)
+        assess('public-b', [12, 1.25], 13.25)
+        for index in range(64):
+            assess(f'private-reuse-{index}', [index, .75], index+.75, 'PERSONAL')
+        assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
+        restored = runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC')
+        assert restored[1] == 'NUMERIC_SUM' and restored[0] != lesson['record_id']
+        assert recovery_source in review.records.support(restored[0])
+        MemoryService(runtime.store, runtime.authority).forget(recovery_source, runtime.authority)
+        assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC') is None
+        assert review.view(lesson_id)['state'] == 'SUSPENDED'
+        assert review.records.current_support(lesson['record_id'])
+        config, clock, identity = runtime.config, runtime.clock, runtime.identity_id
+
+    with NanaRuntime(tmp_path/'s'/'self.db', config, clock=clock) as runtime:
+        assert runtime.identity_id == identity
+        runtime.work.configure_open_learning((numeric_learning(),))
+        review = EpisodeLearning(runtime.store, runtime.authority, scopes=('world',), privacy_classes=('PUBLIC', 'PERSONAL'))
+        assert runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC') is None
+        with pytest.raises(CoreError, match='INDEPENDENT_REVALIDATION_REQUIRED'):
+            review.revalidate(lesson_id, authority=runtime.authority)
+        new_source, _ = assess('public-c', [28, 1.25], 29.25)
+        assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
+        renewed = runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC')
+        assert renewed[1] == 'NUMERIC_SUM' and renewed[0] != restored[0]
+        support = review.records.support(renewed[0])
+        assert new_source in support and recovery_source not in support

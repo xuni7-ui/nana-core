@@ -1,3 +1,23 @@
+## 当前 固定 Core b3953a0a 新恢复证据实装 revision448
+
+313 文件独立安装，包内两项。68027084 与 b3953a0a 停机顺序接管同一主体，旧包操作的新格式撤回在新包依然生效。已用 68027084 实际旧格式记录重现旧证明未挂载，接续核对旧资格与恢复事件身份并保持原授权边界。 [证据](evidence/installed-method-proof-withdrawal-20261203/README.md)
+
+## 当前 新恢复方法的可撤回证据 revision447
+
+原 G 的新恢复版依赖两条独立复验。撤回其中一条后，策略选择和依赖它的未执行计划退出。原课程仍可在同主体重启后用新证据复验。48 项相关通过。下一步核对按旧格式记录的恢复历史和新包实装，真实环境验收仍开放。 [证据](evidence/revalidated-method-withdrawal-20261203/README.md)
+
+## 当前 固定 Core 68027084 独立安装与 B 联合 revision446
+
+独立安装 313 文件包，原成长与复验三项通过。固定 B Web 不重建，桌面原 TLS 双槽与无模型话题边界两项通过。真实模型、设备、跨日、发布继续。S8/S10 下一高收益问题是经复验恢复后撤回成功来源，该来源是否仍能撤回方法可用性及其下游选择。 [证据](evidence/installed-private-method-revalidation-20261203/README.md)
+
+## 当前 限域复验与私密反例 revision445
+
+原 G 在低权限复验中以原支持元数据确认私密反例是否仍有效，正文保持隔离；撤回后公开证据可恢复方法。33 学习及 58 记忆隐私回归。前一固定 Core `9a0a0c6f` 独立安装、预检及包内两项通过。进一步安装、真实模型、真机及跨日继续。 [证据](evidence/opaque-private-method-counterexample-20261203/README.md)
+
+## 当前 原方法恢复证据范围 revision444
+
+原 G 的 PUBLIC 方法不再由 PERSONAL 成功恢复，64 条私密记录也不挤走有效公开复验。原独立反例核对保留，学习模块冷导入通过，33 项相关回归。安装制品及真实资格继续。 [证据](evidence/scoped-method-revalidation-20261203/README.md)
+
 ## 当前 原成长回流与辅助核验材料 revision443
 
 已复现辅助核验清单导致原 D 读取退出。修订后原成长机会继续进入选择，撤回原辅助来源仍终止投影。17成长及5受控动作验证。B 两安装槽资格固定在上一候选。后续进入独立更广的 S8 实际结果归因和 S10 退化恢复，外部真实验收保持开放。 [证据](evidence/growth-verification-support-shape-20261203/README.md)

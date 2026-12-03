@@ -151,7 +151,7 @@ def test_strategy_revalidation_requires_unseen_distinct_inputs(tmp_path, evidenc
 
         if evidence == 'qualification_corpus':
             _, first = assess('novel-a', [12.5, 13], 25.5)
-        _, second = assess('novel-b', [18, 23.5], 41.5)
+        second_source, second = assess('novel-b', [18, 23.5], 41.5)
         assert review.revalidate(lesson_id, authority=r.authority)['state'] == 'ACTIVE'
         event = r.store.db.execute(
             "SELECT data_json FROM events WHERE kind='world.strategy_revalidated' ORDER BY seq DESC LIMIT 1"
@@ -161,6 +161,19 @@ def test_strategy_revalidation_requires_unseen_distinct_inputs(tmp_path, evidenc
         }
         assert r.work.open_learning.strategy('numbers', 'lab')[1] == 'NUMERIC_SUM'
         assert not r.store.all('cognitive_requests')
+
+        if evidence == 'relabeled_input':
+            obj=objective(method='NAIVE_SUM')
+            world=configure(r,tmp_path/'world'/'effects.fixture.json',(obj,))
+            world.seed_observation(obj.operators[0].resource,[1.2,2.3])
+            send(r,'plans-with-revalidated-method',(cue(r,obj),),task_class='numbers')
+            assert r.step()['cycle'].judgment.selected_method=='NUMERIC_SUM'
+            goal,=r.store.all('goals')
+            assert goal['state']=='ACTIVE' and not r.store.all('actions')
+            MemoryService(r.store,r.authority).forget(second_source,r.authority)
+            advance(r,5)
+            assert r.store.one('goals',goal['goal_id'])['state']=='ABANDONED'
+            assert not r.store.all('actions')
 
 def test_private_lessons_do_not_hide_an_earlier_project_strategy(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:

@@ -18,6 +18,8 @@ B 接手 Nana Space 软件精修，包括 Web、Android 和使用体验。A 继�
 
 - **2026-12-03 两槽验证交接**。固定 B `50fb334b` Web 及 A `58d422f`/`7131161e` 独立安装 Core。原宿主管理 HTTP 经过同一主体的升级、丢响应后精确核验和回退，Chromium 桌面及三窄屏通过。Core、Web及对应摘要、失败边界与复核路径见回执。客户端自行继续原真机、签名和发行资格。 [证据](evidence/b-web-two-installed-core-20261203/README.md)
 
+- **2026-12-03 成长修复 Core 后继**。固定 Core `68027084` 独立验证安装及包内三项。复用 B `50fb334b` Web，桌面 Chromium 验证两槽、笔记和无模型话题边界。可按固定 SHA 在原候选上作联调，分设备和签发继续。 [制品摘要及回执](evidence/installed-private-method-revalidation-20261203/README.md)
+
 ## 历史工程记录
 
 - **已完成并继承**：A的通用客户端文案与有界原生模型目录读取；PR11/12/13仓库焕新；原连续输入、凭据/Vault、预算、UNKNOWN与路由。不重复治理或另做同类实现。

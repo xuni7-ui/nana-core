@@ -2,7 +2,7 @@
 import json
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
-from ..memory import PRIVATE_PROJECT_ACTION
+from ..memory import PRIVATE_PROJECT_ACTION, PRIVACY_RANK
 from ..records import RecordService
 from ..learning import ExperienceService
 from ..open_agency.learning import IndependentEvaluator, LearningCase, PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
@@ -68,16 +68,19 @@ class EpisodeLearning:
             return old['assessment_id']
         lesson=self.store.one('lessons',lesson_id)
         if not lesson or lesson['state'] not in {'ACTIVE','SUSPENDED'}:raise CoreError('STRATEGY_REVIEW_UNAVAILABLE')
-        head=self.records.read(lesson['record_id'])
-        if head['scope']!=memory['scope'] or head['privacy_class'] not in self.privacy or not self.records.current_support(lesson['record_id']):raise CoreError('STRATEGY_SOURCE_RETIRED')
-        rule=self.experiences._rule(lesson)
+        basis=self._review_basis(lesson)
+        head=self.store.one('continuity_records',basis['record_id'])
+        if (not head or head['lifecycle']!='ACTIVE' or head['scope']!=memory['scope']
+                or head['privacy_class'] not in self.privacy or not self.records.current_support(basis['record_id'])):
+            raise CoreError('STRATEGY_SOURCE_RETIRED')
+        rule=self.experiences._rule(basis)
         if getattr(rule,'kind',None)!='METHOD_SELECTION':raise CoreError('METHOD_STRATEGY_REQUIRED')
         verified_source = memory['source_provenance']['source_kind'] == 'SYSTEM_VERIFICATION'
         result = self._evaluate_case(rule.method, case, verified_source=verified_source)
         verdict = 'SUCCESS' if result['all_passed'] else 'COUNTEREXAMPLE'
         aid=uid()
         with self.store.transaction('world.strategy_episode_checked',{'assessment_id':aid,'verdict':verdict}) as tx:
-            rid=self.records.create(tx,kind='STRATEGY_REVIEW',scope=memory['scope'],payload={'episode':body,'result':result,'method':rule.method,'attribution':'STRATEGY_OUTPUT_VS_INDEPENDENT_EXPECTATION','not_a_personality_change':True},memories=(source_memory_id,),records=(lesson['record_id'],),target_id=lesson_id)
+            rid=self.records.create(tx,kind='STRATEGY_REVIEW',scope=memory['scope'],payload={'episode':body,'result':result,'method':rule.method,'attribution':'STRATEGY_OUTPUT_VS_INDEPENDENT_EXPECTATION','not_a_personality_change':True},memories=(source_memory_id,),records=(basis['record_id'],),target_id=lesson_id)
             tx.put('strategy_assessments',{'assessment_id':aid,'lesson_id':lesson_id,'record_id':rid,'episode_key':key,'verdict':verdict,'context_digest':digest([case.context,case.data]),'created_at_us':self.store.clock.utc_now_us()})
             # A durable disproof and its strategy fence are one causal change.
             # A crash must never leave ACTIVE selection between two commits;
@@ -85,6 +88,22 @@ class EpisodeLearning:
             if verdict=='COUNTEREXAMPLE' and lesson['state']=='ACTIVE':
                 tx.update('lessons',lesson_id,state='SUSPENDED',revision=lesson['revision']+1)
         return aid
+
+    def _review_basis(self, lesson):
+        # The original trial may still qualify for independent review after a
+        # later activation loses one of its sources. The old proof stays retired.
+        head = self.store.one('continuity_records', lesson['record_id'])
+        event = self.store.event(head['event_id']) if head else None
+        if event and event['kind']=='world.strategy_revalidated':
+            data = json.loads(event['data_json'])['data']
+            if data.get('lesson_id')==lesson['lesson_id'] and data.get('basis_record_id'):
+                return {**lesson, 'record_id':data['basis_record_id']}
+        return lesson
+
+    def _activation_current(self, lesson):
+        head = self.store.one('continuity_records', lesson['record_id'])
+        return bool(head and head['lifecycle']=='ACTIVE' and
+                    self.records.current_support(lesson['record_id'], read_payload=False))
 
     def _evaluate_case(self, method, case, *, verified_source):
         try:
@@ -114,16 +133,22 @@ class EpisodeLearning:
             if head['scope'] not in self.scopes or head['privacy_class'] not in self.privacy or head['lifecycle']!='ACTIVE' or not self.records.current_support(row['record_id']) or row['context_digest'] in seen:continue
             seen.add(row['context_digest']);valid.append(row)
         success=sum(r['verdict']=='SUCCESS' for r in valid);counter=sum(r['verdict']=='COUNTEREXAMPLE' for r in valid)
-        return {'lesson_id':lesson_id,'distinct_checked_contexts':len(valid),'supports':success,'counterexamples':counter,'support_fraction':success/(success+counter) if valid else None,'confidence_semantics':'DERIVED_SUPPORT_FRACTION_NOT_CALIBRATED','state':self.store.one('lessons',lesson_id)['state'],'record_ids':tuple(r['record_id'] for r in valid)}
+        lesson=self.store.one('lessons',lesson_id)
+        state=lesson['state']
+        if state=='ACTIVE' and not self._activation_current(lesson):state='SUSPENDED'
+        return {'lesson_id':lesson_id,'distinct_checked_contexts':len(valid),'supports':success,'counterexamples':counter,'support_fraction':success/(success+counter) if valid else None,'confidence_semantics':'DERIVED_SUPPORT_FRACTION_NOT_CALIBRATED','state':state,'record_ids':tuple(r['record_id'] for r in valid)}
     def revalidate(self,lesson_id,*,authority):
         if authority is not self.authority:raise CoreError('UNAUTHENTICATED_OPERATOR')
+        review_sequence=self.store.db.execute('SELECT MAX(seq) FROM events').fetchone()[0]
         lesson=self.store.one('lessons',lesson_id)
-        if not lesson or lesson['state']!='SUSPENDED':raise CoreError('SUSPENDED_STRATEGY_REQUIRED')
-        lesson_head=self.store.one('continuity_records',lesson['record_id'])
+        if not lesson or (lesson['state']!='SUSPENDED' and
+                (lesson['state']!='ACTIVE' or self._activation_current(lesson))):raise CoreError('SUSPENDED_STRATEGY_REQUIRED')
+        basis=self._review_basis(lesson)
+        lesson_head=self.store.one('continuity_records',basis['record_id'])
         if (not lesson_head or lesson_head['scope'] not in self.scopes or lesson_head['privacy_class'] not in self.privacy
-                or lesson_head['lifecycle']!='ACTIVE' or not self.records.current_support(lesson['record_id'])):
+                or lesson_head['lifecycle']!='ACTIVE' or not self.records.current_support(basis['record_id'])):
             raise CoreError('STRATEGY_SOURCE_RETIRED')
-        rule=self.experiences._rule(lesson)
+        rule=self.experiences._rule(basis)
         if getattr(rule,'kind',None)!='METHOD_SELECTION':raise CoreError('METHOD_STRATEGY_REQUIRED')
         trial_head=self.store.one('continuity_records',rule.trial_record_id)
         if (not trial_head or trial_head['scope']!=lesson_head['scope'] or trial_head['privacy_class'] not in self.privacy
@@ -138,12 +163,21 @@ class EpisodeLearning:
                 raise CoreError('INDEPENDENT_REVALIDATION_REQUIRED')
             seen_project_inputs = {evaluation_input_key(spec.domain, case.data)
                                    for case in (*spec.practice, *spec.evaluation, *spec.transfer)}
-        rows=self.store.db.execute('SELECT * FROM strategy_assessments WHERE lesson_id=? ORDER BY rowid DESC LIMIT 64',(lesson_id,)).fetchall()
+        # Positive evidence can only restore use at its own visibility or narrower.
+        # An authorized reviewer seeing both lanes cannot promote PERSONAL success
+        # into the support for a method that callers can use as PUBLIC.
+        support_privacy=tuple(p for p in self.privacy if PRIVACY_RANK[p]<=PRIVACY_RANK[lesson_head['privacy_class']])
+        visible_marks=','.join('?' for _ in self.privacy)
+        support_marks=','.join('?' for _ in support_privacy)
+        rows=self.store.db.execute(
+            'SELECT a.* FROM strategy_assessments a JOIN continuity_records h ON h.record_id=a.record_id '
+            'WHERE a.lesson_id=? AND h.scope=? AND h.lifecycle=\'ACTIVE\' '
+            f'AND h.privacy_class IN ({visible_marks}) '
+            f"AND (a.verdict='COUNTEREXAMPLE' OR (a.verdict='SUCCESS' AND h.privacy_class IN ({support_marks}))) "
+            'ORDER BY a.rowid DESC LIMIT 64', (lesson_id,lesson_head['scope'],*self.privacy,*support_privacy))
         support=[]
         for row in rows:
-            head=self.store.one('continuity_records',row['record_id'])
-            if (not head or head['scope']!=lesson_head['scope'] or head['privacy_class'] not in self.privacy
-                    or head['lifecycle']!='ACTIVE' or not self.records.current_support(row['record_id'])):continue
+            if not self.records.current_support(row['record_id']):continue
             if row['verdict']=='COUNTEREXAMPLE':break
             if row['verdict']=='SUCCESS':
                 episode=self.records.read(row['record_id'])['payload']['episode']
@@ -156,6 +190,7 @@ class EpisodeLearning:
                     seen_project_inputs.add(contents)
                 seen_inputs.add(input_digest)
                 support.append(row['record_id'])
+                if len(support)==2:break
         if len(support)<2:raise CoreError('INDEPENDENT_REVALIDATION_REQUIRED')
         # Recent support is a bounded sample, never proof that older disproof
         # vanished. Stream this lesson's counterexamples through the existing
@@ -164,16 +199,35 @@ class EpisodeLearning:
             "SELECT record_id FROM strategy_assessments WHERE lesson_id=? AND verdict='COUNTEREXAMPLE' ORDER BY created_at_us DESC",
             (lesson_id,))
         for row in counters:
-            if not self.records.current_support(row['record_id']):continue
-            head=self.store.one('continuity_records',row['record_id'])
+            record_id=row['record_id']
+            head=self.store.one('continuity_records',record_id)
+            if not head or head['lifecycle']!='ACTIVE':continue
             if head['scope'] not in self.scopes or head['privacy_class'] not in self.privacy:
-                raise CoreError('INDEPENDENT_REVALIDATION_REQUIRED')
-            payload=self.records.read(row['record_id'])['payload']
+                if self.records.current_support(record_id, read_payload=False):
+                    raise CoreError('INDEPENDENT_REVALIDATION_REQUIRED')
+                continue
+            if not self.records.current_support(record_id):continue
+            payload=self.records.read(record_id)['payload']
             case=LearningCase.model_validate_json(canonical(payload['episode']['case']))
             if not self._evaluate_case(rule.method, case, verified_source=True)['all_passed']:
                 raise CoreError('UNRESOLVED_COUNTEREXAMPLE')
-        self.experiences.test_lesson(lesson_id);self.experiences.activate(lesson_id,self.authority)
-        with self.store.transaction('world.strategy_revalidated',{'lesson_id':lesson_id,'support_records':support}):pass
+        checks=self.experiences._method_checks(rule)
+        if not all(checks.values()):raise CoreError('STALE_LESSON_EVALUATION')
+        rule_data=rule.model_dump(mode='json')
+        rule_hash=digest(rule_data)
+        with self.store.transaction('world.strategy_revalidated',{'lesson_id':lesson_id,'support_records':support,
+                'basis_record_id':basis['record_id'],'checks':checks,'rule_hash':rule_hash,
+                'compiler_version':'BOUNDED_OPERATOR_METHOD_V1'}) as tx:
+            current=self.store.one('lessons',lesson_id)
+            latest=self.store.db.execute('SELECT MAX(seq) FROM events').fetchone()[0]
+            if current['revision']!=lesson['revision'] or latest!=review_sequence:
+                raise CoreError('STALE_LESSON_EVALUATION')
+            parents=(basis['record_id'],*support)
+            if not all(self.records.current_support(record_id) for record_id in parents):
+                raise CoreError('INDEPENDENT_REVALIDATION_REQUIRED')
+            record_id=self.records.create(tx,kind='LESSON',scope=lesson_head['scope'],payload={'rule':rule_data},records=parents)
+            tx.update('lessons',lesson_id,state='ACTIVE',revision=lesson['revision']+1,record_id=record_id,
+                tested_rule_hash=rule_hash,test_event_id=tx.event_id)
         return self.view(lesson_id)
     def competition(self,domain):
         results=[]
