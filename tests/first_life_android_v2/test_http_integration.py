@@ -16,7 +16,7 @@ ORIGIN = "https://space.test"
 
 
 @pytest.fixture
-def running(tmp_path):
+def running(tmp_path, request):
     home, binding, release = owned(tmp_path)
     from nana_core.life.config import load_config, update_config
     from nana_core.life.surfaces import SurfaceBinding
@@ -37,7 +37,10 @@ def running(tmp_path):
         ),
         expected_revision=config.revision,
     )
-    supervisor = Supervisor(home, tmp_path / "host", binding, [release], active_release=release.release_id)
+    releases = [release]
+    if getattr(request, 'param', None) == 'two-registered-releases':
+        releases.append(release.model_copy(update={'release_id': 'candidate'}))
+    supervisor = Supervisor(home, tmp_path / "host", binding, releases, active_release=release.release_id)
     supervisor.start()
     auth = AuthService(tmp_path / "auth.json", password=PW, roles=tuple(Role))
     service = GatewayService(supervisor, auth, tmp_path / "gateway")
@@ -205,6 +208,8 @@ def test_native_exchange_origin_roles_revoke_and_injection(running):
     assert code == 200
     native = {"Authorization": "Bearer " + session["access_token"]}
     assert http(server, "bootstrap", headers=native)[0] == 200
+    status, runtime, _ = http(server, 'views/runtime', headers=native)
+    assert status == 200 and 'registered_releases' not in runtime['data']
     assert http(server, "bootstrap", headers={**native, "Origin": ORIGIN})[0] == 403
     assert http(server, "commands", "POST", {**base(service, "native-manager"), "operation": "PAUSE"}, native)[0] == 403
     attack = {
@@ -220,6 +225,44 @@ def test_native_exchange_origin_roles_revoke_and_injection(running):
     assert http(server, "views/home", headers={"Host": "attacker.test", **headers})[0] == 403
     assert http(server, "views/home", headers={**headers, "Origin": "https://attacker.test"})[0] == 403
     assert http(server, "views/home?sql=DROP", headers=headers)[0] == 400
+
+
+@pytest.mark.parametrize('running', ['two-registered-releases'], indirect=True)
+def test_registered_release_options_use_the_existing_confirmed_same_subject_switch(running):
+    server, service = running
+    headers = login(server, service)
+    supervisor = service.supervisor
+    before = supervisor.status()
+    options = [{'release_id': value.release_id, 'source_commit': value.source_commit}
+               for value in supervisor.releases.values()]
+    revision = service.ledger.revision
+    status, page, _ = http(server, 'views/runtime', headers=headers)
+    assert status == 200 and page['data']['registered_releases'] == options
+    assert page['execution_authority'] is False and service.ledger.revision == revision
+    assert 'registered_releases' not in http(server, 'views/settings', headers=headers)[1]['data']
+    assert supervisor.status()['owner_epoch'] == before['owner_epoch']
+
+    def change(operation, release_id):
+        status, envelope, _ = http(server, 'host/confirmations', 'POST', {
+            'operation': operation, 'expected_revision': service.ledger.revision, 'release_id': release_id,
+        }, headers)
+        assert status == 200
+        body = {**base(service, operation), 'operation': operation, 'release_id': release_id,
+                'confirmation_id': envelope['data']['confirmation_id']}
+        status, result, _ = http(server, 'host/operations', 'POST', body, headers)
+        assert status == 200 and result['data']['state'] == 'VERIFIED', result
+        return result['data']['result']
+
+    upgraded = change('UPGRADE', 'candidate')
+    assert upgraded['release_id'] == 'candidate' and upgraded['owner_epoch'] > before['owner_epoch']
+    assert upgraded['source_commit'] == options[1]['source_commit']
+    assert upgraded['subject_id'] == before['subject_id'] and upgraded['lineage_binding'] == before['lineage_binding']
+    rolled_back = change('ROLLBACK', before['release_id'])
+    assert rolled_back['release_id'] == before['release_id'] and rolled_back['owner_epoch'] > upgraded['owner_epoch']
+    assert rolled_back['source_commit'] == options[0]['source_commit']
+    assert rolled_back['subject_id'] == before['subject_id'] and rolled_back['lineage_binding'] == before['lineage_binding']
+    _, page, _ = http(server, 'views/runtime', headers=headers)
+    assert page['data']['registered_releases'] == options
 
 
 def test_unknown_does_not_repeat_dispatch_and_restart_gap(running, monkeypatch):

@@ -470,6 +470,11 @@ class GatewayService:
                     {"platform": "android.device-control", "state": "NO_DEVICE_AGENT"},
                 ]
                 data["platform_runtime"] = state.get("result", {"state": "OWNER_UNAVAILABLE"})
+            if page == Page.RUNTIME and Role.HOST_ADMIN in principal.roles:
+                data["registered_releases"] = [
+                    {"release_id": release.release_id, "source_commit": release.source_commit}
+                    for release in self.supervisor.releases.values()
+                ]
             coverage = "CURRENT" if status["process_ready"] else "STALE"
             if not items and coverage == "CURRENT":
                 coverage = "NO_DATA"
