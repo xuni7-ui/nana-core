@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 453,
-  "as_of_us": 1796338805331245,
+  "revision": 454,
+  "as_of_us": 1796338995195394,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "固定 Core b2795ef8 独立安装、显式运行目录原预检及包内三项通过，包含真回执计划归因和去重复验。",
     "64 条同文件改名记录不堵塞更早独立复验，恢复仍按原授权、两份实际内容和反例检查。29 相关。",
     "原项目迁移从自身计划库存步归因，其他同资源目标的回执不再遮挡；保留同材料基线排除。23 相关及最终两项。",
     "复验摘要及方法比较先过滤可见范围，64 条私密复验不挤走两条可见公开记录，不暴露不可及课程状态。29 项。",
     "固定 Core e5e9aea4 独立安装。两份固定旧包数据库验证健康接续、撤回暂停、重启和顺序回退。",
     "原主体启动时兼容旧格式恢复审计。有效精确来源挂接，撤回后暂停，后继激活不改写。两份固定旧包数据与 51 项回归通过。",
     "固定 Core b3953a0a 独立安装，包内 2 项，两个版本能顺序接管同一主体，回退期间新格式撤回保持有效。旧格式历史差额已实际复现。",
-    "原 G 将新恢复版绑定两条独立复验。撤回后原方法和未执行计划退出，重启后取得新证据可复验。48 相关。",
-    "固定 Core 68027084 独立安装、包内成长三项，复用固定 B Web 及 58d422f 备槽，实际桌面 TLS 切换和话题边界两项。"
+    "原 G 将新恢复版绑定两条独立复验。撤回后原方法和未执行计划退出，重启后取得新证据可复验。48 相关。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -33,17 +33,19 @@
     "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/installed-project-attribution-20261203/README.md",
     "docs/nana_next_experience/evidence/independent-method-review-history-20261203/README.md",
     "docs/nana_next_experience/evidence/planned-project-inventory-attribution-20261203/README.md",
     "docs/nana_next_experience/evidence/scoped-strategy-review-summaries-20261203/README.md",
     "docs/nana_next_experience/evidence/installed-legacy-method-proof-20261203/README.md",
     "docs/nana_next_experience/evidence/legacy-method-proof-binding-20261203/README.md",
     "docs/nana_next_experience/evidence/installed-method-proof-withdrawal-20261203/README.md",
-    "docs/nana_next_experience/evidence/revalidated-method-withdrawal-20261203/README.md",
-    "docs/nana_next_experience/evidence/installed-private-method-revalidation-20261203/README.md"
+    "docs/nana_next_experience/evidence/revalidated-method-withdrawal-20261203/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision454 验证证据指纹锚：`44b12a172c8f55f7b7a8dc25327fca706d96a5149aaa021f3a72e2ca49aa0bfe`。
 
 A revision453 验证证据指纹锚：`5578543422eb445eb826d9e3c1a43ca773f66e02f1dc8c25e49ad90805140ec7`。
 
