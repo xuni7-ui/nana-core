@@ -207,6 +207,9 @@ def test_private_success_cannot_reactivate_a_public_method(tmp_path):
         assess('public-b', [12, 1.25], 13.25)
         for index in range(64):
             assess(f'private-reuse-{index}', [index, .75], index+.75, 'PERSONAL')
+        restricted = EpisodeLearning(runtime.store, runtime.authority, scopes=('world',), privacy_classes=('PUBLIC',))
+        assert restricted.view(lesson_id)['supports'] == 2
+        assert restricted.competition('numbers')[0]['distinct_checked_contexts'] == 2
         assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
         restored = runtime.work.open_learning.strategy('numbers', 'world', max_privacy_class='PUBLIC')
         assert restored[1] == 'NUMERIC_SUM' and restored[0] != lesson['record_id']

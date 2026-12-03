@@ -127,13 +127,21 @@ class EpisodeLearning:
             }
 
     def view(self,lesson_id):
-        rows=self.store.db.execute('SELECT * FROM strategy_assessments WHERE lesson_id=? ORDER BY created_at_us DESC,rowid DESC LIMIT 64',(lesson_id,)).fetchall();seen=set();valid=[]
+        lesson=self.store.one('lessons',lesson_id)
+        head=self.store.one('continuity_records',lesson['record_id']) if lesson else None
+        if not head or head['scope'] not in self.scopes or head['privacy_class'] not in self.privacy:
+            raise CoreError('STRATEGY_REVIEW_UNAVAILABLE')
+        rows=self.store.db.execute(
+            'SELECT a.* FROM strategy_assessments a JOIN continuity_records h ON h.record_id=a.record_id '
+            "WHERE a.lesson_id=? AND h.scope=? AND h.lifecycle='ACTIVE' "
+            'AND h.privacy_class IN (SELECT value FROM json_each(?)) '
+            'ORDER BY a.created_at_us DESC,a.rowid DESC LIMIT 64',
+            (lesson_id,head['scope'],canonical(self.privacy))).fetchall()
+        seen=set();valid=[]
         for row in rows:
-            head=self.store.one('continuity_records',row['record_id'])
-            if head['scope'] not in self.scopes or head['privacy_class'] not in self.privacy or head['lifecycle']!='ACTIVE' or not self.records.current_support(row['record_id']) or row['context_digest'] in seen:continue
+            if row['context_digest'] in seen or not self.records.current_support(row['record_id']):continue
             seen.add(row['context_digest']);valid.append(row)
         success=sum(r['verdict']=='SUCCESS' for r in valid);counter=sum(r['verdict']=='COUNTEREXAMPLE' for r in valid)
-        lesson=self.store.one('lessons',lesson_id)
         state=lesson['state']
         if state=='ACTIVE' and not self._activation_current(lesson):state='SUSPENDED'
         return {'lesson_id':lesson_id,'distinct_checked_contexts':len(valid),'supports':success,'counterexamples':counter,'support_fraction':success/(success+counter) if valid else None,'confidence_semantics':'DERIVED_SUPPORT_FRACTION_NOT_CALIBRATED','state':state,'record_ids':tuple(r['record_id'] for r in valid)}
@@ -277,7 +285,10 @@ class EpisodeLearning:
                 tested_rule_hash=rule_hash,test_event_id=tx.event_id)
         return self.view(lesson_id)
     def competition(self,domain):
-        results=[]
-        for row in self.store.db.execute("SELECT lesson_id FROM lessons WHERE task_class=? AND state IN ('ACTIVE','SUSPENDED') ORDER BY rowid DESC LIMIT 16",(domain,)):
-            result=self.view(row[0]);results.append(result)
+        rows=self.store.db.execute(
+            'SELECT l.lesson_id FROM lessons l JOIN continuity_records h ON h.record_id=l.record_id '
+            "WHERE l.task_class=? AND l.state IN ('ACTIVE','SUSPENDED') "
+            'AND h.scope IN (SELECT value FROM json_each(?)) AND h.privacy_class IN (SELECT value FROM json_each(?)) '
+            'ORDER BY l.rowid DESC LIMIT 16', (domain,canonical(self.scopes),canonical(self.privacy)))
+        results=[self.view(row['lesson_id']) for row in rows]
         return tuple(sorted(results,key=lambda r:(r['state']=='ACTIVE',r['supports']-2*r['counterexamples']),reverse=True))
