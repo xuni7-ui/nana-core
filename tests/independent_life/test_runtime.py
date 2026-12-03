@@ -89,6 +89,34 @@ def test_no_privacy_raw_body_capture_and_topic_refusal(app):
     assert app.chat('请帮我看看这个',topic='closed')['mode']=='HELP'
 
 
+def test_legacy_project_aliases_cannot_displace_a_distinct_growth_observation(app):
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.project_work.service import capture
+    from nana_core.continuity.subject.growth_life import opportunities, project
+    from nana_core.continuity.world_loop.learning import EpisodeLearning
+
+    advance(app, 100)
+    runtime = app.runtime
+    original, = runtime.store.all('strategy_assessments')
+    lesson_id = original['lesson_id']
+    practice = runtime.work.open_learning.specs['learn.python-api'].practice[0]
+    review = EpisodeLearning(runtime.store, runtime.authority, scopes=('project-work',), privacy_classes=('PROJECT',))
+
+    for i in range(32):
+        key = f'legacy-project-alias-{i}'
+        alias = LearningCase(case_id=key, context=key,
+            data={**practice.data, 'filename': f'alias-{i}.py'}, expected=practice.expected)
+        source = capture(runtime, key, {'strategy_episode': {'episode_key': key, 'lesson_id': lesson_id,
+            'case': alias.model_dump(mode='json')}}, kind='SYSTEM_VERIFICATION')
+        assessment = review.assess(lesson_id, source, authority=runtime.authority)
+
+    assert project(runtime.store, assessment, scope='project-work', privacy_classes=('PROJECT',)) is None
+    before = runtime.store.db.total_changes
+    visible = opportunities(runtime.store, scope='project-work', privacy_classes=('PROJECT',))
+    assert [view.assessment_id for view in visible] == [original['assessment_id']]
+    assert runtime.store.db.total_changes == before
+
+
 def test_private_project_reconsideration_keeps_the_execution_privacy_boundary(app):
     import json
 
