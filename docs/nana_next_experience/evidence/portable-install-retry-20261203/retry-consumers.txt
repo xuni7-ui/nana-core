@@ -1,0 +1,4 @@
+Installed source b7ad8782a494dff44ce5f03cd816702d706f3268 Python 3.12.14 SQLite 3.53.1
+......                                                                   [100%]
+6 passed in 18.07s
+Qualified packaged Core modules 176

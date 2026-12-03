@@ -1,3 +1,7 @@
+## 当前 离线 Core 安装续办 revision436
+
+固定b7ad8782。旧安装在已有Python、未引导pip时重试失败。修订包两次同摘要，实测在独立目录重试成功，预检通过。26源码、6安装消费者，覆盖原学习、群聊和实际本地HTTP。随后继续授权PRIVATE学习复用、联合产品及真实环境验收。 [证据](evidence/portable-install-retry-20261203/README.md)
+
 ## 当前 原 Hands 效果与方法归因 revision435
 
 固定3dd3edef。原计划课程、准备动作与核验应用结果绑定，保留失败及实际后续迁移。22项相关，最终2路径复验。原任务继续其他适配器、S8/S10更广迁移、匹配产品及真实验收。 [证据](evidence/owned-effect-learning-attribution-20261202/README.md)
