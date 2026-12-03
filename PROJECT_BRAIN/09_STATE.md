@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 445,
-  "as_of_us": 1796298831080020,
+  "revision": 446,
+  "as_of_us": 1796298938986566,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "固定 Core 68027084 独立安装、包内成长三项，复用固定 B Web 及 58d422f 备槽，实际桌面 TLS 切换和话题边界两项。",
     "原 G 限域复验只读私密反例的有效元数据，撤回后合格公开证据可恢复。33 学习、58 记忆隐私；9a0a0c6f 独立安装两项。",
     "原 G 先按方法可见范围选择恢复证据，私密成功不能恢复公开方法或挤走公开证据；原学习入口冷导入可用。33 相关。",
     "原 G 有对象型回执和列表型辅助核验来源共存时，原 D 可继续处理成长机会并遵守撤回，17成长及5受控动作通过。",
     "B 固定50fb334b的Web已编译，通过58d422f与7131161e两份独立安装Core的四视口实际TLS切换、回执恢复与回退。",
     "吸收B b1919ca8的已登记版本只读投影。宿主管理员可获取ID及源码SHA，限额角色不可见。实际HTTP两项通过，原确认/切换/回退/同主体保持。",
     "固定7131161e，获明确授权的私密本地分析及真实结果独立归回原课程，旧夹具恢复11项。固定独立安装与4包内场景。",
-    "固定12498b45，32个历史改名副本不再挤掉原C真正独立成长证据，21相关。",
-    "固定325450c0，考核重复改名在原G资格前拦截；暂停方法复验区分训练副本、同一新资料副本及两个真正独立新输入。24入口、26最终。"
+    "固定12498b45，32个历史改名副本不再挤掉原C真正独立成长证据，21相关。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -29,21 +29,23 @@
     "完整模型特定请求Token/费用/超时及更多协议/产品待；失败响应数字计量已有，真实Provider用量/费用仍待。原生目录受控、c79297c编译验签，真实手机及最终签发待。",
     "已证原G私人课程通过获授权的PERSONAL只读密封本地文件完成未见输入、同主体重启并可撤回。原C重新考虑私人问题。真实私人材料、更多用途的限域执行、情感因果和跨日仍待。",
     "2026-11-22续办实核当前源码、/tmp联合候选和近期日志仍在。2026-11-17曾重建并失去旧安装，本批不沿用旧20万统计作为新性能或生产验收。",
-    "CURRENT仍266272a/409。B Web 50fb334b及Core 58d422f/7131161e受控两槽四视口联合通过，B 真机签名、真实模型、平台和生产待；软件精修归B。",
+    "CURRENT仍266272a/409。B Web 50fb334b 联合 Core 68027084/58d422f 桌面 TLS 通过，较早两槽四视口证据保留。B 真机签名、真实模型、平台和生产待。",
     "原S10独立评估与迁移反例按来源撤回。核实项目技能退化可暂停，内置方法同主体重启继续。Hands真实测试文件的失败和重算分开。其他适配器归因、S8更广迁移、S10深改及长期资格待验。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/installed-private-method-revalidation-20261203/README.md",
     "docs/nana_next_experience/evidence/opaque-private-method-counterexample-20261203/README.md",
     "docs/nana_next_experience/evidence/scoped-method-revalidation-20261203/README.md",
     "docs/nana_next_experience/evidence/growth-verification-support-shape-20261203/README.md",
     "docs/nana_next_experience/evidence/b-web-two-installed-core-20261203/README.md",
     "docs/nana_next_experience/evidence/b-registered-release-projection-20261203/README.md",
     "docs/nana_next_experience/evidence/authorized-private-analysis-20261203/README.md",
-    "docs/nana_next_experience/evidence/distinct-project-qualification-20261203/README.md",
-    "docs/nana_next_experience/evidence/distinct-project-transfer-20261203/README.md"
+    "docs/nana_next_experience/evidence/distinct-project-qualification-20261203/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision446 验证证据指纹锚：`d8513d2ed94ba8b99cffc3d984b4ae06453eda2329573c1986869906eb126871`。
 
 A revision445 验证证据指纹锚：`e217f9aab940512ea138a6f4604834b5f28635a6dad9b4a6904daca2c2e6f9cc`。
 

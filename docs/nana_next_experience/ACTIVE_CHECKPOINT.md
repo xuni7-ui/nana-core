@@ -1,3 +1,7 @@
+## 当前 固定 Core 68027084 独立安装与 B 联合 revision446
+
+独立安装 313 文件包，原成长与复验三项通过。固定 B Web 不重建，桌面原 TLS 双槽与无模型话题边界两项通过。真实模型、设备、跨日、发布继续。S8/S10 下一高收益问题是经复验恢复后撤回成功来源，该来源是否仍能撤回方法可用性及其下游选择。 [证据](evidence/installed-private-method-revalidation-20261203/README.md)
+
 ## 当前 限域复验与私密反例 revision445
 
 原 G 在低权限复验中以原支持元数据确认私密反例是否仍有效，正文保持隔离；撤回后公开证据可恢复方法。33 学习及 58 记忆隐私回归。前一固定 Core `9a0a0c6f` 独立安装、预检及包内两项通过。进一步安装、真实模型、真机及跨日继续。 [证据](evidence/opaque-private-method-counterexample-20261203/README.md)
