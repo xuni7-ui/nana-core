@@ -207,6 +207,8 @@ def test_verified_runtime_failure_is_separate_from_the_method_and_changes_future
             assert skill.passed_cases == skill.test_cases and skill.test_cases > 0
             assert set(skill.model_dump()) == {'record_id', 'name', 'revision', 'state', 'passed_cases',
                                                'test_cases', 'verified_mismatch_action_id'}
+            public = inspect(home, scope='project-work', entity_id='project-user', privacy=('PUBLIC',))
+            assert not public.skill_versions and not public.self_view['lived_episodes']
         execution_source = store.db.execute("SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id "
             "WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=?", (action['action_id'],)).fetchone()[0]
         assert app.work.assess_later_use() is None
