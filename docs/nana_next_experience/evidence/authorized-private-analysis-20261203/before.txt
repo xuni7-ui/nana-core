@@ -1,0 +1,36 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__ test_legacy_project_aliases_cannot_displace_a_distinct_growth_observation ___
+
+app = <nana_core.life.application.LifeApplication object at 0x7f23feb977a0>
+
+    def test_legacy_project_aliases_cannot_displace_a_distinct_growth_observation(app):
+        from nana_core.continuity.open_agency.learning import LearningCase
+        from nana_core.continuity.project_work.service import capture
+        from nana_core.continuity.subject.growth_life import opportunities, project
+        from nana_core.continuity.world_loop.learning import EpisodeLearning
+
+        advance(app, 100)
+        runtime = app.runtime
+        original, = runtime.store.all('strategy_assessments')
+        lesson_id = original['lesson_id']
+        practice = runtime.work.open_learning.specs['learn.python-api'].practice[0]
+        review = EpisodeLearning(runtime.store, runtime.authority, scopes=('project-work',), privacy_classes=('PROJECT',))
+
+        for i in range(32):
+            key = f'legacy-project-alias-{i}'
+            alias = LearningCase(case_id=key, context=key,
+                data={**practice.data, 'filename': f'alias-{i}.py'}, expected=practice.expected)
+            source = capture(runtime, key, {'strategy_episode': {'episode_key': key, 'lesson_id': lesson_id,
+                'case': alias.model_dump(mode='json')}}, kind='SYSTEM_VERIFICATION')
+            assessment = review.assess(lesson_id, source, authority=runtime.authority)
+
+>       assert project(runtime.store, assessment, scope='project-work', privacy_classes=('PROJECT',)) is None
+E       AssertionError: assert GrowthChangeView(basis_private_record_ids=(), derived=True, assessment_id='ef535a1c-d97e-4b8e-9a19-8437d05be49f', less...ec7b93b70'), as_of_us=1791590425000000, state_token='c833ee9450e6dee7cc12eb5a6bb7c4400f63afac3a1defa0d49ca8132e288988') is None
+E        +  where GrowthChangeView(basis_private_record_ids=(), derived=True, assessment_id='ef535a1c-d97e-4b8e-9a19-8437d05be49f', less...ec7b93b70'), as_of_us=1791590425000000, state_token='c833ee9450e6dee7cc12eb5a6bb7c4400f63afac3a1defa0d49ca8132e288988') = <function project at 0x7f23ff0c4e00>(<nana_core.continuity.store.ContinuityStore object at 0x7f23febafd40>, 'ef535a1c-d97e-4b8e-9a19-8437d05be49f', scope='project-work', privacy_classes=('PROJECT',))
+E        +    where <nana_core.continuity.store.ContinuityStore object at 0x7f23febafd40> = <nana_core.presence.runtime.NanaRuntime object at 0x7f23feba8e00>.store
+
+tests/independent_life/test_runtime.py:113: AssertionError
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_runtime.py::test_legacy_project_aliases_cannot_displace_a_distinct_growth_observation
+1 failed in 1.34s

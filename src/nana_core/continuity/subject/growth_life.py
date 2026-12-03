@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import Field,model_serializer
 from ...contracts import DTO,CoreError
 from ...storage import digest
+from ..memory import PRIVATE_PROJECT_ACTION
+from ..open_agency.learning import PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
 from ..records import RecordService
 
 class GrowthChangeView(DTO):
@@ -30,7 +32,7 @@ class GrowthChangeView(DTO):
         if not self.basis_private_record_ids:value.pop('basis_private_record_ids',None)
         return value
 
-def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None):
+def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None,_training_cache=None):
     if store.schema_target<13:return None
     row=store.one('strategy_assessments',assessment_id)
     if not row or row['verdict']!='SUCCESS':return None
@@ -42,21 +44,48 @@ def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None)
     review=records.read(row['record_id'])['payload'];rule=records.read(lesson['record_id'])['payload']['rule']
     if rule.get('kind')!='METHOD_SELECTION':return None
     trial=records.read(rule['trial_record_id'])['payload'];case=review['episode']['case']
-    training={x['input_digest'] for stage in trial['results'].values() for x in stage['cases']}
-    if digest(case['data']) in training:
-        if _training_contexts is not None:_training_contexts[row['lesson_id'],row['context_digest']]=training
+    trial_id = rule['trial_record_id']
+    inputs = _training_cache.get(trial_id) if _training_cache is not None else None
+    if inputs is None:
+        keys = {x['input_digest'] for stage in trial['results'].values() for x in stage['cases']}
+        project_inputs = set()
+        if lesson['task_class'] in PROJECT_SOURCE_DOMAINS:
+            spec = qualification_spec(records, trial_id)
+            if not spec or spec.domain != lesson['task_class']:
+                return None
+            for example in (*spec.practice, *spec.evaluation, *spec.transfer):
+                kind, value = evaluation_input_key(spec.domain, example.data)
+                if kind == 'source':
+                    project_inputs.add(value)
+        inputs = keys, project_inputs
+        if _training_cache is not None:
+            _training_cache[trial_id] = inputs
+    training, project_inputs = inputs
+    input_digest = digest(case['data'])
+    project_key = evaluation_input_key(lesson['task_class'], case['data']) if project_inputs else None
+    if input_digest in training or (project_key and project_key[0] == 'source' and project_key[1] in project_inputs):
+        if _training_contexts is not None:_training_contexts[row['lesson_id'],row['context_digest']]=inputs
         return None
     if not review['result']['all_passed']:return None
     # The published reuse observation must be independently verified, not a user
     # or model asserting that something worked. The original assessment recomputes.
     source_ids=records.support(row['record_id'])
+    episode = review['episode']
     verified=[]
     for mid in source_ids:
         m=records.memory.read(mid)
         if m['source_provenance']['source_kind']!='SYSTEM_VERIFICATION' or m['authority']!='DIRECT' or m['epistemic_kind']!='OBSERVATION':continue
         try:body=json.loads(m['text'])
         except ValueError:continue
-        if body.get('strategy_episode')==review['episode']:verified.append(mid)
+        if not isinstance(body, dict):
+            continue
+        if body.get('strategy_episode') == episode:
+            verified.append(mid)
+        elif (mid == episode.get('actual_result_memory_id') and m['privacy_class'] == 'PERSONAL'
+                and m['source_provenance']['source_namespace'] == PRIVATE_PROJECT_ACTION
+                and m['source_provenance']['source_reference'] == episode.get('action_id')
+                and digest(body.get('data')) == episode.get('actual_result_digest')):
+            verified.append(mid)
     if not verified:return None
     refs=(row['record_id'],lesson['record_id'])
     basis=()
@@ -128,6 +157,7 @@ def opportunities(store,*,scope,privacy_classes):
             if extra:heads.append(extra)
     qualified=[];best_keys={}
     training_contexts={}  # Per-read only; context_digest already binds case context/data.
+    training_cache={}
     for head in heads:
         best=best_keys.get(head['lesson_id'])
         # The head bounds every occurrence in its context. Once it cannot beat
@@ -138,7 +168,8 @@ def opportunities(store,*,scope,privacy_classes):
             "ORDER BY a.created_at_us DESC,a.rowid DESC LIMIT 32",
             (*args,head['lesson_id'],head['context_digest'])).fetchall()
         for row in rows:
-            view=project(store,row['assessment_id'],scope=scope,privacy_classes=privacy_classes,_training_contexts=training_contexts)
+            view=project(store,row['assessment_id'],scope=scope,privacy_classes=privacy_classes,
+                         _training_contexts=training_contexts,_training_cache=training_cache)
             if view:
                 key=(row['created_at_us'],row['ordering_row'])
                 best_keys[head['lesson_id']]=max(best_keys.get(head['lesson_id'],key),key)
@@ -149,16 +180,19 @@ def opportunities(store,*,scope,privacy_classes):
         # inputs but yielded no current growth. Apply the existing bound to
         # potentially novel inputs despite arbitrary labels on known practice.
         missed={lesson_id:inputs for (lesson_id,_),inputs in training_contexts.items() if lesson_id not in best_keys}
-        for lesson_id,inputs in missed.items():
+        for lesson_id,(inputs,project_inputs) in missed.items():
             slots=','.join('?' for _ in inputs)
+            source_slots=','.join('?' for _ in project_inputs)
+            source_filter=(" AND COALESCE(json_extract(CAST(ep.payload AS TEXT),'$.episode.case.data.source') "
+                           f"NOT IN ({source_slots}),1)" if project_inputs else '')
             rows=store.db.execute(base+"AND a.lesson_id=? AND EXISTS ("
                 "SELECT 1 FROM artifacts ep WHERE ep.artifact_id=ar.payload_artifact_id "
                 "AND CASE WHEN json_valid(CAST(ep.payload AS TEXT)) "
-                "THEN json_extract(CAST(ep.payload AS TEXT),'$.result.cases[0].input_digest') END "
-                f"NOT IN ({slots})) ORDER BY a.created_at_us DESC,a.rowid DESC LIMIT 32",
-                (*args,lesson_id,*sorted(inputs)))
+                "THEN json_extract(CAST(ep.payload AS TEXT),'$.result.cases[0].input_digest') "
+                f"NOT IN ({slots}){source_filter} END) ORDER BY a.created_at_us DESC,a.rowid DESC LIMIT 32",
+                (*args,lesson_id,*sorted(inputs),*sorted(project_inputs)))
             for row in rows:
-                view=project(store,row['assessment_id'],scope=scope,privacy_classes=privacy_classes)
+                view=project(store,row['assessment_id'],scope=scope,privacy_classes=privacy_classes,_training_cache=training_cache)
                 if view:
                     qualified.append((row['created_at_us'],row['ordering_row'],view));break
     # Preserve the newest qualified occurrence per lesson, not the order of an

@@ -923,6 +923,31 @@ test("SYNTHETIC host receipt recovery is scoped to the current authorized sessio
   expect(state.requests.filter(request => request.path.startsWith("receipts/") || request.path === "host/operations")).toHaveLength(0);
 });
 
+test("Growth distinguishes skill review from a verified execution mismatch", async ({page}) => {
+  const state = await installMock(page);
+  let unavailable = false;
+  await page.route(`**${API}views/growth`, route => route.fulfill({status:200, json:{
+    ...envelope(state, {...viewData(state, "growth"), skill_versions:[
+      {record_id:"skill-review", name:"document-outline", revision:2, state:"ACTIVE", passed_cases:3, test_cases:3},
+      {record_id:"skill-paused", name:"earlier-outline", revision:1, state:"SUSPENDED",
+        passed_cases:2, test_cases:2, verified_mismatch_action_id:"verified-action-example"},
+    ]}), coverage:unavailable?"STALE":"CURRENT",
+  }}));
+  await open(page, "growth");
+  const skills = page.getByRole("region", {name:"技能状态", exact:true});
+  await expect(skills).toContainText("document-outline · v2");
+  await expect(skills).toContainText("已审核 · 当前运行资格待宿主确认");
+  await expect(skills).toContainText("已记录测试通过 3/3");
+  await expect(skills).toContainText("已暂停");
+  await expect(skills).toContainText("实际调用已核验，结果未达到预期");
+  await expect(skills).toContainText("verified-action-example");
+  unavailable = true;
+  await page.getByRole("button", {name:"刷新真实状态", exact:true}).click();
+  await expect(skills).toHaveCount(0);
+  await expect(page.getByText("verified-action-example")).toHaveCount(0);
+  await noHorizontalOverflow(page);
+});
+
 test("SYNTHETIC web login connects without persisting the password", async ({page}) => {
   const state=await installMock(page);state.loggedIn=false;
   let logins=0;

@@ -18,7 +18,7 @@ def test_normal_d_own_question_can_choose_original_g_or_keep_the_interest_withou
 
 def _run_private_g_episode(tmp_path,wanted,*,reverse_growth=None,close_origin=False,retire_origin=False,resource_gap=False,revise_origin=False):
     started=time.perf_counter();cpu_started=time.process_time()
-    home=tmp_path/'home';initialize(home);clock=VirtualClock();seen=[]
+    home=tmp_path/'home';initialize(home,private_analysis=True);clock=VirtualClock();seen=[]
     private='PRIVATE_LEARNING_CANARY: I wonder how to understand Python public APIs and may choose to study a better method.'
     with LifeApplication(home,clock=clock) as app:
         app.pause();form(app,text=private,topic='python-api',kind='private_question')
@@ -101,9 +101,11 @@ def _run_private_g_episode(tmp_path,wanted,*,reverse_growth=None,close_origin=Fa
                 'action_states':[a['state'] for a in actions]},sort_keys=True))
             assert method==('PYTHON_AST_API' if wanted=='LEARN' else 'PYTHON_TOP_DEFS')
             assert (goal['state']=='COMPLETED')==(wanted=='LEARN')
+            assert compute['resource'].endswith('/private-inventory')
+            assert json.loads(kernel.payload(compute,'result_json'))['data_privacy']=='PERSONAL'
+            assert not later.work.artifacts()
             if wanted=='LEARN':
                 assert actions and all(a['state']=='SUCCEEDED' for a in actions)
-                assert later.work.artifacts()
             if reverse_growth is None:
                 later.forget(thought.source_memory_ids[0])
                 assert later.runtime.work.open_learning.strategy('python-api','project-work') is None

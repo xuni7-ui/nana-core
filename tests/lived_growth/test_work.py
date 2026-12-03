@@ -198,6 +198,15 @@ def test_verified_runtime_failure_is_separate_from_the_method_and_changes_future
         record = RecordService(store).read(revised['record_id'])
         assert record['record_kind'] == ('CODE_SKILL' if compiled else 'RUNTIME_WORK')
         assert record['payload'].get('state' if compiled else 'kind') == ('SUSPENDED' if compiled else 'EXECUTION_MISMATCH')
+        if compiled:
+            from nana_core.life.inspector import inspect
+
+            projection = inspect(home, scope='project-work', entity_id='project-user')
+            skill = next(row for row in projection.skill_versions if row.record_id == revised['record_id'])
+            assert skill.state == 'SUSPENDED' and skill.verified_mismatch_action_id == action['action_id']
+            assert skill.passed_cases == skill.test_cases and skill.test_cases > 0
+            assert set(skill.model_dump()) == {'record_id', 'name', 'revision', 'state', 'passed_cases',
+                                               'test_cases', 'verified_mismatch_action_id'}
         execution_source = store.db.execute("SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id "
             "WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=?", (action['action_id'],)).fetchone()[0]
         assert app.work.assess_later_use() is None
@@ -216,4 +225,7 @@ def test_verified_runtime_failure_is_separate_from_the_method_and_changes_future
         assert not app.runtime.store.db.execute("SELECT 1 FROM actions WHERE goal_id=? AND capability='world.skill'", (goal['goal_id'],)).fetchone()
         app.forget(execution_source)
         assert app.runtime.store.one('continuity_records', revised['record_id'])['lifecycle'] == 'DELETED'
+        if compiled:
+            projection = inspect(home, scope='project-work', entity_id='project-user')
+            assert not any(row.record_id == revised['record_id'] for row in projection.skill_versions)
         assert app.runtime.work.open_learning.strategy('markdown-outline', 'project-work')[1] == 'MD_OUTLINE_2'

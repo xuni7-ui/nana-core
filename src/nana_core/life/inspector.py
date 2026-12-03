@@ -28,6 +28,16 @@ class InspectorItem(DTO):
     source_memory_ids:tuple[str,...]=()
 
 
+class InspectorSkill(DTO):
+    record_id: str
+    name: str
+    revision: int
+    state: str
+    passed_cases: int | None = None
+    test_cases: int | None = None
+    verified_mismatch_action_id: str | None = None
+
+
 class InspectorSnapshot(DTO):
     schema_version:Literal[1]=1
     derived:Literal[True]=True
@@ -36,6 +46,7 @@ class InspectorSnapshot(DTO):
     as_of_us:int
     coverage:Literal['BOUNDED_METADATA_ONLY']='BOUNDED_METADATA_ONLY'
     sections:dict[str,tuple[InspectorItem,...]]
+    skill_versions:tuple[InspectorSkill,...]=()
     resources:dict[str,int]|None=None
     private_activity:Literal['UNKNOWN_CONTENT_NOT_EXPOSED','PRESENT_CONTENT_WITHHELD','NONE_IN_BOUNDED_VIEW']='UNKNOWN_CONTENT_NOT_EXPOSED'
     governance_visibility:Literal['LOCAL_METADATA_NOT_RECIPIENT_DISCLOSURE']='LOCAL_METADATA_NOT_RECIPIENT_DISCLOSURE'
@@ -134,6 +145,7 @@ def inspect(home,*,scope,entity_id,privacy=('PUBLIC','PROJECT'),limit=16):
         db.execute('PRAGMA query_only=ON');db.execute('BEGIN')
         view=_ReadView(db,path,scope,tuple(privacy));records=RecordService(view)
         sections={name:[] for name in ('runtime','goals','activities','concerns','needs','affect','relationship','interests','suppressed_deferred','decisions','experience','provenance','authority','unknown','provider','queue','source_lifecycle','health','private_intents','skills','world','learning')}
+        skill_versions = []
         def item(section,category,reference,state,record=None,as_of=None,refs=()):
             if len(sections[section])<limit:sections[section].append(InspectorItem(category=category,reference=reference,state=_token(state),record_id=record,as_of_us=as_of,source_memory_ids=tuple(refs)[:32]))
         def visible(rid):
@@ -170,6 +182,25 @@ def inspect(home,*,scope,entity_id,privacy=('PUBLIC','PROJECT'),limit=16):
                 refs=records.support(rid)
                 item(section,kind,rid,state,rid,row['created_at_us'],refs)
                 item('provenance',kind,rid,'CURRENT_SUPPORT',rid,row['created_at_us'],refs)
+                if kind == 'CODE_SKILL':
+                    item('skills', kind, rid, 'CURRENT_SUPPORT', rid, row['created_at_us'])
+                    spec = body.get('spec')
+                    if type(spec) is not dict or type(spec.get('name')) is not str or not re.fullmatch(r'[a-z][a-z0-9._-]{0,63}', spec['name']):
+                        continue
+                    if type(spec.get('revision')) is not int or spec['revision'] < 1:
+                        continue
+                    tests = body.get('tests')
+                    cases = tests.get('cases') if type(tests) is dict else None
+                    counted = type(cases) is list and len(cases) <= 16 and all(
+                        type(case) is dict and type(case.get('passed')) is bool for case in cases
+                    )
+                    mismatch = body.get('execution_counterexample')
+                    action_id = mismatch.get('action_id') if type(mismatch) is dict else None
+                    action = view.one('actions', action_id) if state == 'SUSPENDED' and type(action_id) is str else None
+                    skill_versions.append(InspectorSkill(record_id=rid, name=spec['name'], revision=spec['revision'],
+                        state=_token(state), passed_cases=sum(case['passed'] for case in cases) if counted else None,
+                        test_cases=len(cases) if counted else None,
+                        verified_mismatch_action_id=action_id if action and action['capability']=='world.skill' and action['state']=='SUCCEEDED' else None))
         for row in db.execute('SELECT c.* FROM subject_cycles c JOIN continuity_records r ON c.record_id=r.record_id WHERE r.scope=? AND r.privacy_class IN ('+marks+') ORDER BY c.revision DESC LIMIT ?',(scope,*privacy,limit)):
             if visible(row['record_id']):
                 rid=row['record_id'];refs=records.support(rid)
@@ -211,9 +242,6 @@ def inspect(home,*,scope,entity_id,privacy=('PUBLIC','PROJECT'),limit=16):
             item('private_intents','AUTHORITY_REQUIRED',value['intent_id'],value['authority_need'],value['record_id'])
         for row in db.execute('SELECT b.* FROM world_beliefs b JOIN continuity_records r ON b.record_id=r.record_id WHERE r.scope=? AND r.privacy_class IN ('+marks+') ORDER BY b.known_at_us DESC LIMIT ?',(scope,*privacy,limit)):
             item('world','WORLD_BELIEF',row['belief_id'],row['state'] if visible(row['record_id']) else 'UNKNOWN_SUPPORT_WITHDRAWN',row['record_id'],row['known_at_us'])
-        for row in db.execute("SELECT record_id FROM continuity_records WHERE scope=? AND record_kind='CODE_SKILL' AND lifecycle='ACTIVE' ORDER BY created_at_us DESC LIMIT ?",(scope,limit)):
-            head=view.one('continuity_records',row['record_id'])
-            if head:item('skills','CODE_SKILL',row['record_id'],'CURRENT_SUPPORT' if visible(row['record_id']) else 'UNAVAILABLE_OR_RETIRED',row['record_id'])
         for row in db.execute('SELECT action_id,state FROM actions ORDER BY rowid DESC LIMIT ?',(limit,)):
             item('authority','ACTION',row['action_id'],row['state'])
         for row in db.execute('SELECT grant_id,revoked FROM grants ORDER BY rowid DESC LIMIT ?',(limit,)):
@@ -239,7 +267,7 @@ def inspect(home,*,scope,entity_id,privacy=('PUBLIC','PROJECT'),limit=16):
         from ..continuity.open_life.projections import advanced_view
         from ..continuity.open_life.opportunities import projection
         advanced={**advanced_view(view,scope=scope,privacy=privacy),'opportunities':projection(view,(scope,),privacy)}
-        return InspectorSnapshot(identity_id=view.identity['identity_id'],as_of_us=view.clock.utc_now_us(),sections={k:tuple(v) for k,v in sections.items()},resources=resources,private_activity='PRESENT_CONTENT_WITHHELD' if private else 'UNKNOWN_CONTENT_NOT_EXPOSED',self_view=summary,advanced_life=advanced)
+        return InspectorSnapshot(identity_id=view.identity['identity_id'],as_of_us=view.clock.utc_now_us(),sections={k:tuple(v) for k,v in sections.items()},skill_versions=tuple(skill_versions),resources=resources,private_activity='PRESENT_CONTENT_WITHHELD' if private else 'UNKNOWN_CONTENT_NOT_EXPOSED',self_view=summary,advanced_life=advanced)
     except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):raise CoreError('INSPECTOR_UNAVAILABLE_FAIL_CLOSED') from None
     finally:db.close()
 

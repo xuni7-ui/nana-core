@@ -73,6 +73,7 @@ import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
 import { DataConsole } from "./next/DataConsole";
 import { ReceiptLookup } from "./next/ReceiptLookup";
 import { HostReleaseControls } from "./next/HostReleaseControls";
+import { SkillVersions } from "./next/SkillVersions";
 import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
 import { providerCommand, modelCommand, routeCommand } from "../data/provider-commands";
 import "./next/experience.css";
@@ -1736,6 +1737,8 @@ export function LiveSpace() {
     data.host || (bootstrap ? object(bootstrap.data).host : {}) || {},
   );
   const items = Array.isArray(data.items) ? data.items.map(object) : [];
+  const skillVersions = page === "growth" && !["UNKNOWN", "UNAVAILABLE", "STALE", "BLOCKED_SCOPE"].includes(snapshot?.coverage ?? "UNKNOWN") &&
+    Array.isArray(data.skill_versions) ? data.skill_versions : undefined;
   const memories = Array.isArray(data.memories)
     ? data.memories.map(object)
     : [];
@@ -2348,8 +2351,9 @@ export function LiveSpace() {
                       : "SOURCED CORE PROJECTION"
                   }
                 >
-                  <RecordCards key={page} items={items} />
+                  <RecordCards key={page} items={skillVersions ? items.filter(item => item.section !== "skills") : items} />
                 </V3Card>
+                {skillVersions && <SkillVersions versions={skillVersions} />}
                 {page === "growth" && (
                   <div className="v3-notice">
                     <ShieldCheck size={19} />

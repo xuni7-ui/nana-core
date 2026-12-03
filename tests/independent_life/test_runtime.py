@@ -89,13 +89,81 @@ def test_no_privacy_raw_body_capture_and_topic_refusal(app):
     assert app.chat('请帮我看看这个',topic='closed')['mode']=='HELP'
 
 
-def test_private_project_reconsideration_keeps_the_execution_privacy_boundary(app):
-    import json
+def test_legacy_project_aliases_cannot_displace_a_distinct_growth_observation(app):
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.project_work.service import capture
+    from nana_core.continuity.subject.growth_life import opportunities, project
+    from nana_core.continuity.world_loop.learning import EpisodeLearning
 
+    advance(app, 100)
+    runtime = app.runtime
+    original, = runtime.store.all('strategy_assessments')
+    lesson_id = original['lesson_id']
+    practice = runtime.work.open_learning.specs['learn.python-api'].practice[0]
+    review = EpisodeLearning(runtime.store, runtime.authority, scopes=('project-work',), privacy_classes=('PROJECT',))
+
+    for i in range(32):
+        key = f'legacy-project-alias-{i}'
+        alias = LearningCase(case_id=key, context=key,
+            data={**practice.data, 'filename': f'alias-{i}.py'}, expected=practice.expected)
+        source = capture(runtime, key, {'strategy_episode': {'episode_key': key, 'lesson_id': lesson_id,
+            'case': alias.model_dump(mode='json')}}, kind='SYSTEM_VERIFICATION')
+        assessment = review.assess(lesson_id, source, authority=runtime.authority)
+
+    assert project(runtime.store, assessment, scope='project-work', privacy_classes=('PROJECT',)) is None
+    before = runtime.store.db.total_changes
+    visible = opportunities(runtime.store, scope='project-work', privacy_classes=('PROJECT',))
+    assert [view.assessment_id for view in visible] == [original['assessment_id']]
+    assert runtime.store.db.total_changes == before
+
+
+def test_verified_list_support_preserves_independently_checked_growth(app):
+    from nana_core.continuity.project_work.service import capture
+    from nana_core.continuity.subject.growth_life import opportunities
+
+    runtime = app.runtime
+    learning = runtime.work.open_learning
+    inventory = capture(runtime, 'auxiliary-inventory-check', ['checked-symbol'], kind='SYSTEM_VERIFICATION')
+    runtime.work.configure_open_learning(tuple(learning.specs.values()), proposer=learning.proposer,
+                                        source_memory_ids=(*learning.source_memory_ids, inventory))
+
+    advance(app, 100)
+
+    assessment, = runtime.store.all('strategy_assessments')
+    assert assessment['verdict'] == 'SUCCESS'
+    assert inventory in runtime.work.agency.records.support(assessment['record_id'])
+    view, = opportunities(runtime.store, scope='project-work', privacy_classes=('PROJECT',))
+    assert view.assessment_id == assessment['assessment_id']
+    assert view.method == 'PYTHON_AST_API'
+    MemoryService(runtime.store, runtime.authority).forget(inventory, runtime.authority)
+    assert not opportunities(runtime.store, scope='project-work', privacy_classes=('PROJECT',))
+
+
+def _post_private_project_cue(runtime, key, cue):
     from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
     from nana_core.continuity.subject import SubjectInput
-    from nana_core.continuity.subject.opportunities import ConcernCue
     from nana_core.presence.contracts import Cause, RuntimeEvent
+
+    memory = runtime.work.agency.records.memory
+    text = cue.model_dump_json()
+    now = runtime.clock.utc_now_us()
+    evidence = memory.capture(EvidenceInput(provenance=Provenance(domain='SYNTHETIC_ONLY',
+        source_namespace='synthetic.private-repair', source_reference=key, source_kind='DIRECT_OBSERVATION'),
+        text=text, observed_time_us=now, privacy_class='PERSONAL'))
+    source = memory.add(MemoryCandidate(entity_id='project-user', scope='project-work',
+        memory_type=MemoryType.EPISODIC, epistemic_kind='OBSERVATION', source_evidence_id=evidence,
+        text=text, predicate_key='concern.'+key))
+    event = SubjectInput(domain='SOURCED_LIFE', source_key='local.private-repair.'+key,
+        kind='WAKE', origin='SELF_WAKE', entity_id='project-user', scope='project-work',
+        privacy_class='PERSONAL', source_memory_ids=(source,), observed_at_us=now)
+    runtime.submit(RuntimeEvent(event_type='SELF_EVENT', trigger='SELF_TRIGGER', input=event,
+        causes=(Cause(kind='MEMORY', reference_id=source),), due_at_us=now))
+    return source
+
+
+def test_private_project_reconsideration_keeps_the_execution_privacy_boundary(app):
+    import json
+    from nana_core.continuity.subject.opportunities import ConcernCue
 
     runtime = app.runtime
     runtime.work.activity_source = None
@@ -103,28 +171,13 @@ def test_private_project_reconsideration_keeps_the_execution_privacy_boundary(ap
     material = app.config.materials[0].material_id
     objective = app.work.objects[material]
 
-    def post(key, cue):
-        text = cue.model_dump_json()
-        now = runtime.clock.utc_now_us()
-        evidence = records.memory.capture(EvidenceInput(provenance=Provenance(domain='SYNTHETIC_ONLY',
-            source_namespace='synthetic.private-repair', source_reference=key, source_kind='DIRECT_OBSERVATION'),
-            text=text, observed_time_us=now, privacy_class='PERSONAL'))
-        source = records.memory.add(MemoryCandidate(entity_id='project-user', scope='project-work',
-            memory_type=MemoryType.EPISODIC, epistemic_kind='OBSERVATION', source_evidence_id=evidence,
-            text=text, predicate_key='concern.'+key))
-        event = SubjectInput(domain='SOURCED_LIFE', source_key='local.private-repair.'+key,
-            kind='WAKE', origin='SELF_WAKE', entity_id='project-user', scope='project-work',
-            privacy_class='PERSONAL', source_memory_ids=(source,), observed_at_us=now)
-        runtime.submit(RuntimeEvent(event_type='SELF_EVENT', trigger='SELF_TRIGGER', input=event,
-            causes=(Cause(kind='MEMORY', reference_id=source),), due_at_us=now))
-
-    post('goal', ConcernCue(cue_kind='OPEN_LOOP', topic_key='private-repair', program_id=objective.objective_id,
+    _post_private_project_cue(runtime, 'goal', ConcernCue(cue_kind='OPEN_LOOP', topic_key='private-repair', program_id=objective.objective_id,
                             motivation_source=objective.motivation_source))
     app.work.run_until(lambda: (app.work.goal_for(material) or {}).get('state') == 'BLOCKED')
     before = app.work.goal_for(material)
     original = records.read(json.loads(before['body_json'])['plan_record_id'])
     assert original['privacy_class'] == 'PERSONAL'
-    post('learn', ConcernCue(cue_kind='OPEN_LOOP', topic_key='private-lesson', program_id='learn.python-api',
+    _post_private_project_cue(runtime, 'learn', ConcernCue(cue_kind='OPEN_LOOP', topic_key='private-lesson', program_id='learn.python-api',
                              motivation_source='PRIVATE_INTEREST', possible_behaviors=('LEARN',)))
     app.work.run_until(lambda: app.work.goal_for(material)['version'] > before['version'])
 
@@ -142,3 +195,92 @@ def test_private_project_reconsideration_keeps_the_execution_privacy_boundary(ap
     app.work.run_until(lambda: app.work.goal_for(material)['state'] == 'BLOCKED')
     assert not app.work.artifacts()
     assert not runtime.store.all('cognitive_requests')
+
+
+def _private_analysis_home(home):
+    from nana_core.life.config import update_config
+    from .conftest import initialize
+
+    config = initialize(home, active=0)
+    ordinary, material = config.materials
+    material = material.model_copy(update={'private_analysis': True})
+    update_config(home, config.model_copy(update={'revision': config.revision+1, 'materials': (ordinary, material)}),
+                  expected_revision=config.revision)
+    return ordinary, material
+
+
+def test_private_manifest_permission_needs_a_kernel_grant(tmp_path):
+    from nana_core.presence.authority import VirtualClock
+
+    home = tmp_path/'home'
+    _, material = _private_analysis_home(home)
+    with LifeApplication(home, clock=VirtualClock()) as app:
+        app.work.request(material.material_id)
+        app.work.run_until(lambda: (app.work.goal_for(material.material_id) or {}).get('state') == 'BLOCKED')
+        action, = app.runtime.store.all('actions')
+        assert action['state'] == 'BLOCKED' and action['capability'] == 'world.observe'
+        assert not app.runtime.store.all('grants') and not app.work.artifacts()
+
+
+def test_opted_in_private_analysis_runs_verified_method_without_publication(tmp_path):
+    import json
+    import pytest
+
+    from nana_core.contracts import CoreError
+    from nana_core.continuity.contracts import EvidenceInput, Provenance
+    from nana_core.continuity.subject.growth_life import project
+    from nana_core.continuity.subject.opportunities import ConcernCue
+    from nana_core.presence.authority import VirtualClock
+
+    home = tmp_path/'home'
+    ordinary, material = _private_analysis_home(home)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock, bootstrap_grant=True) as app:
+        runtime = app.runtime
+        identity = runtime.identity_id
+        name = material.material_id
+        port = app.work.port
+        with pytest.raises(CoreError, match='PROJECT_PRIVATE_ANALYSIS_ONLY'):
+            port.preflight('world.publish', f'project://{name}/report', {'data_privacy': 'PERSONAL'})
+        with pytest.raises(CoreError, match='PROJECT_PRIVATE_ANALYSIS_NOT_DECLARED'):
+            port.preflight('world.observe', f'project://{ordinary.material_id}/private-source', {})
+        learning_source = _post_private_project_cue(runtime, 'private-qualification', ConcernCue(cue_kind='OPEN_LOOP',
+            topic_key='private-qualification', program_id='learn.python-api', motivation_source='PRIVATE_INTEREST', possible_behaviors=('LEARN',)))
+        app.work.run_until(lambda: runtime.work.open_learning.strategy('python-api', 'project-work') is not None)
+        assert runtime.work.open_learning.strategy('python-api', 'project-work', max_privacy_class='PROJECT') is None
+        material_source = app.work.request(name)
+        app.work.run_until(lambda: (app.work.goal_for(name) or {}).get('state') == 'COMPLETED')
+        assert not app.work.artifacts()
+        assert name not in {row['material_id'] for row in app.board()['materials']}
+        actions = runtime.store.all('actions')
+        assert [(action['capability'], action['state']) for action in actions] == [('world.observe', 'SUCCEEDED'), ('world.compute', 'SUCCEEDED')]
+        assert actions[-1]['resource'] == f'project://{name}/private-inventory'
+        experience, = runtime.store.all('experiences')[-1:]
+        memory = runtime.work.agency.records.memory
+        result = memory.read(experience['result_memory_id'])
+        check = memory.read(experience['verification_memory_id'])
+        assert result['privacy_class'] == check['privacy_class'] == 'PERSONAL'
+        assert json.loads(result['text'])['method'] == 'PYTHON_AST_API'
+        assert experience['outcome'] == 'SUCCESS'
+        assessment = app.work.assess_later_use()['later_use_assessment_id']
+        visible = project(runtime.store, assessment, scope='project-work', privacy_classes=('PERSONAL',))
+        assert visible and result['memory_id'] in visible.source_memory_ids
+        assert project(runtime.store, assessment, scope='project-work', privacy_classes=('PROJECT',)) is None
+        assert app.work.assess_later_use() is None
+        bad_payload = EvidenceInput(provenance=Provenance(domain='DEVELOPMENT_PROJECT', source_namespace='recorded.project.private-analysis',
+            source_reference=actions[-1]['action_id'], source_kind='SYSTEM_VERIFICATION'), text='REPLACED',
+            privacy_class='PERSONAL', observed_time_us=result['observed_time_us'])
+        with pytest.raises(CoreError, match='PROJECT_DEVELOPMENT_INGRESS_ONLY'):
+            MemoryService(runtime.store, runtime.authority).capture(bad_payload)
+        result_id = result['memory_id']
+        assert not runtime.store.all('cognitive_requests')
+    with LifeApplication(home, clock=clock) as app:
+        assert app.runtime.identity_id == identity
+        assert len(app.runtime.store.all('actions')) == 2
+        assert MemoryService(app.runtime.store).read(result_id)['privacy_class'] == 'PERSONAL'
+        app.forget(learning_source)
+        with pytest.raises(CoreError, match='MEMORY_UNAVAILABLE'):
+            MemoryService(app.runtime.store).read(result_id)
+        assert project(app.runtime.store, assessment, scope='project-work', privacy_classes=('PERSONAL',)) is None
+        original = MemoryService(app.runtime.store).read(material_source)
+        assert original['privacy_class'] == 'PROJECT' and set(json.loads(original['text'])) == {'origin'}

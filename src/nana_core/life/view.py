@@ -12,6 +12,8 @@ from ..continuity.project_work.port import read_material
 def life_board(app):
     r=app.runtime;records=RecordService(r.store);materials=[];learned=[];facts=[]
     for m in app.config.materials:
+        if m.private_analysis:
+            continue
         goal=app.work.goal_for(m.material_id)
         root=r.store.db.execute("SELECT m.memory_id,m.lifecycle FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id WHERE e.source_namespace='recorded.project.material' AND e.source_reference=? ORDER BY m.rowid DESC LIMIT 1",('input:'+m.material_id,)).fetchone()
         supported=True

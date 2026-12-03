@@ -34,6 +34,7 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
     from ..autonomy.private_intent import feedback_continuation
     store,records=loop.store,RecordService(loop.store)
     result=[];growth_results=[]
+    combined_growth=set()
     privacy_slots=','.join('?' for _ in loop.privacy_classes) or 'NULL'
     has_schedules='runtime_schedules' in getattr(store,'keys',{})
 
@@ -45,12 +46,17 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
     for scope in loop.scopes:
         from .growth_life import opportunities,availability
         recipient,recipient_refs=availability(store,entity_id,scope=scope,privacy_classes=loop.privacy_classes)
+        growth_by_revision={}
         for change in opportunities(store,scope=scope,privacy_classes=loop.privacy_classes):
             mids=tuple(dict.fromkeys((*change.source_memory_ids,*recipient_refs)))
             if len(mids)>32:continue
-            growth_results.append(AttentionOpportunity(key='growth-'+digest([change.lesson_id,change.state_token,recipient,recipient_refs]),source_kind='EXPERIENCE',source_id=change.experience_id,
+            growth=AttentionOpportunity(key='growth-'+digest([change.lesson_id,change.state_token,recipient,recipient_refs]),source_kind='EXPERIENCE',source_id=change.experience_id,
                 scope=scope,entity_id=entity_id,due_at_us=max(now_us,quiet_since_us+quiet_window_us),memory_ids=mids,event_type='SELF_EVENT',wake_trigger='SELF_TRIGGER',
-                task_class='interaction.shared_discovery',growth_assessment_id=change.assessment_id))
+                task_class='interaction.shared_discovery',growth_assessment_id=change.assessment_id)
+            growth_results.append(growth)
+            if growth.due_at_us<=now_us and schedule_pending(growth.key):
+                for revision in change.basis_private_record_ids:
+                    growth_by_revision.setdefault(revision,growth)
         ids=[r['memory_id'] for r in store.db.execute("SELECT memory_id FROM memories WHERE entity_id IN (?,?) AND scope=? AND predicate_key LIKE 'concern.%' AND lifecycle='ACTIVE' AND assessment IN ('CURRENT','UNASSESSED') ORDER BY created_at_us DESC LIMIT 64",
             (entity_id,store.identity['identity_id'],scope))]
         for mid,cue in cues_from(store,ids,scope=scope,privacy_classes=loop.privacy_classes):
@@ -70,6 +76,12 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
             for rid,item in candidates(store,scope,loop.privacy_classes,owner_identity_id=store.identity['identity_id'],for_decision=True,for_continuation=True,continuation_entity_id=entity_id):
                 due_at=max(item.updated_at_us+quiet_window_us,quiet_since_us+quiet_window_us)
                 if now_us<due_at:continue
+                if growth := growth_by_revision.get(rid):
+                    # One due review with the verified outcome and current thought
+                    # already represented. Keep unrelated private wakes eligible.
+                    result.append(growth)
+                    combined_growth.add(growth.key)
+                    continue
                 formed=store.one('subject_intentions',item.intent_id)
                 result.append(AttentionOpportunity(key='private-thought.'+rid,source_kind='INTENTION',source_id=item.intent_id,
                     source_revision=formed['revision'],scope=scope,entity_id=entity_id,due_at_us=now_us,
@@ -248,7 +260,7 @@ def collect_opportunities(loop,*,entity_id,now_us,quiet_since_us,quiet_window_us
                 memory_ids=records.support(row['record_id']),event_type='REFLECTION_EVENT',wake_trigger='REFLECTION_TRIGGER',
                 task_class=row['task_class'],reflection_experience_id=row['experience_id'],priority=2))
             offered += 1
-    available=(*result,*growth_results)
+    available=(*result,*(item for item in growth_results if item.key not in combined_growth))
     if has_schedules:
         available=[item for item in available if schedule_pending(item.key)]
     return tuple(available[:64])

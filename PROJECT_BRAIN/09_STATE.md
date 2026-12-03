@@ -7,43 +7,49 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 439,
-  "as_of_us": 1796261423407922,
+  "revision": 443,
+  "as_of_us": 1796281326368399,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原 G 有对象型回执和列表型辅助核验来源共存时，原 D 可继续处理成长机会并遵守撤回，17成长及5受控动作通过。",
+    "B 固定50fb334b的Web已编译，通过58d422f与7131161e两份独立安装Core的四视口实际TLS切换、回执恢复与回退。",
+    "吸收B b1919ca8的已登记版本只读投影。宿主管理员可获取ID及源码SHA，限额角色不可见。实际HTTP两项通过，原确认/切换/回退/同主体保持。",
+    "固定7131161e，获明确授权的私密本地分析及真实结果独立归回原课程，旧夹具恢复11项。固定独立安装与4包内场景。",
+    "固定12498b45，32个历史改名副本不再挤掉原C真正独立成长证据，21相关。",
     "固定325450c0，考核重复改名在原G资格前拦截；暂停方法复验区分训练副本、同一新资料副本及两个真正独立新输入。24入口、26最终。",
     "固定f7a87a8c，原G检查原项目课程封存资料，改名副本仍完成工作但不获独立迁移成功。同一主体真正未见文件只记一次，27项定向。",
-    "固定633db7bc，新合格PERSONAL课程经原内部唤醒导致同一私密项目原C复查和重新选择。原执行端口不降级，29相关。",
-    "固定b7ad8782，离线安装恢复未完成的pip引导，保持实际解释器验证。双构建313文件一致、独立安装和预检通过，26源码及6安装消费者。",
-    "固定3dd3edef，原Hands按实际计划课程及核验效果归因，阻止把实际失败记为迁移成功。22相关，最终2路径复验。",
-    "固定ef7e5a97，原项目实际质量失败与独立方法重算分开；暂停出错编译技能，保留验证方法，重启同主体完成新资料，撤回有效。50相关及2复验。",
-    "固定a98d9bf9，其他群的七条事件后原群精确引用仍进入理解与表达；按场合与原预算选择，折损仅按本场合，98相关及最终8复验。",
-    "固定271c4970，可信纯文本群确认语走原C观察、模型0，后续引用恢复原上下文。原C安静不生成话语，BFF保持边界确认和可核验回执。99项定向。"
+    "固定633db7bc，新合格PERSONAL课程经原内部唤醒导致同一私密项目原C复查和重新选择。原执行端口不降级，29相关。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
     "原G WORDLIKE/TEXT仍独立16/32；已证明确日期可在原32容量内找回旧笔记，整库范围保持原界。两码点1k/10k/100k有限literal与旧20万证据保留。更广语义学习、实际日期分布性能、Core-Iris活绑定与长期迁移仍待。",
     "紧凑冷布局三种64条合成负载，计入新档案净省440/820/2584KiB。固定旧写者回填回退、物理撤回与V1恢复已演练。长期净量、真实宿主与异机灾备待验。",
     "完整模型特定请求Token/费用/超时及更多协议/产品待；失败响应数字计量已有，真实Provider用量/费用仍待。原生目录受控、c79297c编译验签，真实手机及最终签发待。",
-    "原C失败复盘与G选学分离，PERSONAL课程可改变同一私密计划并保留端口隐私。11项旧夹具仍需改为获授权PERSONAL执行与独立后续评审。长期私念与情感因果继续。",
+    "已证原G私人课程通过获授权的PERSONAL只读密封本地文件完成未见输入、同主体重启并可撤回。原C重新考虑私人问题。真实私人材料、更多用途的限域执行、情感因果和跨日仍待。",
     "2026-11-22续办实核当前源码、/tmp联合候选和近期日志仍在。2026-11-17曾重建并失去旧安装，本批不沿用旧20万统计作为新性能或生产验收。",
-    "CURRENT仍266272a/409。b7ad8782固定Core已离线安装并核验原G、Hands与HTTP回执。B联合分支cd0e7a59包含A c2679dcc，暂没有该SHA的推送或PR CI记录。完整联合、真机签名和生产待。",
+    "CURRENT仍266272a/409。B Web 50fb334b及Core 58d422f/7131161e受控两槽四视口联合通过，B 真机签名、真实模型、平台和生产待；软件精修归B。",
     "原S10独立评估与迁移反例按来源撤回。核实项目技能退化可暂停，内置方法同主体重启继续。Hands真实测试文件的失败和重算分开。其他适配器归因、S8更广迁移、S10深改及长期资格待验。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/growth-verification-support-shape-20261203/README.md",
+    "docs/nana_next_experience/evidence/b-web-two-installed-core-20261203/README.md",
+    "docs/nana_next_experience/evidence/b-registered-release-projection-20261203/README.md",
+    "docs/nana_next_experience/evidence/authorized-private-analysis-20261203/README.md",
     "docs/nana_next_experience/evidence/distinct-project-qualification-20261203/README.md",
     "docs/nana_next_experience/evidence/distinct-project-transfer-20261203/README.md",
     "docs/nana_next_experience/evidence/private-project-review-route-20261203/README.md",
-    "docs/nana_next_experience/evidence/portable-install-retry-20261203/README.md",
-    "docs/nana_next_experience/evidence/owned-effect-learning-attribution-20261202/README.md",
-    "docs/nana_next_experience/evidence/verified-execution-divergence-20261202/README.md",
-    "docs/nana_next_experience/evidence/scoped-hot-dialogue-quotes-20261202/README.md",
-    "docs/nana_next_experience/evidence/local-group-routing-c-silence-20261202/README.md"
+    "docs/nana_next_experience/evidence/portable-install-retry-20261203/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision443 验证证据指纹锚：`07404fae573ed1b84277c8bd53981bc9c7cc2e763e788f77c797766b7ad413ce`。
+
+A revision442 验证证据指纹锚：`1981a0608be5e612bb97aaaf9737c4ff9f3efbe3020c1e3af2af2903cb3fedba`。
+
+A revision440 验证证据指纹锚：`c8bf518320cacd53deefd97535322c6fe929179df6eb6ce8e0d6782f0790f4f4`。
 
 A revision439 验证证据指纹锚：`5b7d35cbe36b7fd52620cff602a6ffc2bd2ab93f07c07e8dd692edea6622a7c0`。
 

@@ -11,7 +11,7 @@ import re
 from pathlib import Path, PurePosixPath
 from ...contracts import CoreError, DTO, Receipt, Verification
 from ...storage import canonical, digest
-from pydantic import Field
+from pydantic import Field, model_serializer
 from typing import Literal
 from .analysis import inventory
 
@@ -22,6 +22,14 @@ class ProjectMaterial(DTO):
     sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
     privacy_class: str = 'PROJECT'
     task_type: Literal['PYTHON_API','MARKDOWN_OUTLINE'] = 'PYTHON_API'
+    private_analysis: bool = False
+
+    @model_serializer(mode='wrap')
+    def compatible_manifest(self, handler):
+        data = handler(self)
+        if not self.private_analysis:
+            data.pop('private_analysis', None)
+        return data
 
 
 def read_material_bytes(root, relative_path, *, task_type="PYTHON_API"):
@@ -68,6 +76,9 @@ class ProjectMaterialPort:
         if self.output.stat().st_mode & 0o077:raise CoreError('PROJECT_PRIVATE_OUTPUT_REQUIRED')
         self.materials = {m.material_id: m.model_copy() for m in materials}
         if not 1 <= len(materials) <= 16 or len(self.materials) != len(materials):raise CoreError('PROJECT_MANIFEST_BOUND')
+        private_digests = {m.sha256 for m in materials if m.private_analysis}
+        if any(not m.private_analysis and m.sha256 in private_digests for m in materials):
+            raise CoreError('PROJECT_PRIVATE_ANALYSIS_VISIBILITY_OVERLAP')
         self.permitted_privacy = ('PROJECT',)
         for m in self.materials.values():read_material(self.root, m)
 
@@ -89,8 +100,16 @@ class ProjectMaterialPort:
     def _valid(self, inv):
         from ..open_agency.world import LocalWorldRegistry
         args = LocalWorldRegistry().validate(inv.capability, inv.resource, inv.args)
-        match = re.fullmatch(r'project://([a-z][a-z0-9_-]{0,47})/(source|inventory|report)', inv.resource)
+        match = re.fullmatch(r'project://([a-z][a-z0-9_-]{0,47})/(source|inventory|report|private-source|private-inventory)', inv.resource)
         if not match or match[1] not in self.materials:raise CoreError('PROJECT_RESOURCE_DENIED')
+        if self.materials[match[1]].private_analysis:
+            if match[2] == 'private-source' and inv.capability == 'world.observe':
+                return match[1], args
+            if match[2] == 'private-inventory' and inv.capability == 'world.compute' and args.get('data_privacy') == 'PERSONAL':
+                return match[1], args
+            raise CoreError('PROJECT_PRIVATE_ANALYSIS_ONLY')
+        if match[2].startswith('private-'):
+            raise CoreError('PROJECT_PRIVATE_ANALYSIS_NOT_DECLARED')
         operation = {'source': 'world.observe', 'inventory': 'world.compute', 'report': 'world.publish'}[match[2]]
         if inv.capability != operation and not (match[2]=='inventory' and inv.capability=='world.skill'):raise CoreError('PROJECT_OPERATION_DENIED')
         if 'PROJECT' not in self.permitted_privacy:raise CoreError('PROJECT_PRIVACY_DENIED')
@@ -106,8 +125,9 @@ class ProjectMaterialPort:
         key, args = self._valid(inv)
         material = self.materials[key]
         source = read_material(self.root, material)
+        privacy = 'PERSONAL' if material.private_analysis else 'PROJECT'
         if inv.capability == 'world.observe':
-            return {'data': source, 'data_privacy': 'PROJECT', 'origin': 'DEVELOPMENT_PROJECT', 'source_digest': material.sha256}
+            return {'data': source, 'data_privacy': privacy, 'origin': 'DEVELOPMENT_PROJECT', 'source_digest': material.sha256}
         if inv.capability in {'world.compute','world.skill'}:
             if args['data'] != source:raise CoreError('PROJECT_INPUT_SOURCE_MISMATCH')
             if inv.capability=='world.skill':
@@ -118,7 +138,7 @@ class ProjectMaterialPort:
                 if material.task_type!='MARKDOWN_OUTLINE' or not method:raise CoreError('PROJECT_SKILL_NOT_BOUND')
                 data=controller.invoke(args['skill_record_id'],source)
             else:method=args['method'];data=analyze_material(material.task_type,method,source)
-            return {'data': data, 'data_privacy': 'PROJECT', 'method': method, **({'skill_record_id':args['skill_record_id']} if inv.capability=='world.skill' else {}), 'origin': 'LOCAL_SOURCE_ANALYSIS', 'source_digest': material.sha256}
+            return {'data': data, 'data_privacy': privacy, 'method': method, **({'skill_record_id':args['skill_record_id']} if inv.capability=='world.skill' else {}), 'origin': 'LOCAL_SOURCE_ANALYSIS', 'source_digest': material.sha256}
         # Publish only a bounded symbol inventory for this exact source. The report
         # cannot contain arbitrary copied source prose or turn into a file writer.
         if args['data'] != expected_material(material.task_type,source):raise CoreError('PROJECT_REPORT_UNVERIFIED')

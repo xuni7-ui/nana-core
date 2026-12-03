@@ -1,0 +1,59 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___ test_opted_in_private_analysis_runs_verified_method_without_publication ____
+
+tmp_path = PosixPath('/tmp/nap.fqbdpT/test_opted_in_private_analysis0')
+
+    def test_opted_in_private_analysis_runs_verified_method_without_publication(tmp_path):
+        import json
+        import pytest
+
+        from nana_core.contracts import CoreError
+        from nana_core.continuity.contracts import EvidenceInput, Provenance
+        from nana_core.continuity.subject.opportunities import ConcernCue
+        from nana_core.life.config import update_config
+        from nana_core.presence.authority import VirtualClock
+        from .conftest import initialize
+
+        home = tmp_path/'home'
+        config = initialize(home, active=0)
+        ordinary, material = config.materials
+        material = material.model_copy(update={'private_analysis': True})
+        update_config(home, config.model_copy(update={'revision': config.revision+1, 'materials': (ordinary, material)}),
+                      expected_revision=config.revision)
+        clock = VirtualClock()
+        with LifeApplication(home, clock=clock, bootstrap_grant=True) as app:
+            runtime = app.runtime
+            identity = runtime.identity_id
+            name = material.material_id
+            port = app.work.port
+            with pytest.raises(CoreError, match='PROJECT_PRIVATE_ANALYSIS_ONLY'):
+                port.preflight('world.publish', f'project://{name}/report', {'data_privacy': 'PERSONAL'})
+            with pytest.raises(CoreError, match='PROJECT_PRIVATE_ANALYSIS_NOT_DECLARED'):
+                port.preflight('world.observe', f'project://{ordinary.material_id}/private-source', {})
+            learning_source = _post_private_project_cue(runtime, 'private-qualification', ConcernCue(cue_kind='OPEN_LOOP',
+                topic_key='private-qualification', program_id='learn.python-api', motivation_source='PRIVATE_INTEREST', possible_behaviors=('LEARN',)))
+            app.work.run_until(lambda: runtime.work.open_learning.strategy('python-api', 'project-work') is not None)
+            assert runtime.work.open_learning.strategy('python-api', 'project-work', max_privacy_class='PROJECT') is None
+            material_source = app.work.request(name)
+>           app.work.run_until(lambda: (app.work.goal_for(name) or {}).get('state') == 'COMPLETED')
+
+tests/independent_life/test_runtime.py:210:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <nana_core.continuity.project_work.service.ProjectWork object at 0x7fadd4c755b0>
+predicate = <function test_opted_in_private_analysis_runs_verified_method_without_publication.<locals>.<lambda> at 0x7fadd496ccc0>
+max_steps = 96
+
+    def run_until(self, predicate, *, max_steps=96):
+        start=time.monotonic();r=self.runtime
+        for _ in range(max_steps):
+            if predicate():return time.monotonic()-start
+            r.clock.source.advance(SECOND);r.step()
+>       raise CoreError('PROJECT_BOUNDED_RUN_INCOMPLETE')
+E       nana_core.contracts.CoreError: PROJECT_BOUNDED_RUN_INCOMPLETE
+
+src/nana_core/continuity/project_work/service.py:231: CoreError
+=========================== short test summary info ============================
+FAILED tests/independent_life/test_runtime.py::test_opted_in_private_analysis_runs_verified_method_without_publication
+1 failed in 0.67s

@@ -12,7 +12,7 @@ from ...actions import OperatorAuthority
 from ...contracts import CoreError, GrantSpec
 from ...storage import canonical, digest
 from .. import ContinuityStore, IdentityService
-from ..memory import MemoryService
+from ..memory import MemoryService, PRIVATE_PROJECT_ACTION
 from ..contracts import EvidenceInput, Provenance, MemoryCandidate, MemoryType
 from ..records import RecordService
 from ..subject import SubjectInput
@@ -58,24 +58,33 @@ def capture(runtime, key, data, *, kind='DIRECT_OBSERVATION', parents=(), predic
         epistemic_kind='BELIEF' if kind=='MODEL_DERIVATION' else 'STATEMENT' if kind=='USER_STATEMENT' else 'OBSERVATION',source_evidence_id=eid,text=text,derived_from=parents,predicate_key=predicate,correction_of=correction_of))
 
 
-def post(runtime, key, mids, *, task_class="python-api",**kwargs):
-    old=runtime.store.db.execute("SELECT queue_id FROM runtime_queue WHERE source_key=?",('development.project.'+key,)).fetchone()
+def post(runtime, key, mids, *, task_class="python-api", private=False, **kwargs):
+    source_key = ('local.project.' if private else 'development.project.') + key
+    old=runtime.store.db.execute("SELECT queue_id FROM runtime_queue WHERE source_key=?",(source_key,)).fetchone()
     if old:return old[0]
-    inp=SubjectInput(domain='DEVELOPMENT_MATERIAL',source_key='development.project.'+key,kind='WAKE',origin='SELF_WAKE',entity_id='project-user',scope='project-work',
-        observed_at_us=runtime.clock.utc_now_us(),source_memory_ids=mids,privacy_class='PROJECT',task_class=task_class,**kwargs)
+    inp=SubjectInput(domain='SOURCED_LIFE' if private else 'DEVELOPMENT_MATERIAL',source_key=source_key,kind='WAKE',origin='SELF_WAKE',entity_id='project-user',scope='project-work',
+        observed_at_us=runtime.clock.utc_now_us(),source_memory_ids=mids,privacy_class='PERSONAL' if private else 'PROJECT',task_class=task_class,**kwargs)
     return runtime.submit(RuntimeEvent(event_type='SELF_EVENT',trigger='SELF_TRIGGER',input=inp,
         causes=(Cause(kind='MEMORY',reference_id=mids[0]),),due_at_us=runtime.clock.utc_now_us()))
 
 
 def source_objective(material, expected, *, suffix='request',motivation_source='PROJECT_COMPLETION'):
-    key=material.material_id; program='project.'+key+'-'+suffix
+    key=material.material_id; program='project.'+key+('-private-' if material.private_analysis else '-')+suffix
     domain='python-api' if material.task_type=='PYTHON_API' else 'markdown-outline'
     baseline='PYTHON_TOP_DEFS' if material.task_type=='PYTHON_API' else 'MD_OUTLINE_1'
-    return Objective(objective_id=program,scope='project-work',motivation_source=motivation_source,task_domain=domain,desired=('report',),operators=(
-        Operator(operator_id='inspect',capability='world.observe',resource='project://'+key+'/source',produces=('seen',),args={}),
-        Operator(operator_id='inventory',capability='world.compute',resource='project://'+key+'/inventory',requires=('seen',),produces=('indexed',),
-            args={'method':baseline,'input_from':'inspect','data_privacy':'PROJECT'},strategy_selectable=True,expected_digest=digest(expected)),
-        Operator(operator_id='publish',capability='world.publish',resource='project://'+key+'/report',requires=('indexed',),produces=('report',),args={'input_from':'inventory','data_privacy':'PROJECT'},expected_digest=digest(expected))))
+    prefix = 'project://'+key+'/'
+    private = material.private_analysis
+    segment = 'private-' if private else ''
+    operators = (
+        Operator(operator_id='inspect',capability='world.observe',resource=prefix+segment+'source',produces=('seen',),args={}),
+        Operator(operator_id='inventory',capability='world.compute',resource=prefix+segment+'inventory',requires=('seen',),produces=('indexed',),
+            args={'method':baseline,'input_from':'inspect','data_privacy':'PERSONAL' if private else 'PROJECT'},strategy_selectable=True,expected_digest=digest(expected)),
+    )
+    if not private:
+        operators += (Operator(operator_id='publish',capability='world.publish',resource=prefix+'report',requires=('indexed',),
+            produces=('report',),args={'input_from':'inventory','data_privacy':'PROJECT'},expected_digest=digest(expected)),)
+    return Objective(objective_id=program,scope='project-work',motivation_source=motivation_source,task_domain=domain,
+                     desired=('indexed',) if private else ('report',),operators=operators)
 
 
 class ProjectWork:
@@ -91,7 +100,12 @@ class ProjectWork:
         self.training_sources=()
         if spec:
             specs=(spec,) if isinstance(spec,LearningSpec) else tuple(spec)
-            self.training_sources=tuple(dict.fromkeys(capture(runtime,'dataset:'+digest(c.data),{'origin':'DEVELOPMENT_PROJECT','source':c.data}) for s in specs for group in (s.practice,s.evaluation,s.transfer) for c in group))
+            cases = tuple(case for s in specs for group in (s.practice,s.evaluation,s.transfer) for case in group)
+            private_digests = {m.sha256 for m in materials if m.private_analysis}
+            if private_digests and any(isinstance(case.data,dict) and isinstance(case.data.get('sha256'),str)
+                    and case.data['sha256'] in private_digests for case in cases):
+                raise CoreError('PROJECT_PRIVATE_ANALYSIS_TRAINING_OVERLAP')
+            self.training_sources=tuple(dict.fromkeys(capture(runtime,'dataset:'+digest(c.data),{'origin':'DEVELOPMENT_PROJECT','source':c.data}) for c in cases))
             from .documents import PracticeRecipeProposer
             runtime.work.configure_open_learning(specs,source_memory_ids=self.training_sources,proposer=PracticeRecipeProposer())
         if grant:
@@ -114,8 +128,9 @@ class ProjectWork:
             if not goal or goal['state'] not in {'COMPLETED','FAILED'}:continue
             work=r.store.one('jobs',json.loads(goal['body_json'])['work_id'])
             head=r.store.one('continuity_records',work['record_id']) if work else None
+            privacy = 'PERSONAL' if material.private_analysis else 'PROJECT'
             if (not head or head['lifecycle']!='ACTIVE' or head['scope']!='project-work'
-                    or head['privacy_class']!='PROJECT' or not records.current_support(head['record_id'])):continue
+                    or head['privacy_class']!=privacy or not records.current_support(head['record_id'])):continue
             plan=records.read(head['record_id'])['payload']
             # Credit only the lesson cited by the actual verified plan. A
             # newer lesson can implement the same method under another source.
@@ -128,7 +143,8 @@ class ProjectWork:
                     if rule.get('kind')=='METHOD_SELECTION':lessons.append((lesson,rule))
             if len(lessons)!=1:continue
             lesson,rule=lessons[0];method=rule['method']
-            actions=r.store.db.execute("SELECT * FROM actions WHERE resource=? AND capability IN ('world.compute','world.skill') AND state='SUCCEEDED' ORDER BY rowid LIMIT 16",('project://'+material.material_id+'/inventory',)).fetchall()
+            resource = 'project://'+material.material_id+('/private-inventory' if material.private_analysis else '/inventory')
+            actions=r.store.db.execute("SELECT * FROM actions WHERE resource=? AND capability IN ('world.compute','world.skill') AND state='SUCCEEDED' ORDER BY rowid LIMIT 16",(resource,)).fetchall()
             results=[]
             for action in actions:
                 try:results.append((action,json.loads(agency.realization.kernel.payload(action,'result_json'))))
@@ -145,7 +161,8 @@ class ProjectWork:
             if not verified:continue
             source=read_material(self.port.root,material)
             case=LearningCase(case_id='later-material',context='later-project-navigation',data=source,expected=expected_material(material.task_type,source))
-            mid=r.store.db.execute("SELECT memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=? AND m.memory_id=? AND m.lifecycle='ACTIVE' LIMIT 1",(action['action_id'],verified['memory_id'])).fetchone()
+            namespace = PRIVATE_PROJECT_ACTION if material.private_analysis else 'recorded.project.local-action'
+            mid=r.store.db.execute("SELECT memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id WHERE e.source_namespace=? AND e.source_reference=? AND m.memory_id=? AND m.privacy_class=? AND m.lifecycle='ACTIVE' LIMIT 1",(namespace,action['action_id'],verified['memory_id'],privacy)).fetchone()
             if not mid:continue
             review=EpisodeLearning(r.store,r.authority,scopes=('project-work',),privacy_classes=r.config.privacy_classes)
             actual_digest=digest(actual['data']);expected_digest=digest(case.expected)
@@ -170,8 +187,12 @@ class ProjectWork:
             if actual_digest==expected_digest and not self._unseen_material(rule['trial_record_id'],source):
                 continue
             episode={'episode_key':key,'lesson_id':lesson['lesson_id'],'case':case.model_dump(mode='json'),'action_id':action['action_id'],'actual_result_digest':actual_digest}
-            reuse=capture(r,key,{'strategy_episode':episode},kind='SYSTEM_VERIFICATION',parents=(mid[0],))
-            assessment=review.assess(lesson['lesson_id'],reuse,authority=r.authority)
+            if material.private_analysis:
+                reuse = mid[0]
+                assessment = review.assess_private_project(lesson['lesson_id'], reuse, episode, authority=r.authority)
+            else:
+                reuse=capture(r,key,{'strategy_episode':episode},kind='SYSTEM_VERIFICATION',parents=(mid[0],))
+                assessment=review.assess(lesson['lesson_id'],reuse,authority=r.authority)
             r.refresh_attention()
             return {'later_use_assessment_id':assessment,'source_memory_id':reuse}
         return None
@@ -196,10 +217,26 @@ class ProjectWork:
     def request(self, material_id):
         r=self.runtime;obj=self.objects[material_id]
         material=self.port.materials[material_id];source=read_material(self.port.root,material)
-        root=capture(r,'input:'+material_id,{'origin':'DEVELOPMENT_PROJECT','source':source})
+        root_data = {'origin':'DEVELOPMENT_PROJECT'}
+        if not material.private_analysis:
+            root_data['source'] = source
+        root_key = ('private-input:' if material.private_analysis else 'input:') + material_id
+        root=capture(r,root_key,root_data)
         cue=ConcernCue(cue_kind='OPEN_LOOP',topic_key=obj.objective_id,motivation_source=obj.motivation_source,program_id=obj.objective_id)
-        mid=capture(r,'request:'+obj.objective_id,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',parents=(root,),predicate='concern.'+obj.objective_id)
-        post(r,'request.'+obj.objective_id,(mid,),task_class=obj.task_domain)
+        if material.private_analysis:
+            memory = self.runtime.work.agency.records.memory
+            source_key = 'private-project.' + obj.objective_id
+            prior = r.store.db.execute("SELECT observed_time_us FROM continuity_evidence "
+                "WHERE source_namespace='recorded.subject.concern' AND source_reference=?", (source_key,)).fetchone()
+            text = cue.model_dump_json()
+            evidence = memory.capture(EvidenceInput(provenance=Provenance(domain='SELF_COGNITION',
+                source_namespace='recorded.subject.concern', source_reference=source_key, source_kind='MODEL_DERIVATION'),
+                text=text, privacy_class='PERSONAL', observed_time_us=prior[0] if prior else r.clock.utc_now_us()))
+            mid = memory.add(MemoryCandidate(entity_id=r.config.entity_id, scope='project-work', memory_type=MemoryType.PROSPECTIVE,
+                epistemic_kind='INFERENCE', source_evidence_id=evidence, text=text, derived_from=(root,), predicate_key='concern.'+obj.objective_id))
+        else:
+            mid=capture(r,'request:'+obj.objective_id,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',parents=(root,),predicate='concern.'+obj.objective_id)
+        post(r,'request.'+obj.objective_id,(mid,),task_class=obj.task_domain,private=material.private_analysis)
         return root
 
     def run_until(self, predicate, *, max_steps=96):
@@ -213,11 +250,15 @@ class ProjectWork:
         """Offer a real recorded failure, NOT a command to learn or a fabricated wish."""
         exp=self.runtime.store.one('experiences',experience_id)
         if not exp or exp['outcome']!='FAILURE' or exp['task_class']!='python-api':raise CoreError('PROJECT_CHECKED_FAILURE_REQUIRED')
-        return post(self.runtime,'review.'+experience_id,(exp['result_memory_id'],exp['verification_memory_id'],*self.training_sources),reflection_experience_id=experience_id)
+        result = self.runtime.work.agency.records.memory.read(exp['result_memory_id'])
+        return post(self.runtime,'review.'+experience_id,(exp['result_memory_id'],exp['verification_memory_id'],*self.training_sources),
+                    reflection_experience_id=experience_id, private=result['privacy_class']=='PERSONAL')
 
     def lookup(self, material_id, qualified_name):
         """Read-only view from a still-supported independently verified inventory."""
         r=self.runtime;material=self.port.materials[material_id]
+        if material.private_analysis:
+            raise CoreError('PROJECT_PRIVATE_ANALYSIS_ONLY')
         source=read_material(self.port.root,material)
         rows=r.store.db.execute("SELECT * FROM actions WHERE resource=? AND capability='world.compute' AND state='SUCCEEDED' ORDER BY rowid DESC LIMIT 16",('project://'+material_id+'/inventory',)).fetchall()
         for action in rows:
