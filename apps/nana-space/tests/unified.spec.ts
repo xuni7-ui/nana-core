@@ -15,6 +15,72 @@ async function messageReceipt(page: Page, request: Request, state: "REJECTED" | 
   return receipt;
 }
 
+test("Original host switches and rolls back one subject through exact release receipts", async ({page}, info) => {
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  test.skip(!target.release_switch_qualification, "Requires the explicit DEV alternate release fixture");
+  await page.goto("/index.html?source=live#memories");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接", exact:true}).click();
+  await expect(page.getByRole("button", {name:"查找更早记忆", exact:true})).toBeVisible();
+  const note = `SYNTHETIC release preservation ${info.project.name}`;
+  await page.getByRole("button", {name:"写一条备注", exact:true}).click();
+  await page.getByLabel("记忆草稿内容").fill(note);
+  await page.getByLabel("同意将这条用户备注保存到云端记忆").check();
+  await page.getByRole("button", {name:"保存备注", exact:true}).click();
+  await expect(page.getByText(note, {exact:true})).toBeVisible();
+  await page.goto("/index.html?source=live#runtime");
+  const releases = page.getByRole("region", {name:"宿主版本管理", exact:true});
+  const active = releases.locator("code");
+  const selection = releases.getByRole("combobox", {name:"目标版本", exact:true});
+  await expect(active).toHaveText("owned-dev");
+  const baseline = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
+  const mutations: Array<[string, string, string]> = [];
+  page.on("request", observed => {
+    const part = new URL(observed.url()).pathname.split("/").at(-1);
+    if (observed.method() !== "POST" || (part !== "confirmations" && part !== "operations")) return;
+    const body = observed.postDataJSON();
+    mutations.push([part, body.operation, body.release_id]);
+  });
+  let upgradeId = "";
+  await page.route("**/api/nana-space/v2/host/operations", async route => {
+    upgradeId = route.request().postDataJSON().idempotency_key;
+    const response = await route.fetch();
+    expect((await response.json()).data).toMatchObject({receipt_id:upgradeId, operation:"UPGRADE", state:"VERIFIED",
+      result:{release_id:"alternate-dev", subject_id:target.subject_id}});
+    await route.abort("failed");
+  }, {times:1});
+  await selection.selectOption("alternate-dev");
+  page.once("dialog", async dialog => { expect(dialog.message()).toContain("alternate-dev"); await dialog.accept(); });
+  await releases.getByRole("button", {name:"切换到目标版本", exact:true}).click();
+  await expect(page.getByText("宿主操作的结果待确认，请核验原请求编号。", {exact:true})).toBeVisible();
+  await page.reload();
+  await expect(active).toHaveText("alternate-dev");
+  const pending = page.getByRole("region", {name:"待核验宿主操作", exact:true});
+  await expect(pending).toContainText(upgradeId);
+  await pending.getByRole("button", {name:"核验宿主回执", exact:true}).click();
+  await expect(pending).toHaveCount(0);
+  await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
+
+  await selection.selectOption("owned-dev");
+  page.once("dialog", async dialog => { expect(dialog.message()).toContain("owned-dev"); await dialog.accept(); });
+  const rollback = page.waitForResponse(response => response.url().endsWith("/host/operations") && response.request().method() === "POST");
+  await releases.getByRole("button", {name:"回退到目标版本", exact:true}).click();
+  expect((await (await rollback).json()).data).toMatchObject({operation:"ROLLBACK", state:"VERIFIED",
+    result:{release_id:"owned-dev", subject_id:target.subject_id, lineage_binding:target.lineage_binding}});
+  await expect(active).toHaveText("owned-dev");
+  const current = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
+  expect(current.subject_id).toBe(baseline.subject_id);
+  expect(current.lineage_binding).toBe(baseline.lineage_binding);
+  expect(current.owner_epoch).toBeGreaterThan(baseline.owner_epoch);
+  await page.goto("/index.html?source=live#memories");
+  await expect(page.getByText(note, {exact:true})).toBeVisible();
+  expect(mutations).toEqual([
+    ["confirmations", "UPGRADE", "alternate-dev"], ["operations", "UPGRADE", "alternate-dev"],
+    ["confirmations", "ROLLBACK", "owned-dev"], ["operations", "ROLLBACK", "owned-dev"],
+  ]);
+});
+
 test("V4 real connection rejects undispatched model calls and respects a topic boundary", async ({ page }, info) => {
   const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
   await page.goto("/index.html?source=live#chat");

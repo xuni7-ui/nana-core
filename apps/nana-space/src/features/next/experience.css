@@ -47,6 +47,8 @@
 .next-chat-tools { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; }
 .next-provisional { white-space:pre-wrap; overflow-wrap:anywhere; display:block; font:inherit; }
 .next-provisional::after { content:"▍"; color:var(--v3-accent,#9c83ce); margin-inline-start:.15rem; }
+.next-host-release code { overflow-wrap:anywhere; }
+.next-host-release select { min-width:0; max-width:100%; }
 
 @media(max-width:900px){
 /* Keep touch targets stationary during focus changes. Reclaim the reserved

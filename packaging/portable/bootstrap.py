@@ -51,12 +51,23 @@ def main():
         if path.is_symlink():
             raise ValueError()
         if not path.exists():
-            venv.EnvBuilder(with_pip=True).create(path)
+            venv.EnvBuilder(symlinks=True).create(path)
         python = path / "bin/python"
         # An existing venv may point at another interpreter. Inspect that binding
         # before pip or any Subject operation; never trust installer Python alone.
-        probe = "import sys,json;sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1]);from nana_core.host_requirements import sqlite_runtime_report,python_runtime_report;print(json.dumps({'python':list(sys.version_info[:2]),'sqlite':sqlite_runtime_report(),'native':python_runtime_report(),'venv':sys.prefix!=sys.base_prefix,'prefix':sys.prefix}))"
+        probe = """
+import importlib.util, json, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from nana_core.host_requirements import sqlite_runtime_report, python_runtime_report
+print(json.dumps({
+    'python': list(sys.version_info[:2]), 'sqlite': sqlite_runtime_report(),
+    'native': python_runtime_report(), 'venv': sys.prefix != sys.base_prefix,
+    'prefix': sys.prefix, 'pip_available': importlib.util.find_spec('pip') is not None,
+}))
+"""
         actual = json.loads(subprocess.check_output([str(python), "-I", "-c", probe, str(ROOT / "src")], text=True))
+        pip_available = actual.pop("pip_available")
         if (
             actual["python"] != [3, 12]
             or not actual["sqlite"]["supported"]
@@ -66,12 +77,18 @@ def main():
         ):
             print(json.dumps({"state": "START_BLOCKED", "code": "INSTALLED_INTERPRETER_UNSUPPORTED", "actual": actual}))
             raise SystemExit(2)
+        # Virtual environment creation can finish before pip is seeded. Resume
+        # that step on retry using the validated interpreter's bundled wheel.
+        if not pip_available:
+            subprocess.run([str(python), "-I", "-m", "ensurepip", "--upgrade", "--default-pip"], check=True)
         subprocess.run(
             [
                 str(python),
+                "-I",
                 "-m",
                 "pip",
                 "--isolated",
+                "--disable-pip-version-check",
                 "install",
                 "--no-index",
                 "--find-links",
@@ -82,7 +99,7 @@ def main():
             ],
             check=True,
         )
-        subprocess.run([str(python), "-m", "pip", "--isolated", "check"], check=True)
+        subprocess.run([str(python), "-I", "-m", "pip", "--isolated", "check"], check=True)
         print(json.dumps({"state": "INSTALLED_OFFLINE", "network_requests": 0, "actual_interpreter": actual}))
         return
     if sys.prefix == sys.base_prefix:

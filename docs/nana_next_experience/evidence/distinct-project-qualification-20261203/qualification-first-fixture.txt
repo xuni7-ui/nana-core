@@ -1,0 +1,29 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____ test_project_qualification_rejects_a_heldout_copy_with_a_new_filename _____
+
+tmp_path = PosixPath('/tmp/nqi.avg4yt/test_project_qualification_rej0')
+
+    def test_project_qualification_rejects_a_heldout_copy_with_a_new_filename(tmp_path):
+        from hashlib import sha256
+
+        from nana_core.continuity.project_work.service import learning_spec
+
+        def source(name, text):
+            return {'filename': name, 'source': text, 'sha256': sha256(text.encode()).hexdigest()}
+
+        practice = source('practice.py', 'class Nest:\n    def item(self):\n        return 1\n')
+        heldout = {**practice, 'filename': 'heldout.py'}
+        transfer = source('transfer.py', 'class Other:\n    def value(self):\n        return 2\n')
+        with fresh(tmp_path/'s'/'self.db', schema_target=13) as runtime:
+            spec = learning_spec(practice, heldout, transfer)
+            runtime.work.configure_open_learning((spec,))
+            start_learning(runtime, spec, key='alias-project-learning')
+>           job, = runtime.store.all('jobs')
+            ^^^^
+E           ValueError: too many values to unpack (expected 1)
+
+tests/open_autonomy/test_learning.py:43: ValueError
+=========================== short test summary info ============================
+FAILED tests/open_autonomy/test_learning.py::test_project_qualification_rejects_a_heldout_copy_with_a_new_filename
+1 failed in 0.74s

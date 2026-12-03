@@ -25,6 +25,72 @@ def start_learning(r,spec,key='learn'):
     send(r,key,(mid,));r.drain(24)
     return mid
 
+def test_project_qualification_rejects_a_heldout_copy_with_a_new_filename(tmp_path):
+    from hashlib import sha256
+
+    from nana_core.continuity.project_work.service import learning_spec
+
+    def source(name, text):
+        return {'filename': name, 'source': text, 'sha256': sha256(text.encode()).hexdigest()}
+
+    practice = source('practice.py', 'class Nest:\n    def item(self):\n        return 1\n')
+    heldout = {**practice, 'filename': 'heldout.py'}
+    transfer = source('transfer.py', 'class Other:\n    def value(self):\n        return 2\n')
+    with fresh(tmp_path/'s'/'self.db', schema_target=13) as runtime:
+        spec = learning_spec(practice, heldout, transfer)
+        runtime.work.configure_open_learning((spec,))
+        start_learning(runtime, spec, key='alias-project-learning')
+        job, = (job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING')
+        assert job['state'] == 'CANCELLED' and job['cursor'] == 0
+        assert not runtime.store.all('lessons') and not runtime.store.all('experiences')
+        event = runtime.store.db.execute("SELECT data_json FROM events WHERE kind='open.learning_parked'").fetchone()
+        assert json.loads(event[0])['data']['reason'] == 'LEARNING_INPUTS_OVERLAP'
+
+
+@pytest.mark.parametrize('aliases', ['qualification', 'later'])
+def test_project_revalidation_needs_distinct_contents(tmp_path, aliases):
+    from hashlib import sha256
+
+    from nana_core.continuity.project_work.port import expected_material
+    from nana_core.continuity.project_work.service import learning_spec
+
+    def source(name, class_name):
+        text = f'class {class_name}:\n    def item(self):\n        return 1\n'
+        return {'filename': name, 'source': text, 'sha256': sha256(text.encode()).hexdigest()}
+
+    practice = source('practice.py', 'Practice')
+    heldout = source('heldout.py', 'Heldout')
+    transfer = source('transfer.py', 'Transfer')
+    novel = source('new.py', 'Novel')
+    with fresh(tmp_path/'s'/'self.db', schema_target=13) as runtime:
+        spec = learning_spec(practice, heldout, transfer)
+        runtime.work.configure_open_learning((spec,))
+        start_learning(runtime, spec, key='distinct-project-revalidation')
+        lesson, = runtime.store.all('lessons')
+        lesson_id = lesson['lesson_id']
+        review = EpisodeLearning(runtime.store, runtime.authority, scopes=('lab',), privacy_classes=('PERSONAL',))
+
+        def assess(key, data, expected):
+            case = LearningCase(case_id=key, context=key, data=data, expected=expected)
+            episode = {'strategy_episode': {'episode_key': key, 'lesson_id': lesson_id, 'case': case.model_dump(mode='json')}}
+            memory_id = capture(runtime, key, json.dumps(episode))
+            review.assess(lesson_id, memory_id, authority=runtime.authority)
+            return memory_id
+
+        counter = assess('counter', novel, [])
+        MemoryService(runtime.store, runtime.authority).set_lifecycle(counter, 'SUPPRESSED', runtime.authority)
+        replay = practice if aliases == 'qualification' else novel
+        for key, data in (('first-use', novel), ('alias', {**replay, 'filename': 'alias.py'})):
+            assess(key, data, expected_material('PYTHON_API', data))
+        with pytest.raises(CoreError, match='INDEPENDENT_REVALIDATION_REQUIRED'):
+            review.revalidate(lesson_id, authority=runtime.authority)
+        assert runtime.store.one('lessons', lesson_id)['state'] == 'SUSPENDED'
+
+        second = source('second.py', 'TrulyDifferent')
+        assess('second-use', second, expected_material('PYTHON_API', second))
+        assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
+
+
 def test_learning_heldout_transfer_changes_actual_later_plan_and_judgment(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:
         spec=number_learning();ls=LearningService(r.store,r.authority,(spec,),privacy_classes=('PERSONAL',),scopes=('lab',));r.work.open_learning=ls

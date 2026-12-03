@@ -87,3 +87,58 @@ def test_no_privacy_raw_body_capture_and_topic_refusal(app):
     assert not app.runtime.store.db.execute("SELECT 1 FROM artifacts WHERE instr(CAST(payload AS TEXT),'LOCAL_CANARY_UNSTORED')>0").fetchone()
     MemoryService(app.runtime.store,app.runtime.authority).forget(first['message_memory_id'],app.runtime.authority)
     assert app.chat('请帮我看看这个',topic='closed')['mode']=='HELP'
+
+
+def test_private_project_reconsideration_keeps_the_execution_privacy_boundary(app):
+    import json
+
+    from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
+    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject.opportunities import ConcernCue
+    from nana_core.presence.contracts import Cause, RuntimeEvent
+
+    runtime = app.runtime
+    runtime.work.activity_source = None
+    records = runtime.work.agency.records
+    material = app.config.materials[0].material_id
+    objective = app.work.objects[material]
+
+    def post(key, cue):
+        text = cue.model_dump_json()
+        now = runtime.clock.utc_now_us()
+        evidence = records.memory.capture(EvidenceInput(provenance=Provenance(domain='SYNTHETIC_ONLY',
+            source_namespace='synthetic.private-repair', source_reference=key, source_kind='DIRECT_OBSERVATION'),
+            text=text, observed_time_us=now, privacy_class='PERSONAL'))
+        source = records.memory.add(MemoryCandidate(entity_id='project-user', scope='project-work',
+            memory_type=MemoryType.EPISODIC, epistemic_kind='OBSERVATION', source_evidence_id=evidence,
+            text=text, predicate_key='concern.'+key))
+        event = SubjectInput(domain='SOURCED_LIFE', source_key='local.private-repair.'+key,
+            kind='WAKE', origin='SELF_WAKE', entity_id='project-user', scope='project-work',
+            privacy_class='PERSONAL', source_memory_ids=(source,), observed_at_us=now)
+        runtime.submit(RuntimeEvent(event_type='SELF_EVENT', trigger='SELF_TRIGGER', input=event,
+            causes=(Cause(kind='MEMORY', reference_id=source),), due_at_us=now))
+
+    post('goal', ConcernCue(cue_kind='OPEN_LOOP', topic_key='private-repair', program_id=objective.objective_id,
+                            motivation_source=objective.motivation_source))
+    app.work.run_until(lambda: (app.work.goal_for(material) or {}).get('state') == 'BLOCKED')
+    before = app.work.goal_for(material)
+    original = records.read(json.loads(before['body_json'])['plan_record_id'])
+    assert original['privacy_class'] == 'PERSONAL'
+    post('learn', ConcernCue(cue_kind='OPEN_LOOP', topic_key='private-lesson', program_id='learn.python-api',
+                             motivation_source='PRIVATE_INTEREST', possible_behaviors=('LEARN',)))
+    app.work.run_until(lambda: app.work.goal_for(material)['version'] > before['version'])
+
+    after = app.work.goal_for(material)
+    assert after['goal_id'] == before['goal_id']
+    reviewed = tuple(runtime.store.db.execute("SELECT * FROM subject_events WHERE source_key LIKE 'local.open.review.%'"))
+    assert len(reviewed) == 1
+    review = records.read(reviewed[0]['record_id'])['payload']['input']
+    assert review['domain'] == 'SOURCED_LIFE' and review['privacy_class'] == 'PERSONAL'
+    assert review['goal_review']['goal_id'] == before['goal_id']
+    new_plan = records.read(json.loads(after['body_json'])['plan_record_id'])
+    previous_method = next(step['args']['method'] for step in original['payload']['steps'] if step['operator_id'] == 'inventory')
+    chosen_method = next(step['args']['method'] for step in new_plan['payload']['steps'] if step['operator_id'] == 'inventory')
+    assert (previous_method, chosen_method, new_plan['privacy_class']) == ('PYTHON_TOP_DEFS', 'PYTHON_AST_API', 'PERSONAL')
+    app.work.run_until(lambda: app.work.goal_for(material)['state'] == 'BLOCKED')
+    assert not app.work.artifacts()
+    assert not runtime.store.all('cognitive_requests')

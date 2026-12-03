@@ -279,6 +279,29 @@ def test_bound_qq_shadow_no_impersonation_and_same_subject(running):
         connector.deliver()
 
 
+def test_runtime_projects_registered_release_metadata_to_host_admin_only(running):
+    server, service = running
+    from nana_core.life.live_api.contracts import PairOffer
+
+    release = next(iter(service.supervisor.releases.values()))
+    alternate = release.model_copy(update={"release_id": "alternate-dev"})
+    service.supervisor.releases[alternate.release_id] = alternate
+    revision = service.ledger.revision
+    status, response, _ = http(server, "views/runtime", headers=login(server, service))
+    assert status == 200 and response["data"]["registered_releases"] == [
+        {"release_id": row.release_id, "source_commit": row.source_commit} for row in (release, alternate)
+    ]
+
+    token, _ = service.auth.login(PW)
+    admin = service.auth.authorize(token, "WEB")
+    code = service.auth.offer(admin, PairOffer(device_name="test-reader", roles=(Role.READER,)))
+    device, refresh = service.auth.pair(code, "test-reader")
+    bearer = service.auth.native_session(device, refresh)
+    status, response, _ = http(server, "views/runtime", headers={"Authorization": "Bearer " + bearer})
+    assert status == 200 and "registered_releases" not in response["data"]
+    assert service.ledger.revision == revision
+
+
 def test_revoked_inflight_native_session_cannot_receive_late_body(running, monkeypatch):
     server, service = running
     from nana_core.life.live_api.contracts import PairOffer

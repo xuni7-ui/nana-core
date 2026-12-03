@@ -1,0 +1,2 @@
+/tmp/nlp.RKMg03/core/.venv/bin/python: No module named pip
+{"state": "START_BLOCKED", "code": "BUNDLE_INTEGRITY_OR_INSTALL_FAILED"}
