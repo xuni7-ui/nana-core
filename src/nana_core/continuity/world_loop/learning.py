@@ -127,21 +127,71 @@ class EpisodeLearning:
             }
 
     def view(self,lesson_id):
-        rows=self.store.db.execute('SELECT * FROM strategy_assessments WHERE lesson_id=? ORDER BY created_at_us DESC,rowid DESC LIMIT 64',(lesson_id,)).fetchall();seen=set();valid=[]
+        lesson=self.store.one('lessons',lesson_id)
+        head=self.store.one('continuity_records',lesson['record_id']) if lesson else None
+        if not head or head['scope'] not in self.scopes or head['privacy_class'] not in self.privacy:
+            raise CoreError('STRATEGY_REVIEW_UNAVAILABLE')
+        rows=self.store.db.execute(
+            'SELECT a.* FROM strategy_assessments a JOIN continuity_records h ON h.record_id=a.record_id '
+            "WHERE a.lesson_id=? AND h.scope=? AND h.lifecycle='ACTIVE' "
+            'AND h.privacy_class IN (SELECT value FROM json_each(?)) '
+            'ORDER BY a.created_at_us DESC,a.rowid DESC LIMIT 64',
+            (lesson_id,head['scope'],canonical(self.privacy))).fetchall()
+        seen=set();valid=[]
         for row in rows:
-            head=self.store.one('continuity_records',row['record_id'])
-            if head['scope'] not in self.scopes or head['privacy_class'] not in self.privacy or head['lifecycle']!='ACTIVE' or not self.records.current_support(row['record_id']) or row['context_digest'] in seen:continue
+            if row['context_digest'] in seen or not self.records.current_support(row['record_id']):continue
             seen.add(row['context_digest']);valid.append(row)
         success=sum(r['verdict']=='SUCCESS' for r in valid);counter=sum(r['verdict']=='COUNTEREXAMPLE' for r in valid)
-        lesson=self.store.one('lessons',lesson_id)
         state=lesson['state']
         if state=='ACTIVE' and not self._activation_current(lesson):state='SUSPENDED'
         return {'lesson_id':lesson_id,'distinct_checked_contexts':len(valid),'supports':success,'counterexamples':counter,'support_fraction':success/(success+counter) if valid else None,'confidence_semantics':'DERIVED_SUPPORT_FRACTION_NOT_CALIBRATED','state':state,'record_ids':tuple(r['record_id'] for r in valid)}
     def revalidate(self,lesson_id,*,authority):
         if authority is not self.authority:raise CoreError('UNAUTHENTICATED_OPERATOR')
+        return self._revalidate(lesson_id)
+
+    def bind_legacy_recoveries(self):
+        """Bind the old atomicity gap under the original owner, before work is offered."""
+        if self.store.schema_target<13:return
+        scopes=','.join('?' for _ in self.scopes)
+        privacy=','.join('?' for _ in self.privacy)
+        # Match the exact test → activate → audit sequence to the current row.
+        # Later testing or manual activation must not inherit an older audit.
+        rows=self.store.db.execute(
+            'SELECT l.lesson_id, old.event_id, old.data_json FROM lessons l '
+            'JOIN continuity_records h ON h.record_id=l.record_id '
+            'JOIN events tested ON tested.event_id=l.test_event_id '
+            'JOIN events activated ON activated.seq=tested.seq+1 '
+            'JOIN events old ON old.seq=activated.seq+1 '
+            "WHERE l.state='ACTIVE' AND h.lifecycle='ACTIVE' AND tested.kind='self.lesson_tested' "
+            "AND activated.kind='self.lesson_activated' AND old.kind='world.strategy_revalidated' "
+            f'AND h.scope IN ({scopes}) AND h.privacy_class IN ({privacy}) '
+            "AND json_extract(tested.data_json,'$.data.compiler_version')='BOUNDED_OPERATOR_METHOD_V1' "
+            "AND json_extract(tested.data_json,'$.data.lesson_id')=l.lesson_id "
+            "AND json_extract(old.data_json,'$.data.lesson_id')=l.lesson_id "
+            "AND json_type(old.data_json,'$.data.basis_record_id') IS NULL "
+            "AND EXISTS (SELECT 1 FROM json_each(activated.data_json,'$.changes') c "
+            "WHERE json_extract(c.value,'$.table')='lessons' AND json_extract(c.value,'$.row.state')='ACTIVE' "
+            "AND json_extract(c.value,'$.row.lesson_id')=l.lesson_id AND json_extract(c.value,'$.row.revision')=l.revision "
+            "AND json_extract(c.value,'$.row.record_id')=l.record_id AND json_extract(c.value,'$.row.test_event_id')=l.test_event_id)",
+            (*self.scopes,*self.privacy)).fetchall()
+        for row in rows:
+            support=json.loads(row['data_json'])['data'].get('support_records')
+            try:
+                if not isinstance(support,list) or not 2<=len(support)<=64 or any(not isinstance(rid,str) for rid in support):
+                    raise CoreError('INDEPENDENT_REVALIDATION_REQUIRED')
+                self._revalidate(row['lesson_id'],legacy=(row['event_id'],support))
+            except CoreError as exc:
+                if exc.code not in {'INDEPENDENT_REVALIDATION_REQUIRED','STRATEGY_SOURCE_RETIRED',
+                        'METHOD_STRATEGY_REQUIRED','UNRESOLVED_COUNTEREXAMPLE'}:
+                    raise
+                # Keep the original trial available for a future, independently
+                # authorized review even when its old recovery lost support.
+                self.experiences.suspend(row['lesson_id'],self.authority)
+
+    def _revalidate(self,lesson_id,*,legacy=None):
         review_sequence=self.store.db.execute('SELECT MAX(seq) FROM events').fetchone()[0]
         lesson=self.store.one('lessons',lesson_id)
-        if not lesson or (lesson['state']!='SUSPENDED' and
+        if not lesson or (legacy is None and lesson['state']!='SUSPENDED' and
                 (lesson['state']!='ACTIVE' or self._activation_current(lesson))):raise CoreError('SUSPENDED_STRATEGY_REQUIRED')
         basis=self._review_basis(lesson)
         lesson_head=self.store.one('continuity_records',basis['record_id'])
@@ -169,12 +219,16 @@ class EpisodeLearning:
         support_privacy=tuple(p for p in self.privacy if PRIVACY_RANK[p]<=PRIVACY_RANK[lesson_head['privacy_class']])
         visible_marks=','.join('?' for _ in self.privacy)
         support_marks=','.join('?' for _ in support_privacy)
+        # An upgrade may retain a checked recovery. It cannot make a new
+        # choice using successes outside the specific historical audit.
+        allowed_support=' AND a.record_id IN (SELECT value FROM json_each(?))' if legacy else ''
         rows=self.store.db.execute(
             'SELECT a.* FROM strategy_assessments a JOIN continuity_records h ON h.record_id=a.record_id '
             'WHERE a.lesson_id=? AND h.scope=? AND h.lifecycle=\'ACTIVE\' '
             f'AND h.privacy_class IN ({visible_marks}) '
-            f"AND (a.verdict='COUNTEREXAMPLE' OR (a.verdict='SUCCESS' AND h.privacy_class IN ({support_marks}))) "
-            'ORDER BY a.rowid DESC LIMIT 64', (lesson_id,lesson_head['scope'],*self.privacy,*support_privacy))
+            f"AND (a.verdict='COUNTEREXAMPLE' OR (a.verdict='SUCCESS' AND h.privacy_class IN ({support_marks}){allowed_support})) "
+            'ORDER BY a.rowid DESC LIMIT 64',
+            (lesson_id,lesson_head['scope'],*self.privacy,*support_privacy,*((canonical(legacy[1]),) if legacy else ())))
         support=[]
         for row in rows:
             if not self.records.current_support(row['record_id']):continue
@@ -217,7 +271,8 @@ class EpisodeLearning:
         rule_hash=digest(rule_data)
         with self.store.transaction('world.strategy_revalidated',{'lesson_id':lesson_id,'support_records':support,
                 'basis_record_id':basis['record_id'],'checks':checks,'rule_hash':rule_hash,
-                'compiler_version':'BOUNDED_OPERATOR_METHOD_V1'}) as tx:
+                'compiler_version':'BOUNDED_OPERATOR_METHOD_V1',
+                **({'legacy_event_id':legacy[0]} if legacy else {})}) as tx:
             current=self.store.one('lessons',lesson_id)
             latest=self.store.db.execute('SELECT MAX(seq) FROM events').fetchone()[0]
             if current['revision']!=lesson['revision'] or latest!=review_sequence:
@@ -230,7 +285,10 @@ class EpisodeLearning:
                 tested_rule_hash=rule_hash,test_event_id=tx.event_id)
         return self.view(lesson_id)
     def competition(self,domain):
-        results=[]
-        for row in self.store.db.execute("SELECT lesson_id FROM lessons WHERE task_class=? AND state IN ('ACTIVE','SUSPENDED') ORDER BY rowid DESC LIMIT 16",(domain,)):
-            result=self.view(row[0]);results.append(result)
+        rows=self.store.db.execute(
+            'SELECT l.lesson_id FROM lessons l JOIN continuity_records h ON h.record_id=l.record_id '
+            "WHERE l.task_class=? AND l.state IN ('ACTIVE','SUSPENDED') "
+            'AND h.scope IN (SELECT value FROM json_each(?)) AND h.privacy_class IN (SELECT value FROM json_each(?)) '
+            'ORDER BY l.rowid DESC LIMIT 16', (domain,canonical(self.scopes),canonical(self.privacy)))
+        results=[self.view(row['lesson_id']) for row in rows]
         return tuple(sorted(results,key=lambda r:(r['state']=='ACTIVE',r['supports']-2*r['counterexamples']),reverse=True))

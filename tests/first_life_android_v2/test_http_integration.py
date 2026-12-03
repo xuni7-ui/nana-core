@@ -345,6 +345,46 @@ def test_runtime_projects_registered_release_metadata_to_host_admin_only(running
     assert service.ledger.revision == revision
 
 
+def test_web_views_keep_unscoped_action_and_grant_ids_out_of_surface_responses(running, monkeypatch):
+    from nana_core.life.inspector import InspectorItem
+    from nana_core.life.live_api import bridge
+    from tests.living_release_v4.test_private_context import paired
+
+    server, service = running
+    service.binding = service.binding.model_copy(update={"privacy": ("PUBLIC",)})
+    service.supervisor.binding = service.binding
+    inspect = bridge.inspect
+
+    def with_operator_diagnostics(*args, **kwargs):
+        snapshot = inspect(*args, **kwargs)
+        sections = {**snapshot.sections}
+        sections["authority"] += (
+            InspectorItem(category="ACTION", reference="outside-action", state="SUCCEEDED"),
+            InspectorItem(category="GRANT", reference="outside-grant", state="REVOKED"),
+            InspectorItem(category="CONSTRAINT_OUTCOME", reference="visible-boundary", state="CURRENT"),
+        )
+        sections["unknown"] += (
+            InspectorItem(category="ACTION_COUNT", reference="2", state="UNKNOWN"),
+        )
+        return snapshot.model_copy(update={"sections": sections})
+
+    monkeypatch.setattr(bridge, "inspect", with_operator_diagnostics)
+    admin_headers = login(server, service)
+    reader_headers = paired(server, service, admin_headers, ["READER"])
+    for headers, host_admin in ((admin_headers, True), (reader_headers, False)):
+        for slug in ("runtime", "settings", "devices", "goals"):
+            status, response, _ = http(server, "views/" + slug, headers=headers)
+            assert status == 200 and response["privacy_scope"] == ["PUBLIC"]
+            items = response["data"]["items"]
+            refs = {row["reference"] for row in items}
+            assert not {"outside-action", "outside-grant"} & refs
+            assert not {"outside-action", "outside-grant"} & set(response["source_refs"])
+            if slug != "goals":
+                assert "visible-boundary" in refs
+            if slug in {"runtime", "goals"}:
+                assert any(row["category"] == "ACTION_COUNT" for row in items) is host_admin
+
+
 def test_revoked_inflight_native_session_cannot_receive_late_body(running, monkeypatch):
     server, service = running
     from nana_core.life.live_api.contracts import PairOffer
