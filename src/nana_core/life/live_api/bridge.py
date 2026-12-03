@@ -414,8 +414,13 @@ class GatewayService:
                     principal=principal,
                 )
             items = []
+            host_admin = Role.HOST_ADMIN in principal.roles
             for name in PAGE_SECTIONS[page]:
                 for row in view.sections.get(name, ()):
+                    # Local Inspector's host-wide diagnostics have no source scope.
+                    # Browser/native views carry scoped records and original receipts.
+                    if row.category in {"ACTION", "GRANT"} or (row.category == "ACTION_COUNT" and not host_admin):
+                        continue
                     items.append({"section": name, **row.model_dump(mode="json")})
             status = self.supervisor.status()
             data = {
@@ -470,7 +475,7 @@ class GatewayService:
                     {"platform": "android.device-control", "state": "NO_DEVICE_AGENT"},
                 ]
                 data["platform_runtime"] = state.get("result", {"state": "OWNER_UNAVAILABLE"})
-            if page == Page.RUNTIME and Role.HOST_ADMIN in principal.roles:
+            if page == Page.RUNTIME and host_admin:
                 data["registered_releases"] = [
                     {"release_id": release.release_id, "source_commit": release.source_commit}
                     for release in self.supervisor.releases.values()
