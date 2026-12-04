@@ -15,6 +15,7 @@ from nana_core.life.application import LifeApplication
 from nana_core.life.memory_notes import save
 from nana_core.presence.authority import VirtualClock
 from nana_core.presence.contracts import SECOND
+from nana_core.storage import digest
 from .conftest import initialize
 from .test_dialogue import relay
 from .test_note_recall import supplied_notes, render_from_supplied_sources
@@ -124,6 +125,48 @@ def test_counterexample_suspends_original_lesson_then_later_study_can_choose_dif
         assert growth.slice("project-work") is None
         assert len(app.runtime.store.all("jobs")) == before
         assert not app.runtime.store.all("actions") and not app.runtime.store.all("cognitive_requests")
+
+
+def test_successful_replay_does_not_replace_an_observed_retrieval_miss(tmp_path, monkeypatch):
+    home = tmp_path / 'home'
+    initialize(home, active=0)
+    with LifeApplication(home, clock=VirtualClock()) as app:
+        notes(app)
+        growth = app.runtime.work.note_retrieval_growth
+        growth.slice('project-work')
+        advance(app)
+        lesson_record, method = selected(app)
+        later, = notes(app, ('ＡＬＴＡＩＲ',), prefix='observed-miss')
+        snapshot = growth.evaluator.snapshot('project-work')
+        lookup = growth.evaluator._normalized_lookup
+        was_observed = False
+
+        def miss_once(candidate, terms, window):
+            nonlocal was_observed
+            if candidate == method and tuple(terms) == ('ALTAIR',) and not was_observed:
+                was_observed = True
+                return []
+            return lookup(candidate, terms, window)
+
+        monkeypatch.setattr(growth.evaluator, '_normalized_lookup', miss_once)
+        assert growth._review(snapshot, candidates=((later, ('ALTAIR',)),)) == {
+            'note_retrieval':'DEFER', 'reason':'NOTE_STRATEGY_EXECUTION_MISMATCH'}
+
+        store = app.runtime.store
+        assert was_observed and not store.all('strategy_assessments')
+        assert selected(app) == (lesson_record, method)
+        records = RecordService(store)
+        row = store.db.execute("SELECT r.record_id FROM continuity_records r JOIN events e ON e.event_id=r.event_id "
+                               "WHERE e.kind='world.execution_mismatch'").fetchone()
+        assert row is not None
+        assert records.read(row[0])['payload'] == {
+            'kind': 'EXECUTION_MISMATCH', 'adapter': DOMAIN,
+            'actual_result_digest': digest([]), 'expected_result_digest': digest([later]),
+        }
+        assert growth._review(snapshot, candidates=((later, ('ALTAIR',)),)) is None
+        app.forget(later)
+        assert store.one('continuity_records', row[0])['lifecycle'] == 'DELETED'
+        assert not store.all('cognitive_requests')
 
 
 def test_source_change_and_scope_bound_are_unknown_not_false_training_answers(tmp_path):

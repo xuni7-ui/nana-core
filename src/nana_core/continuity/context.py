@@ -844,7 +844,7 @@ class ContextAssembler:
             last=selected[-1]
             # A targeted note may have fit before recording later omissions.
             # Try the smaller sourced self view before losing its evidence.
-            if saved_note_selection is not None and last.kind=='MEMORY' and note_ids.intersection(last.source_memory_ids):
+            if last.kind == 'MEMORY' and (note_ids | platform_ids).intersection(last.source_memory_ids):
                 fitted = fit_recall_with_compact_self(selected, omitted)
                 if fitted:
                     selected, omitted, package = fitted
