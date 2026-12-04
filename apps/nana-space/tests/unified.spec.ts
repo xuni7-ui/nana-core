@@ -383,10 +383,15 @@ test("V4 real Core runtime budget saves through TLS Web without a model call or 
     await save.click();
     await expect(page.getByText('最近操作 · 待确认',{exact:true})).toBeVisible();
     await expect(panel.getByRole('button',{name:'前往宿主管理',exact:true})).toHaveCount(0);
-    await page.getByText('最近操作 · 待确认',{exact:true}).click();
+    await page.reload();
+    const pending = page.getByRole('region', {name:'待核验宿主操作', exact:true});
+    await expect(pending).toContainText(originalId);
+    await expect(panel.getByRole('button',{name:'前往宿主管理',exact:true})).toHaveCount(0);
     const checked=page.waitForResponse(response=>response.url().endsWith(`/receipts/${originalId}`) && response.request().method()==='GET');
-    await page.getByRole('button',{name:'核验当前回执',exact:true}).click();
-    expect((await (await checked).json()).data).toMatchObject({receipt_id:originalId,state:'VERIFIED'});
+    await pending.getByRole('button',{name:'核验宿主回执',exact:true}).click();
+    expect((await (await checked).json()).data).toMatchObject({receipt_id:originalId,
+      operation:'PROVIDER_RUNTIME_CONFIGURATION',state:'VERIFIED'});
+    await expect(pending).toHaveCount(0);
   }else{
     const changed=page.waitForResponse(response=>response.url().endsWith('/providers/runtime') && response.request().method()==='POST');
     await save.click();

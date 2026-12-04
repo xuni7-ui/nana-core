@@ -2265,8 +2265,8 @@ for(const outcome of ['MODEL_REJECTED','PROVIDER_UNKNOWN','MODEL_UNKNOWN'] as co
   await noHorizontalOverflow(page);
 });
 
-for(const variant of ['VERIFIED','UNKNOWN','REJECTED','PROFILE_CHANGED','ANTHROPIC'] as const) test(`SYNTHETIC runtime budget: explicit consent and ${variant} receipt`,async({page})=>{
-  const outcome=variant==='ANTHROPIC'?'VERIFIED':variant;
+for(const variant of ['VERIFIED','UNKNOWN','REJECTED','PROFILE_CHANGED','ANTHROPIC','RESTARTED'] as const) test(`SYNTHETIC runtime budget: explicit consent and ${variant} receipt`,async({page})=>{
+  const outcome=variant==='ANTHROPIC'?'VERIFIED':variant==='RESTARTED'?'UNKNOWN':variant;
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,provider_runtime_configuration:true};
   let configRevision=3,day=6,posts=0,receiptReads=0,requestId='',profileRevision=1,background=false,settled=false;
@@ -2324,6 +2324,18 @@ for(const variant of ['VERIFIED','UNKNOWN','REJECTED','PROFILE_CHANGED','ANTHROP
     configRevision++;
     await page.getByRole('button',{name:'刷新真实状态',exact:true}).click();
     await expect(reviewRestart).toHaveCount(0);
+  }else if(variant==='RESTARTED'){
+    await expect(page.getByText('最近操作 · 待确认',{exact:true})).toBeVisible();
+    state.run = state.run === 'd'.repeat(32) ? 'e'.repeat(32) : 'd'.repeat(32);
+    settled=true;
+    await page.reload();
+    const recovery=page.getByRole('region',{name:'待核验宿主操作',exact:true});
+    await expect(recovery).toContainText(requestId);
+    await recovery.getByRole('button',{name:'核验宿主回执',exact:true}).click();
+    await expect(page.getByText('最近操作 · 已完成',{exact:true})).toBeVisible();
+    await expect(recovery).toHaveCount(0);
+    await expect(reviewRestart).toHaveCount(0);
+    expect(receiptReads).toBe(1);
   }else if(outcome==='UNKNOWN'){
     await expect(page.getByText('最近操作 · 待确认',{exact:true})).toBeVisible();
     await page.getByText('最近操作 · 待确认',{exact:true}).click();
