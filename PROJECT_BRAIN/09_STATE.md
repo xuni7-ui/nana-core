@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 460,
-  "as_of_us": 1796378608438330,
+  "revision": 461,
+  "as_of_us": 1796397631101098,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原112011b7全量3365通过/2失败/12跳过，失败源于对话持久化测试过早中断，离线安装未运行。移到实际缓冲入口后三项通过。",
     "笔记去重以原同课复用索引查询，两万无关成功合成对照中SQLite进度回调1401→1次，结果一致。五项相关。",
     "固定 Core c261cb10 三项包内回归及远端定向 CI 通过。复用同锁离线依赖，新的独立依赖安装仍待。",
     "笔记复验中断后以同课同快照的首次已保存观察恢复，旧无摘要的待复验可按真实重试接续。六项受控。",
     "原 G 按实际已验笔记排除无关快照变化的重复成功，同主体重启后只为独立新笔记追加。21 相关。",
     "固定 Core 9c42b6d3 便携包独立解包，复用同锁依赖验证包内3项。原C召回撤回及跨合成模型另7项。独立实装仍 b2795ef8。",
     "保留笔记实际漏检与独立复验不同则暂缓归因，撤回原来源可撤回该结果。16/32 排除旧练习假复用，明确笔记保留原上下文预算。45 项相关。",
-    "固定 Core b2795ef8 独立安装、显式运行目录原预检及包内三项通过，包含真回执计划归因和去重复验。",
-    "64 条同文件改名记录不堵塞更早独立复验，恢复仍按原授权、两份实际内容和反例检查。29 相关。"
+    "固定 Core b2795ef8 独立安装、显式运行目录原预检及包内三项通过，包含真回执计划归因和去重复验。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -33,17 +33,19 @@
     "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/exchange-compaction-qualification-20261204/README.md",
     "docs/nana_next_experience/evidence/note-reuse-lesson-index-20261204/README.md",
     "docs/nana_next_experience/evidence/portable-note-review-restart-20261204/README.md",
     "docs/nana_next_experience/evidence/note-review-restart-20261204/README.md",
     "docs/nana_next_experience/evidence/note-strategy-distinct-use-20261204/README.md",
     "docs/nana_next_experience/evidence/portable-note-attribution-20261204/README.md",
     "docs/nana_next_experience/evidence/note-retrieval-observed-outcome-20261204/README.md",
-    "docs/nana_next_experience/evidence/installed-project-attribution-20261203/README.md",
-    "docs/nana_next_experience/evidence/independent-method-review-history-20261203/README.md"
+    "docs/nana_next_experience/evidence/installed-project-attribution-20261203/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision461 验证证据指纹锚：`d59e1cbed0d8140bd5bb025861e7784df446bac1e83a0cf369c97876257bad34`。
 
 A revision460 验证证据指纹锚：`91cedf0a44a1110f14fbdd60c57545a8b7929d307080ee983d3f75e71391a70d`。
 

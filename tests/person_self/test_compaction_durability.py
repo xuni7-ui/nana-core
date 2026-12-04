@@ -13,25 +13,24 @@ class CompactionInterrupted(Exception):
     pass
 
 
-class CutAtCompaction(list):
-    def __iter__(self):
-        # Normal INTERPRET/RENDER read history in reverse. This cut is precisely
-        # the forward pass that rewrites excerpts after the generated candidate.
-        raise CompactionInterrupted('synthetic cut before volatile excerpts')
-
-
 @pytest.mark.parametrize('retain', [True, False])
-def test_opted_in_exchange_commits_before_volatile_compaction_and_recovers_without_replay(tmp_path, retain):
+def test_opted_in_exchange_commits_before_volatile_compaction_and_recovers_without_replay(tmp_path, retain, monkeypatch):
     home=tmp_path/'home';initialize(home);clock=VirtualClock()
     user='SYNTHETIC_IMPORTANT_INPUT '+('detail ' * 180)
     utterance='SYNTHETIC_GENERATED_NOT_DELIVERED '+('candidate ' * 180)
     with relay(home,'CHAT',renderer=lambda request:utterance) as (router,requests):
         with LifeApplication(home,clock=clock,router=router) as app:
             app.pause();identity=app.runtime.identity_id
-            app._recent=CutAtCompaction()
-            with pytest.raises(CompactionInterrupted):
-                app.chat(user,topic='durability',privacy='PROJECT',message_id='cut',retain_shared_life=retain)
-            assert len(requests)==2  # Existing INTERPRET and SOCIAL, no retry.
+            def interrupt_history_write(*turns):
+                raise CompactionInterrupted('synthetic cut before appending and trimming volatile history')
+
+            # Scope the interruption to the history write. Context selection
+            # may iterate over the same buffer during INTERPRET and RENDER.
+            with monkeypatch.context() as fixture:
+                fixture.setattr(app, '_remember_recent', interrupt_history_write)
+                with pytest.raises(CompactionInterrupted, match='before appending and trimming'):
+                    app.chat(user,topic='durability',privacy='PROJECT',message_id='cut',retain_shared_life=retain)
+            assert [request['cognitive_role'] for request in requests]==['INTERPRET', 'SOCIAL']
             record_ids=[r['record_id'] for r in app.runtime.store.db.execute(
                 "SELECT record_id FROM continuity_records WHERE record_kind='RELATIONSHIP_EVENT' AND target_id='durability'")]
             assert len(record_ids)==int(retain)
