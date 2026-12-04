@@ -1,3 +1,17 @@
+const draftRecoveryReasons = new Set([
+  "PROVIDER_UNCONFIGURED", "RUNTIME_PROVIDER_UNBOUND", "SECRET_UNAVAILABLE",
+  "CAPABILITY_ROUTE_UNAVAILABLE", "PROFILE_DISABLED", "PRE_DISPATCH_UNAVAILABLE",
+  "LIVE_PROVIDER_NOT_AUTHORIZED_OR_BUDGETED", "PROVIDER_READINESS_UNAVAILABLE",
+  "PROVIDER_HOURLY_BUDGET", "PROVIDER_DAILY_BUDGET", "PROVIDER_PROFILE_DAILY_BUDGET",
+  "PROVIDER_TOTAL_CALL_BUDGET", "PROVIDER_TOTAL_RESERVED_COST_BUDGET",
+]);
+
+export function isUndispatchedModelRejection(receipt: Record<string, unknown>, requestId: string): boolean {
+  return receipt.receipt_id === requestId && receipt.operation === "MESSAGE" &&
+    receipt.state === "REJECTED" && receipt.dispatch_happened === false &&
+    typeof receipt.error === "string" && draftRecoveryReasons.has(receipt.error);
+}
+
 /** User-facing explanation of server observations; never synthesizes readiness. */
 export function readinessLabel(code: unknown): string {
   const labels: Record<string, string> = {

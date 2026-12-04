@@ -6,6 +6,7 @@ Candidate methods are finite Core primitives, checked against an independent
 normalized-substring oracle. Model-visible LearningProblem keeps heldouts out.
 """
 
+import json
 import re
 import sqlite3
 import time
@@ -15,7 +16,7 @@ from ..contracts import CoreError
 from ..storage import canonical, digest
 from .memory import MemoryService, is_user_note, USER_NOTE_QUALIFICATION
 from .records import RecordService
-from .open_agency.learning import IndependentEvaluator, LearningService
+from .open_agency.learning import IndependentEvaluator, LearningCase, LearningService
 from .open_agency.world import transform, nfkc_casefold
 
 DOMAIN = "retrieval.notes"
@@ -320,8 +321,6 @@ def qualified_note_limit(store, selected):
 
 
 def case_for(snapshot, terms, label):
-    from .open_agency.learning import LearningCase
-
     return LearningCase(
         case_id=label,
         context="retained-notes-" + label,
@@ -596,6 +595,21 @@ class NoteRetrievalGrowth:
         )
         return eid, result, verification
 
+    def _saved_episode(self, source_reference):
+        store = self.runtime.store
+        row = store.db.execute(
+            "SELECT evidence_id FROM continuity_evidence WHERE source_namespace='recorded.project.note-retrieval' "
+            "AND source_reference=? AND source_revision='1'",
+            (source_reference,),
+        ).fetchone()
+        if row is None:
+            return None
+        source = MemoryService(store).evidence(row[0])
+        if source["privacy_class"] != "PROJECT" or source["source_kind"] != "SYSTEM_VERIFICATION":
+            raise CoreError("NOTE_STRATEGY_EPISODE_SOURCE_INVALID")
+        evidence = json.loads(store.artifact(source["payload_artifact_id"]))
+        return json.loads(evidence["text"])["strategy_episode"]
+
     def assess(self, selected, snapshot, terms, key, *, observed=None, review_key=None):
         from .world_loop.learning import EpisodeLearning
 
@@ -604,10 +618,24 @@ class NoteRetrievalGrowth:
         lesson = r.store.db.execute("SELECT lesson_id FROM lessons WHERE record_id=?", (lesson_record,)).fetchone()
         case = case_for(snapshot, terms, "later-use")
         episode = {"episode_key": key, "lesson_id": lesson[0], "case": case.model_dump(mode="json")}
+        reference = "episode." + key
         if observed is not None:
             episode['actual_result_digest'] = digest(observed)
+            saved = self._saved_episode(reference)
+            if saved is not None and "actual_result_digest" not in saved:
+                # An older unfinished review did not retain its actual output.
+                reference = "observed." + reference
+                saved = self._saved_episode(reference)
+            if saved is not None:
+                # An interrupted review keeps the first captured lookup. Its
+                # independent check may be rerun, with the same note snapshot.
+                original = LearningCase.model_validate(saved["case"])
+                if (saved["episode_key"] != key or saved["lesson_id"] != lesson[0]
+                        or any(original.data[field] != case.data[field] for field in ("kind", "scope", "source_stamp"))):
+                    raise CoreError("NOTE_STRATEGY_EPISODE_SOURCE_INVALID")
+                case, episode = original, saved
         proof = self.capture(
-            "episode." + key,
+            reference,
             canonical({"strategy_episode": episode}),
             snapshot["scope"],
             tuple(n["memory_id"] for n in snapshot["notes"]),
@@ -685,12 +713,12 @@ class NoteRetrievalGrowth:
         return {
             row[0]
             for row in r.store.db.execute(
-                "SELECT DISTINCT used.value FROM lessons l "
-                "JOIN strategy_assessments a ON a.lesson_id=l.lesson_id "
+                "SELECT DISTINCT used.value FROM strategy_assessments a "
                 "JOIN continuity_records c ON c.record_id=a.record_id "
                 "JOIN artifacts p ON p.artifact_id=c.payload_artifact_id "
                 "JOIN json_each(CAST(p.payload AS TEXT),'$.result.cases[0].actual') used "
-                "WHERE l.record_id=? AND a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*' "
+                "WHERE a.lesson_id=(SELECT lesson_id FROM lessons WHERE record_id=?) "
+                "AND a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*' "
                 "AND c.scope=? AND c.lifecycle='ACTIVE' "
                 f"AND c.privacy_class IN ({allowed}) AND used.value IN ({sources})",
                 (lesson_record, scope, *privacy, *candidates),
