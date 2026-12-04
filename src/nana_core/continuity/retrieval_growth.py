@@ -675,6 +675,28 @@ class NoteRetrievalGrowth:
                 return text_result
         return result
 
+    def _credited_notes(self, lesson_record, scope, candidates):
+        if not candidates:
+            return set()
+        r = self.runtime
+        privacy = tuple(r.config.privacy_classes)
+        allowed = ",".join("?" for _ in privacy)
+        sources = ",".join("?" for _ in candidates)
+        return {
+            row[0]
+            for row in r.store.db.execute(
+                "SELECT DISTINCT used.value FROM lessons l "
+                "JOIN strategy_assessments a ON a.lesson_id=l.lesson_id "
+                "JOIN continuity_records c ON c.record_id=a.record_id "
+                "JOIN artifacts p ON p.artifact_id=c.payload_artifact_id "
+                "JOIN json_each(CAST(p.payload AS TEXT),'$.result.cases[0].actual') used "
+                "WHERE l.record_id=? AND a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*' "
+                "AND c.scope=? AND c.lifecycle='ACTIVE' "
+                f"AND c.privacy_class IN ({allowed}) AND used.value IN ({sources})",
+                (lesson_record, scope, *privacy, *candidates),
+            )
+        }
+
     def _review(self, snapshot, *, candidates=None):
         r = self.runtime
         scope = snapshot['scope']
@@ -715,13 +737,19 @@ class NoteRetrievalGrowth:
             support, incomplete = readable_ancestry(
                 r.store, RecordService(r.store).support(selected[0]), scope, r.config.privacy_classes
             )
-            # A literal hit does not demonstrate that the learned method was
-            # used. Credit only an actual source-distinct normalized success.
-            later = next(((terms, actual) for mid, terms, expected, actual, literal in checked
-                          if mid not in support and mid in expected and not literal and actual == expected), None)
-            if not incomplete and later and self.assess(selected, snapshot, later[0], "reuse." + key[:24],
-                                     observed=later[1], review_key=key) is None:
-                return {'note_retrieval':'DEFER', 'reason':'NOTE_STRATEGY_EXECUTION_MISMATCH'}
+            if not incomplete:
+                # Only normalized hits on a note outside the training ancestry
+                # can be new evidence. A snapshot can change without adding one.
+                reusable = [
+                    (mid, terms, actual)
+                    for mid, terms, expected, actual, literal in checked
+                    if mid not in support and mid in expected and not literal and actual == expected
+                ]
+                credited = self._credited_notes(selected[0], scope, tuple(dict.fromkeys(mid for mid, _, _ in reusable)))
+                later = next(((terms, actual) for mid, terms, actual in reusable if mid not in credited), None)
+                if later and self.assess(selected, snapshot, later[0], "reuse." + key[:24],
+                                         observed=later[1], review_key=key) is None:
+                    return {'note_retrieval':'DEFER', 'reason':'NOTE_STRATEGY_EXECUTION_MISMATCH'}
         study = None
         if len(gaps) >= 3:
             from .open_agency.learning import LearningSpec

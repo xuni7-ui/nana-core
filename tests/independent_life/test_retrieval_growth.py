@@ -169,6 +169,43 @@ def test_successful_replay_does_not_replace_an_observed_retrieval_miss(tmp_path,
         assert not store.all('cognitive_requests')
 
 
+def test_snapshot_change_does_not_recredit_the_same_later_note(tmp_path):
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        notes(app)
+        growth = app.runtime.work.note_retrieval_growth
+        growth.slice("project-work")
+        advance(app)
+        identity = app.runtime.identity_id
+        later, = notes(app, ("ＡＬＴＡＩＲ",), prefix="same-outcome")
+        snapshot = growth.evaluator.snapshot("project-work")
+        growth._review(snapshot, candidates=((later, ("ALTAIR",)),))
+        assert len(app.runtime.store.all("strategy_assessments")) == 1
+
+    with LifeApplication(home, clock=clock) as app:
+        assert app.runtime.identity_id == identity
+        store = app.runtime.store
+        growth = app.runtime.work.note_retrieval_growth
+
+        def review(candidates):
+            snapshot = growth.evaluator.snapshot("project-work")
+            growth._review(snapshot, candidates=candidates)
+
+        save(app, text="An unrelated literal note", privacy="PROJECT", request_id="unrelated")
+        review(((later, ("ALTAIR",)),))
+        assert len(store.all("strategy_assessments")) == 1
+
+        new, = notes(app, ("ＳＩＲＩＵＳ",), prefix="independent-outcome")
+        review(((later, ("ALTAIR",)), (new, ("SIRIUS",))))
+        assessments = store.all("strategy_assessments")
+        assert len(assessments) == 2
+        actual = {tuple(RecordService(store).read(row["record_id"])["payload"]["result"]["cases"][0]["actual"])
+                  for row in assessments}
+        assert actual == {(later,), (new,)}
+
+
 def test_source_change_and_scope_bound_are_unknown_not_false_training_answers(tmp_path):
     home = tmp_path / "home"
     initialize(home, active=0)
