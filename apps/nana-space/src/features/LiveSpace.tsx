@@ -747,7 +747,7 @@ export function LiveSpace() {
     const viewport = window.visualViewport;
     const update = () => {
       const height=viewport?.height || innerHeight;
-      document.documentElement.toggleAttribute("data-nana-short-viewport", innerWidth < 900 && height < 600);
+      document.documentElement.toggleAttribute("data-nana-short-viewport", height < 600);
       document.documentElement.style.setProperty("--v3-viewport", `${height}px`);
     };
     update();

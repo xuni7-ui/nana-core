@@ -51,9 +51,25 @@
 .next-host-release select { min-width:0; max-width:100%; }
 .next-skill-versions :is(h3,code) { overflow-wrap:anywhere; }
 
-@media(max-width:900px){
-/* Keep touch targets stationary during focus changes. Reclaim the reserved
-   navigation space only after the viewport actually becomes short (IME). */
-:root[data-nana-short-viewport] .v3-space .v3-main-chat{padding-bottom:10px;}
-:root[data-nana-short-viewport] .v3-space:has(.v3-main-chat) .v3-bottom-nav{display:none;}
+/* Compact chat follows the visible height, including a tablet with its
+   keyboard open. Keep model status, search and the composer accessible. */
+:root[data-nana-short-viewport] .v3-space .v3-main-chat {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+:root[data-nana-short-viewport] .v3-main-chat .v3-top {
+  height: calc(44px + env(safe-area-inset-top, 0px));
+  min-height: calc(44px + env(safe-area-inset-top, 0px));
+}
+:root[data-nana-short-viewport] .v3-main-chat .v3-chat-toolbar,
+:root[data-nana-short-viewport] .v3-space:has(.v3-main-chat) .v3-bottom-nav {
+  display: none;
+}
+:root[data-nana-short-viewport] .v3-main-chat .v3-dev-banner {
+  margin-block-start: 4px;
+}
+:root[data-nana-short-viewport] .v3-main-chat .v4-readiness {
+  padding-block: 3px;
+}
+:root[data-nana-short-viewport] .v3-main-chat .v3-chat-scroll {
+  padding-block: 8px;
 }
