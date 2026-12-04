@@ -80,6 +80,52 @@ def test_later_project_use_does_not_qualify_a_different_private_lesson_with_the_
     assert runtime.store.all('strategy_assessments') == assessed
 
 
+def test_project_reuse_is_bound_to_the_planned_inventory_when_another_goal_checks_the_same_file(app):
+    import json
+
+    from nana_core.continuity.open_agency.service import OpenGoalPolicy
+    from nana_core.continuity.project_work.service import capture, post
+    from nana_core.continuity.subject.opportunities import ConcernCue
+
+    runtime = app.runtime
+    material = app.config.materials[1]
+    app.work.run_until(lambda: (app.work.goal_for(material.material_id) or {}).get('state') == 'COMPLETED')
+    assert not runtime.store.all('strategy_assessments')
+    goal = app.work.goal_for(material.material_id)
+    inventory = runtime.store.db.execute("SELECT * FROM actions WHERE goal_id=? AND capability='world.compute'",
+                                         (goal['goal_id'],)).fetchone()
+    runtime.work.activity_source = None
+
+    # A second approved objective independently inspects the exact same file.
+    # Its receipt is valid, but it belongs to a different C decision and plan.
+    primary = app.work.objects[material.material_id]
+    check = primary.model_copy(update={'objective_id':primary.objective_id+'-review',
+                                       'desired':('indexed',), 'operators':primary.operators[:2]})
+    agency = runtime.work.agency
+    agency.policy = OpenGoalPolicy((*agency.policy.objectives.values(), check))
+    reason = ConcernCue(cue_kind='OPEN_LOOP', topic_key=check.objective_id,
+                        motivation_source=check.motivation_source, program_id=check.objective_id)
+    source = capture(runtime, 'review-same-file', reason.model_dump(mode='json'), kind='MODEL_DERIVATION',
+                     parents=(app.work.request(material.material_id),), predicate='concern.'+check.objective_id)
+    post(runtime, 'review-same-file', (source,), task_class=check.task_domain)
+    other_query = ("SELECT * FROM actions WHERE resource=? AND capability='world.compute' "
+                   "AND state='SUCCEEDED' AND goal_id!=?")
+    params = (inventory['resource'], goal['goal_id'])
+    app.work.run_until(lambda: runtime.store.db.execute(other_query, params).fetchone() is not None)
+    other = runtime.store.db.execute(other_query, params).fetchone()
+    kernel = agency.realization.kernel
+    assert other['plan_id'] != inventory['plan_id']
+    assert json.loads(kernel.payload(other, 'result_json'))['method'] == 'PYTHON_AST_API'
+
+    found = app.work.assess_later_use()
+    assert found is not None and found['later_use_assessment_id']
+    assessment, = runtime.store.all('strategy_assessments')
+    assert assessment['verdict'] == 'SUCCESS'
+    result = agency.records.read(assessment['record_id'])['payload']['episode']
+    assert result['action_id'] == inventory['action_id'] != other['action_id']
+    assert app.work.assess_later_use() is None
+
+
 def test_no_privacy_raw_body_capture_and_topic_refusal(app):
     app.pause();first=app.chat('这个话题不要研究 LOCAL_CANARY_UNSTORED',topic='closed')
     assert first['mode']=='RESPECT_BOUNDARY'
