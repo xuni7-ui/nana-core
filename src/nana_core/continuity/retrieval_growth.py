@@ -713,12 +713,12 @@ class NoteRetrievalGrowth:
         return {
             row[0]
             for row in r.store.db.execute(
-                "SELECT DISTINCT used.value FROM lessons l "
-                "JOIN strategy_assessments a ON a.lesson_id=l.lesson_id "
+                "SELECT DISTINCT used.value FROM strategy_assessments a "
                 "JOIN continuity_records c ON c.record_id=a.record_id "
                 "JOIN artifacts p ON p.artifact_id=c.payload_artifact_id "
                 "JOIN json_each(CAST(p.payload AS TEXT),'$.result.cases[0].actual') used "
-                "WHERE l.record_id=? AND a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*' "
+                "WHERE a.lesson_id=(SELECT lesson_id FROM lessons WHERE record_id=?) "
+                "AND a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*' "
                 "AND c.scope=? AND c.lifecycle='ACTIVE' "
                 f"AND c.privacy_class IN ({allowed}) AND used.value IN ({sources})",
                 (lesson_record, scope, *privacy, *candidates),
