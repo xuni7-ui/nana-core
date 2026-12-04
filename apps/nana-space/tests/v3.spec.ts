@@ -1068,6 +1068,31 @@ test("Daily chat: a failed connection check returns the unsent message to the co
   await expect.poll(() => state.requests.filter(request => request.method === "POST").length).toBe(1);
 });
 
+for (const mode of ["NEWER_DRAFT", "UNKNOWN", "SCOPE_DENIED"] as const) {
+  test(`Daily chat: original model refusal preserves the correct draft boundary (${mode})`, async ({page}) => {
+    const state = await installMock(page);
+    state.capabilities = {provider_readiness:true};
+    state.delayMessage = true;
+    await open(page, "chat");
+    const composer = page.getByLabel("输入消息");
+    await composer.fill("原草稿");
+    await page.getByRole("button", {name:"发送", exact:true}).click();
+    await expect.poll(() => state.messageRoutes?.length).toBe(1);
+    if (mode === "NEWER_DRAFT") await composer.fill("较新的草稿");
+    const original = state.messageRoutes![0];
+    await original.fulfill({status:200, json:envelope(state, {
+      receipt_id:original.request().postDataJSON().idempotency_key,
+      operation:"MESSAGE",
+      state:mode === "UNKNOWN" ? "UNKNOWN" : "REJECTED",
+      dispatch_happened:mode === "UNKNOWN",
+      error:mode === "SCOPE_DENIED" ? "SCOPE_DENIED" : "PROVIDER_UNCONFIGURED",
+    })});
+    await expect(page.getByText(mode === "UNKNOWN" ? "等待核验" : "这次未提交", {exact:true})).toBeVisible();
+    await expect(composer).toHaveValue(mode === "NEWER_DRAFT" ? "较新的草稿" : "");
+    expect(state.messageRoutes).toHaveLength(1);
+  });
+}
+
 test("SYNTHETIC model catalog: explicit list read fills draft and registers only the chosen model", async ({page}) => {
   const state = await installMock(page);
   state.catalogEnabled = true;

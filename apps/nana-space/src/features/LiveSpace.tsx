@@ -67,7 +67,7 @@ import {
 import { ChatPane, type Turn } from "./v3/ChatPane";
 import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
 import { mergeModelCatalog, readModelCatalog, type ModelCatalog } from "../data/model-catalog";
-import { readinessLabel } from "../data/readiness";
+import { isUndispatchedModelRejection, readinessLabel } from "../data/readiness";
 import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
 import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
 import { DataConsole } from "./next/DataConsole";
@@ -971,9 +971,19 @@ export function LiveSpace() {
           updateTurn(receiptId, result);
           if (active) {active.admitted=false;await active.pending;}
           if (active?.stopped) break;
+          const receipt = object(result.data);
+          if (!grouped && item.draftVersion === draftVersion.current &&
+            version === sessionVersion.current && bodyVersion === bodyGeneration.current &&
+            result.owner_epoch === b.owner_epoch && result.run_generation === b.run_generation &&
+            result.session_generation === b.session_generation && result.privacy_scope.includes(privacyClass) &&
+            isUndispatchedModelRejection(receipt, receiptId)) {
+            setDraft(input);
+            setPersonalDraft(privacyClass === "PERSONAL");
+            setNotice("模型准备未通过。草稿已放回输入框，可在检查模型后手动发送。");
+          }
           // An uncertain/rejected original receipt never drains more waiting
           // bodies automatically. Only explicitly new input may start later.
-          if (object(result.data).state !== "VERIFIED") { clearQueuedInputs(); break; }
+          if (receipt.state !== "VERIFIED") { clearQueuedInputs(); break; }
           await refresh().catch(() => {});
         } catch (e) {
           if (active) {active.admitted=false;await active.pending;}
