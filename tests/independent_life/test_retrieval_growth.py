@@ -206,6 +206,64 @@ def test_snapshot_change_does_not_recredit_the_same_later_note(tmp_path):
         assert actual == {(later,), (new,)}
 
 
+@pytest.mark.parametrize("legacy_proof", (False, True))
+def test_interrupted_review_keeps_the_first_observed_result(tmp_path, monkeypatch, legacy_proof):
+    from nana_core.continuity.world_loop.learning import EpisodeLearning
+
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        trained = notes(app)
+        growth = app.runtime.work.note_retrieval_growth
+        growth.slice("project-work")
+        advance(app)
+        lesson = selected(app)
+        later, = notes(app, ("ＡＬＴＡＩＲ",), prefix="interrupted-review")
+        snapshot = growth.evaluator.snapshot("project-work")
+
+        def interrupt(*args, **kwargs):
+            raise RuntimeError("interrupted before independent evaluation")
+
+        with monkeypatch.context() as fixture:
+            fixture.setattr(EpisodeLearning, "assess", interrupt)
+            with pytest.raises(RuntimeError, match="interrupted before independent evaluation"):
+                if legacy_proof:
+                    review_key = digest([app.runtime.config.entity_id, "project-work", snapshot["stamp"]])
+                    growth.assess(lesson, snapshot, ("ALTAIR",), "counter." + review_key[:24])
+                else:
+                    fixture.setattr(growth.evaluator, "_normalized_lookup", lambda *_: [])
+                    growth._review(snapshot, candidates=((later, ("ALTAIR",)),))
+
+    with LifeApplication(home, clock=clock) as app:
+        growth = app.runtime.work.note_retrieval_growth
+        snapshot = growth.evaluator.snapshot("project-work")
+        unrelated = next(note for note in snapshot["notes"] if note["memory_id"] == trained[0])
+        lookup = growth.evaluator._normalized_lookup
+        first = True
+
+        def different_retry(method, terms, current_snapshot):
+            nonlocal first
+            if first:
+                first = False
+                return [unrelated]
+            return lookup(method, terms, current_snapshot)
+
+        monkeypatch.setattr(growth.evaluator, "_normalized_lookup", different_retry)
+        assert growth._review(snapshot, candidates=((later, ("ALTAIR",)),)) == {
+            "note_retrieval": "DEFER", "reason": "NOTE_STRATEGY_EXECUTION_MISMATCH",
+        }
+        store = app.runtime.store
+        row = store.db.execute(
+            "SELECT r.record_id FROM continuity_records r JOIN events e ON e.event_id=r.event_id "
+            "WHERE e.kind='world.execution_mismatch'"
+        ).fetchone()
+        actual = [trained[0]] if legacy_proof else []
+        assert RecordService(store).read(row[0])["payload"]["actual_result_digest"] == digest(actual)
+        assert selected(app) == lesson and not store.all("strategy_assessments")
+        assert growth._review(snapshot, candidates=((later, ("ALTAIR",)),)) is None
+
+
 def test_source_change_and_scope_bound_are_unknown_not_false_training_answers(tmp_path):
     home = tmp_path / "home"
     initialize(home, active=0)
