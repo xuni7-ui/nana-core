@@ -81,6 +81,51 @@ test("Original host switches and rolls back one subject through exact release re
   ]);
 });
 
+test("Original model configuration receipt survives refresh without another write", async ({page}) => {
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  await page.goto("/index.html?source=live#models");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接", exact:true}).click();
+  const setup = page.getByRole("region", {name:"模型配置向导", exact:true});
+  const save = setup.getByRole("button", {name:"保存模型配置", exact:true});
+  await expect(save).toBeEnabled();
+  let id = "", providerId = "";
+  let writes = 0;
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/providers/commands")) writes++;
+  });
+  await page.route("**/providers/commands", async route => {
+    const submitted = route.request().postDataJSON();
+    id = submitted.idempotency_key;
+    providerId = submitted.command.provider.provider_profile_id;
+    const actual = await route.fetch();
+    expect((await actual.json()).data).toMatchObject({
+      receipt_id:id, operation:"PROVIDER_CONFIGURATION", state:"VERIFIED",
+      result:{network_calls:0, live_permission_granted:false},
+    });
+    await route.abort("failed");
+  }, {times:1});
+  await save.click();
+  await expect(setup.getByRole("button", {name:"核验并继续配置", exact:true})).toBeVisible();
+  await page.reload();
+  const recovery = page.getByRole("region", {name:"待核验宿主操作", exact:true});
+  await expect(recovery).toContainText(id);
+  const stored = await page.evaluate(() => sessionStorage.getItem("nana-space.host-attempt.v1"));
+  expect(JSON.parse(stored!).attempts).toEqual([{id, operation:"PROVIDER_CONFIGURATION"}]);
+  const confirmation = page.waitForResponse(response =>
+    response.url().endsWith("/receipts/" + id) && response.request().method() === "GET");
+  await recovery.getByRole("button", {name:"核验宿主回执", exact:true}).click();
+  const result = (await (await confirmation).json()).data;
+  expect(result).toMatchObject({receipt_id:id, operation:"PROVIDER_CONFIGURATION", state:"VERIFIED"});
+  await expect(recovery).toHaveCount(0);
+  await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
+  const settings = await page.request.get("/api/nana-space/v2/views/settings");
+  const providers = (await settings.json()).data.provider_settings.providers;
+  expect(providers.filter((provider: {provider_profile_id:string}) => provider.provider_profile_id === providerId)).toHaveLength(1);
+  expect(writes).toBe(1);
+});
+
 test("V4 real connection rejects undispatched model calls and respects a topic boundary", async ({ page }, info) => {
   const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
   await page.goto("/index.html?source=live#chat");

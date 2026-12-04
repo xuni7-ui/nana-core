@@ -1,3 +1,15 @@
+## 当前 固定 b2795ef8 计划归因实装 revision454
+
+313 文件独立离线安装。使用空间充足的独立运行目录通过原预检，包内双目标归因、改名复验和旧撤回重启三项。当前宿主工作盘与内存余量低，保留源码、Git、数据库与证据。继续实际其他适配器结果学习与长期环境验收。 [证据](evidence/installed-project-attribution-20261203/README.md)
+
+## 当前 复验独立输入与改名历史 revision453
+
+原 G 的显式复验按同课程实际内容去重，找到两条独立来源即停止。64 条改名复验不能遮挡更早独立来源，原反例与作用域依然有效。29 项通过，下一固定包纳入计划归因和复验两处改善。 [证据](evidence/independent-method-review-history-20261203/README.md)
+
+## 当前 原计划库存归因 revision452
+
+两个实际原 C 目标验核同一材料时，原 G 只按实际计划与动作回执归因。既有基线接触和隐私边界保留。23 项相关及两项最终定向。安装候选与真实长期资格分开。 [证据](evidence/planned-project-inventory-attribution-20261203/README.md)
+
 ## 当前 可见复验摘要 revision451
 
 原方法复验摘要和比较先按权限和作用域筛选。公开计数在 64 条后续私密记录后仍为二，不可及课程状态不显示。29 项通过。旧恢复固定安装证据仍为 e5e9aea4，其他适配器结果归因及真实长期资格仍继续。 [证据](evidence/scoped-strategy-review-summaries-20261203/README.md)

@@ -110,8 +110,12 @@ const hostControlLabels = {
 };
 const immediateHostControls = ["START", "STOP", "RESTART", "BACKUP"] as const;
 type HostControl = keyof typeof hostControlLabels;
-type HostAttempt = {id: string; operation: HostControl; releaseId?: string};
+const recoveryLabels = {...hostControlLabels, PROVIDER_CONFIGURATION: "保存模型配置"};
+type RecoverableOperation = keyof typeof recoveryLabels;
+type HostAttempt = {id: string; operation: RecoverableOperation; releaseId?: string};
 type HostRecovery = HostAttempt & {checking: boolean; error?: string};
+const isTerminalReceipt = (state: unknown) =>
+  ["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(state));
 const hostAttemptStorageKey = "nana-space.host-attempt.v1";
 const hostAttemptLimit = 8;
 function readHostAttempts(scope: string): HostAttempt[] {
@@ -121,8 +125,8 @@ function readHostAttempts(scope: string): HostAttempt[] {
     return saved.attempts.slice(-hostAttemptLimit).flatMap((raw: unknown) => {
       const row = object(raw);
       return typeof row.id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id) &&
-        typeof row.operation === "string" && Object.hasOwn(hostControlLabels, row.operation)
-        ? [{id: row.id, operation: row.operation as HostControl,
+        typeof row.operation === "string" && Object.hasOwn(recoveryLabels, row.operation)
+        ? [{id: row.id, operation: row.operation as RecoverableOperation,
           releaseId: typeof row.releaseId === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(row.releaseId)
             ? row.releaseId : undefined}] : [];
     });
@@ -344,7 +348,7 @@ export function LiveSpace() {
     storeHostAttempts("", []);
     setHostRecovery(current => current.length ? [] : current);
   }, []);
-  const updateHostAttempts = (id: string, operation?: HostControl, releaseId?: string) => {
+  const updateHostAttempts = (id: string, operation?: RecoverableOperation, releaseId?: string) => {
     const current = hostAttempts.current;
     if (!current.scope) return;
     const updated = current.attempts.filter(attempt => attempt.id !== id);
@@ -1149,7 +1153,7 @@ export function LiveSpace() {
         throw new V2Error("UNKNOWN_VERIFY_ONLY");
       if (releaseId && value.state === "VERIFIED" && object(value.result).release_id !== releaseId)
         throw new V2Error("UNKNOWN_VERIFY_ONLY");
-      if (["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(value.state))) updateHostAttempts(id);
+      if (isTerminalReceipt(value.state)) updateHostAttempts(id);
       else if (!["UNKNOWN", "REQUESTED", "ADMITTED", "RUNNING"].includes(String(value.state))) throw new V2Error("UNKNOWN_VERIFY_ONLY");
       setReceipt(value);
       await refresh().catch(() => {});
@@ -1181,12 +1185,13 @@ export function LiveSpace() {
       const reportedRelease = object(value.result).release_id;
       if (entry.releaseId && value.state === "VERIFIED" && reportedRelease !== undefined && reportedRelease !== entry.releaseId)
         throw new V2Error("RESULT_UNVERIFIED");
-      if(!["VERIFIED","REJECTED","FAILED","REVOKED"].includes(String(value.state))){
+      if(!isTerminalReceipt(value.state)){
         mark(false,"宿主回执的结果仍待确认。");
         return;
       }
       updateHostAttempts(entry.id);
       setReceipt(value);
+      if (entry.operation === "PROVIDER_CONFIGURATION") await refresh().catch(() => {});
     }catch(error){
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       if(error instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(error.code))fail(error);
@@ -1254,6 +1259,15 @@ export function LiveSpace() {
       if (version === sessionVersion.current) setBusy(false);
     }
   };
+  const writeProviderCommand = async (b: Envelope, id: ReturnType<typeof crypto.randomUUID>, command: ProviderCommand) => {
+    const scope = hostAttempts.current.scope;
+    updateHostAttempts(id, "PROVIDER_CONFIGURATION");
+    const response = await client.current.write("providers.command", {...writeBase(b, id), command});
+    const result = object(response.data);
+    if (scope === hostAttempts.current.scope && result.receipt_id === id && isTerminalReceipt(result.state))
+      updateHostAttempts(id);
+    return response;
+  };
   const applyProvider = async (command: ProviderCommand, checkedProviderId?: string) => {
     if (busy || writePending.current) throw new V2Error("REQUEST_BUSY");
     const id = crypto.randomUUID(),
@@ -1277,10 +1291,7 @@ export function LiveSpace() {
         }
       }
       sent=true;
-      const r = await client.current.write("providers.command", {
-        ...writeBase(b, id),
-        command,
-      });
+      const r = await writeProviderCommand(b, id, command);
       if (version !== sessionVersion.current)
         throw new V2Error("SESSION_REVOKED");
       const d = object(r.data);
@@ -1400,6 +1411,7 @@ export function LiveSpace() {
           const response=await client.current.receipt(pending);currentStep();
           if(response.data.receipt_id!==pending)throw new V2Error("RESULT_UNVERIFIED");
           setReceipt(object(response.data));
+          if (isTerminalReceipt(response.data.state)) updateHostAttempts(pending);
           if(response.data.state==="REJECTED"){
             progress.pendingId=undefined;
             throw new V2Error(typeof response.data.error==="string"?response.data.error:"REQUEST_REJECTED");
@@ -1505,7 +1517,7 @@ export function LiveSpace() {
           :routeCommand("COGNITION",mid,currentRoute?.fallbacks.filter(id=>id!==mid)??[],settings.revision,currentRoute);
         if(command.provider)command.provider.secret_ref="next."+suffix;
         const id=crypto.randomUUID();progress.pendingId=id;
-        const response=await client.current.write("providers.command",{...writeBase(b,id),command});currentStep();
+        const response=await writeProviderCommand(b,id,command);currentStep();
         setReceipt(object(response.data));
         if(response.data.receipt_id!==id)throw new V2Error("RESULT_UNVERIFIED");
         if(response.data.state==="REJECTED")progress.pendingId=undefined;
@@ -1625,6 +1637,8 @@ export function LiveSpace() {
       if (version === sessionVersion.current) {
         const verified=object(r.data);
         if(verified.receipt_id!==id)throw new V2Error("RESULT_UNVERIFIED");
+        if (verified.operation === "PROVIDER_CONFIGURATION" && isTerminalReceipt(verified.state))
+          updateHostAttempts(id);
         setReceipt(current=>current?.receipt_id===id ? verified : current);
         const restart=runtimeRestartFromReceipt(r,runtimeBudgetAttempt.current);
         if(restart)setRuntimeRestart(restart);
@@ -1754,6 +1768,7 @@ export function LiveSpace() {
   const restartForBudget=runtimeRestart && runtimeSettings?.can_configure===true && runtimeSettings.configuration_revision===runtimeRestart.revision &&
     bootstrap?.owner_epoch===runtimeRestart.ownerEpoch && bootstrap.run_generation===runtimeRestart.run;
   const setupProviderId=modelSetupProgress.current?.pid;
+  const pendingRecovery = hostRecovery.filter(entry => entry.id !== modelSetupProgress.current?.pendingId);
   const canRequestSetupAccess=admin && healthy && modelSetupHostBlocked &&
     bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings?.can_configure===true &&
     setupProviderId && Array.isArray(runtimeSettings.profiles) &&
@@ -2869,12 +2884,12 @@ export function LiveSpace() {
                 )}
               </div>
             )}
-            {admin && hostRecovery.length > 0 && page !== "chat" && (
+            {admin && pendingRecovery.length > 0 && page !== "chat" && (
               <section className="v3-card" aria-label="待核验宿主操作">
                 <h2>待核验宿主操作</h2>
-                {hostRecovery.map(entry => (
+                {pendingRecovery.map(entry => (
                   <div key={entry.id}>
-                    <dl className="v3-facts"><div><dt>{hostControlLabels[entry.operation]}{entry.releaseId && ` · ${entry.releaseId}`}</dt><dd>{entry.id}</dd></div></dl>
+                    <dl className="v3-facts"><div><dt>{recoveryLabels[entry.operation]}{entry.releaseId && ` · ${entry.releaseId}`}</dt><dd>{entry.id}</dd></div></dl>
                     <button className="v3-button soft" disabled={!healthy || busy || priorityBusy || entry.checking}
                       onClick={() => void verifyHostRecovery(entry)}>
                       {entry.checking ? "正在核验…" : "核验宿主回执"}
