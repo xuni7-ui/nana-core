@@ -110,14 +110,26 @@ const hostControlLabels = {
 };
 const immediateHostControls = ["START", "STOP", "RESTART", "BACKUP"] as const;
 type HostControl = keyof typeof hostControlLabels;
-const recoveryLabels = {...hostControlLabels, PROVIDER_CONFIGURATION: "保存模型配置"};
+const recoveryLabels = {...hostControlLabels, PROVIDER_CONFIGURATION: "保存模型配置",
+  PROVIDER_RUNTIME_CONFIGURATION: "保存模型运行预算"};
 type RecoverableOperation = keyof typeof recoveryLabels;
-type HostAttempt = {id: string; operation: RecoverableOperation; releaseId?: string};
+type RuntimeBudgetContext = {revision:number; ownerEpoch:number; run:string; providerId:string; profileRevision:number};
+type RuntimeBudgetAttempt = RuntimeBudgetContext & {id:string};
+type HostAttempt = {id: string; operation: RecoverableOperation; releaseId?: string; budget?: RuntimeBudgetContext};
 type HostRecovery = HostAttempt & {checking: boolean; error?: string};
 const isTerminalReceipt = (state: unknown) =>
   ["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(state));
 const hostAttemptStorageKey = "nana-space.host-attempt.v1";
 const hostAttemptLimit = 8;
+function readRuntimeBudgetContext(raw: unknown): RuntimeBudgetContext | undefined {
+  const {revision, ownerEpoch, run, providerId, profileRevision} = object(raw);
+  if (typeof revision === "number" && Number.isSafeInteger(revision) && revision > 0 &&
+    typeof ownerEpoch === "number" && Number.isSafeInteger(ownerEpoch) && ownerEpoch >= 0 &&
+    typeof run === "string" && /^[a-f0-9]{32}$/.test(run) &&
+    typeof providerId === "string" && /^[a-z][a-z0-9._-]{0,128}$/.test(providerId) &&
+    typeof profileRevision === "number" && Number.isSafeInteger(profileRevision) && profileRevision > 0)
+    return {revision, ownerEpoch, run, providerId, profileRevision};
+}
 function readHostAttempts(scope: string): HostAttempt[] {
   try {
     const saved = JSON.parse(sessionStorage.getItem(hostAttemptStorageKey) ?? "null");
@@ -127,6 +139,7 @@ function readHostAttempts(scope: string): HostAttempt[] {
       return typeof row.id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id) &&
         typeof row.operation === "string" && Object.hasOwn(recoveryLabels, row.operation)
         ? [{id: row.id, operation: row.operation as RecoverableOperation,
+          budget: row.operation === "PROVIDER_RUNTIME_CONFIGURATION" ? readRuntimeBudgetContext(row.budget) : undefined,
           releaseId: typeof row.releaseId === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(row.releaseId)
             ? row.releaseId : undefined}] : [];
     });
@@ -138,9 +151,7 @@ function storeHostAttempts(scope: string, attempts: HostAttempt[]) {
     else sessionStorage.removeItem(hostAttemptStorageKey);
   } catch { /* The current tab still tracks pending requests when storage is disabled. */ }
 }
-type RuntimeRestart = {revision:number; ownerEpoch:number; run:string};
-type RuntimeBudgetAttempt = RuntimeRestart & {id:string; providerId:string; profileRevision:number};
-function runtimeRestartFromReceipt(response: Envelope, attempt?: RuntimeBudgetAttempt): RuntimeRestart | undefined {
+function runtimeRestartFromReceipt(response: Envelope, attempt?: RuntimeBudgetAttempt): RuntimeBudgetContext | undefined {
   if(!attempt || response.owner_epoch!==attempt.ownerEpoch || response.run_generation!==attempt.run)return;
   const receipt=object(response.data);
   if(receipt.receipt_id!==attempt.id || receipt.operation!=="PROVIDER_RUNTIME_CONFIGURATION" ||
@@ -148,7 +159,8 @@ function runtimeRestartFromReceipt(response: Envelope, attempt?: RuntimeBudgetAt
   const result=object(receipt.result ?? {});
   if(result.provider_profile_id===attempt.providerId && result.profile_revision===attempt.profileRevision &&
     result.configuration_revision===attempt.revision && result.restart_required===true && result.runtime_applied===false){
-    return {revision:attempt.revision,ownerEpoch:attempt.ownerEpoch,run:attempt.run};
+    const {revision, ownerEpoch, run, providerId, profileRevision} = attempt;
+    return {revision, ownerEpoch, run, providerId, profileRevision};
   }
 }
 const v3Descriptions: Partial<Record<Destination, string>> = {
@@ -302,7 +314,7 @@ export function LiveSpace() {
   const [sharedSnapshot, setSharedSnapshot] = useState<unknown>(null);
   const [credentialStatus, setCredentialStatus] = useState<unknown>(null);
   const [providerRuntime, setProviderRuntime] = useState<unknown>(null);
-  const [runtimeRestart, setRuntimeRestart] = useState<RuntimeRestart>();
+  const [runtimeRestart, setRuntimeRestart] = useState<RuntimeBudgetContext>();
   const runtimeBudgetAttempt = useRef<RuntimeBudgetAttempt | undefined>(undefined);
   const runtimeBudgetPending = useRef<number | null>(null);
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
@@ -348,11 +360,11 @@ export function LiveSpace() {
     storeHostAttempts("", []);
     setHostRecovery(current => current.length ? [] : current);
   }, []);
-  const updateHostAttempts = (id: string, operation?: RecoverableOperation, releaseId?: string) => {
+  const updateHostAttempts = (id: string, operation?: RecoverableOperation, releaseId?: string, budget?: RuntimeBudgetContext) => {
     const current = hostAttempts.current;
     if (!current.scope) return;
     const updated = current.attempts.filter(attempt => attempt.id !== id);
-    if (operation) updated.push({id, operation, releaseId});
+    if (operation) updated.push({id, operation, releaseId, budget});
     const attempts = updated.slice(-hostAttemptLimit);
     current.attempts = attempts;
     storeHostAttempts(current.scope, attempts);
@@ -1178,7 +1190,8 @@ export function LiveSpace() {
       row.id===entry.id ? {...row,checking,error} : row));
     mark(true);
     try {
-      const value=object((await client.current.receipt(entry.id)).data);
+      const response = await client.current.receipt(entry.id);
+      const value=object(response.data);
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       if(value.receipt_id!==entry.id || value.operation!==entry.operation || typeof value.dispatch_happened!=="boolean")
         throw new V2Error("RESULT_UNVERIFIED");
@@ -1191,7 +1204,12 @@ export function LiveSpace() {
       }
       updateHostAttempts(entry.id);
       setReceipt(value);
-      if (entry.operation === "PROVIDER_CONFIGURATION") await refresh().catch(() => {});
+      if (entry.operation === "PROVIDER_RUNTIME_CONFIGURATION" && entry.budget) {
+        const restart = runtimeRestartFromReceipt(response, {...entry.budget, id:entry.id});
+        if (restart) setRuntimeRestart(restart);
+      }
+      if (entry.operation === "PROVIDER_CONFIGURATION" || entry.operation === "PROVIDER_RUNTIME_CONFIGURATION")
+        await refresh().catch(() => {});
     }catch(error){
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       if(error instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(error.code))fail(error);
@@ -1606,12 +1624,15 @@ export function LiveSpace() {
     try {
       const b=await fresh();
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
-      runtimeBudgetAttempt.current={id,revision:input.configuration_revision+1,ownerEpoch:b.owner_epoch,run:b.run_generation,
+      const budget={revision:input.configuration_revision+1,ownerEpoch:b.owner_epoch,run:b.run_generation,
         providerId:input.provider_profile_id,profileRevision:input.profile_revision};
+      runtimeBudgetAttempt.current={id,...budget};
+      updateHostAttempts(id, "PROVIDER_RUNTIME_CONFIGURATION", undefined, budget);
       const response=await client.current.write("providers.runtime",{...writeBase(b,id),...input});
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
       const result=object(response.data);
       if(result.receipt_id!==id)throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      if(isTerminalReceipt(result.state))updateHostAttempts(id);
       setReceipt(result);
       if(result.state!=="VERIFIED")throw new V2Error(typeof result.error==="string"?result.error:"UNKNOWN_VERIFY_ONLY");
       setRuntimeRestart(runtimeRestartFromReceipt(response,runtimeBudgetAttempt.current));
@@ -1637,7 +1658,8 @@ export function LiveSpace() {
       if (version === sessionVersion.current) {
         const verified=object(r.data);
         if(verified.receipt_id!==id)throw new V2Error("RESULT_UNVERIFIED");
-        if (verified.operation === "PROVIDER_CONFIGURATION" && isTerminalReceipt(verified.state))
+        if ((verified.operation === "PROVIDER_CONFIGURATION" || verified.operation === "PROVIDER_RUNTIME_CONFIGURATION")
+          && isTerminalReceipt(verified.state))
           updateHostAttempts(id);
         setReceipt(current=>current?.receipt_id===id ? verified : current);
         const restart=runtimeRestartFromReceipt(r,runtimeBudgetAttempt.current);
@@ -1766,7 +1788,9 @@ export function LiveSpace() {
   const providerReadyCode = rawReadiness && typeof rawReadiness === "object" && !Array.isArray(rawReadiness) && typeof object(rawReadiness).state === "string" ? String(object(rawReadiness).state) : undefined;
   const runtimeSettings=providerRuntime ? object(providerRuntime) : undefined;
   const restartForBudget=runtimeRestart && runtimeSettings?.can_configure===true && runtimeSettings.configuration_revision===runtimeRestart.revision &&
-    bootstrap?.owner_epoch===runtimeRestart.ownerEpoch && bootstrap.run_generation===runtimeRestart.run;
+    bootstrap?.owner_epoch===runtimeRestart.ownerEpoch && bootstrap.run_generation===runtimeRestart.run &&
+    Array.isArray(runtimeSettings.profiles) && runtimeSettings.profiles.some(profile => profile?.enabled === true &&
+      profile.provider_profile_id === runtimeRestart.providerId && profile.profile_revision === runtimeRestart.profileRevision);
   const setupProviderId=modelSetupProgress.current?.pid;
   const pendingRecovery = hostRecovery.filter(entry => entry.id !== modelSetupProgress.current?.pendingId);
   const canRequestSetupAccess=admin && healthy && modelSetupHostBlocked &&
