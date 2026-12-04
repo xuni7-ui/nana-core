@@ -67,8 +67,8 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
         predicate, audience_args = language_audience_predicate('a.payload', sample_audience)
         sql += ' AND '+predicate
         args.extend(audience_args)
-    entity_id = exchange_audience[0] if exchange_audience is not None else exchange_entity
-    if entity_id is not None:
+    if exchange_audience is not None or exchange_entity is not None:
+        entity_id = exchange_audience[0] if exchange_audience is not None else exchange_entity
         payload = "CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN CAST(a.payload AS TEXT) END"
         sql += f" AND json_extract({payload},'$.person_kind')='CONVERSATION_EXCHANGE'"
         sql += f" AND json_extract({payload},'$.entity_id')=?"

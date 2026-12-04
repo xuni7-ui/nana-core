@@ -399,7 +399,7 @@ jobs:
             (('bridge_wire.py','test_r044_filesystem.py'), ['tests/nana_shadow/test_r044_filesystem.py','tests/nana_shadow/test_r044_races.py','tests/nana_shadow/test_r044_privacy.py']),
             (('b1_backup.py','test_rev3_operator.py'), ['tests/first_life_android_v2/test_rev3_operator.py']),
             (('nana_portable_cloud/','packaging/portable/','requirements-core-dev.lock'), ['tests/engineering_quality/test_portable_missing_import.py','tests/engineering_quality/test_nanalink_portable_closure.py','tests/portable_cloud_runtime']),
-            (('life/conversation.py','test_conversation_history.py'), ['tests/living_release_v4/test_conversation_history.py']),
+            (('continuity/person_self.py','life/conversation.py','test_conversation_history.py'), ['tests/living_release_v4/test_conversation_history.py']),
             (('continuity/person_self.py',), ['tests/person_self'])]
           selected=sorted({test for markers, tests in groups if any(any(marker in path for marker in markers) for path in changed) for test in tests})
           if not selected: selected=['tests/first_life_android_v2/test_http_integration.py']
@@ -408,7 +408,8 @@ jobs:
               # this original boundary includes real PUBLIC frame decoding.
               selected=sorted(set(selected)|{'tests/world_loop/test_boundaries.py','tests/world_loop/test_media_stream_binding.py','tests/h1_semantics/test_grounding.py','tests/h1_semantics/test_media_stream_binding.py::test_last_video_frame_does_not_claim_the_unobserved_audio_tail'})
           print('TARGETED_CHECKS',selected,flush=True)
-          if any(test.startswith('tests/nanalink') for test in selected):
+          nanalink_consumers={'tests/person_self','tests/person_self/test_nanalink_media_choice.py'}
+          if any(test.startswith('tests/nanalink') or test in nanalink_consumers for test in selected):
               subprocess.run(['uv','pip','install','--python',sys.executable,'-r','requirements-nanalink.lock'],check=True)
           assert all(pathlib.Path(test.split('::',1)[0]).exists() for test in selected)
           if any(test in selected for test in ('tests/world_loop/test_boundaries.py','tests/world_loop','tests/provider_routing')):

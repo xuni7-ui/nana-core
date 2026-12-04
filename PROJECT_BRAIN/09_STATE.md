@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 463,
-  "as_of_us": 1796417668420000,
+  "revision": 464,
+  "as_of_us": 1796418302921000,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "保留会话历史按绑定实体和类型筛选后限额，新增隔离和撤回用例通过。定向629通过，8项缺NanaLink依赖，修CI复跑。",
     "固定9f90c23b全量3369通过/12跳过，默认303文件候选双构建、全新离线安装及下载摘要核验通过。含NANALINK的本地313文件包仍待全新依赖安装。",
     "固定9f90c23b含NANALINK候选313文件匹配、独立解包；源码三项通过。额外回执和包内检查触及本地内存，续看固定全量47363841569。",
     "原112011b7全量3365通过/2失败/12跳过，失败源于对话持久化测试过早中断，离线安装未运行。移到实际缓冲入口后三项通过。",
     "笔记去重以原同课复用索引查询，两万无关成功合成对照中SQLite进度回调1401→1次，结果一致。五项相关。",
     "固定 Core c261cb10 三项包内回归及远端定向 CI 通过。复用同锁离线依赖，新的独立依赖安装仍待。",
     "笔记复验中断后以同课同快照的首次已保存观察恢复，旧无摘要的待复验可按真实重试接续。六项受控。",
-    "原 G 按实际已验笔记排除无关快照变化的重复成功，同主体重启后只为独立新笔记追加。21 相关。",
-    "固定 Core 9c42b6d3 便携包独立解包，复用同锁依赖验证包内3项。原C召回撤回及跨合成模型另7项。独立实装仍 b2795ef8。"
+    "原 G 按实际已验笔记排除无关快照变化的重复成功，同主体重启后只为独立新笔记追加。21 相关。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -33,14 +33,14 @@
     "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/bound-conversation-history-20261204/README.md",
     "docs/nana_next_experience/evidence/ci-install-9f90c23b-20261204/README.md",
     "docs/nana_next_experience/evidence/matching-9f90c23b-20261204/README.md",
     "docs/nana_next_experience/evidence/exchange-compaction-qualification-20261204/README.md",
     "docs/nana_next_experience/evidence/note-reuse-lesson-index-20261204/README.md",
     "docs/nana_next_experience/evidence/portable-note-review-restart-20261204/README.md",
     "docs/nana_next_experience/evidence/note-review-restart-20261204/README.md",
-    "docs/nana_next_experience/evidence/note-strategy-distinct-use-20261204/README.md",
-    "docs/nana_next_experience/evidence/portable-note-attribution-20261204/README.md"
+    "docs/nana_next_experience/evidence/note-strategy-distinct-use-20261204/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
