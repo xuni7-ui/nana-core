@@ -552,13 +552,16 @@ class NoteRetrievalGrowth:
             )
         )
 
-    def experience(self, snapshot, terms, method, key):
+    def experience(self, snapshot, terms, method, key, *, observation=None):
         from .learning import ExperienceInput, ExperienceService
 
         r = self.runtime
         parents = tuple(n["memory_id"] for n in snapshot["notes"])
-        actual = sorted(n["memory_id"] for n in self.evaluator.lookup(method, terms, snapshot))
-        expected = self.evaluator.oracle(snapshot, terms)
+        if observation is None:
+            actual = sorted(n["memory_id"] for n in self.evaluator.lookup(method, terms, snapshot))
+            expected = self.evaluator.oracle(snapshot, terms)
+        else:
+            expected, actual = observation
         result = self.capture(
             key,
             canonical(
@@ -593,28 +596,54 @@ class NoteRetrievalGrowth:
         )
         return eid, result, verification
 
-    def assess(self, selected, snapshot, terms, key):
+    def assess(self, selected, snapshot, terms, key, *, observed=None, review_key=None):
         from .world_loop.learning import EpisodeLearning
 
         r = self.runtime
         lesson_record, _ = selected
         lesson = r.store.db.execute("SELECT lesson_id FROM lessons WHERE record_id=?", (lesson_record,)).fetchone()
         case = case_for(snapshot, terms, "later-use")
+        episode = {"episode_key": key, "lesson_id": lesson[0], "case": case.model_dump(mode="json")}
+        if observed is not None:
+            episode['actual_result_digest'] = digest(observed)
         proof = self.capture(
             "episode." + key,
-            canonical(
-                {"strategy_episode": {"episode_key": key, "lesson_id": lesson[0], "case": case.model_dump(mode="json")}}
-            ),
+            canonical({"strategy_episode": episode}),
             snapshot["scope"],
             tuple(n["memory_id"] for n in snapshot["notes"]),
         )
-        return EpisodeLearning(
+        review = EpisodeLearning(
             r.store,
             r.authority,
             scopes=r.config.scopes,
             privacy_classes=r.config.privacy_classes,
             evaluator=self.evaluator,
-        ).assess(lesson[0], proof, authority=r.authority)
+        )
+        try:
+            return review.assess(lesson[0], proof, authority=r.authority)
+        except CoreError as exc:
+            if exc.code != 'NOTE_STRATEGY_EXECUTION_MISMATCH' or review_key is None:
+                raise
+            with r.store.transaction(
+                "world.execution_mismatch",
+                {"scope": snapshot["scope"]},
+                source_namespace="living.note-retrieval",
+                source_key=review_key,
+            ) as tx:
+                RecordService(r.store).create(
+                    tx,
+                    kind="RUNTIME_WORK",
+                    scope=snapshot["scope"],
+                    payload={
+                        "kind": "EXECUTION_MISMATCH",
+                        "adapter": DOMAIN,
+                        "actual_result_digest": episode["actual_result_digest"],
+                        "expected_result_digest": digest(case.expected),
+                    },
+                    memories=(proof,),
+                    records=(lesson_record,),
+                )
+            return None
 
     def slice(self, scope):
         r = self.runtime
@@ -635,7 +664,8 @@ class NoteRetrievalGrowth:
         if profile in TEXT_EVALUATORS.values():
             return self._review({**snapshot, 'profile': TEXT_EVALUATORS[self.max_notes]}, candidates=candidates)
         result = self._review(snapshot)
-        if result and result['note_retrieval'] == 'OFFERED_TO_C':
+        if result and (result['note_retrieval'] == 'OFFERED_TO_C'
+                       or result.get('reason') == 'NOTE_STRATEGY_EXECUTION_MISMATCH'):
             return result
         if candidates:
             # A new query shape needs a new trial, never a counterexample to a
@@ -644,6 +674,28 @@ class NoteRetrievalGrowth:
             if text_result is not None:
                 return text_result
         return result
+
+    def _credited_notes(self, lesson_record, scope, candidates):
+        if not candidates:
+            return set()
+        r = self.runtime
+        privacy = tuple(r.config.privacy_classes)
+        allowed = ",".join("?" for _ in privacy)
+        sources = ",".join("?" for _ in candidates)
+        return {
+            row[0]
+            for row in r.store.db.execute(
+                "SELECT DISTINCT used.value FROM lessons l "
+                "JOIN strategy_assessments a ON a.lesson_id=l.lesson_id "
+                "JOIN continuity_records c ON c.record_id=a.record_id "
+                "JOIN artifacts p ON p.artifact_id=c.payload_artifact_id "
+                "JOIN json_each(CAST(p.payload AS TEXT),'$.result.cases[0].actual') used "
+                "WHERE l.record_id=? AND a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*' "
+                "AND c.scope=? AND c.lifecycle='ACTIVE' "
+                f"AND c.privacy_class IN ({allowed}) AND used.value IN ({sources})",
+                (lesson_record, scope, *privacy, *candidates),
+            )
+        }
 
     def _review(self, snapshot, *, candidates=None):
         r = self.runtime
@@ -669,22 +721,35 @@ class NoteRetrievalGrowth:
             actual_rows = literal or self.evaluator._normalized_lookup(method, terms, snapshot)
             actual = sorted(n["memory_id"] for n in actual_rows)
             checked.append((mid, terms, expected, actual, literal))
-            if actual != expected and expected and mid not in {m for m, _ in gaps}:
-                gaps.append((mid, terms))
+            if actual != expected and expected and mid not in {gap[0] for gap in gaps}:
+                gaps.append((mid, terms, expected, actual))
                 if len(gaps) == 3:
                     break
         # Source changes cannot turn a timeout/unknown into a counterexample.
         # Only an actually executed discrepancy suspends an existing method.
         if selected and gaps:
-            self.assess(selected, snapshot, gaps[0][1], "counter." + key[:24])
+            _, terms, _, actual = gaps[0]
+            if self.assess(selected, snapshot, terms, "counter." + key[:24], observed=actual, review_key=key) is None:
+                return {'note_retrieval':'DEFER', 'reason':'NOTE_STRATEGY_EXECUTION_MISMATCH'}
         elif selected:
-            support = set(RecordService(r.store).support(selected[0]))
-            # A literal hit does not demonstrate that the learned method was
-            # used. Credit only an actual source-distinct normalized success.
-            later = next(((mid, terms) for mid, terms, expected, actual, literal in checked
-                          if mid not in support and expected and not literal and actual == expected), None)
-            if later:
-                self.assess(selected, snapshot, later[1], "reuse." + key[:24])
+            from .subject.experience_need import readable_ancestry
+
+            support, incomplete = readable_ancestry(
+                r.store, RecordService(r.store).support(selected[0]), scope, r.config.privacy_classes
+            )
+            if not incomplete:
+                # Only normalized hits on a note outside the training ancestry
+                # can be new evidence. A snapshot can change without adding one.
+                reusable = [
+                    (mid, terms, actual)
+                    for mid, terms, expected, actual, literal in checked
+                    if mid not in support and mid in expected and not literal and actual == expected
+                ]
+                credited = self._credited_notes(selected[0], scope, tuple(dict.fromkeys(mid for mid, _, _ in reusable)))
+                later = next(((terms, actual) for mid, terms, actual in reusable if mid not in credited), None)
+                if later and self.assess(selected, snapshot, later[0], "reuse." + key[:24],
+                                         observed=later[1], review_key=key) is None:
+                    return {'note_retrieval':'DEFER', 'reason':'NOTE_STRATEGY_EXECUTION_MISMATCH'}
         study = None
         if len(gaps) >= 3:
             from .open_agency.learning import LearningSpec
@@ -720,7 +785,8 @@ class NoteRetrievalGrowth:
             )
             service.specs[learning_key] = spec
             _, result, verification = self.experience(
-                snapshot, gaps[0][1], selected[1] if selected else "IDENTITY", "gap." + key
+                snapshot, gaps[0][1], selected[1] if selected else "IDENTITY", "gap." + key,
+                observation=gaps[0][2:],
             )
             cue = ConcernCue(
                 cue_kind="OPEN_LOOP",

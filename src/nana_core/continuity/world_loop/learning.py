@@ -77,6 +77,10 @@ class EpisodeLearning:
         if getattr(rule,'kind',None)!='METHOD_SELECTION':raise CoreError('METHOD_STRATEGY_REQUIRED')
         verified_source = memory['source_provenance']['source_kind'] == 'SYSTEM_VERIFICATION'
         result = self._evaluate_case(rule.method, case, verified_source=verified_source)
+        if (verified_source and memory['source_provenance']['source_namespace']=='recorded.project.note-retrieval'
+                and 'actual_result_digest' in body
+                and digest(result['cases'][0].get('actual'))!=body['actual_result_digest']):
+            raise CoreError('NOTE_STRATEGY_EXECUTION_MISMATCH')
         verdict = 'SUCCESS' if result['all_passed'] else 'COUNTEREXAMPLE'
         aid=uid()
         with self.store.transaction('world.strategy_episode_checked',{'assessment_id':aid,'verdict':verdict}) as tx:
