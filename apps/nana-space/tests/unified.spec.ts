@@ -161,6 +161,37 @@ test("V4 real connection rejects undispatched model calls and respects a topic b
   await page.screenshot({ path: `test-results/unified-screens/${info.project.name}-v4-chat.png`, fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
+
+test("Chat keeps the composer and conversation usable in a short tablet viewport", async ({page}, info) => {
+  test.skip(info.project.name !== "phone-390", "Uses the existing touch Chromium project for tablet dimensions");
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  await page.setViewportSize({width:834, height:1194});
+  await page.goto("/index.html?source=live#chat");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接", exact:true}).tap();
+  const composer = page.getByRole("textbox", {name:"输入消息", exact:true});
+  const log = page.getByRole("log", {name:"当前会话", exact:true});
+  const send = page.getByRole("button", {name:"发送", exact:true});
+  await expect(page.getByRole("button", {name:"查看模型设置", exact:true})).toBeVisible();
+  await composer.tap();
+  await composer.fill("SYNTHETIC tablet draft");
+  await expect(send).toBeEnabled();
+  await composer.tap();
+  await expect(composer).toBeFocused();
+  await page.setViewportSize({width:1024, height:450});
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("SYNTHETIC tablet draft");
+  await expect.poll(async () => (await log.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(130);
+  await expect(send).toBeInViewport({ratio:1});
+  await expect(page.getByRole("button", {name:"查看模型设置", exact:true})).toBeVisible();
+  await expect(page.getByRole("button", {name:"搜索对话", exact:true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.setViewportSize({width:1194, height:834});
+  await expect(page.getByRole("button", {name:"当前模型", exact:true})).toBeVisible();
+  await expect(composer).toHaveValue("SYNTHETIC tablet draft");
+});
+
 test("V3 real Core provider configuration, model route and backup receipt projection", async ({
   page,
 }, info) => {
