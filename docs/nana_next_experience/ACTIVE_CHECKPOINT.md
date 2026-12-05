@@ -1,3 +1,7 @@
+## 当前 便携候选独立安装验证 revision469
+
+装包测试的模块来源固定为安装目录。原 QQ 丢回执与 QR 消费者用旧固定包实证；新增学习恢复及 B站包内验收待最新CI，保留本地资源中断。ad735282 源码 CI 79 项通过，固定 11c02dbe 完整 CI 继续按实际回执，下一推送后用原工作流 portable 选项验证最新提交。 [证据](evidence/independent-install-runner-20261205/README.md)
+
 ## 当前 原 G 课程落库前的核验证据归属 revision468
 
 同一快照的旧原差额键在重启交换候选时碰撞。现在按实际查询和核验区分，新课只引用对应证据，重复查询继续去重。9 项定向通过，上轮远端定向通过。固定 11c02dbe 的完整 CI 仍需按实际结论接续。 [证据](evidence/note-study-proof-identity-20261205/README.md)

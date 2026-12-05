@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       qualification:
-        description: 'Targeted integration, or full release/data-migration qualification'
+        description: 'Targeted integration, portable installation, or full release qualification'
         type: choice
         default: targeted
-        options: [targeted, full]
+        options: [targeted, portable, full]
   push:
     branches: [dev/nana-core-next-experience-codex]
     paths:
@@ -192,6 +192,7 @@ jobs:
         env:
           NANA_CHANGE_BASE: ${{ github.event.before }}
           NANA_EVENT_NAME: ${{ github.event_name }}
+          NANA_REQUESTED_QUALIFICATION: ${{ inputs.qualification }}
         run: |
           python3 - <<'PYPATHS'
           import os, re, subprocess
@@ -200,6 +201,7 @@ jobs:
           paths=subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines()
           workflow='.github/workflows/nana-next-qualification.yml'
           manual=os.environ['NANA_EVENT_NAME']=='workflow_dispatch'
+          portable_only=manual and os.environ['NANA_REQUESTED_QUALIFICATION']=='portable'
           explicit=manual or workflow in paths
           # Core test selection or push-path registration alone does not change
           # the client qualification. Shared classifier/global/client edits do.
@@ -221,8 +223,8 @@ jobs:
               except subprocess.CalledProcessError:
                   client_workflow_changed=True  # newly introduced/missing workflow
           core=explicit or any(p.startswith(('src/nana_core/','tools/nana_','packaging/portable/','tests/','contracts/','requirements-core-dev.lock')) for p in paths)
-          client=manual or client_workflow_changed or any(p.startswith(('apps/nana-space/','contracts/nana-space-live-v2/','src/nana_core/life/live_api/','tools/nana_first_life_android_v2/schema.py')) for p in paths)
-          native_world=explicit or any(any(marker in p for marker in ('world_loop/cognition.py','world_loop/anthropic.py','world_loop/semantics.py','world_loop/perception.py','continuity/provider_routing.py','tests/provider_routing/','tests/world_loop/','tests/h2_perception/','tests/h1_semantics/','tests/h1_live_semantics/','life/bilibili_frames.py','test_bilibili_frames.py','test_bilibili_frame_unknown.py')) for p in paths)
+          client=not portable_only and (manual or client_workflow_changed or any(p.startswith(('apps/nana-space/','contracts/nana-space-live-v2/','src/nana_core/life/live_api/','tools/nana_first_life_android_v2/schema.py')) for p in paths))
+          native_world=not portable_only and (explicit or any(any(marker in p for marker in ('world_loop/cognition.py','world_loop/anthropic.py','world_loop/semantics.py','world_loop/perception.py','continuity/provider_routing.py','tests/provider_routing/','tests/world_loop/','tests/h2_perception/','tests/h1_semantics/','tests/h1_live_semantics/','life/bilibili_frames.py','test_bilibili_frames.py','test_bilibili_frame_unknown.py')) for p in paths))
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
               out.write(f'core={str(core).lower()}\nclient={str(client).lower()}\nnative_world={str(native_world).lower()}\n')
           print('Affected components:',{'core':core,'client':client})
@@ -239,6 +241,7 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       NANA_FULL_QUALIFICATION: ${{ github.event_name == 'workflow_dispatch' && inputs.qualification == 'full' }}
+      NANA_PORTABLE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.qualification == 'portable' }}
     steps:
       - name: Native codecs and original sandbox host for affected integration
         if: env.NANA_FULL_QUALIFICATION == 'true' || needs.affected-components.outputs.native_world == 'true'
@@ -341,7 +344,7 @@ jobs:
           .qualification-venv/bin/python -m pytest -q --junitxml=qualification-core.xml \
             --basetemp=/tmp/nq --old-sqlite-python=/usr/local/bin/nana-old-sqlite-python
       - name: Affected source integration checks
-        if: env.NANA_FULL_QUALIFICATION != 'true'
+        if: env.NANA_FULL_QUALIFICATION != 'true' && env.NANA_PORTABLE_ONLY != 'true'
         env:
           NANA_CHANGE_BASE: ${{ github.event.before }}
         run: |
@@ -427,8 +430,9 @@ jobs:
           subprocess.run([sys.executable,'-m','pytest','-q','--junitxml=qualification-core.xml','--basetemp=/tmp/nq',*selected],check=True)
           PYTARGET
       - name: Matching portable candidate, reproducible builds and offline installation
-        if: env.NANA_FULL_QUALIFICATION == 'true'
+        if: env.NANA_FULL_QUALIFICATION == 'true' || env.NANA_PORTABLE_ONLY == 'true'
         run: |
+          if [ "$NANA_PORTABLE_ONLY" = true ]; then echo portable > qualification-level.txt; fi
           uv pip install --python .qualification-venv/bin/python pip==25.3
           .qualification-venv/bin/python - <<'PY' > qualification-wheel-requirements.txt
           from tools.nana_portable_cloud.build import DEPENDENCIES, FEATURE_DEPENDENCIES
@@ -470,13 +474,20 @@ jobs:
           import pathlib, sys
           source = pathlib.Path(sys.argv[1]).resolve() / 'src'
           sys.path.insert(0, str(source))
-          sys.path.append(sys.argv[2])
-          import aiohttp, pydantic, pytest
-          assert all(pathlib.Path(module.__file__).is_relative_to(sys.prefix) for module in (aiohttp, pydantic))
-          result = pytest.main(['-q', '--basetemp=/tmp/npi-smoke',
+          sys.path.extend((str(pathlib.Path.cwd()), sys.argv[2]))
+          import aiohttp, pydantic, pytest, qrcode
+          assert all(pathlib.Path(module.__file__).is_relative_to(sys.prefix) for module in (aiohttp, pydantic, qrcode))
+          # The checkout's pytest settings otherwise prepend its own src.
+          result = pytest.main(['-q', '-o', 'pythonpath=', '--basetemp=/tmp/npi-smoke',
+              '--junitxml=qualification-installed.xml',
               'tests/person_self/test_compaction_durability.py',
               'tests/living_release_v4/test_conversation_history.py::test_history_window_is_taken_after_matching_bound_entity_and_exchange_kind',
-              'tests/person_self/test_nanalink_media_choice.py::test_selected_image_binds_original_endorsed_contact_and_withdraws[ack]'])
+              'tests/independent_life/test_retrieval_growth.py::test_restart_before_study_checkpoint_binds_each_lookup_to_its_own_proof',
+              'tests/independent_life/test_retrieval_growth.py::test_restart_offers_the_checkpointed_note_study_before_reprobing',
+              # The standalone NanaLink sidecar remains a separate product.
+              'tests/living_release_v4/test_platform_bridge.py::test_lost_ack_restart_remains_unknown_with_zero_resends_or_regeneration',
+              'tests/nanalink/test_bilibili_notifications.py::test_c4_real_http_pages_then_original_c_reply_and_restart_no_repeat',
+              'tests/nanalink/test_login.py::test_qr_broker_expiry_identity_owner_rate_and_atomic_commit'])
           modules = [pathlib.Path(module.__file__).resolve() for name, module in sys.modules.items()
                      if name.startswith('nana_core') and getattr(module, '__file__', None)]
           assert modules and all(path.is_relative_to(source) for path in modules)
@@ -500,10 +511,11 @@ jobs:
           name: nana-core-feedback-${{ github.sha }}
           path: |
             qualification-core.xml
+            qualification-installed.xml
             qualification-level.txt
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: env.NANA_FULL_QUALIFICATION == 'true'
+        if: env.NANA_FULL_QUALIFICATION == 'true' || env.NANA_PORTABLE_ONLY == 'true'
         with:
           name: nana-portable-candidate-${{ github.sha }}
           path: qualification-portable
