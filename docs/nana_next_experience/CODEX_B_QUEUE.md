@@ -22,6 +22,8 @@ B 接手 Nana Space 软件精修，包括 Web、Android 和使用体验。A 继�
 
 - **2026-12-05 Core 候选交接**。固定 A `ccdd822c` 纳入原 NanaLink Core 消费者与离线依赖，双构建、预检和 10 项包内通过。现有 v2 契约及 Web 源在 `11c02dbe` 至该版本逐字无差异，原 105 单测与 168 浏览器结果按这一范围继承。当前正式指针、客户端工作归属及真机资格继续分别记录。 [Core 制品和验证](evidence/portable-ccdd822c-20261205/README.md)
 
+- **同日固定后继**。A `2210c33e` 的 Web 与 v2 契约无变化，可复用原固定客户端。新 Core 的定向 80 项和实装 10 项回执已到。 [匹配 Core 制品](evidence/qualified-note-profile-review-20261205/README.md)
+
 ## 历史工程记录
 
 - **已完成并继承**：A的通用客户端文案与有界原生模型目录读取；PR11/12/13仓库焕新；原连续输入、凭据/Vault、预算、UNKNOWN与路由。不重复治理或另做同类实现。
