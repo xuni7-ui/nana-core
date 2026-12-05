@@ -58,6 +58,23 @@ def capture(runtime, key, data, *, kind='DIRECT_OBSERVATION', parents=(), predic
         epistemic_kind='BELIEF' if kind=='MODEL_DERIVATION' else 'STATEMENT' if kind=='USER_STATEMENT' else 'OBSERVATION',source_evidence_id=eid,text=text,derived_from=parents,predicate_key=predicate,correction_of=correction_of))
 
 
+def configure_project_learning(runtime, specs, *, source_prefix, material_field, proposer):
+    training_sources = {}
+    for spec in specs:
+        try:
+            training_sources[spec.learning_key] = tuple(
+                capture(runtime, source_prefix + digest(case.data),
+                        {'origin': 'DEVELOPMENT_PROJECT', material_field: case.data})
+                for case in (*spec.practice, *spec.evaluation, *spec.transfer)
+            )
+        except CoreError as exc:
+            if exc.code != 'SOURCE_DELETED':
+                raise
+            # Leave the withdrawn input tombstoned. Other courses can start.
+    available = tuple(spec for spec in specs if spec.learning_key in training_sources)
+    runtime.work.configure_open_learning(available, source_memory_ids_by_program=training_sources, proposer=proposer)
+
+
 def post(runtime, key, mids, *, task_class="python-api", private=False, **kwargs):
     source_key = ('local.project.' if private else 'development.project.') + key
     old=runtime.store.db.execute("SELECT queue_id FROM runtime_queue WHERE source_key=?",(source_key,)).fetchone()
@@ -99,27 +116,14 @@ class ProjectWork:
         runtime.work.configure_open_agency(OpenGoalPolicy(all_objects),self.port)
         if spec:
             specs=(spec,) if isinstance(spec,LearningSpec) else tuple(spec)
-            cases = {s.learning_key: (*s.practice, *s.evaluation, *s.transfer) for s in specs}
             private_digests = {m.sha256 for m in materials if m.private_analysis}
             if private_digests and any(isinstance(case.data,dict) and isinstance(case.data.get('sha256'),str)
-                    and case.data['sha256'] in private_digests for group in cases.values() for case in group):
+                    and case.data['sha256'] in private_digests
+                    for s in specs for case in (*s.practice, *s.evaluation, *s.transfer)):
                 raise CoreError('PROJECT_PRIVATE_ANALYSIS_TRAINING_OVERLAP')
-            training_sources = {}
-            for key, group in cases.items():
-                try:
-                    training_sources[key] = tuple(
-                        capture(runtime, 'dataset:'+digest(case.data),
-                                {'origin':'DEVELOPMENT_PROJECT','source':case.data}) for case in group
-                    )
-                except CoreError as exc:
-                    if exc.code != 'SOURCE_DELETED':
-                        raise
-                    # The course lacks a required input. Leave its tombstone
-                    # in place and continue initializing unrelated courses.
             from .documents import PracticeRecipeProposer
-            available = tuple(s for s in specs if s.learning_key in training_sources)
-            runtime.work.configure_open_learning(available, source_memory_ids_by_program=training_sources,
-                                                 proposer=PracticeRecipeProposer())
+            configure_project_learning(runtime, specs, source_prefix='dataset:', material_field='source',
+                                       proposer=PracticeRecipeProposer())
         if grant:
             kernel=runtime.work.agency.realization.kernel;now=runtime.clock.utc_now_us()
             kernel.grant(GrantSpec(capabilities=('world.observe','world.compute','world.publish',kernel.verify_capability,*(('world.skill',) if allow_skills else ())),

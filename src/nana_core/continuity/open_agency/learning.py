@@ -205,17 +205,23 @@ class LearningService:
         self.specs = {s.learning_key: LearningSpec.model_validate_json(s.model_dump_json()) for s in specs}
         if len(self.specs) > 16 or not 1 <= max_pending <= 8:
             raise CoreError("LEARNING_POLICY_BOUND")
-        self.source_memory_ids = tuple(source_memory_ids)
+        self._shared_source_memory_ids = tuple(source_memory_ids)
         self.source_memory_ids_by_program = {
-            key: tuple(dict.fromkeys((*self.source_memory_ids, *sources)))
+            key: tuple(dict.fromkeys((*self._shared_source_memory_ids, *sources)))
             for key, sources in (source_memory_ids_by_program or {}).items()
         }
         if set(self.source_memory_ids_by_program) - self.specs.keys():
             raise CoreError("LEARNING_SOURCE_PROGRAM_UNKNOWN")
-        if len(self.source_memory_ids) > 32 or any(
+        if len(self._shared_source_memory_ids) > 32 or any(
             len(sources) > 32 for sources in self.source_memory_ids_by_program.values()
         ):
             raise CoreError("LEARNING_SOURCE_BOUND")
+        # Keep the existing source inventory available to callers. A course
+        # depends only on its own sources and any explicitly shared sources.
+        self.source_memory_ids = tuple(dict.fromkeys(
+            (*self._shared_source_memory_ids,
+             *(mid for sources in self.source_memory_ids_by_program.values() for mid in sources))
+        ))
         self.proposer = proposer or FixtureLearningProposer()
         self.evaluator = evaluator or IndependentEvaluator()
         self.scopes = tuple(scopes)
@@ -245,13 +251,10 @@ class LearningService:
                 return False
             return True
 
-        sources = set(self.source_memory_ids)
-        for ids in self.source_memory_ids_by_program.values():
-            sources.update(ids)
-        eligible_sources = {mid for mid in sources if current(mid)}
+        eligible_sources = {mid for mid in self.source_memory_ids if current(mid)}
         return tuple(LearningProgramOption(learning_key=s.learning_key,domain=s.domain,spec_digest=digest(s.model_dump(mode='json')))
             for s in self.specs.values()
-            if eligible_sources.issuperset(self.source_memory_ids_by_program.get(s.learning_key, self.source_memory_ids)))
+            if eligible_sources.issuperset(self.source_memory_ids_by_program.get(s.learning_key, self._shared_source_memory_ids)))
 
     def after_cycle(self, runtime, cycle, event):
         if event.scope not in self.scopes:
@@ -286,7 +289,7 @@ class LearningService:
             if parent["scope"] != event.scope:
                 raise CoreError("CROSS_SCOPE_DERIVATION")
             source_classes.append(parent["privacy_class"])
-        dataset_sources = self.source_memory_ids_by_program.get(spec.learning_key, self.source_memory_ids)
+        dataset_sources = self.source_memory_ids_by_program.get(spec.learning_key, self._shared_source_memory_ids)
         for mid in dataset_sources:
             memory = self.records.memory.read(mid)
             if memory["scope"] != event.scope or memory["privacy_class"] not in self.privacy:

@@ -55,6 +55,79 @@ def test_real_subject_outcome_learning_transfer_and_bounded_extension(tmp_path):
             assert len(reopened.runtime.store.all('actions'))==count
 
 
+def test_owned_document_lesson_survives_unrelated_form_training_withdrawal(tmp_path):
+    from nana_core.continuity.hands.service import specifications
+    from nana_core.storage import digest
+
+    tasks = (
+        ApplicationTask(task_id='doc-first', kind='DOCUMENT', initial='Obsolete: ', wanted='New note', context='notes'),
+        ApplicationTask(task_id='form-first', kind='FORM', fields=('other', 'label'), wanted={'label': 'green'},
+                        context='settings'),
+        ApplicationTask(task_id='doc-later', kind='DOCUMENT', initial='Draft: ', wanted='Method persists',
+                        context='research'),
+    )
+    with OwnedApplication(tmp_path / 'target', tasks=tasks) as host:
+        home = tmp_path / 'life'
+        initialize(home, host.profile, skills=False)
+        with LifeApplication(home, bootstrap_grant=True) as app:
+            r = app.runtime
+            identity = r.identity_id
+            until(app, lambda: all(r.work.open_learning.strategy(domain, 'project-work')
+                                   for domain in ('owned-document', 'owned-form')))
+            document_lesson = r.work.open_learning.strategy('owned-document', 'project-work')
+            assert document_lesson[1] == 'HANDS_REPLACE'
+            form_spec = next(spec for spec in specifications() if spec.domain == 'owned-form')
+            key = 'owned-learning-input:' + digest(form_spec.practice[0].data)
+            source, = r.store.db.execute(
+                "SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+                "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=? AND m.lifecycle='ACTIVE'",
+                (key,),
+            ).fetchone()
+            app.forget(source)
+            assert r.work.open_learning.strategy('owned-form', 'project-work') is None
+            assert r.work.open_learning.strategy('owned-document', 'project-work') == document_lesson
+            assert app.work.goal_for('doc-later') is None
+
+        with LifeApplication(home) as app:
+            r = app.runtime
+            assert r.identity_id == identity
+            assert r.store.one('memories', source)['lifecycle'] == 'DELETED'
+            assert r.work.open_learning.strategy('owned-document', 'project-work') == document_lesson
+            assert [option.domain for option in r.work.open_learning.program_options(
+                scope='project-work', privacy_classes=('PROJECT',)
+            )] == ['owned-document']
+            until(app, lambda: (goal := app.work.goal_for('doc-later')) and goal['state'] == 'COMPLETED')
+            assert (Path(host.target.workspace) / 'doc-later.txt').read_text() == 'Method persists'
+            assert not r.store.all('cognitive_requests')
+
+
+def test_owned_failure_without_a_course_does_not_hold_up_an_independent_task(tmp_path):
+    from nana_core.continuity.hands.service import specifications
+    from nana_core.storage import digest
+
+    tasks = (
+        ApplicationTask(task_id='wrong-form', kind='FORM', fields=('other', 'label'), wanted={'label': 'green'}),
+        ApplicationTask(task_id='standalone-doc', kind='DOCUMENT', wanted='Independent work'),
+    )
+    with OwnedApplication(tmp_path / 'target', tasks=tasks) as host:
+        home = tmp_path / 'life'
+        initialize(home, host.profile, skills=False)
+        with LifeApplication(home, bootstrap_grant=True) as app:
+            spec = next(s for s in specifications() if s.domain == 'owned-form')
+            source, = app.runtime.store.db.execute(
+                "SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+                "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=? AND m.lifecycle='ACTIVE'",
+                ('owned-learning-input:' + digest(spec.practice[0].data),),
+            ).fetchone()
+            app.forget(source)
+        with LifeApplication(home) as app:
+            until(app, lambda: (goal := app.work.goal_for('wrong-form')) and goal['state'] == 'FAILED')
+            until(app, lambda: (goal := app.work.goal_for('standalone-doc')) and goal['state'] == 'COMPLETED',
+                  seconds=8)
+            assert (Path(host.target.workspace) / 'standalone-doc.txt').read_text() == 'Independent work'
+            assert not app.runtime.store.all('cognitive_requests')
+
+
 def test_pause_revoke_and_target_identity_are_real_fences(tmp_path):
     task=ApplicationTask(task_id='only',kind='DOCUMENT',wanted='approved')
     with OwnedApplication(tmp_path/'target',tasks=(task,)) as host:
