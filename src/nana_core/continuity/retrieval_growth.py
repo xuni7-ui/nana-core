@@ -693,12 +693,12 @@ class NoteRetrievalGrowth:
         candidates = tuple(text_probes(snapshot))
         if candidates and profile in TEXT_EVALUATORS.values():
             result = self._review({**snapshot, 'profile': TEXT_EVALUATORS[self.max_notes]}, candidates=candidates)
-            if result is not None:
+            if result is not None and result['note_retrieval'] != 'CHECKED':
                 return result
-            # Once the text profile is checked, use a later slice to test
-            # whole words from the notes. Prefix and token-fragment exploration
-            # still belong to the ordinary word-first pass.
-            return self._review(snapshot, candidates=probes(snapshot, whole_tokens=True))
+            # A checked text profile did not use this slice's study admission.
+            # Check whole words on the same source snapshot before it changes.
+            word_result = self._review(snapshot, candidates=probes(snapshot, whole_tokens=True))
+            return word_result if word_result is not None else result
         result = self._review(snapshot)
         if result and (result['note_retrieval'] == 'OFFERED_TO_C'
                        or result.get('reason') in {

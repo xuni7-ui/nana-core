@@ -256,7 +256,8 @@ def test_newer_text_qualification_does_not_force_relearning_a_qualified_word_loo
         assert not runtime.store.all('cognitive_requests')
 
 
-def test_due_maintenance_reviews_both_qualified_profiles_after_restart(tmp_path):
+@pytest.mark.parametrize('source_changes', [False, True])
+def test_due_maintenance_reviews_both_qualified_profiles_after_restart(tmp_path, source_changes):
     home = tmp_path / 'home'
     clock = VirtualClock()
     initialize(home, active=0)
@@ -281,7 +282,22 @@ def test_due_maintenance_reviews_both_qualified_profiles_after_restart(tmp_path)
         assert runtime.identity_id == identity and selected(app) == text_lesson
         save(app, text='ＤＵＮＥ', privacy='PROJECT', request_id='due-review-unseen-word')
         save(app, text='ＴＥＡ  ＣＵＰ', privacy='PROJECT', request_id='due-review-unseen-text')
-        advance(app, 180)
+        if source_changes:
+            reviewed = 0
+            for _ in range(180):
+                clock.advance(1_000_000)
+                step = runtime.step() or {}
+                review = step.get('maintenance', {}).get('retrieval_growth')
+                if not review or review['note_retrieval'] != 'CHECKED':
+                    continue
+                reviewed += 1
+                if reviewed == 2:
+                    break
+                # Change the source stamp before the next regular scan.
+                save(app, text='Another literal note', privacy='PROJECT', request_id='due-review-new-snapshot')
+            assert reviewed == 2
+        else:
+            advance(app, 180)
         successful = runtime.store.db.execute(
             'SELECT l.record_id FROM strategy_assessments a JOIN lessons l ON l.lesson_id=a.lesson_id '
             "WHERE a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*'",

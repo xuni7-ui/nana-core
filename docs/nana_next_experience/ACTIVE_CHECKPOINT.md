@@ -1,3 +1,7 @@
+## 当前 原 D 变更源快照的两类检索复验 revision474
+
+固定 8fbdc80f 源码 CI 81 通过。后继保留一个快照及每片最多一次学习提议，文本已检查时允许同片复验词形，覆盖到期片之间继续写入笔记。固定后继 CI 待。Cloud 执行器离线。 [证据](evidence/due-note-profile-review-20261205/README.md)
+
 ## 当前 原 D 同快照两类独立检索复验 revision473
 
 旧版正常维护只复验较新文本资格。新路径复用原到期片及已评快照去重。词形补充复验保留原独立评价及课程归属。Cloud 中断，定向 CI 待验证。 [证据](evidence/due-note-profile-review-20261205/README.md)
