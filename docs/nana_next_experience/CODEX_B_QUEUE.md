@@ -26,7 +26,7 @@ B 接手 Nana Space 软件精修，包括 Web、Android 和使用体验。A 继�
 
 - **同日固定 Web 配对**。独立取回并安装 Core `6115dd20`/`6221452c`，复用 B `474990d2` 的固定 Web 源。桌面/390px 的两槽升级回退和聊天回执共四项，实际回环 TLS 首屏12次均通过。配对证据中有原包摘要与 Web 文件清单，Native 真机与签名资格分列。 [配对证据](evidence/fixed-web-core-pair-20261205/README.md)
 
-- **同日 Core 便携后继**。A `32b7cc53` 双构建一致、全新离线安装和包内 11 项通过。相对 `6115dd20`，BFF、Web、Android 和 v2 契约源码无差额。B 的 `2c041150` 维持其原配套制品与签发资格；可用下列固定候选做 Core 验证。 [便携后继](https://github.com/xuni7-ui/nana-core/actions/runs/47558116023/artifacts/15948616635)
+- **同日 Core 便携后继**。A `32b7cc53` 双构建一致、全新离线安装、包内 11 项及 B `474990d2` Web 的四项配对与12次首屏通过。相对 `6115dd20`，BFF、Web、Android 和 v2 契约源码无差额。B 的 `2c041150` 维持其原配套制品与签发资格。 [便携后继](https://github.com/xuni7-ui/nana-core/actions/runs/47558116023/artifacts/15948616635) · [同源配对](https://github.com/xuni7-ui/nana-core/actions/runs/47559654925/artifacts/15949691082)
 
 ## 历史工程记录
 
