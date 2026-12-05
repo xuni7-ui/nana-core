@@ -8,7 +8,7 @@ on:
         description: 'Targeted integration, portable installation, fixed Web pairing, or full release qualification'
         type: choice
         default: targeted
-        options: [targeted, portable, paired, full]
+        options: [targeted, portable, paired, paired-startup, full]
   push:
     branches: [dev/nana-core-next-experience-codex]
     paths:
@@ -233,7 +233,7 @@ jobs:
 
   original-core-feedback:
     needs: affected-components
-    if: needs.affected-components.outputs.core == 'true' && inputs.qualification != 'paired'
+    if: needs.affected-components.outputs.core == 'true' && !startsWith(inputs.qualification, 'paired')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Run the original bwrap qualification on the disposable GitHub runner host.
@@ -528,7 +528,7 @@ jobs:
 
   client-feedback:
     needs: affected-components
-    if: needs.affected-components.outputs.client == 'true' && inputs.qualification != 'paired'
+    if: needs.affected-components.outputs.client == 'true' && !startsWith(inputs.qualification, 'paired')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -564,7 +564,7 @@ jobs:
           retention-days: 14
 
   fixed-web-pair:
-    if: github.event_name == 'workflow_dispatch' && inputs.qualification == 'paired'
+    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.qualification, 'paired')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -638,6 +638,7 @@ jobs:
           find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$GITHUB_WORKSPACE/paired-evidence/web-files.sha256"
           printf '%s\n' "$WEB_SHA" > "$GITHUB_WORKSPACE/paired-evidence/web-source.txt"
       - name: Exercise actual TLS Gateway, browser receipts, upgrade and rollback
+        if: inputs.qualification == 'paired'
         run: |
           umask 077
           work=$(mktemp -d /tmp/npair.XXXXXX)
@@ -684,6 +685,28 @@ jobs:
             done
           done
           exit "$failed"
+      - name: Probe fresh desktop and mobile browser starts
+        if: inputs.qualification == 'paired-startup'
+        run: |
+          umask 077
+          work=$(mktemp -d /tmp/npair.XXXXXX)
+          web="$PWD/fixed-web/apps/nana-space"
+          out="$PWD/paired-evidence"
+          /tmp/nana-pair-a/.venv/bin/python -I tools/nana_first_life_android_v2/installed_web_gateway.py \
+            --bundle /tmp/nana-pair-a --web-root "$web/dist" --work "$work/dev" > "$out/startup-gateway.txt" 2>&1 &
+          pid=$!
+          trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for _ in $(seq 1 100); do
+            if [ -s "$work/dev/target.json" ]; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+              cat "$out/startup-gateway.txt"
+              exit 1
+            fi
+            sleep .2
+          done
+          test -s "$work/dev/target.json"
+          (cd "$web" && NANA_UNIFIED_ORIGIN=https://127.0.0.1:18445 NANA_STARTUP_REPORT="$out/startup.json" \
+            node --input-type=module - < "$GITHUB_WORKSPACE/tools/nana_first_life_android_v2/fixed_web_startup_probe.mjs")
       - uses: actions/upload-artifact@v4
         if: always()
         with:
