@@ -1,3 +1,7 @@
+## 当前 原 D 复验证据逐条核对 revision475
+
+改源样例第一回归 81 通过、1 失败，第三条复验需确认真实来源。修订以原独立核验的实际命中逐条比对，保持无重复及无新课程约束，后继 CI 待。 [证据](evidence/due-note-profile-review-20261205/README.md)
+
 ## 当前 原 D 变更源快照的两类检索复验 revision474
 
 固定 8fbdc80f 源码 CI 81 通过。后继保留一个快照及每片最多一次学习提议，文本已检查时允许同片复验词形，覆盖到期片之间继续写入笔记。固定后继 CI 待。Cloud 执行器离线。 [证据](evidence/due-note-profile-review-20261205/README.md)

@@ -280,8 +280,8 @@ def test_due_maintenance_reviews_both_qualified_profiles_after_restart(tmp_path,
     with LifeApplication(home, clock=clock) as app:
         runtime = app.runtime
         assert runtime.identity_id == identity and selected(app) == text_lesson
-        save(app, text='ＤＵＮＥ', privacy='PROJECT', request_id='due-review-unseen-word')
-        save(app, text='ＴＥＡ  ＣＵＰ', privacy='PROJECT', request_id='due-review-unseen-text')
+        word_note = save(app, text='ＤＵＮＥ', privacy='PROJECT', request_id='due-review-unseen-word')['memory_id']
+        text_note = save(app, text='ＴＥＡ  ＣＵＰ', privacy='PROJECT', request_id='due-review-unseen-text')['memory_id']
         if source_changes:
             reviewed = 0
             for _ in range(180):
@@ -299,11 +299,21 @@ def test_due_maintenance_reviews_both_qualified_profiles_after_restart(tmp_path,
         else:
             advance(app, 180)
         successful = runtime.store.db.execute(
-            'SELECT l.record_id FROM strategy_assessments a JOIN lessons l ON l.lesson_id=a.lesson_id '
+            'SELECT l.record_id, a.record_id FROM strategy_assessments a JOIN lessons l ON l.lesson_id=a.lesson_id '
             "WHERE a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*'",
         ).fetchall()
-        assert {row[0] for row in successful} == {word_lesson[0], text_lesson[0]}
-        assert len(successful) == len(runtime.store.all('lessons')) == lesson_count
+        records = RecordService(runtime.store)
+        observed = [
+            (lesson, tuple(records.read(record)['payload']['result']['cases'][0]['actual']))
+            for lesson, record in successful
+        ]
+        expected = [(word_lesson[0], (word_note,)), (text_lesson[0], (text_note,))]
+        if source_changes:
+            # The text note also has complete words. On a second checked
+            # snapshot it can independently exercise the wordlike lesson.
+            expected.append((word_lesson[0], (text_note,)))
+        assert sorted(observed) == sorted(expected)
+        assert len(runtime.store.all('lessons')) == lesson_count
         assert sum(job['work_kind'] == 'LEARNING' for job in runtime.store.all('jobs')) == course_count
         assert not runtime.store.all('cognitive_requests')
 
