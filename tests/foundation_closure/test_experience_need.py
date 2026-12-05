@@ -76,13 +76,17 @@ def test_deleted_training_root_remains_tombstoned_on_host_rebind(tmp_path):
     with OwnedApplication(tmp_path/'target',tasks=(task,)) as host:
         home=tmp_path/'life';initialize(home,host.profile,skills=False)
         with LifeApplication(home) as app:
-            app.pause();r=app.runtime;mid=app.work.training_sources[0]
+            app.pause();r=app.runtime
+            sources = r.work.open_learning.source_memory_ids_by_program
+            mid = sources['learn.owned-document'][0]
+            form_sources = sources['learn.owned-form']
             source=r.subject.records.memory.read(mid)['source_evidence_id']
             app.forget(mid)
             count=r.store.db.execute("SELECT count(*) FROM continuity_evidence WHERE source_namespace='recorded.project.material' AND source_reference LIKE 'owned-learning-input:%'").fetchone()[0]
             identity=r.identity_id
         with LifeApplication(home) as app:
-            assert app.runtime.identity_id==identity and app.work.training_sources==()
+            assert app.runtime.identity_id==identity
             assert app.runtime.store.one('continuity_evidence',source)['state']=='DELETED'
-            assert not app.runtime.work.open_learning.specs
+            assert set(app.runtime.work.open_learning.specs) == {'learn.owned-form'}
+            assert app.runtime.work.open_learning.source_memory_ids_by_program == {'learn.owned-form': form_sources}
             assert count==app.runtime.store.db.execute("SELECT count(*) FROM continuity_evidence WHERE source_namespace='recorded.project.material' AND source_reference LIKE 'owned-learning-input:%'").fetchone()[0]
