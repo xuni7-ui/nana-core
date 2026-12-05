@@ -44,7 +44,9 @@ def history(app, *, privacy, scope=None, entity_id=None):
     items, size, omitted = [], 0, 0
     scope = app.runtime.config.scopes[0] if scope is None else scope
     entity_id = app.runtime.config.entity_id if entity_id is None else entity_id
-    visible = rows(store, "CONVERSATION_EXCHANGE", scope, permitted, limit=96) if scope in app.policy.allowed_scopes else ()
+    visible = ()
+    if scope in app.policy.allowed_scopes:
+        visible = rows(store, "CONVERSATION_EXCHANGE", scope, permitted, limit=96, exchange_entity=entity_id)
     for record in visible:
         data = record["payload"]
         if data["entity_id"] != entity_id:

@@ -47,7 +47,7 @@ def language_audience_predicate(column, audience):
 
 
 def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenance=None,
-         sample_audience=None, exchange_audience=None):
+         sample_audience=None, exchange_audience=None, exchange_entity=None):
     """Indexed bounded headers first; never open a denied payload."""
     if not privacy:
         return ()
@@ -55,7 +55,7 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
     if sample_provenance is not None and (kind!='LIVED_LANGUAGE_SAMPLE' or sample_provenance not in {'USER_PROVIDED_REVIEW','PROJECT_SYNTHETIC'}):
         raise CoreError('LANGUAGE_SAMPLE_POPULATION_REQUIRED')
     table='continuity_records'
-    if kind=='LIVED_LANGUAGE_SAMPLE' or exchange_audience is not None:
+    if kind=='LIVED_LANGUAGE_SAMPLE' or exchange_audience is not None or exchange_entity is not None:
         table+=' JOIN artifacts a ON a.artifact_id=continuity_records.payload_artifact_id'
     sql = 'SELECT continuity_records.* FROM '+table+' WHERE continuity_records.record_kind=? AND scope=?'
     sql += ' AND lifecycle=? AND privacy_class IN ('+','.join('?' for _ in privacy)+')'
@@ -67,14 +67,17 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
         predicate, audience_args = language_audience_predicate('a.payload', sample_audience)
         sql += ' AND '+predicate
         args.extend(audience_args)
-    if exchange_audience is not None:
-        entity_id, recipient = exchange_audience
+    if exchange_audience is not None or exchange_entity is not None:
+        entity_id = exchange_audience[0] if exchange_audience is not None else exchange_entity
         payload = "CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN CAST(a.payload AS TEXT) END"
+        sql += f" AND json_extract({payload},'$.person_kind')='CONVERSATION_EXCHANGE'"
+        sql += f" AND json_extract({payload},'$.entity_id')=?"
+        args.append(entity_id)
+    if exchange_audience is not None:
+        recipient = exchange_audience[1]
         # An unbound legacy exchange can serve local dialogue only when the
         # original retained input is anchored to the local chat namespace.
         sql += f"""
-            AND json_extract({payload},'$.person_kind')='CONVERSATION_EXCHANGE'
-            AND json_extract({payload},'$.entity_id')=?
             AND CASE WHEN json_type({payload},'$.recipient_context') IS NOT NULL
                 THEN coalesce(json_extract({payload},'$.recipient_context'),'null')
                 WHEN EXISTS (SELECT 1 FROM memories m
@@ -83,7 +86,7 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
                       AND m.lifecycle='ACTIVE' AND e.source_namespace='recorded.conversation.input'
                       AND e.source_reference GLOB 'local.chat.*') THEN 'null'
             END=?"""
-        args.extend((entity_id, canonical(recipient)))
+        args.append(canonical(recipient))
     if sample_provenance is not None:
         # Qualification populations are selected before their existing bounded
         # window. Fixture volume must not hide a real opinion by truncation.
