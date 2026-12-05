@@ -97,17 +97,29 @@ class ProjectWork:
         all_objects=tuple(self.objects.values())
         GovernanceController(runtime.store,runtime.authority).initialize(runtime.authority)
         runtime.work.configure_open_agency(OpenGoalPolicy(all_objects),self.port)
-        self.training_sources=()
         if spec:
             specs=(spec,) if isinstance(spec,LearningSpec) else tuple(spec)
-            cases = tuple(case for s in specs for group in (s.practice,s.evaluation,s.transfer) for case in group)
+            cases = {s.learning_key: (*s.practice, *s.evaluation, *s.transfer) for s in specs}
             private_digests = {m.sha256 for m in materials if m.private_analysis}
             if private_digests and any(isinstance(case.data,dict) and isinstance(case.data.get('sha256'),str)
-                    and case.data['sha256'] in private_digests for case in cases):
+                    and case.data['sha256'] in private_digests for group in cases.values() for case in group):
                 raise CoreError('PROJECT_PRIVATE_ANALYSIS_TRAINING_OVERLAP')
-            self.training_sources=tuple(dict.fromkeys(capture(runtime,'dataset:'+digest(c.data),{'origin':'DEVELOPMENT_PROJECT','source':c.data}) for c in cases))
+            training_sources = {}
+            for key, group in cases.items():
+                try:
+                    training_sources[key] = tuple(
+                        capture(runtime, 'dataset:'+digest(case.data),
+                                {'origin':'DEVELOPMENT_PROJECT','source':case.data}) for case in group
+                    )
+                except CoreError as exc:
+                    if exc.code != 'SOURCE_DELETED':
+                        raise
+                    # The course lacks a required input. Leave its tombstone
+                    # in place and continue initializing unrelated courses.
             from .documents import PracticeRecipeProposer
-            runtime.work.configure_open_learning(specs,source_memory_ids=self.training_sources,proposer=PracticeRecipeProposer())
+            available = tuple(s for s in specs if s.learning_key in training_sources)
+            runtime.work.configure_open_learning(available, source_memory_ids_by_program=training_sources,
+                                                 proposer=PracticeRecipeProposer())
         if grant:
             kernel=runtime.work.agency.realization.kernel;now=runtime.clock.utc_now_us()
             kernel.grant(GrantSpec(capabilities=('world.observe','world.compute','world.publish',kernel.verify_capability,*(('world.skill',) if allow_skills else ())),
@@ -273,7 +285,7 @@ class ProjectWork:
         exp=self.runtime.store.one('experiences',experience_id)
         if not exp or exp['outcome']!='FAILURE' or exp['task_class']!='python-api':raise CoreError('PROJECT_CHECKED_FAILURE_REQUIRED')
         result = self.runtime.work.agency.records.memory.read(exp['result_memory_id'])
-        return post(self.runtime,'review.'+experience_id,(exp['result_memory_id'],exp['verification_memory_id'],*self.training_sources),
+        return post(self.runtime,'review.'+experience_id,(exp['result_memory_id'],exp['verification_memory_id']),
                     reflection_experience_id=experience_id, private=result['privacy_class']=='PERSONAL')
 
     def lookup(self, material_id, qualified_name):

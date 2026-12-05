@@ -50,6 +50,7 @@ def test_real_two_source_use_original_learning_kernel_and_reopen(tmp_path):
 
 
 def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_path):
+    from nana_core.continuity.memory import MemoryService
     from nana_core.continuity.project_work.documents import document_learning_spec, expected_outline
     from nana_core.continuity.project_work.service import capture, post
     from nana_core.continuity.subject.opportunities import ConcernCue
@@ -63,6 +64,8 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         return material_for(repo, path.name)
 
     targets = (case('unseen-guide', 3), case('unseen-readme', 2))
+    after_withdrawal = case('unseen-after-withdrawal', 3)
+    materials = (*targets, after_withdrawal)
     specs = []
     for depth in (3, 2):
         spec = document_learning_spec(*(read_material(repo, case(f'{split}-{depth}', depth))
@@ -73,7 +76,7 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
     state = tmp_path / 'subject' / 'state.db'
     reports = tmp_path / 'reports'
     with open_project_runtime(state, clock) as runtime:
-        work = ProjectWork(runtime, repo, targets, reports, specs, grant=True)
+        work = ProjectWork(runtime, repo, materials, reports, specs, grant=True)
         identity = runtime.identity_id
         lessons = {}
         for depth, spec in zip((3, 2), specs, strict=True):
@@ -89,7 +92,7 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
             lessons[expected_method] = runtime.work.open_learning.strategy(spec.domain, 'project-work')[0]
 
     with open_project_runtime(state, clock) as runtime:
-        work = ProjectWork(runtime, repo, targets, reports, specs)
+        work = ProjectWork(runtime, repo, materials, reports, specs)
         assert runtime.identity_id == identity
         for target, method in zip(targets, ('MD_OUTLINE_3', 'MD_OUTLINE_2'), strict=True):
             work.request(target.material_id)
@@ -116,6 +119,39 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         assert result_by_file == {target.relative_path: expected_outline(read_material(repo, target))
                                   for target in targets}
         assert not runtime.store.all('cognitive_requests')
+
+        memory = MemoryService(runtime.store, runtime.authority)
+        evidence_key = 'dataset:' + digest(specs[1].practice[0].data)
+        shallow_source, = runtime.store.db.execute(
+            "SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+            "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=? AND m.lifecycle='ACTIVE'",
+            (evidence_key,),
+        ).fetchone()
+        memory.forget(shallow_source, runtime.authority)
+        assert runtime.work.open_learning.strategy('markdown-outline', 'project-work') == (
+            lessons['MD_OUTLINE_3'], 'MD_OUTLINE_3'
+        )
+        assert [option.learning_key for option in runtime.work.open_learning.program_options(
+            scope='project-work', privacy_classes=('PROJECT',)
+        )] == [specs[0].learning_key]
+
+    with open_project_runtime(state, clock) as runtime:
+        work = ProjectWork(runtime, repo, materials, reports, specs)
+        assert runtime.identity_id == identity
+        assert runtime.work.open_learning.strategy('markdown-outline', 'project-work') == (
+            lessons['MD_OUTLINE_3'], 'MD_OUTLINE_3'
+        )
+        assert runtime.store.one('memories', shallow_source)['lifecycle'] == 'DELETED'
+        assert [option.learning_key for option in runtime.work.open_learning.program_options(
+            scope='project-work', privacy_classes=('PROJECT',)
+        )] == [specs[0].learning_key]
+        work.request(after_withdrawal.material_id)
+        work.run_until(lambda: (goal := work.goal_for(after_withdrawal.material_id))
+                       and goal['state'] in {'COMPLETED', 'FAILED', 'BLOCKED'})
+        assert work.goal_for(after_withdrawal.material_id)['state'] == 'COMPLETED'
+        proof = runtime.store.one('strategy_assessments', work.assess_later_use()['later_use_assessment_id'])
+        lesson = runtime.store.one('lessons', proof['lesson_id'])
+        assert (proof['verdict'], lesson['record_id']) == ('SUCCESS', lessons['MD_OUTLINE_3'])
 
 
 def test_manifest_blocks_traversal_symlinks_and_changed_source(tmp_path):
