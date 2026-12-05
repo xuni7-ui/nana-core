@@ -7,20 +7,22 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 472,
-  "as_of_us": 1796439620936485,
+  "revision": 482,
+  "as_of_us": 1796468801386515,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "同主体重启后，原C/Planner/Kernel按明确材料的提纲结构选合适资格。旧版误选二级导致三级报告失败；新版两份未见文件分别核验成功并回流原G对应课程；保留无匹配的真实反例。6项定向。",
+    "原C先按当前项目有来源的方法约束筛原G资格，再按近期选择。两种实际独立资格分别被引用；无匹配时保留原C建议且不附不相干课程。原版1失败，新版4项定向通过。",
+    "固定5cec4c24定向83，匹配双构建及离线10项。本地内外摘要、包内前缀复验、旧实装合成库顺序升级/回退/返回通过。",
+    "原D完整词复验和原词形探索独立去重。重启与同快照在文本资格暂停后可观察词形实际前缀反例。旧1失败，新5相关通过。",
+    "固定4f953513解包Core实测在文本落库与词形前SIGKILL，同主体重启不重算文本成功；撤回旧快照后仍可独立复验有效笔记，原两课程保留。",
+    "固定4f953513匹配双构建、全新离线安装和预检，CI包内10项、本地真实解包双检索2项通过。独立复算候选内外摘要。",
+    "固定ea51514e定向82通过。原D在普通维护中复验文本及词形，变动前后逐条核验实际命中且无重复课程。旧2210c33e保留安装资格。",
+    "固定8fbdc80f定向81通过。原D完成文本复验后同一维护片复验词形以覆盖期间新笔记，每片至多一次学习提议，后继CI待。",
     "固定2210c33e源码定向80通过；同源便携两构建、全新离线实装、预检和包内10通过。B合同源码无差异。正式指针266272a/409。",
-    "原 G 复验按独立评价器形状与容量选择方法，重启未见词形复用 SUCCESS，避免新文本资格遮挡原词形能力和重复学习。4项定向。",
-    "固定ccdd822c含NanaLink双构建和全新离线安装、预检、实际包内10项通过；前一11c02dbe全量3370通过/12跳过，旧安装夹具失败。",
-    "便携安装CI修复源码优先和包外侧车夹具，源全量范围保持，独立portable模式待实际回执。ad735282 CI 79项。",
-    "原 G 课程落库前中断以实际查询区分核验证据，相同查询去重、不同查询各自存证。9项定向，上轮e0ae38ea定向CI通过。",
-    "原 G 已存学习提议与核验在 D 入队前后中断均可重启接续，无重复差额。18 项相关。固定11c02dbe完整候选CI 47467401066续验。",
-    "工作区复本与远端相同，保存后快进。全量CI接入含NANALINK的完整候选、独立CLI预检和包内四例，静态检查通过，远端结果待。",
-    "固定8dd1a1b7保留会话历史绑定及NanaLink锁定依赖，同范围637项通过。安装候选仍固定9f90c23b，最新源码待匹配构建。"
+    "原 G 复验按独立评价器形状与容量选择方法，重启未见词形复用 SUCCESS，避免新文本资格遮挡原词形能力和重复学习。4项定向。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -33,17 +35,28 @@
     "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/project-method-fit-20261205/README.md",
+    "docs/nana_next_experience/evidence/note-review-coverage-20261205/README.md",
+    "docs/nana_next_experience/evidence/portable-4f953513-20261205/README.md",
+    "docs/nana_next_experience/evidence/due-note-profile-review-20261205/README.md",
     "docs/nana_next_experience/evidence/qualified-note-profile-review-20261205/README.md",
     "docs/nana_next_experience/evidence/portable-ccdd822c-20261205/README.md",
     "docs/nana_next_experience/evidence/independent-install-runner-20261205/README.md",
     "docs/nana_next_experience/evidence/note-study-proof-identity-20261205/README.md",
-    "docs/nana_next_experience/evidence/checkpointed-note-study-recovery-20261205/README.md",
-    "docs/nana_next_experience/evidence/full-portable-nanalink-20261205/README.md",
-    "docs/nana_next_experience/evidence/bound-conversation-history-20261204/README.md",
-    "docs/nana_next_experience/evidence/ci-install-9f90c23b-20261204/README.md"
+    "docs/nana_next_experience/evidence/checkpointed-note-study-recovery-20261205/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision480 验证证据指纹锚：`bca6a290047bbf45ce360990e3c3197a88c25c010e9a1f096c27c8cd045500ca`。
+
+A revision479 验证证据指纹锚：`8b272a200c49897858979d42cf8542f818042fcadef4ba3cd1ccbb960e260f65`。
+
+A revision478 验证证据指纹锚：`e3de46ea8990f4c072e0e4505b607e3cbc85a9419ed4386c0bf084747a56d9eb`。
+
+A revision477 验证证据指纹锚：`804e299490a7d89878d709a724868919c246e8ebf8f9fad8c8e4a58fde9ed999`。
+
+A revision476 GitHub 定向报告 ZIP 摘要：`2e1243e08097298422dd7931c6299949fc8a321c40e259fff28e29d3aa5f285d`。
 
 A revision472 验证证据指纹锚：`a6ca540390069c549d0d17de8caadb951b304b39827e9418a94adc9ab1ceeb03`。
 

@@ -514,6 +514,14 @@ test("SYNTHETIC HTTP failure: UNKNOWN uses GET original receipt, never second PO
 }) => {
   const state = await installMock(page);
   state.abortMessage = true;
+  let checks = 0;
+  await page.route(`**${API}receipts/*`, route => {
+    const id = state.messageBodies?.[0].client_request_id;
+    expect(route.request().url().split('/').at(-1)).toBe(id);
+    checks++;
+    if (checks === 1) return route.abort('failed');
+    return route.fulfill({status:200,json:envelope(state,{receipt_id:id,state:"UNKNOWN",dispatch_happened:true})});
+  });
   await open(page, "chat");
   await page
     .getByLabel("输入消息")
@@ -525,12 +533,15 @@ test("SYNTHETIC HTTP failure: UNKNOWN uses GET original receipt, never second PO
   await expect(page.locator(".live-turn")).not.toContainText(
     "SYNTHETIC one-shot uncertain message",
   );
-  await page.getByRole("button", { name: "核验这条回执" }).click();
-  await expect
-    .poll(
-      () => state.requests.filter((x) => x.path.startsWith("receipts/")).length,
-    )
-    .toBe(1);
+  const draft = page.getByLabel("输入消息");
+  await draft.fill("SYNTHETIC new unsent draft");
+  const verify = page.getByRole("button", { name: "核验这条回执" });
+  await verify.click();
+  await expect(page.getByText("暂时无法核验这条回执，请在连接恢复后重试。", {exact:true})).toBeVisible();
+  await expect(draft).toHaveValue("SYNTHETIC new unsent draft");
+  await expect(page.getByRole("button", {name:"发送",exact:true})).toBeEnabled();
+  await verify.click();
+  await expect.poll(() => checks).toBe(2);
   await expect(page.locator(".live-reply")).toContainText("等待核验");
   await expect(page.locator(".live-reply")).toContainText("先核验原回执，不重复发送");
   expect(
@@ -539,6 +550,41 @@ test("SYNTHETIC HTTP failure: UNKNOWN uses GET original receipt, never second PO
   expect(
     state.requests.filter((x) => x.method === "POST" && x.path !== "messages"),
   ).toHaveLength(0);
+});
+
+test("SYNTHETIC chat keeps keyboard focus when the first view finishes loading", async ({page}) => {
+  const state = await installMock(page);
+  let pending: Route | undefined;
+  await page.route(`**${API}views/chat`, route => { pending = route; }, {times:1});
+  await open(page, "chat");
+  await expect.poll(() => Boolean(pending)).toBe(true);
+  const draft = page.getByLabel("输入消息");
+  await draft.focus();
+  await draft.fill("SYNTHETIC draft before the first projection");
+  const send = page.getByRole("button", {name:"发送",exact:true});
+  await expect(send).toBeDisabled();
+  await pending!.fulfill({status:200,json:envelope(state,viewData(state,"chat"))});
+  await expect(send).toBeEnabled();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("SYNTHETIC draft before the first projection");
+});
+
+test("SYNTHETIC chat receipt cannot reappear after a newer privacy watermark", async ({page}) => {
+  const state = await installMock(page);
+  let pending: Route | undefined;
+  state.abortMessage = true;
+  await page.route(`**${API}receipts/*`, route => { pending = route; });
+  await open(page, "chat");
+  await page.getByLabel("输入消息").fill("SYNTHETIC pending before source withdrawal");
+  await page.getByRole("button", {name:"发送",exact:true}).click();
+  await page.getByRole("button", {name:"核验这条回执"}).click();
+  await expect.poll(() => Boolean(pending)).toBe(true);
+  state.watermark = "fixture-privacy-after-receipt";
+  await page.getByRole("button", {name:"刷新真实状态",exact:true}).click();
+  await expect(page.locator(".live-turn")).toHaveCount(0);
+  await pending!.abort("failed");
+  await expect(page.getByRole("button", {name:"核验这条回执"})).toHaveCount(0);
+  await expect(page.locator(".live-turn")).toHaveCount(0);
 });
 
 test("SYNTHETIC lifecycle: privacy/run update clears bodies; late reply cannot revive; logout clears ephemeral state", async ({

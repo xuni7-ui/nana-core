@@ -162,6 +162,54 @@ test("V4 real connection rejects undispatched model calls and respects a topic b
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
+test("Original chat receipt recovers after a failed lookup without losing the current draft", async ({page}) => {
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  await page.goto("/index.html?source=live#chat");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接",exact:true}).click();
+  const composer = page.getByRole("textbox", {name:"输入消息",exact:true});
+  const send = page.getByRole("button", {name:"发送",exact:true});
+  const log = page.getByRole("log", {name:"当前会话",exact:true});
+  const original = "先不聊这个话题";
+  await composer.fill(original);
+  const previous = page.waitForRequest(isMessageWrite);
+  await send.click();
+  await messageReceipt(page, await previous, "VERIFIED");
+  await expect(log.getByText("已收到", {exact:true})).toBeVisible();
+  let id = "", sends = 0, checks = 0;
+  page.on("request", request => { if (isMessageWrite(request)) sends++; });
+  await page.route("**/api/nana-space/v2/messages{,/stream}", async route => {
+    id = route.request().postDataJSON().idempotency_key;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort("failed");
+  }, {times:1});
+  await page.route("**/api/nana-space/v2/receipts/*", route => {
+    expect(route.request().url().split('/').at(-1)).toBe(id);
+    checks++;
+    return checks === 1 ? route.abort("failed") : route.continue();
+  });
+  await composer.fill("SYNTHETIC original request with a lost response");
+  await send.click();
+  const verify = page.getByRole("button", {name:"核验这条回执",exact:true});
+  await expect(verify).toBeVisible();
+  const draft = "SYNTHETIC new unsent draft after response loss";
+  await composer.fill(draft);
+  await verify.click();
+  await expect(page.getByText("暂时无法核验这条回执，请在连接恢复后重试。", {exact:true})).toBeVisible();
+  await expect(composer).toHaveValue(draft);
+  await expect(log.getByText(original, {exact:true})).toBeVisible();
+  const read = page.waitForResponse(r => r.url().endsWith("/receipts/" + id) && r.ok());
+  await verify.click();
+  expect((await (await read).json()).data).toMatchObject({receipt_id:id,state:"REJECTED",dispatch_happened:false});
+  await expect(verify).toHaveCount(0);
+  await expect(composer).toHaveValue(draft);
+  await expect(log.getByText(original, {exact:true})).toBeVisible();
+  expect(sends).toBe(1);
+  expect(checks).toBe(2);
+});
+
 test("Chat keeps the composer and conversation usable in a short tablet viewport", async ({page}, info) => {
   test.skip(info.project.name !== "phone-390", "Uses the existing touch Chromium project for tablet dimensions");
   const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));

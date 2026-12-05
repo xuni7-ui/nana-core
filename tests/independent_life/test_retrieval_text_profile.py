@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from nana_core.contracts import CoreError
 from nana_core.continuity.records import RecordService
+from nana_core.continuity.learning import ExperienceService
 from nana_core.continuity.memory import MemoryService
 from nana_core.continuity.retrieval_growth import case_for
 from nana_core.continuity.subject.experience_need import project_need
@@ -138,9 +139,12 @@ def test_original_g_text_qualification_restores_and_reuses_on_unseen_sources_and
             assert actual==sorted(later[label] for label in case['expected']),case
         before={mid:MemoryService(app.runtime.store).read(mid) for mid in later.values()}
         before_jobs=len(app.runtime.store.all('jobs'))
+        before_assessments={a['assessment_id'] for a in app.runtime.store.all('strategy_assessments')}
         for _ in range(4):app.runtime.work.note_retrieval_growth.slice(SCOPE)
         assert len(app.runtime.store.all('jobs'))==before_jobs
-        assert len(app.runtime.store.all('strategy_assessments'))==assessments+1
+        added=[a for a in app.runtime.store.all('strategy_assessments') if a['assessment_id'] not in before_assessments]
+        assert len(added)==2 and all(a['verdict']=='SUCCESS' for a in added)
+        assert {app.runtime.store.one('lessons', a['lesson_id'])['record_id'] for a in added}=={lesson[0],old_word_lesson[0]}
         assert project_need(app.runtime.store,'retrieval.notes',scope=SCOPE,privacy_classes=('PROJECT',)).state=='SETTLED'
         # An actual failure of a different earlier lesson must not reopen the
         # now independently settled text gap merely because the domain matches.
@@ -250,6 +254,112 @@ def test_newer_text_qualification_does_not_force_relearning_a_qualified_word_loo
         ).fetchone()
         assert assessment and assessment[0] == 'SUCCESS'
         assert selected(app) == text_lesson
+        assert not runtime.store.all('cognitive_requests')
+
+
+@pytest.mark.parametrize('source_changes', [False, True])
+def test_due_maintenance_reviews_both_qualified_profiles_after_restart(tmp_path, source_changes):
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    initialize(home, active=0)
+    with LifeApplication(home, clock=clock) as app:
+        for i, text in enumerate(('ＭＩＳＴ  ＰＯＮＤ', 'ＳＵＮ  ＭＵＧ', 'ＢＩＲＤ  ＫＩＴＥ')):
+            save(app, text=text, privacy='PROJECT', request_id=f'due-review-training-{i}')
+        growth = app.runtime.work.note_retrieval_growth
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        word_lesson = selected(app)
+        assert word_lesson[1] == 'UNICODE_WORDS'
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        text_lesson = selected(app)
+        assert text_lesson[1] == 'NFKC_CASEFOLD'
+        identity = app.runtime.identity_id
+        lesson_count = len(app.runtime.store.all('lessons'))
+        course_count = sum(job['work_kind'] == 'LEARNING' for job in app.runtime.store.all('jobs'))
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        assert runtime.identity_id == identity and selected(app) == text_lesson
+        word_note = save(app, text='ＤＵＮＥ', privacy='PROJECT', request_id='due-review-unseen-word')['memory_id']
+        text_note = save(app, text='ＴＥＡ  ＣＵＰ', privacy='PROJECT', request_id='due-review-unseen-text')['memory_id']
+        if source_changes:
+            reviewed = 0
+            for _ in range(180):
+                clock.advance(1_000_000)
+                step = runtime.step() or {}
+                review = step.get('maintenance', {}).get('retrieval_growth')
+                if not review or review['note_retrieval'] != 'CHECKED':
+                    continue
+                reviewed += 1
+                if reviewed == 2:
+                    break
+                # Change the source stamp before the next regular scan.
+                save(app, text='Another literal note', privacy='PROJECT', request_id='due-review-new-snapshot')
+            assert reviewed == 2
+        else:
+            advance(app, 180)
+        successful = runtime.store.db.execute(
+            'SELECT l.record_id, a.record_id FROM strategy_assessments a JOIN lessons l ON l.lesson_id=a.lesson_id '
+            "WHERE a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*'",
+        ).fetchall()
+        records = RecordService(runtime.store)
+        observed = [
+            (lesson, tuple(records.read(record)['payload']['result']['cases'][0]['actual']))
+            for lesson, record in successful
+        ]
+        expected = [(word_lesson[0], (word_note,)), (text_lesson[0], (text_note,))]
+        if source_changes:
+            # The text note also has complete words. On a second checked
+            # snapshot it can independently exercise the wordlike lesson.
+            expected.append((word_lesson[0], (text_note,)))
+        assert sorted(observed) == sorted(expected)
+        assert len(runtime.store.all('lessons')) == lesson_count
+        assert sum(job['work_kind'] == 'LEARNING' for job in runtime.store.all('jobs')) == course_count
+        assert not runtime.store.all('cognitive_requests')
+
+
+def test_whole_token_reuse_does_not_complete_later_prefix_exploration(tmp_path):
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    initialize(home, active=0)
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        growth = runtime.work.note_retrieval_growth
+        for i, text in enumerate(('ＭＩＳＴ  ＰＯＮＤ', 'ＳＵＮ  ＭＵＧ', 'ＢＩＲＤ  ＫＩＴＥ')):
+            save(app, text=text, privacy='PROJECT', request_id=f'prefix-review-training-{i}')
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        word_lesson = selected(app)
+        assert word_lesson[1] == 'UNICODE_WORDS'
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        text_lesson = selected(app)
+        assert text_lesson[1] == 'NFKC_CASEFOLD'
+        later = save(app, text='ＰＬＡＮＥＴ', privacy='PROJECT', request_id='prefix-review-unseen')['memory_id']
+        advance(app,180)
+        word_id = runtime.store.db.execute('SELECT lesson_id FROM lessons WHERE record_id=?', (word_lesson[0],)).fetchone()[0]
+        text_id = runtime.store.db.execute('SELECT lesson_id FROM lessons WHERE record_id=?', (text_lesson[0],)).fetchone()[0]
+        reused, = runtime.store.db.execute('SELECT record_id FROM strategy_assessments WHERE lesson_id=? AND verdict=?',
+                                          (word_id, 'SUCCESS')).fetchall()
+        assert RecordService(runtime.store).read(reused[0])['payload']['result']['cases'][0]['actual'] == [later]
+        identity = runtime.identity_id
+        stamp = growth.evaluator.snapshot(SCOPE)['stamp']
+        ExperienceService(runtime.store, runtime.authority).suspend(text_id, runtime.authority)
+        assert growth.evaluator.snapshot(SCOPE)['stamp'] == stamp
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        assert runtime.identity_id == identity and selected(app) == word_lesson
+        advance(app,180)
+        assert runtime.work.note_retrieval_growth.evaluator.snapshot(SCOPE)['stamp'] == stamp
+        assert runtime.store.one('lessons', word_id)['state'] == 'SUSPENDED'
+        row, = runtime.store.db.execute(
+            'SELECT a.payload FROM continuity_evidence e JOIN artifacts a ON a.artifact_id=e.payload_artifact_id '
+            "WHERE e.source_namespace='recorded.project.note-retrieval' AND e.source_reference GLOB 'episode.counter.*'"
+        ).fetchall()
+        case = json.loads(json.loads(row[0])['text'])['strategy_episode']['case']
+        assert case['data']['terms'] == ['PLANE'] and case['expected'] == [later]
         assert not runtime.store.all('cognitive_requests')
 
 

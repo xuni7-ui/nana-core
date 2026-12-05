@@ -331,20 +331,20 @@ def case_for(snapshot, terms, label):
     )
 
 
-def probes(snapshot, *, partial=False):
+def probes(snapshot, *, partial=False, whole_tokens=False):
     """Source-derived probes, never a model/user assertion of the expected answer."""
     seen = set()
     for row in snapshot["notes"]:
         text = unicodedata.normalize("NFKC", row["text"])
-        for word in re.findall(r"[^\W_]{2,64}", text):
+        words = text.split() if whole_tokens else re.findall(r"[^\W_]{2,64}", text)
+        for word in words:
             terms = (word[:-1] if partial and len(word) >= 5 else word,)
-            if terms in seen:
+            if terms in seen or not word_queries(terms):
                 continue
             seen.add(terms)
             if len(seen) > 64:
                 return
-            if word_queries(terms):
-                yield row["memory_id"], terms
+            yield row["memory_id"], terms
 
 
 def text_probes(snapshot):
@@ -691,8 +691,14 @@ class NoteRetrievalGrowth:
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)
         profile = qualified_query_profile(r.store, selected) if selected else None
         candidates = tuple(text_probes(snapshot))
-        if profile in TEXT_EVALUATORS.values():
-            return self._review({**snapshot, 'profile': TEXT_EVALUATORS[self.max_notes]}, candidates=candidates)
+        if candidates and profile in TEXT_EVALUATORS.values():
+            result = self._review({**snapshot, 'profile': TEXT_EVALUATORS[self.max_notes]}, candidates=candidates)
+            if result is not None and result['note_retrieval'] != 'CHECKED':
+                return result
+            # A checked text profile did not use this slice's study admission.
+            # Check whole words on the same source snapshot before it changes.
+            word_result = self._review(snapshot, whole_tokens=True)
+            return word_result if word_result is not None else result
         result = self._review(snapshot)
         if result and (result['note_retrieval'] == 'OFFERED_TO_C'
                        or result.get('reason') in {
@@ -796,12 +802,18 @@ class NoteRetrievalGrowth:
         study = self._offer_study(snapshot["scope"], key, learning_key, *proof)
         return self._finish_review(snapshot, key, 3, study)
 
-    def _review(self, snapshot, *, candidates=None):
+    def _review(self, snapshot, *, candidates=None, whole_tokens=False):
         r = self.runtime
         scope = snapshot['scope']
         profile = snapshot_evaluator(snapshot)
-        key = digest([r.config.entity_id, scope, snapshot["stamp"], *([self.max_notes] if self.max_notes != MAX_NOTES else []),
-                      *([profile] if profile in TEXT_EVALUATORS.values() else [])])
+        key_parts = [r.config.entity_id, scope, snapshot["stamp"],
+                     *([self.max_notes] if self.max_notes != MAX_NOTES else []),
+                     *([profile] if profile in TEXT_EVALUATORS.values() else [])]
+        # A whole-token follow-up has not explored prefixes. Keep its durable
+        # completion separate from the ordinary word-first review.
+        if whole_tokens:
+            key_parts.append('whole-tokens')
+        key = digest(key_parts)
         if r.store.db.execute(
             "SELECT 1 FROM events WHERE source_namespace='living.note-retrieval' AND source_key=?", (key,)
         ).fetchone():
@@ -821,7 +833,9 @@ class NoteRetrievalGrowth:
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes, profile=profile)
         gaps = []
         checked = []
-        for mid, terms in (candidates if candidates is not None else probes(snapshot, partial=selected is not None)):
+        if candidates is None:
+            candidates = probes(snapshot, partial=selected is not None and not whole_tokens, whole_tokens=whole_tokens)
+        for mid, terms in candidates:
             method = selected[1] if selected else "IDENTITY"
             expected = self.evaluator.oracle(snapshot, terms)
             literal = self.evaluator.lookup('IDENTITY', terms, snapshot)

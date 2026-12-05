@@ -247,6 +247,45 @@ def test_c_and_planner_use_learned_methods_within_the_current_tasks_privacy(tmp_
         )
 
 
+def test_c_uses_the_independently_qualified_method_allowed_by_the_current_project(tmp_path):
+    from hashlib import sha256
+
+    from nana_core.continuity.project_work.documents import document_learning_spec
+
+    def material(name, depth):
+        source = '\n'.join(f"{'#' * level} {name} {level}" for level in range(1, depth + 1))
+        return {'filename': name + '.md', 'source': source, 'sha256': sha256(source.encode()).hexdigest()}
+
+    with fresh(tmp_path / 's' / 'self.db', schema_target=13) as runtime:
+        lessons = {}
+        for depth in (3, 2):
+            spec = document_learning_spec(*(material(f'depth-{depth}-{split}', depth)
+                                            for split in ('practice', 'heldout', 'transfer')))
+            method = f'MD_OUTLINE_{depth}'
+            spec = spec.model_copy(update={'learning_key': f'learn.outline-depth-{depth}',
+                                           'hypotheses': (method,)})
+            runtime.work.configure_open_learning((spec,))
+            start_learning(runtime, spec, f'qualify-depth-{depth}')
+            assert runtime.work.open_learning.strategy('markdown-outline', 'lab')[1] == method
+            lessons[method] = runtime.store.all('lessons')[-1]['lesson_id']
+        assert len(set(lessons.values())) == 2
+
+        for allowed in ('MD_OUTLINE_3', 'MD_OUTLINE_2', 'MD_OUTLINE_4'):
+            key = 'project-' + allowed.lower()
+            constraint = capture(runtime, key, json.dumps({'allowed_methods': [allowed]}))
+            send(runtime, key, task_class='markdown-outline', proposed_method='MD_OUTLINE_1',
+                 constraint_memory_ids=(constraint,))
+            cycle = runtime.step()['cycle']
+            assert cycle.judgment.stance == 'ALTERNATIVE'
+            assert cycle.judgment.selected_method == allowed
+            assert cycle.judgment.lesson_ids == ((lessons[allowed],) if allowed in lessons else ())
+            assert cycle.intention.kind == 'DISAGREE'
+            pending = runtime.store.one('subject_intentions', cycle.intention_id)
+            runtime.subject.transition_intention(cycle.intention_id, expected_revision=pending['revision'],
+                                                 state='DROPPED')
+        assert not runtime.store.all('actions') and not runtime.store.all('cognitive_requests')
+
+
 def test_different_domain_and_timeout_does_not_advance_learning_cursor(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:
         spec=language_learning();ls=LearningService(r.store,r.authority,(spec,),privacy_classes=('PERSONAL',),scopes=('lab',));r.work.open_learning=ls

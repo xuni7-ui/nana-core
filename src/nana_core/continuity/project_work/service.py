@@ -250,7 +250,15 @@ class ProjectWork:
                 epistemic_kind='INFERENCE', source_evidence_id=evidence, text=text, derived_from=(root,), predicate_key='concern.'+obj.objective_id))
         else:
             mid=capture(r,'request:'+obj.objective_id,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',parents=(root,),predicate='concern.'+obj.objective_id)
-        post(r,'request.'+obj.objective_id,(mid,),task_class=obj.task_domain,private=material.private_analysis)
+        constraints = ()
+        allowed = self.port.preferred_methods_for(f'project://{material_id}/inventory')
+        learning = r.work.open_learning
+        if allowed and learning and learning.strategy(obj.task_domain, obj.scope, max_privacy_class='PROJECT',
+                                                     allowed_methods=allowed):
+            constraints = (capture(r, 'method-fit:'+obj.objective_id, {'allowed_methods': allowed},
+                                   kind='MODEL_DERIVATION', parents=(root,)),)
+        post(r,'request.'+obj.objective_id,(mid,),task_class=obj.task_domain,private=material.private_analysis,
+             constraint_memory_ids=constraints)
         return root
 
     def run_until(self, predicate, *, max_steps=96):

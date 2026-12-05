@@ -1019,18 +1019,28 @@ export function LiveSpace() {
     const version = sessionVersion.current,
       bodyVersion = bodyGeneration.current;
     const parent=turns.find(t=>t.id===id)?.receiptId || id;
+    const stillCurrent = () => version === sessionVersion.current && bodyVersion === bodyGeneration.current;
+    setNotice("");
     try {
       const result = await client.current.receipt(parent);
-      if (
-        version === sessionVersion.current &&
-        bodyVersion === bodyGeneration.current
-      )
-        updateTurn(parent, result);
-    } catch (e) {
-      if (version === sessionVersion.current) {
-        fail(e);
-        setTurns([{id:parent,input:"",state:"UNKNOWN",pendingReceipt:true}]);
+      if (!stillCurrent()) return;
+      const shown = current.current;
+      if (!shown || shown.owner_epoch !== result.owner_epoch || shown.run_generation !== result.run_generation ||
+          shown.session_generation !== result.session_generation || shown.privacy_scope.join(",") !== result.privacy_scope.join(",")) {
+        await refresh().catch(() => {});
+        return;
       }
+      if (object(result.data).receipt_id !== parent) {
+        setNotice("宿主未返回这条消息的原回执，请稍后重试。");
+        return;
+      }
+      updateTurn(parent, result);
+    } catch (e) {
+      if (!stillCurrent()) return;
+      if (isConnectionReadFailure(e)) setNotice("暂时无法核验这条回执，请在连接恢复后重试。");
+      else if (e instanceof V2Error && e.code === "RECEIPT_NOT_FOUND")
+        setNotice("宿主暂时没有这条回执，请稍后核验原请求。");
+      else fail(e);
     }
   };
   const command = async (
@@ -2225,7 +2235,7 @@ export function LiveSpace() {
             {page === "chat" && (
               <ChatPane
                 avatar={prefs.avatar}
-                key={`${bootstrap?.run_generation || "offline"}:${privacy.current}`}
+                key={`${bootstrap?.run_generation || "offline"}:${bodyGeneration.current}`}
                 turns={turns}
                 onFeedback={manager && healthy && bootstrap?.capabilities.conversation_feedback===true ? saveLanguageFeedback : undefined}
                 memoryFeedback={bootstrap?.capabilities.memory_use_feedback===true}
