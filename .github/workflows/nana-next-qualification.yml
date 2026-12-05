@@ -632,7 +632,7 @@ jobs:
           npx playwright install --with-deps chromium
           cat > playwright.paired.config.ts <<'CONFIG'
           import base from './playwright.unified.config';
-          export default {...base, use: {...base.use,
+          export default {...base, use: {...base.use, trace: 'retain-on-failure',
             launchOptions: {...base.use?.launchOptions, executablePath: undefined}}};
           CONFIG
           find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$GITHUB_WORKSPACE/paired-evidence/web-files.sha256"
@@ -645,6 +645,7 @@ jobs:
           launch="$PWD/tools/nana_first_life_android_v2/installed_web_gateway.py"
           out="$PWD/paired-evidence"
           port=18444
+          failed=0
           for view in desktop phone-390; do
             for scenario in release chat; do
               port=$((port + 1))
@@ -671,15 +672,18 @@ jobs:
                 sleep .2
               done
               test -s "$dev/target.json"
-              (cd "$web" && NANA_V2_TARGET="$dev/target.json" NANA_UNIFIED_ORIGIN="https://127.0.0.1:$port" \
+              if ! (cd "$web" && NANA_V2_TARGET="$dev/target.json" NANA_UNIFIED_ORIGIN="https://127.0.0.1:$port" \
                 npx playwright test --config playwright.paired.config.ts --project "$view" --grep "$filter" \
-                --output "$out/$view-$scenario-browser")
+                --output "$out/$view-$scenario-browser"); then
+                failed=1
+              fi
               cp "$web/test-results/unified-report.json" "$out/$view-$scenario-report.json"
               kill -TERM "$pid"
               wait "$pid"
               trap - EXIT
             done
           done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
