@@ -876,20 +876,24 @@ class NoteRetrievalGrowth:
                     service.specs.pop(old)
             if len(service.specs) >= 16:
                 return {"note_retrieval": "DEFER", "reason": "LEARNING_POLICY_BOUND"}
+            _, first_terms, expected, observed = gaps[0]
+            method = selected[1] if selected else "IDENTITY"
             spec = LearningSpec(
                 learning_key=learning_key,
                 domain=DOMAIN,
                 baseline_method="IDENTITY",
                 hypotheses=QUALIFICATION_METHODS[profile][1:],
                 hypothesis_policy="PRACTICE_COMPARE",
-                practice=study_cases(snapshot, gaps[0][1], "practice"),
+                practice=study_cases(snapshot, first_terms, "practice"),
                 evaluation=study_cases(snapshot, gaps[1][1], "evaluation"),
                 transfer=study_cases(snapshot, gaps[2][1], "transfer"),
             )
             service.specs[learning_key] = spec
+            # A cut before publishing the course leaves a real checked result.
+            # A retry for a different probe needs its own result and verifier.
+            proof_key = "gap." + digest([key, method, first_terms, expected, observed])
             _, result, verification = self.experience(
-                snapshot, gaps[0][1], selected[1] if selected else "IDENTITY", "gap." + key,
-                observation=gaps[0][2:],
+                snapshot, first_terms, method, proof_key, observation=(expected, observed),
             )
             with r.store.transaction("living.note_retrieval_spec") as tx:
                 RecordService(r.store).create(

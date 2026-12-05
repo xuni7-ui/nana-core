@@ -1,3 +1,7 @@
+## 当前 原 G 课程落库前的核验证据归属 revision468
+
+同一快照的旧原差额键在重启交换候选时碰撞。现在按实际查询和核验区分，新课只引用对应证据，重复查询继续去重。9 项定向通过，上轮远端定向通过。固定 11c02dbe 的完整 CI 仍需按实际结论接续。 [证据](evidence/note-study-proof-identity-20261205/README.md)
+
 ## 当前 原 G 学习提议至 D 入队中断恢复 revision467
 
 同一快照先续原提议及核验，若已经入队则用原 ID。18 项定向通过。Cloud 重连后补 193 条历史窗口同库 SQL 旧0、新1对照。前一固定 11c02dbe 的完整候选 CI 47467401066 按实际回执接续，最新源码尚待匹配。 [证据](evidence/checkpointed-note-study-recovery-20261205/README.md)
