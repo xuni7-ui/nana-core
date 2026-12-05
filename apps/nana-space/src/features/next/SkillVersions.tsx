@@ -31,6 +31,9 @@ export function SkillVersions({ versions }: { versions: unknown[] }) {
                 {typeof skill.verified_mismatch_action_id === "string" && (
                   <p>实际调用已核验，结果未达到预期。行动编号 <code>{skill.verified_mismatch_action_id}</code></p>
                 )}
+                {typeof skill.verified_success_action_id === "string" && (
+                  <p>实际调用已核验，结果通过独立验证。行动编号 <code>{skill.verified_success_action_id}</code></p>
+                )}
               </div>
             </article>
           ))}
