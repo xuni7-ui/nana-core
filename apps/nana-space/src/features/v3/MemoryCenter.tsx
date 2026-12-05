@@ -26,6 +26,8 @@ import {
 interface Props {
   memories: Record<string, unknown>[];
   available: boolean;
+  projectionIssue?: string;
+  onRefreshProjection: () => void;
   privacyScope?: readonly string[];
   canWithdraw: boolean;
   busy: boolean;
@@ -50,10 +52,14 @@ const kindNames: Record<string, string> = {
   STATEMENT:"用户声明", PUBLIC:"公开", PROJECT:"项目", PERSONAL:"私人",
 };
 const label = (value: string) => kindNames[value] || value;
+const noteScopes = ["PUBLIC", "PROJECT", "PERSONAL"] as const;
+type NotePrivacy = typeof noteScopes[number];
 
 export function MemoryCenter({
   memories,
   available,
+  projectionIssue,
+  onRefreshProjection,
   privacyScope,
   canWithdraw,
   busy,
@@ -66,6 +72,7 @@ export function MemoryCenter({
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<{query:string; rows:Record<string,unknown>[]} | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const searchVersion = useRef(0);
   const remoteActive = remote?.query===query;
   const cards = useMemo(
@@ -75,12 +82,14 @@ export function MemoryCenter({
   const searchAll = async () => {
     if (!onSearch || searching || !query.trim()) return;
     const version = ++searchVersion.current;
+    setRemote(null);
+    setSearchError("");
     setSearching(true);
     try {
       const rows = await onSearch(query.trim());
       if (version===searchVersion.current) setRemote({query, rows});
     } catch (error) {
-      if (version===searchVersion.current) onNotice(error instanceof Error ? error.message : "查找没有完成，请稍后再试。");
+      if (version===searchVersion.current) setSearchError(error instanceof Error ? error.message : "查找没有完成，请稍后再试。");
     } finally { if (version===searchVersion.current) setSearching(false); }
   };
   const [type, setType] = useState("");
@@ -89,21 +98,33 @@ export function MemoryCenter({
   const [relationship, setRelationship] = useState("");
   const [day, setDay] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = cards.find((card) => card.id === selectedId);
   const [draftMode, setDraftMode] = useState<"NOTE" | "CORRECTION" | null>(
     null,
   );
   const [draft, setDraft] = useState("");
-  const [notePrivacy,setNotePrivacy]=useState<"PUBLIC"|"PROJECT"|"PERSONAL">(privacyScope?.includes("PERSONAL")?"PERSONAL":"PROJECT");
-  const [noteConsent,setNoteConsent]=useState(false);
+  const [requestedPrivacy, setRequestedPrivacy] = useState<NotePrivacy>();
+  const [consentedPrivacy, setConsentedPrivacy] = useState<NotePrivacy>();
   const [noteSaving,setNoteSaving]=useState(false);
   const [noteReceipt,setNoteReceipt]=useState<{id:string;state:string}|null>(null);
+  const correctionPrivacy = draftMode === "CORRECTION" ? noteScopes.find(scope => scope === selected?.privacy) : undefined;
+  const allowedNoteScopes = noteScopes.filter((scope, index) =>
+    privacyScope?.includes(scope) && (draftMode !== "CORRECTION" ||
+      (correctionPrivacy !== undefined && index >= noteScopes.indexOf(correctionPrivacy))),
+  );
+  const notePrivacy = requestedPrivacy && allowedNoteScopes.includes(requestedPrivacy) ? requestedPrivacy
+    : correctionPrivacy && allowedNoteScopes.includes(correctionPrivacy) ? correctionPrivacy
+    : allowedNoteScopes.at(-1);
+  const noteConsent = notePrivacy !== undefined && consentedPrivacy === notePrivacy;
+  const noteLocked = noteSaving || noteReceipt?.state === "UNKNOWN";
+  const canSaveNote = !busy && !noteLocked && noteConsent && Boolean(draft.trim());
   const saveNote=async()=>{
-    if (!onSaveNote || busy || noteSaving || !noteConsent || !draft.trim() || noteReceipt?.state==="UNKNOWN") return;
+    if (!onSaveNote || !notePrivacy || !canSaveNote) return;
     setNoteSaving(true);
     try {
       const receipt=await onSaveNote(draft,notePrivacy,draftMode==="CORRECTION"?selected?.id:undefined);
       setNoteReceipt(receipt);
-      if(receipt.state==="VERIFIED"){setDraft("");setDraftMode(null);setNoteConsent(false);}
+      if(receipt.state==="VERIFIED"){setDraft("");setDraftMode(null);setConsentedPrivacy(undefined);}
     } catch {onNotice("保存未完成；请查看最近操作的原回执，不要重复发送。");}
     finally{setNoteSaving(false);}
   };
@@ -111,7 +132,7 @@ export function MemoryCenter({
     if(!onVerifyNote || !noteReceipt || noteSaving)return;
     setNoteSaving(true);
     try{const receipt=await onVerifyNote(noteReceipt.id);setNoteReceipt(receipt);
-      if(receipt.state==="VERIFIED"){setDraft("");setDraftMode(null);setNoteConsent(false);}
+      if(receipt.state==="VERIFIED"){setDraft("");setDraftMode(null);setConsentedPrivacy(undefined);}
     }catch{onNotice("暂时无法核验，原请求不会重发。");}finally{setNoteSaving(false);}
   };
   const [preview, setPreview] = useState<ImportDraft[]>([]);
@@ -122,7 +143,6 @@ export function MemoryCenter({
   const fileInput = useRef<HTMLInputElement>(null);
   const fileReadVersion = useRef(0);
   const detailHeading = useRef<HTMLHeadingElement>(null);
-  const selected = cards.find((card) => card.id === selectedId);
   const types = [...new Set(cards.map((card) => card.type))];
   const sources = [
     ...new Set(cards.flatMap((card) => (card.source ? [card.source] : []))),
@@ -155,7 +175,7 @@ export function MemoryCenter({
   }
   useEffect(() => {
     if (!available) {
-      searchVersion.current++; setRemote(null); setSearching(false);
+      searchVersion.current++; setRemote(null); setSearching(false); setSearchError("");
       clearPreview();
       setSelectedId(null);
       setDraftMode(null);
@@ -208,6 +228,12 @@ export function MemoryCenter({
     setDraftMode(null);
     setDraft("");
   }
+  if (projectionIssue) return (
+    <section className="v3-card" aria-label="记忆读取状态">
+      <p role="status">{projectionIssue}</p>
+      <button className="v3-button soft" onClick={onRefreshProjection}>重新读取记忆</button>
+    </section>
+  );
   return (
     <div className="v3-memory-center">
       <section className="v3-page-intro">
@@ -222,7 +248,9 @@ export function MemoryCenter({
             setDraftMode("NOTE");
             setDraft("");
             setSelectedId(null);
-            setNoteConsent(false);setNoteReceipt(null);
+            setRequestedPrivacy(undefined);
+            setConsentedPrivacy(undefined);
+            setNoteReceipt(null);
           }}
         >
           <FileText size={16} /> 写一条备注
@@ -250,7 +278,13 @@ export function MemoryCenter({
             disabled={!available}
             value={query}
             maxLength={256}
-            onChange={(e) => {searchVersion.current++; setSearching(false); setRemote(null); setQuery(e.target.value);}}
+            onChange={(e) => {
+              searchVersion.current++;
+              setSearching(false);
+              setRemote(null);
+              setSearchError("");
+              setQuery(e.target.value);
+            }}
             placeholder="找找某个片刻、主题或来源…"
           />
         </label>
@@ -288,6 +322,7 @@ export function MemoryCenter({
           </select>
         </label>
       </div>
+      {searchError && <p className="v3-muted" role="status">{searchError} 当前只显示最近记忆。</p>}
       <div className="v3-memory-facets">
         <label>
           日期{" "}
@@ -346,11 +381,13 @@ export function MemoryCenter({
                   ? "这里暂时没有匹配的片刻"
                   : "留一点空白，等真实经历到来"}
               </h3>
-              <p>
-                {available
+              {available && (searchError || searching) ? (
+                <p>最近记忆中没有匹配结果。</p>
+              ) : (
+                <p>{available
                   ? "当前授权范围没有可展示的记忆；不据此推断完整生活史。"
-                  : "连接后读取原 Core 的来源投影，不用故事填满空白。"}
-              </p>
+                  : "连接后读取原 Core 的来源投影，不用故事填满空白。"}</p>
+              )}
             </div>
           )}
           {[...groups].map(([day, group]) => (
@@ -537,7 +574,9 @@ export function MemoryCenter({
               onClick={() => {
                 setDraftMode("CORRECTION");
                 setDraft("");
-                setNoteConsent(false);setNoteReceipt(null);setNotePrivacy(selected.privacy as "PUBLIC"|"PROJECT"|"PERSONAL");
+                setRequestedPrivacy(undefined);
+                setConsentedPrivacy(undefined);
+                setNoteReceipt(null);
               }}
             >
               {selected.userProvidedNote?"更新这条备注":"原始来源请用撤回处理"}
@@ -588,20 +627,26 @@ export function MemoryCenter({
             rows={4}
             maxLength={2048}
             value={draft}
-            disabled={noteSaving||noteReceipt?.state==="UNKNOWN"}
+            disabled={noteLocked}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="这是你提供的备注或纠正，不是主体自己的经历…"
           />
           <p>{onSaveNote?"确认后保存到同一个云端记忆库；更新保留来源与旧版本，不调用模型。不要填写 Key、口令或 Cookie。":"当前服务器尚未提供备注保存；草稿只在本页，不会发送或写入。"}</p>
           {onSaveNote && <>
-            <label>保存范围 <select aria-label="备注保存范围" value={notePrivacy} onChange={e=>setNotePrivacy(e.target.value as typeof notePrivacy)} disabled={noteSaving||noteReceipt?.state==="UNKNOWN"}>
-              {(["PERSONAL","PROJECT","PUBLIC"] as const).filter(p=>privacyScope?.includes(p) && (draftMode!=="CORRECTION"||!selected||["PUBLIC","PROJECT","PERSONAL"].indexOf(p)>=["PUBLIC","PROJECT","PERSONAL"].indexOf(selected.privacy))).map(p=><option key={p} value={p}>{label(p)}</option>)}
+            <label>保存范围 <select aria-label="备注保存范围" value={notePrivacy ?? ""} onChange={event => {
+              setRequestedPrivacy(allowedNoteScopes.find(scope => scope === event.target.value));
+              setConsentedPrivacy(undefined);
+            }} disabled={noteLocked || !notePrivacy}>
+              {!notePrivacy && <option value="">当前范围不可提交</option>}
+              {allowedNoteScopes.map(scope => <option key={scope} value={scope}>{label(scope)}</option>)}
             </select></label>
-            <label className="v3-check-row"><input type="checkbox" checked={noteConsent} onChange={e=>setNoteConsent(e.target.checked)} disabled={noteSaving||noteReceipt?.state==="UNKNOWN"}/>同意将这条用户备注保存到云端记忆</label>
+            <label className="v3-check-row"><input type="checkbox" checked={noteConsent}
+              onChange={event => setConsentedPrivacy(event.target.checked ? notePrivacy : undefined)}
+              disabled={noteLocked || !notePrivacy}/>同意将这条用户备注保存到云端记忆</label>
           </>}
           {noteReceipt?.state==="UNKNOWN" && <p role="status">保存结果待确认，不会再次提交。请核验这次保存的原回执。</p>}
           <div className="v3-actions">
-            <button className="button" disabled={!onSaveNote||busy||noteSaving||!draft.trim()||!noteConsent||noteReceipt?.state==="UNKNOWN"} onClick={()=>void saveNote()}>{noteSaving?"正在核验…":onSaveNote?"保存备注":"需要后端支持 · 暂不能提交"}</button>
+            <button className="button" disabled={!onSaveNote || !canSaveNote} onClick={()=>void saveNote()}>{noteSaving?"正在核验…":onSaveNote?"保存备注":"需要后端支持 · 暂不能提交"}</button>
             {noteReceipt?.state==="UNKNOWN" && <button className="button" disabled={noteSaving} onClick={()=>void verifyNote()}>核验这次保存</button>}
             <button
               className="button"

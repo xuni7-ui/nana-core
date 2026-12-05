@@ -1,7 +1,12 @@
 .v3-space { --v3-bg:#13182b;--v3-card:#1e243b;--v3-soft:#29304c;--v3-accent:#d6c3fa;--v3-pink:#efbfd4; }
 :root[data-theme="light"] .v3-space {--v3-bg:#f9f5f8;--v3-card:#fffdfd;--v3-soft:#f2ecf7;--v3-accent:#7955ab;--v3-text:#393348;--v3-muted:#746b83;}
 .next-setup {margin-bottom:24px;background:linear-gradient(135deg,var(--v3-card),var(--v3-soft));}
-.next-setup form {display:grid;grid-template-columns:1fr 2fr 1fr;gap:16px;align-items:end;}.next-setup form button{grid-column:1/-1;justify-self:start;}.next-setup label{display:grid;gap:8px;}
+.next-setup form {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:end;}.next-setup form button{grid-column:1/-1;justify-self:start;}.next-setup label{display:grid;gap:8px;}
+.next-setup .next-setup-address,.next-setup .next-setup-credential{grid-column:1/-1;}
+.next-setup .next-setup-address summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;}
+.next-setup .next-setup-address code{color:var(--v3-muted);overflow-wrap:anywhere;}
+.next-setup .next-setup-actions{display:flex;gap:12px;flex-wrap:wrap;}
+.next-setup .next-setup-status:empty{display:none;}
 .next-console-tools{display:flex;gap:12px;flex-wrap:wrap;}.next-console-tools input{flex:1;min-width:150px;}.next-console details{border-bottom:1px solid var(--v3-line);padding:12px 0;}.next-console summary{cursor:pointer;min-height:32px;}.next-console pre{max-height:440px;overflow:auto;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;}
 .v3-chat .live-reply {border-radius:8px 24px 24px 24px;box-shadow:0 6px 24px #00000008;}.v3-chat .live-user{border-radius:24px 8px 24px 24px;}.v3-chat-scroll {scroll-padding:24px;}.v3-chat .v3-reply-meta{opacity:.85;}.v3-hero{border-radius:32px;}.v3-room-scene{background:radial-gradient(ellipse at 50% 35%,#c2b1e644,transparent 65%);}.v3-bottom-nav{padding-bottom:max(8px,env(safe-area-inset-bottom));}
 @media(max-width:650px){.next-setup form{grid-template-columns:1fr;}.next-setup form button{width:100%;}.v3-chat .live-reply{font-size:15px;line-height:1.8;}}
@@ -18,8 +23,10 @@
 .v3-main-chat .v3-chat-toolbar{padding:8px 0;min-height:52px;box-sizing:border-box;}
 .v3-main-chat .v3-chat-scroll{min-height:0;flex:1 1 0;}
 .v3-main-chat .v3-composer-wrap{position:relative;padding:6px 0 0;flex:none;}
+.v3-draft-status{margin:0 0 6px;padding:4px 10px;font-size:12px;color:var(--v3-muted);}
 .v3-main-chat .v3-composer{position:static;display:block;margin:0;padding:8px 12px;border-radius:20px;backdrop-filter:none;}
 .v3-main-chat .v3-composer textarea{min-height:40px;height:44px;max-height:100px;resize:none;font-size:16px;}
+.v3-main-chat .v3-composer textarea:focus{outline:2px solid var(--v3-accent);outline-offset:2px;}
 .v3-main-chat .v3-composer-tools{gap:8px;}
 .v3-main-chat .v3-composer-tools button{min-height:40px;}
 .next-search-toggle{align-self:flex-end;flex:none;background:transparent;border:0;color:var(--v3-muted);min-height:32px;padding:4px 8px;font-size:12px;}
@@ -40,11 +47,29 @@
 .next-chat-tools { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; }
 .next-provisional { white-space:pre-wrap; overflow-wrap:anywhere; display:block; font:inherit; }
 .next-provisional::after { content:"▍"; color:var(--v3-accent,#9c83ce); margin-inline-start:.15rem; }
+.next-host-release code { overflow-wrap:anywhere; }
+.next-host-release select { min-width:0; max-width:100%; }
+.next-skill-versions :is(h3,code) { overflow-wrap:anywhere; }
 
-@media(max-width:900px){
-.v3-space:has(.v3-main-chat .v3-composer-wrap:focus-within) .v3-bottom-nav{display:none;}
-/* Keep touch targets stationary during focus changes. Reclaim the reserved
-   navigation space only after the viewport actually becomes short (IME). */
-:root[data-nana-short-viewport] .v3-space .v3-main-chat{padding-bottom:10px;}
-:root[data-nana-short-viewport] .v3-space:has(.v3-main-chat) .v3-bottom-nav{display:none;}
+/* Compact chat follows the visible height, including a tablet with its
+   keyboard open. Keep model status, search and the composer accessible. */
+:root[data-nana-short-viewport] .v3-space .v3-main-chat {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+:root[data-nana-short-viewport] .v3-main-chat .v3-top {
+  height: calc(44px + env(safe-area-inset-top, 0px));
+  min-height: calc(44px + env(safe-area-inset-top, 0px));
+}
+:root[data-nana-short-viewport] .v3-main-chat .v3-chat-toolbar,
+:root[data-nana-short-viewport] .v3-space:has(.v3-main-chat) .v3-bottom-nav {
+  display: none;
+}
+:root[data-nana-short-viewport] .v3-main-chat .v3-dev-banner {
+  margin-block-start: 4px;
+}
+:root[data-nana-short-viewport] .v3-main-chat .v4-readiness {
+  padding-block: 3px;
+}
+:root[data-nana-short-viewport] .v3-main-chat .v3-chat-scroll {
+  padding-block: 8px;
 }

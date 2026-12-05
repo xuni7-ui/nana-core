@@ -242,10 +242,19 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
     exchanges=tuple(sorted(available,key=rank,reverse=True)[:4])
     narrative = self_narrative(store, scope=scope, privacy_classes=privacy, entity_id=entity_id)
     episodes=[]
-    for raw in store.db.execute('SELECT e.* FROM experiences e JOIN continuity_records r ON r.record_id=e.record_id WHERE r.scope=? ORDER BY e.created_at_us DESC LIMIT 8',(scope,)):
-        head=store.one('continuity_records',raw['record_id'])
-        if head['privacy_class'] not in privacy or head['lifecycle']!='ACTIVE' or not RecordService(store).current_support(head['record_id']):continue
-        source=RecordService(store).memory.read(raw['result_memory_id'])
+    marks = ','.join('?' for _ in privacy)
+    recent_episodes = store.db.execute(
+        'SELECT e.* FROM experiences e JOIN continuity_records r ON r.record_id=e.record_id '
+        f"WHERE r.scope=? AND r.lifecycle='ACTIVE' AND r.privacy_class IN ({marks}) "
+        'ORDER BY e.created_at_us DESC LIMIT 8',
+        (scope, *privacy),
+    ) if privacy else ()
+    records = RecordService(store)
+    for raw in recent_episodes:
+        head = store.one('continuity_records', raw['record_id'])
+        if not head or not records.current_support(head['record_id']):
+            continue
+        source = records.memory.read(raw['result_memory_id'])
         if source['source_provenance']['source_namespace'].startswith('synthetic'):continue
         try:body=json.loads(source['text'])
         except ValueError:body={}

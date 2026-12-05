@@ -26,6 +26,8 @@ def advance(app,n=1):
     return rows
 
 def test_two_real_task_domains_failure_learning_generated_skill_unseen_use(tmp_path):
+    from nana_core.life.inspector import inspect
+
     home=tmp_path/'life';initialize(home)
     with LifeApplication(home,clock=VirtualClock(),bootstrap_grant=True) as app:
         rows=advance(app,240)
@@ -39,6 +41,10 @@ def test_two_real_task_domains_failure_learning_generated_skill_unseen_use(tmp_p
         assert len(actions)==1 and actions[0]['state']=='SUCCEEDED'
         rid=app.work.port.skill_bindings['MD_OUTLINE_2'];skill=RecordService(app.runtime.store).read(rid)['payload']
         assert skill['state']=='ACTIVE' and skill['installed'] is False
+        projected = inspect(home, scope='project-work', entity_id='project-user')
+        version = next(item for item in projected.skill_versions if item.record_id == rid)
+        assert version.verified_success_action_id == actions[0]['action_id']
+        assert not inspect(home, scope='project-work', entity_id='project-user', privacy=('PUBLIC',)).skill_versions
         assert all(x['passed'] for x in skill['tests']['cases'])
         assert app.runtime.store.db.execute("SELECT count(*) FROM cognitive_requests").fetchone()[0]==0
         assert not app.runtime.store.db.execute("SELECT 1 FROM subject_intentions WHERE state='PENDING' AND slot_key='concern-document-tool-reuse'").fetchone()
@@ -50,6 +56,14 @@ def test_two_real_task_domains_failure_learning_generated_skill_unseen_use(tmp_p
             advance(other,16)
             assert len(other.runtime.store.all('actions'))==action_count
             assert len(other.runtime.store.db.execute("SELECT * FROM actions WHERE capability='world.skill'").fetchall())==1
+            execution_source = other.runtime.store.db.execute(
+                "SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id "
+                "WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=?",
+                (actions[0]['action_id'],),
+            ).fetchone()[0]
+            other.forget(execution_source)
+            projected = inspect(home, scope='project-work', entity_id='project-user')
+            assert all(item.verified_success_action_id is None for item in projected.skill_versions)
 
 
 def test_document_recipe_and_oracle_boundary():
@@ -198,6 +212,18 @@ def test_verified_runtime_failure_is_separate_from_the_method_and_changes_future
         record = RecordService(store).read(revised['record_id'])
         assert record['record_kind'] == ('CODE_SKILL' if compiled else 'RUNTIME_WORK')
         assert record['payload'].get('state' if compiled else 'kind') == ('SUSPENDED' if compiled else 'EXECUTION_MISMATCH')
+        if compiled:
+            from nana_core.life.inspector import inspect
+
+            projection = inspect(home, scope='project-work', entity_id='project-user')
+            skill = next(row for row in projection.skill_versions if row.record_id == revised['record_id'])
+            assert skill.state == 'SUSPENDED' and skill.verified_mismatch_action_id == action['action_id']
+            assert skill.verified_success_action_id is None
+            assert skill.passed_cases == skill.test_cases and skill.test_cases > 0
+            assert set(skill.model_dump()) == {'record_id', 'name', 'revision', 'state', 'passed_cases',
+                                               'test_cases', 'verified_mismatch_action_id', 'verified_success_action_id'}
+            public = inspect(home, scope='project-work', entity_id='project-user', privacy=('PUBLIC',))
+            assert not public.skill_versions and not public.self_view['lived_episodes']
         execution_source = store.db.execute("SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id "
             "WHERE e.source_namespace='recorded.project.local-action' AND e.source_reference=?", (action['action_id'],)).fetchone()[0]
         assert app.work.assess_later_use() is None
@@ -216,4 +242,7 @@ def test_verified_runtime_failure_is_separate_from_the_method_and_changes_future
         assert not app.runtime.store.db.execute("SELECT 1 FROM actions WHERE goal_id=? AND capability='world.skill'", (goal['goal_id'],)).fetchone()
         app.forget(execution_source)
         assert app.runtime.store.one('continuity_records', revised['record_id'])['lifecycle'] == 'DELETED'
+        if compiled:
+            projection = inspect(home, scope='project-work', entity_id='project-user')
+            assert not any(row.record_id == revised['record_id'] for row in projection.skill_versions)
         assert app.runtime.work.open_learning.strategy('markdown-outline', 'project-work')[1] == 'MD_OUTLINE_2'

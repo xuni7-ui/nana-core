@@ -1,6 +1,131 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, request, type Page, type Request } from "@playwright/test";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
+const isMessageWrite = (request: Request) =>
+  /\/messages(?:\/stream)?$/.test(request.url()) && request.method() === "POST";
+async function messageReceipt(page: Page, request: Request, state: "REJECTED" | "VERIFIED") {
+  const id: string = request.postDataJSON().idempotency_key;
+  let receipt;
+  await expect.poll(async () => {
+    const response = await page.request.get(`/api/nana-space/v2/receipts/${encodeURIComponent(id)}`);
+    receipt = response.ok() ? await response.json() : undefined;
+    return receipt?.data.state;
+  }).toBe(state);
+  return receipt;
+}
+
+test("Original host switches and rolls back one subject through exact release receipts", async ({page}, info) => {
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  test.skip(!target.release_switch_qualification, "Requires the explicit DEV alternate release fixture");
+  await page.goto("/index.html?source=live#memories");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接", exact:true}).click();
+  await expect(page.getByRole("button", {name:"查找更早记忆", exact:true})).toBeVisible();
+  const note = `SYNTHETIC release preservation ${info.project.name}`;
+  await page.getByRole("button", {name:"写一条备注", exact:true}).click();
+  await page.getByLabel("记忆草稿内容").fill(note);
+  await page.getByLabel("同意将这条用户备注保存到云端记忆").check();
+  await page.getByRole("button", {name:"保存备注", exact:true}).click();
+  await expect(page.getByText(note, {exact:true})).toBeVisible();
+  await page.goto("/index.html?source=live#runtime");
+  const releases = page.getByRole("region", {name:"宿主版本管理", exact:true});
+  const active = releases.locator("code");
+  const selection = releases.getByRole("combobox", {name:"目标版本", exact:true});
+  await expect(active).toHaveText("owned-dev");
+  const baseline = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
+  const mutations: Array<[string, string, string]> = [];
+  page.on("request", observed => {
+    const part = new URL(observed.url()).pathname.split("/").at(-1);
+    if (observed.method() !== "POST" || (part !== "confirmations" && part !== "operations")) return;
+    const body = observed.postDataJSON();
+    mutations.push([part, body.operation, body.release_id]);
+  });
+  let upgradeId = "";
+  await page.route("**/api/nana-space/v2/host/operations", async route => {
+    upgradeId = route.request().postDataJSON().idempotency_key;
+    const response = await route.fetch();
+    expect((await response.json()).data).toMatchObject({receipt_id:upgradeId, operation:"UPGRADE", state:"VERIFIED",
+      result:{release_id:"alternate-dev", subject_id:target.subject_id}});
+    await route.abort("failed");
+  }, {times:1});
+  await selection.selectOption("alternate-dev");
+  page.once("dialog", async dialog => { expect(dialog.message()).toContain("alternate-dev"); await dialog.accept(); });
+  await releases.getByRole("button", {name:"切换到目标版本", exact:true}).click();
+  await expect(page.getByText("宿主操作的结果待确认，请核验原请求编号。", {exact:true})).toBeVisible();
+  await page.reload();
+  await expect(active).toHaveText("alternate-dev");
+  const pending = page.getByRole("region", {name:"待核验宿主操作", exact:true});
+  await expect(pending).toContainText(upgradeId);
+  await pending.getByRole("button", {name:"核验宿主回执", exact:true}).click();
+  await expect(pending).toHaveCount(0);
+  await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
+
+  await selection.selectOption("owned-dev");
+  page.once("dialog", async dialog => { expect(dialog.message()).toContain("owned-dev"); await dialog.accept(); });
+  const rollback = page.waitForResponse(response => response.url().endsWith("/host/operations") && response.request().method() === "POST");
+  await releases.getByRole("button", {name:"回退到目标版本", exact:true}).click();
+  expect((await (await rollback).json()).data).toMatchObject({operation:"ROLLBACK", state:"VERIFIED",
+    result:{release_id:"owned-dev", subject_id:target.subject_id, lineage_binding:target.lineage_binding}});
+  await expect(active).toHaveText("owned-dev");
+  const current = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
+  expect(current.subject_id).toBe(baseline.subject_id);
+  expect(current.lineage_binding).toBe(baseline.lineage_binding);
+  expect(current.owner_epoch).toBeGreaterThan(baseline.owner_epoch);
+  await page.goto("/index.html?source=live#memories");
+  await expect(page.getByText(note, {exact:true})).toBeVisible();
+  expect(mutations).toEqual([
+    ["confirmations", "UPGRADE", "alternate-dev"], ["operations", "UPGRADE", "alternate-dev"],
+    ["confirmations", "ROLLBACK", "owned-dev"], ["operations", "ROLLBACK", "owned-dev"],
+  ]);
+});
+
+test("Original model configuration receipt survives refresh without another write", async ({page}) => {
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  await page.goto("/index.html?source=live#models");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接", exact:true}).click();
+  const setup = page.getByRole("region", {name:"模型配置向导", exact:true});
+  const save = setup.getByRole("button", {name:"保存模型配置", exact:true});
+  await expect(save).toBeEnabled();
+  let id = "", providerId = "";
+  let writes = 0;
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/providers/commands")) writes++;
+  });
+  await page.route("**/providers/commands", async route => {
+    const submitted = route.request().postDataJSON();
+    id = submitted.idempotency_key;
+    providerId = submitted.command.provider.provider_profile_id;
+    const actual = await route.fetch();
+    expect((await actual.json()).data).toMatchObject({
+      receipt_id:id, operation:"PROVIDER_CONFIGURATION", state:"VERIFIED",
+      result:{network_calls:0, live_permission_granted:false},
+    });
+    await route.abort("failed");
+  }, {times:1});
+  await save.click();
+  await expect(setup.getByRole("button", {name:"核验并继续配置", exact:true})).toBeVisible();
+  await page.reload();
+  const recovery = page.getByRole("region", {name:"待核验宿主操作", exact:true});
+  await expect(recovery).toContainText(id);
+  const stored = await page.evaluate(() => sessionStorage.getItem("nana-space.host-attempt.v1"));
+  expect(JSON.parse(stored!).attempts).toEqual([{id, operation:"PROVIDER_CONFIGURATION"}]);
+  const confirmation = page.waitForResponse(response =>
+    response.url().endsWith("/receipts/" + id) && response.request().method() === "GET");
+  await recovery.getByRole("button", {name:"核验宿主回执", exact:true}).click();
+  const result = (await (await confirmation).json()).data;
+  expect(result).toMatchObject({receipt_id:id, operation:"PROVIDER_CONFIGURATION", state:"VERIFIED"});
+  await expect(recovery).toHaveCount(0);
+  await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
+  const settings = await page.request.get("/api/nana-space/v2/views/settings");
+  const providers = (await settings.json()).data.provider_settings.providers;
+  expect(providers.filter((provider: {provider_profile_id:string}) => provider.provider_profile_id === providerId)).toHaveLength(1);
+  expect(writes).toBe(1);
+});
+
 test("V4 real connection rejects undispatched model calls and respects a topic boundary", async ({ page }, info) => {
   const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
   await page.goto("/index.html?source=live#chat");
@@ -9,23 +134,141 @@ test("V4 real connection rejects undispatched model calls and respects a topic b
   await page.getByRole("button", { name: "安全连接", exact: true }).click();
   const remember = page.getByLabel("记住这次共同经历", { exact: false });
   await expect(remember).not.toBeChecked();
-  await page.getByLabel("输入消息", { exact: true }).fill("PROJECT: source-backed current progress please");
-  const receipt = page.waitForResponse(r => r.url().endsWith("/messages") && r.request().method() === "POST");
+  const draft = "PROJECT: source-backed current progress please";
+  const composer = page.getByLabel("输入消息", { exact: true });
+  const writes: Request[] = [];
+  page.on("request", request => { if (isMessageWrite(request)) writes.push(request); });
+  await composer.fill(draft);
+  const receipt = page.waitForRequest(isMessageWrite);
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  const rejected = await (await receipt).json();
+  const rejected = await messageReceipt(page, await receipt, "REJECTED");
   expect(rejected.data.state).toBe("REJECTED");
   expect(rejected.data.dispatch_happened).toBe(false);
   await expect(page.getByText("这次未提交", { exact: false })).toBeVisible();
-  await page.getByLabel("输入消息", { exact: true }).fill("先不聊这个话题");
-  const boundary = page.waitForResponse(r => r.url().endsWith("/messages") && r.request().method() === "POST");
+  await expect(composer).toHaveValue(draft);
+  await page.getByRole("button", { name: "查看模型设置", exact: true }).click();
+  await expect(page).toHaveURL(/#models$/);
+  await page.evaluate(() => { location.hash = "chat"; });
+  await expect(composer).toHaveValue(draft);
+  expect(writes).toHaveLength(1);
+  await composer.fill("先不聊这个话题");
+  const boundary = page.waitForRequest(isMessageWrite);
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  const respected = await (await boundary).json();
+  const respected = await messageReceipt(page, await boundary, "VERIFIED");
   expect(respected.data.state).toBe("VERIFIED");
   expect(respected.data.result.mode).toBe("RESPECT_BOUNDARY");
   await mkdir("test-results/unified-screens", { recursive: true });
   await page.screenshot({ path: `test-results/unified-screens/${info.project.name}-v4-chat.png`, fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
+
+test("Original chat receipt recovers after a failed lookup without losing the current draft", async ({page}) => {
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  await page.goto("/index.html?source=live#chat");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接",exact:true}).click();
+  const composer = page.getByRole("textbox", {name:"输入消息",exact:true});
+  const send = page.getByRole("button", {name:"发送",exact:true});
+  const log = page.getByRole("log", {name:"当前会话",exact:true});
+  const original = "先不聊这个话题";
+  await composer.fill(original);
+  const previous = page.waitForRequest(isMessageWrite);
+  await send.click();
+  await messageReceipt(page, await previous, "VERIFIED");
+  await expect(log.getByText("已收到", {exact:true})).toBeVisible();
+  let id = "", sends = 0, checks = 0;
+  page.on("request", request => { if (isMessageWrite(request)) sends++; });
+  await page.route("**/api/nana-space/v2/messages{,/stream}", async route => {
+    id = route.request().postDataJSON().idempotency_key;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort("failed");
+  }, {times:1});
+  await page.route("**/api/nana-space/v2/receipts/*", route => {
+    expect(route.request().url().split('/').at(-1)).toBe(id);
+    checks++;
+    return checks === 1 ? route.abort("failed") : route.continue();
+  });
+  await composer.fill("SYNTHETIC original request with a lost response");
+  await send.click();
+  const verify = page.getByRole("button", {name:"核验这条回执",exact:true});
+  await expect(verify).toBeVisible();
+  const draft = "SYNTHETIC new unsent draft after response loss";
+  await composer.fill(draft);
+  await verify.click();
+  await expect(page.getByText("暂时无法核验这条回执，请在连接恢复后重试。", {exact:true})).toBeVisible();
+  await expect(composer).toHaveValue(draft);
+  await expect(log.getByText(original, {exact:true})).toBeVisible();
+  const read = page.waitForResponse(r => r.url().endsWith("/receipts/" + id) && r.ok());
+  await verify.click();
+  expect((await (await read).json()).data).toMatchObject({receipt_id:id,state:"REJECTED",dispatch_happened:false});
+  await expect(verify).toHaveCount(0);
+  await expect(composer).toHaveValue(draft);
+  await expect(log.getByText(original, {exact:true})).toBeVisible();
+  expect(sends).toBe(1);
+  expect(checks).toBe(2);
+});
+
+test("Chat keeps the composer and conversation usable in a short tablet viewport", async ({page}, info) => {
+  test.skip(info.project.name !== "phone-390", "Uses the existing touch Chromium project for tablet dimensions");
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  await page.setViewportSize({width:834, height:1194});
+  await page.goto("/index.html?source=live#chat");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接", exact:true}).tap();
+  const composer = page.getByRole("textbox", {name:"输入消息", exact:true});
+  const log = page.getByRole("log", {name:"当前会话", exact:true});
+  const send = page.getByRole("button", {name:"发送", exact:true});
+  await expect(page.getByRole("button", {name:"查看模型设置", exact:true})).toBeVisible();
+  await composer.tap();
+  await composer.fill("SYNTHETIC tablet draft");
+  await expect(send).toBeEnabled();
+  await composer.tap();
+  await expect(composer).toBeFocused();
+  await page.setViewportSize({width:1024, height:450});
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("SYNTHETIC tablet draft");
+  await expect.poll(async () => (await log.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(130);
+  await expect(send).toBeInViewport({ratio:1});
+  await expect(page.getByRole("button", {name:"查看模型设置", exact:true})).toBeVisible();
+  await expect(page.getByRole("button", {name:"搜索对话", exact:true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.setViewportSize({width:1194, height:834});
+  await expect(page.getByRole("button", {name:"当前模型", exact:true})).toBeVisible();
+  await expect(composer).toHaveValue("SYNTHETIC tablet draft");
+});
+
+test("Public-only memory note uses the privacy choice displayed by the original host", async ({page}) => {
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  test.skip(!target.public_only_qualification, "Requires the explicit PUBLIC-only development session");
+  await page.goto("/index.html?source=live#memories");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接", exact:true}).click();
+  await expect(page.getByRole("button", {name:"查找更早记忆", exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"写一条备注", exact:true}).click();
+  const text = "SYNTHETIC public note matches its visible scope";
+  await page.getByLabel("记忆草稿内容").fill(text);
+  const scope = page.getByLabel("备注保存范围", {exact:true});
+  await expect(scope).toHaveValue("PUBLIC");
+  await expect(scope.locator("option")).toHaveCount(1);
+  const save = page.getByRole("button", {name:"保存备注", exact:true});
+  await expect(save).toBeDisabled();
+  const posted = page.waitForResponse(response =>
+    response.url().endsWith("/memories/notes") && response.request().method() === "POST");
+  await page.getByLabel("同意将这条用户备注保存到云端记忆").check();
+  await save.click();
+  const response = await posted;
+  expect(response.request().postDataJSON()).toMatchObject({text, privacy_class:"PUBLIC", consent:true});
+  expect(response.status()).toBe(200);
+  expect((await response.json()).data.state).toBe("VERIFIED");
+  await expect(page.getByText(text, {exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(text, {exact:true})).toBeVisible();
+});
+
 test("V3 real Core provider configuration, model route and backup receipt projection", async ({
   page,
 }, info) => {
@@ -109,6 +352,71 @@ test("V3 real Core provider configuration, model route and backup receipt projec
   await expect(
     page.getByText("NOT_OBSERVED", { exact: false }).first(),
   ).toBeVisible();
+  await page.goto("/index.html?source=live#runtime");
+  const restart = page.getByRole("button", {name:"重启并核验同一身份", exact:true});
+  await expect(restart).toBeEnabled();
+  const beforeRestart = await (await page.request.get("/api/nana-space/v2/bootstrap")).json();
+  let restartId = "";
+  let restartWrites = 0;
+  let restartReads = 0;
+  page.on("request", observed => {
+    const path = new URL(observed.url()).pathname;
+    if (observed.method() === "POST" && path.endsWith("/host/operations")) restartWrites++;
+    if (restartId && observed.method() === "GET" && path.endsWith(`/receipts/${restartId}`)) restartReads++;
+  });
+  // Exercise the real Core operation, then simulate loss of its reply in the browser.
+  await page.route("**/api/nana-space/v2/host/operations", async route => {
+    restartId = route.request().postDataJSON().idempotency_key;
+    const response = await route.fetch();
+    expect((await response.json()).data).toMatchObject({receipt_id:restartId, operation:"RESTART", state:"VERIFIED"});
+    await route.abort("failed");
+  }, {times:1});
+  page.once("dialog", dialog => void dialog.accept());
+  await restart.click();
+  const pendingHost = page.getByRole("region", {name:"待核验宿主操作",exact:true});
+  await expect(page.getByText("宿主操作的结果待确认，请核验原请求编号。", {exact:true})).toBeVisible();
+  await expect(pendingHost).toBeVisible();
+  await expect(pendingHost).toContainText(restartId);
+  await page.reload();
+  await expect(pendingHost).toContainText(restartId);
+  expect(restartWrites).toBe(1);
+  expect(restartReads).toBe(0);
+  await pendingHost.getByRole("button", {name:"核验宿主回执",exact:true}).click();
+  await expect(pendingHost).toHaveCount(0);
+  await expect(page.getByText("最近操作 · 已完成", {exact:true})).toBeVisible();
+  expect(restartWrites).toBe(1);
+  expect(restartReads).toBe(1);
+  await expect.poll(async () => {
+    const response = await page.request.get("/api/nana-space/v2/bootstrap");
+    return response.ok() ? (await response.json()).owner_epoch : -1;
+  }, {timeout:15000}).toBeGreaterThan(beforeRestart.owner_epoch);
+  await expect(page.locator("main")).toHaveAttribute("data-subject-id", target.subject_id);
+  await page.reload();
+  await expect(pendingHost).toHaveCount(0);
+  const receiptLookup = page.getByRole("region", {name:"按编号核验操作",exact:true});
+  await receiptLookup.getByRole("textbox", {name:"原请求编号",exact:true}).fill(results[2].data.receipt_id);
+  await receiptLookup.getByRole("button", {name:"核验原请求",exact:true}).click();
+  await expect(receiptLookup.getByRole("status")).toContainText("已核验");
+  await page.goto("/index.html?source=live#models");
+  await panel.locator("summary").click();
+  await expect(panel.getByLabel("文本与推理 Primary", {exact:true})).toHaveValue(`model.${suffix}`);
+
+  const otherClient = await request.newContext({baseURL:target.origin, ignoreHTTPSErrors:true});
+  try {
+    const login = await otherClient.post("/api/nana-space/v2/session", {
+      headers:{Origin:target.origin}, data:{subject_id:target.subject_id,password:"TEST_ONLY_NOT_SECRET_web_password"},
+    });
+    expect(login.ok()).toBe(true);
+    const view = await otherClient.get("/api/nana-space/v2/views/settings");
+    expect(view.ok()).toBe(true);
+    const configuration = await view.json();
+    expect(configuration.subject_id).toBe(target.subject_id);
+    expect(configuration.data.provider_settings.routes).toContainEqual(expect.objectContaining({
+      operation:"COGNITION", primary_model_profile_id:`model.${suffix}`,
+    }));
+  } finally {
+    await otherClient.dispose();
+  }
   expect(errors).toEqual([]);
   expect(
     await page.evaluate(() =>
@@ -181,9 +489,33 @@ test("V4 real Core runtime budget saves through TLS Web without a model call or 
   await expect(save).toBeDisabled();
   await panel.getByRole('checkbox',{name:'后台按需使用模型',exact:true}).check();
   await panel.getByRole('checkbox',{name:/我允许向 api.deepseek.com/}).check();
-  const changed=page.waitForResponse(response=>response.url().endsWith('/providers/runtime') && response.request().method()==='POST');
-  await save.click();
-  const response=await changed,value=await response.json();
+  let value;
+  if(info.project.name.startsWith('phone-')){
+    let originalId='';
+    await page.route('**/api/nana-space/v2/providers/runtime', async route=>{
+      if(route.request().method()!=='POST')return route.fallback();
+      originalId=route.request().postDataJSON().idempotency_key;
+      value=await (await route.fetch()).json();
+      await route.abort('failed');
+    });
+    await save.click();
+    await expect(page.getByText('最近操作 · 待确认',{exact:true})).toBeVisible();
+    await expect(panel.getByRole('button',{name:'前往宿主管理',exact:true})).toHaveCount(0);
+    await page.reload();
+    const pending = page.getByRole('region', {name:'待核验宿主操作', exact:true});
+    await expect(pending).toContainText(originalId);
+    await expect(panel.getByRole('button',{name:'前往宿主管理',exact:true})).toHaveCount(0);
+    const checked=page.waitForResponse(response=>response.url().endsWith(`/receipts/${originalId}`) && response.request().method()==='GET');
+    await pending.getByRole('button',{name:'核验宿主回执',exact:true}).click();
+    expect((await (await checked).json()).data).toMatchObject({receipt_id:originalId,
+      operation:'PROVIDER_RUNTIME_CONFIGURATION',state:'VERIFIED'});
+    await expect(pending).toHaveCount(0);
+  }else{
+    const changed=page.waitForResponse(response=>response.url().endsWith('/providers/runtime') && response.request().method()==='POST');
+    await save.click();
+    value=await (await changed).json();
+    await expect(page.getByText('运行预算、连接与后台模型设置已保存。请明确重启以应用；重启前仍使用原设置，尚未因保存调用模型。',{exact:true})).toBeVisible();
+  }
   expect(value.subject_id).toBe(target.subject_id);
   expect(value.lineage_binding).toBe(target.lineage_binding);
   expect(value.data.state).toBe('VERIFIED');
@@ -191,7 +523,11 @@ test("V4 real Core runtime budget saves through TLS Web without a model call or 
   expect(value.data.result).toMatchObject({provider_profile_id:pid,provider_host:'api.deepseek.com',
     runtime_applied:false,restart_required:true,network_calls:0,credential_resolved:false,subject_history_changed:false,background_cognition_enabled:true,
     existing_mission_caps_preserved:true,live_model_test:'NOT_RUN'});
-  await expect(page.getByText('运行预算、连接与后台模型设置已保存。请明确重启以应用；重启前仍使用原设置，尚未因保存调用模型。',{exact:true})).toBeVisible();
+  await panel.getByRole('button',{name:'前往宿主管理',exact:true}).click();
+  await expect(page).toHaveURL(/#runtime$/);
+  await expect(page.locator('#runtime-host-controls')).toBeFocused();
+  await expect(page.getByRole('button',{name:'重启并核验同一身份',exact:true})).toBeEnabled();
+  await page.goto('/index.html?source=live#models');
   await page.reload();
   await expect(page.getByLabel('模型运行预算',{exact:true}).getByLabel('每日请求上限',{exact:true})).toHaveValue(String(day));
   const current=await(await page.request.get('/api/nana-space/v2/providers/runtime')).json();

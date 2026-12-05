@@ -366,6 +366,10 @@
 .v3-nav-group {
   margin-bottom: 18px;
 }
+.v3-destination-search {
+  flex: none;
+  margin-bottom: 16px;
+}
 .v3-nav-group > span {
   display: block;
   margin: 0 14px 8px;

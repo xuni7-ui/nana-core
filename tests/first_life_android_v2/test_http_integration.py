@@ -99,14 +99,15 @@ def test_public_web_app_manifest_keeps_the_live_entry_boundary(running, tmp_path
         try:
             connection.request('GET', path, headers={'Host':'space.test'})
             response = connection.getresponse()
-            return response.status, response.getheader('Content-Type'), response.read()
+            return response.status, response.getheader('Content-Type'), response.read(), response.will_close
         finally:
             connection.close()
 
-    assert read('/manifest.webmanifest') == (200, 'application/manifest+json', manifest)
+    assert read('/manifest.webmanifest') == (200, 'application/manifest+json', manifest, True)
     assert read('/another.webmanifest')[0] == 404
     assert read('/index.html')[0] == 403
-    assert read('/index.html?source=live')[0] == 200
+    assert read('/index.html?source=live') == (200, 'text/html', b'<!doctype html>', True)
+    assert read('/') == (303, None, b'', True)
 
 
 def test_existing_topic_boundary_returns_verified_silence_without_assistant_turn(running):
@@ -320,6 +321,69 @@ def test_bound_qq_shadow_no_impersonation_and_same_subject(running):
         connector.receive({**event, "occurred_at_us": 99}, authenticated_sender_reference=binding.sender_reference)
     with pytest.raises(ApiError, match="REAL_SOCIAL_DELIVERY_NOT_AUTHORIZED"):
         connector.deliver()
+
+
+def test_runtime_projects_registered_release_metadata_to_host_admin_only(running):
+    server, service = running
+    from nana_core.life.live_api.contracts import PairOffer
+
+    release = next(iter(service.supervisor.releases.values()))
+    alternate = release.model_copy(update={"release_id": "alternate-dev"})
+    service.supervisor.releases[alternate.release_id] = alternate
+    revision = service.ledger.revision
+    status, response, _ = http(server, "views/runtime", headers=login(server, service))
+    assert status == 200 and response["data"]["registered_releases"] == [
+        {"release_id": row.release_id, "source_commit": row.source_commit} for row in (release, alternate)
+    ]
+
+    token, _ = service.auth.login(PW)
+    admin = service.auth.authorize(token, "WEB")
+    code = service.auth.offer(admin, PairOffer(device_name="test-reader", roles=(Role.READER,)))
+    device, refresh = service.auth.pair(code, "test-reader")
+    bearer = service.auth.native_session(device, refresh)
+    status, response, _ = http(server, "views/runtime", headers={"Authorization": "Bearer " + bearer})
+    assert status == 200 and "registered_releases" not in response["data"]
+    assert service.ledger.revision == revision
+
+
+def test_web_views_keep_unscoped_action_and_grant_ids_out_of_surface_responses(running, monkeypatch):
+    from nana_core.life.inspector import InspectorItem
+    from nana_core.life.live_api import bridge
+    from tests.living_release_v4.test_private_context import paired
+
+    server, service = running
+    service.binding = service.binding.model_copy(update={"privacy": ("PUBLIC",)})
+    service.supervisor.binding = service.binding
+    inspect = bridge.inspect
+
+    def with_operator_diagnostics(*args, **kwargs):
+        snapshot = inspect(*args, **kwargs)
+        sections = {**snapshot.sections}
+        sections["authority"] += (
+            InspectorItem(category="ACTION", reference="outside-action", state="SUCCEEDED"),
+            InspectorItem(category="GRANT", reference="outside-grant", state="REVOKED"),
+            InspectorItem(category="CONSTRAINT_OUTCOME", reference="visible-boundary", state="CURRENT"),
+        )
+        sections["unknown"] += (
+            InspectorItem(category="ACTION_COUNT", reference="2", state="UNKNOWN"),
+        )
+        return snapshot.model_copy(update={"sections": sections})
+
+    monkeypatch.setattr(bridge, "inspect", with_operator_diagnostics)
+    admin_headers = login(server, service)
+    reader_headers = paired(server, service, admin_headers, ["READER"])
+    for headers, host_admin in ((admin_headers, True), (reader_headers, False)):
+        for slug in ("runtime", "settings", "devices", "goals"):
+            status, response, _ = http(server, "views/" + slug, headers=headers)
+            assert status == 200 and response["privacy_scope"] == ["PUBLIC"]
+            items = response["data"]["items"]
+            refs = {row["reference"] for row in items}
+            assert not {"outside-action", "outside-grant"} & refs
+            assert not {"outside-action", "outside-grant"} & set(response["source_refs"])
+            if slug != "goals":
+                assert "visible-boundary" in refs
+            if slug in {"runtime", "goals"}:
+                assert any(row["category"] == "ACTION_COUNT" for row in items) is host_admin
 
 
 def test_revoked_inflight_native_session_cannot_receive_late_body(running, monkeypatch):
