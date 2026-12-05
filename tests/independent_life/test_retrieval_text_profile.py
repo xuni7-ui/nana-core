@@ -218,6 +218,41 @@ def test_old_wordlike_trial_cannot_certify_new_method_or_query_shape(tmp_path):
         assert not app.runtime.store.all('lessons') and not app.runtime.store.all('cognitive_requests')
 
 
+def test_newer_text_qualification_does_not_force_relearning_a_qualified_word_lookup(tmp_path):
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    initialize(home, active=0)
+    with LifeApplication(home, clock=clock) as app:
+        training = tuple(save(app, text=text, privacy='PROJECT', request_id=f'parallel-profiles-{i}')['memory_id']
+                         for i, text in enumerate(TRAIN))
+        growth = app.runtime.work.note_retrieval_growth
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        word_lesson = selected(app)
+        assert word_lesson[1] == 'UNICODE_WORDS'
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        text_lesson = selected(app)
+        assert text_lesson[1] == 'NFKC_CASEFOLD'
+        identity = app.runtime.identity_id
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        assert runtime.identity_id == identity and selected(app) == text_lesson
+        growth = runtime.work.note_retrieval_growth
+        later = save(app, text='SYNTHETIC ＤＵＮＥ', privacy='PROJECT', request_id='wordlike-unseen')['memory_id']
+        snapshot = growth.evaluator.snapshot(SCOPE)
+        candidates = tuple(zip((later, *training), (('DUNE',), ('MIST',), ('ORBIT',), ('CEDAR',))))
+        assert growth._review(snapshot, candidates=candidates) == {'note_retrieval':'CHECKED', 'queue_id':None}
+        assessment = runtime.store.db.execute(
+            'SELECT a.verdict FROM strategy_assessments a JOIN lessons l ON l.lesson_id=a.lesson_id '
+            "WHERE l.record_id=? AND a.episode_key GLOB 'reuse.*'", (word_lesson[0],),
+        ).fetchone()
+        assert assessment and assessment[0] == 'SUCCESS'
+        assert selected(app) == text_lesson
+        assert not runtime.store.all('cognitive_requests')
+
+
 def test_new_text_gap_is_not_settled_by_earlier_wordlike_reuse_at_the_same_clock(tmp_path):
     from .test_retrieval_growth import notes as legacy_notes
     home=tmp_path/'home';initialize_expanded(home)
