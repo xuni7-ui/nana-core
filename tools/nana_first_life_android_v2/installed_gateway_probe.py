@@ -17,21 +17,13 @@ import time
 from pathlib import Path
 
 
-def run(bundle, work, *, check_memory_notes=False):
-    bundle = Path(bundle).resolve()
-    work = Path(work).absolute()
-    if work.exists():
-        raise ValueError("FRESH_OWNED_PROBE_REQUIRED")
-    work.mkdir(mode=0o700)
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(bundle / "src"))
+def initialize(bundle, home):
     from nana_core.life.application import LifeApplication
     from nana_core.life.config import LifeConfig, write_config
     from nana_core.life.surfaces import SurfaceBinding
     from nana_core.continuity.project_work.service import material_for
     from nana_core.life.live_api.supervisor import existing_identity
 
-    home = work / "life"
     paths = (
         "src/nana_core/continuity/recurrence.py",
         "src/nana_core/continuity/identity.py",
@@ -63,6 +55,19 @@ def run(bundle, work, *, check_memory_notes=False):
         json.dumps({"realm": "OWNED_DEVELOPMENT_ONLY", "identity_id": identity})
     )
     (home / "nana-space-development.json").chmod(0o600)
+    return identity, lineage
+
+
+def run(bundle, work, *, check_memory_notes=False):
+    bundle = Path(bundle).resolve()
+    work = Path(work).absolute()
+    if work.exists():
+        raise ValueError("FRESH_OWNED_PROBE_REQUIRED")
+    work.mkdir(mode=0o700)
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(bundle / "src"))
+    home = work / "life"
+    identity, lineage = initialize(bundle, home)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]

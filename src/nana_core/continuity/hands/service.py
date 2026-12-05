@@ -2,7 +2,7 @@
 import json,time
 from ...contracts import CoreError,GrantSpec
 from ...storage import digest
-from ..project_work.service import capture,post
+from ..project_work.service import capture, configure_project_learning, post
 from ..subject.opportunities import ConcernCue
 from ..open_agency.contracts import Objective,Operator
 from ..open_agency.service import OpenGoalPolicy
@@ -50,13 +50,8 @@ class HandsWork:
         GovernanceController(runtime.store,runtime.authority).initialize(runtime.authority)
         runtime.work.configure_open_agency(self.policy,self.port)
         self.port.context_provider=self._effect_context
-        specs=specifications()
-        # Training cases share one support bundle. An erased root retires that
-        # host binding; construction must not recapture it or resurrect a skill.
-        keys=tuple('owned-learning-input:'+digest(c.data) for s in specs for group in (s.practice,s.evaluation,s.transfer) for c in group)
-        if any(runtime.store.db.execute("SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.material' AND source_reference=? AND state='DELETED'",(key,)).fetchone() for key in keys):specs=()
-        self.training_sources=tuple(capture(runtime,'owned-learning-input:'+digest(c.data),{'origin':'DEVELOPMENT_PROJECT','prepared_command_trial':c.data}) for s in specs for group in (s.practice,s.evaluation,s.transfer) for c in group)
-        runtime.work.configure_open_learning(specs,source_memory_ids=self.training_sources,proposer=PracticeProposer())
+        configure_project_learning(runtime, specifications(), source_prefix='owned-learning-input:',
+                                   material_field='prepared_command_trial', proposer=PracticeProposer())
         runtime.work.activity_source=self
         self.skills=None
         if allow_skills:
@@ -188,8 +183,17 @@ class HandsWork:
             offered=self.skills.opportunity()
             if offered:return offered
         if r.store.db.execute("SELECT 1 FROM goals WHERE state IN ('ACTIVE','BLOCKED') LIMIT 1").fetchone():return None
-        for goal in r.store.db.execute("SELECT template FROM goals WHERE state='FAILED'"):
-            if not r.store.db.execute("SELECT 1 FROM jobs j JOIN continuity_records c ON c.record_id=j.record_id WHERE j.work_kind='LEARNING' AND c.target_id=? LIMIT 1",('learn.'+goal['template'],)).fetchone():return None
+        failed_courses = {'learn.' + goal['template'] for goal in r.store.db.execute(
+            "SELECT DISTINCT template FROM goals WHERE state='FAILED'"
+        )}
+        if failed_courses:
+            options = r.work.open_learning.program_options(scope='project-work', privacy_classes=('PROJECT',))
+            for course in options:
+                if course.learning_key in failed_courses and not r.store.db.execute(
+                    "SELECT 1 FROM jobs j JOIN continuity_records c ON c.record_id=j.record_id "
+                    "WHERE j.work_kind='LEARNING' AND c.target_id=? LIMIT 1", (course.learning_key,)
+                ).fetchone():
+                    return None
         if r.store.db.execute("SELECT 1 FROM jobs WHERE work_kind IN ('LEARNING','CODE_DEVELOPMENT') AND state IN ('WAITING','RUNNING') LIMIT 1").fetchone():return None
         for t in self.port.tasks.values():
             if t.task_id in getattr(self,'reserved_task_ids',()):continue

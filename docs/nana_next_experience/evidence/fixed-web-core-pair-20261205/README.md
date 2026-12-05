@@ -1,0 +1,20 @@
+# 固定 B Web 与两份已发布 Core 候选配对
+
+S1-C02/C03、S4 与 S7-C04 Advanced，沿原 Nana Space、TLS 网关、Supervisor 和主体控制入口。B 的固定源码是 `474990d2e2da4052a7276da10625b5380447f493`，本次从原锁文件构建 Web 并保存各文件摘要。实际使用的是该源码的独立 Web 构建；未取得 B 原压缩包字节作比较。 [B 交接](https://github.com/xuni7-ui/nana-core/pull/42)
+
+| Core 源 | 原发布 ZIP | 独立下载复算 ZIP SHA-256 |
+| --- | --- | --- |
+| `1d93b1de` | [当前候选](https://github.com/xuni7-ui/nana-core/actions/runs/47526219304/artifacts/15935038287) | `89cb280b0df2f086f051ab9a4e4c483432ba8ed58e8c19ca6cf16de48d8709ff` |
+| `6221452c` | [前一候选](https://github.com/xuni7-ui/nana-core/actions/runs/47525653963/artifacts/15935127098) | `a8312f44b1f7b1258a585472ee05df954fe7f731c62a9b2d8a064779febf770c` |
+
+独立 GitHub 执行器从两个历史运行取回原产物。下载分别复算外层 SHA-256，原解包器在新目录根据固定内层摘要验包，全新安装使用包内 wheel。两份运行元数据的源提交均和指定槽一致。Cloud 本地网络差额保留在原记录。
+
+原包的内层 SHA-256 分别为 `3607ce5a76c0462ae8f69d9fa70131619475866a83b7500b1cb8e81b30c1cf84` 和 `350dd3cbe3634271c1173ec9972ff87f8eca82a4550a8fe8096b204f6b39e20b`，每包 313 个文件。
+
+首轮桌面升级和回退用例通过；第二个网关日志确认复用端口触发 `EADDRINUSE`，其余场景未执行。后续为每个独立用例分配不同回环 TLS 端口，并在启动失败时打印网关日志。 [首次作业](https://github.com/xuni7-ui/nana-core/actions/runs/47539713054/job/145734995026) · [首轮原产物](https://github.com/xuni7-ui/nana-core/actions/runs/47539713054/artifacts/15941296583)
+
+第二轮第一个网关已就绪，桌面 Web 偶发进入错误边界，未出现登录字段。两次新构建所含 46 个 Web 文件的摘要清单逐字节相同，清单 SHA-256 `981aa2f7e2d3590d37dc57a180d3b7f5e62146fe3e738a25109f7004137dc1b9`。第一和第二份小型诊断包均通过 GitHub 连接器交给工作区，独立读出网关日志和失败页面。后续各场景均独立执行，失败才保留浏览器追踪。 [第二次作业](https://github.com/xuni7-ui/nana-core/actions/runs/47540099163/job/145736209850) · [第二轮诊断](https://github.com/xuni7-ui/nana-core/actions/runs/47540099163/artifacts/15940874020)
+
+最终两视口共四项通过，跳过、重试及失败均为 0。升级从前一槽进入本版，首次回包被受控丢弃，浏览器按原编号找回已经验证的回执。停机回退仍为同一主体和谱系，原笔记持续可读，所有者 epoch 前进。聊天直连本版，模拟回执查询断线后保留旧对话和新草稿，恢复仅核验原编号，客户端只提交一次。每个场景使用全新隔离库，没有真实 Provider 调用、平台账号或生产激活。早先的偶发首屏错误仍未定位，本轮成功不关闭该缺口。
+
+四份浏览器 JSON、网关启动来源及 46 文件摘要均已本地从原证据归档独立读取。最终证据 ZIP 实际复算 SHA-256 `d23a80889257298af56471f3242185aabd13ff1c8c381793429cc75fe9454530`，证据直指 Core 固定制品和由 B 固定源码构建的 Web。Native 签名、真机、实际账号、商业模型及长期运行独立验收。 [最终作业](https://github.com/xuni7-ui/nana-core/actions/runs/47540626051/job/145737857445) · [可复核原证据](https://github.com/xuni7-ui/nana-core/actions/runs/47540626051/artifacts/15941426496)

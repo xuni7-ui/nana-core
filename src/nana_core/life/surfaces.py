@@ -53,7 +53,8 @@ def recent_sources(app,topic,privacy,limit=8):
     marks=','.join('?' for _ in allowed)
     rows=store.db.execute(
         f"""WITH eligible AS MATERIALIZED (
-            SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal
+            SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal,
+                   coalesce(m.event_time_us,m.observed_time_us,m.created_at_us) AS topic_time_us
               FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
              WHERE m.entity_id=? AND m.scope=? AND m.privacy_class IN ({marks})
                AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED')
@@ -67,7 +68,7 @@ def recent_sources(app,topic,privacy,limit=8):
         WHERE CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN
             json_extract(CAST(a.payload AS TEXT),'$.topic')=?
             AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' ELSE 0 END
-        ORDER BY m.created_at_us DESC,m.ordinal DESC LIMIT ?""",
+        ORDER BY m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?""",
         (app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,limit),
     ).fetchall()
     memory=MemoryService(store);out=[]
@@ -141,11 +142,15 @@ class SurfaceSession:
                 **({'retention_consent_ref':b.personal_retention_consent_ref} if o.privacy_class=='PERSONAL' else {})})
             reference=('input:surface-summary:' if o.privacy_class=='PERSONAL' else 'summary:')+key
             namespace='recorded.conversation.input' if o.privacy_class=='PERSONAL' else 'recorded.project.surface-summary'
-            old=r.store.db.execute("SELECT observed_time_us FROM continuity_evidence WHERE source_namespace=? AND source_reference=?",(namespace,reference)).fetchone()
+            old = r.store.db.execute(
+                "SELECT observed_time_us,event_time_us FROM continuity_evidence "
+                "WHERE source_namespace=? AND source_reference=?", (namespace, reference)
+            ).fetchone()
             eid=memory.capture(EvidenceInput(provenance=Provenance(domain='CONSENTED_INTERACTION' if o.privacy_class=='PERSONAL' else 'DEVELOPMENT_PROJECT' if o.privacy_class=='PROJECT' else 'RECORDED_PUBLIC',
                 source_namespace=namespace,source_reference=reference,source_kind='USER_STATEMENT',coverage='SUMMARY'),
                 retention_consent_ref=reference if o.privacy_class=='PERSONAL' else None,
-                text=body,privacy_class=o.privacy_class,observed_time_us=old[0] if old else now))
+                text=body,privacy_class=o.privacy_class,observed_time_us=old['observed_time_us'] if old else now,
+                event_time_us=old['event_time_us'] if old else o.occurred_at_us))
             summary=(memory.add(MemoryCandidate(entity_id=b.entity_id,scope=b.scope,memory_type=MemoryType.EPISODIC,
                 epistemic_kind='STATEMENT',source_evidence_id=eid,text=body,confidence=.8)),)
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,

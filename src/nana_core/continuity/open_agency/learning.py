@@ -196,6 +196,7 @@ class LearningService:
         max_pending=4,
         cost_ceiling_micro=10000,
         source_memory_ids=(),
+        source_memory_ids_by_program=None,
     ):
         if store.schema_target < 12:
             raise CoreError("OPEN_AGENCY_SCHEMA_REQUIRED")
@@ -204,9 +205,23 @@ class LearningService:
         self.specs = {s.learning_key: LearningSpec.model_validate_json(s.model_dump_json()) for s in specs}
         if len(self.specs) > 16 or not 1 <= max_pending <= 8:
             raise CoreError("LEARNING_POLICY_BOUND")
-        self.source_memory_ids = tuple(source_memory_ids)
-        if len(self.source_memory_ids) > 32:
+        self._shared_source_memory_ids = tuple(source_memory_ids)
+        self.source_memory_ids_by_program = {
+            key: tuple(dict.fromkeys((*self._shared_source_memory_ids, *sources)))
+            for key, sources in (source_memory_ids_by_program or {}).items()
+        }
+        if set(self.source_memory_ids_by_program) - self.specs.keys():
+            raise CoreError("LEARNING_SOURCE_PROGRAM_UNKNOWN")
+        if len(self._shared_source_memory_ids) > 32 or any(
+            len(sources) > 32 for sources in self.source_memory_ids_by_program.values()
+        ):
             raise CoreError("LEARNING_SOURCE_BOUND")
+        # Keep the existing source inventory available to callers. A course
+        # depends only on its own sources and any explicitly shared sources.
+        self.source_memory_ids = tuple(dict.fromkeys(
+            (*self._shared_source_memory_ids,
+             *(mid for sources in self.source_memory_ids_by_program.values() for mid in sources))
+        ))
         self.proposer = proposer or FixtureLearningProposer()
         self.evaluator = evaluator or IndependentEvaluator()
         self.scopes = tuple(scopes)
@@ -221,18 +236,25 @@ class LearningService:
 
         Reuse the existing sixteen-spec policy bound and current source checks.
         """
-        if scope not in self.scopes:return ()
-        for mid in self.source_memory_ids:
+        if scope not in self.scopes:
+            return ()
+        from ..subject.opportunities import LearningProgramOption
+
+        def current(mid):
             row=self.store.one('memories',mid)
             if (not row or row['scope']!=scope or row['privacy_class'] not in self.privacy
-                    or row['privacy_class'] not in privacy_classes):return ()
+                    or row['privacy_class'] not in privacy_classes):
+                return False
             try:self.records.memory.read(mid)
             except CoreError as exc:
                 if exc.code not in {'MEMORY_UNAVAILABLE','MEMORY_NOT_CURRENT'}:raise
-                return ()
-        from ..subject.opportunities import LearningProgramOption
+                return False
+            return True
+
+        eligible_sources = {mid for mid in self.source_memory_ids if current(mid)}
         return tuple(LearningProgramOption(learning_key=s.learning_key,domain=s.domain,spec_digest=digest(s.model_dump(mode='json')))
-            for s in self.specs.values())
+            for s in self.specs.values()
+            if eligible_sources.issuperset(self.source_memory_ids_by_program.get(s.learning_key, self._shared_source_memory_ids)))
 
     def after_cycle(self, runtime, cycle, event):
         if event.scope not in self.scopes:
@@ -267,7 +289,8 @@ class LearningService:
             if parent["scope"] != event.scope:
                 raise CoreError("CROSS_SCOPE_DERIVATION")
             source_classes.append(parent["privacy_class"])
-        for mid in self.source_memory_ids:
+        dataset_sources = self.source_memory_ids_by_program.get(spec.learning_key, self._shared_source_memory_ids)
+        for mid in dataset_sources:
             memory = self.records.memory.read(mid)
             if memory["scope"] != event.scope or memory["privacy_class"] not in self.privacy:
                 raise CoreError("LEARNING_SOURCE_DENIED")
@@ -348,13 +371,15 @@ class LearningService:
                     "selected_method": None,
                     "trial_record_id": None,
                     "lesson_id": None,
+                    **({"dataset_memory_ids": dataset_sources}
+                        if spec.learning_key in self.source_memory_ids_by_program else {}),
                     **({"origin_private_thought_ref":event.private_thought_ref.model_dump(mode='json')}
                         if event.private_thought_ref is not None and cycle.intention.behavior=='LEARN' else {}),
                     **({"previous_work_id": previous["job_id"],
                         "reconsidered_experience_id": experience["experience_id"]} if reconsider else {}),
                 },
                 records=parents,
-                memories=self.source_memory_ids,
+                memories=dataset_sources,
                 target_id=spec.learning_key,
             )
             tx.put(
@@ -607,7 +632,7 @@ class LearningService:
             # Dataset observations and the private reason for learning have
             # different provenance. Memory backlinks remain below; the original
             # G work/trial/lesson Records retain the private cause and its floor.
-            dataset_sources=self.source_memory_ids or self.records.support(rid)
+            dataset_sources = body.get("dataset_memory_ids", self.source_memory_ids) or self.records.support(rid)
             project = any(
                 memory.read(mid)["source_provenance"]["domain"] == "DEVELOPMENT_PROJECT"
                 for mid in dataset_sources

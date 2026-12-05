@@ -78,7 +78,8 @@ class ApiServer(ThreadingHTTPServer):
             self.socket = tls_context.wrap_socket(self.socket, server_side=True)
 
     def process_request(self, request, client_address):
-        if not self.slots.acquire(blocking=False):
+        # Let short asset transfers finish during a normal browser startup burst.
+        if not self.slots.acquire(timeout=0.1):
             request.close()
             return
         try:
@@ -108,20 +109,18 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, TimeoutError):
             pass
 
-    def _headers(self, code, content_type, length, *, cookie=None):
+    def _headers(self, code, content_type, length, *, cookie=None, close=False):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         if length is None:
-            self.send_header('Connection','close')
             self.send_header('X-Accel-Buffering','no')
-            self.close_connection=True
         else:self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", "no-store, max-age=0")
         self.send_header("Pragma", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
-        if code >= 400:
+        if close or length is None or code >= 400:
             self.close_connection = True
             self.send_header("Connection", "close")
         self.send_header(
@@ -549,6 +548,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Location", "/index.html?source=live")
             self.send_header("Content-Length", "0")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.close_connection = True
             self.end_headers()
             return
         relative = path.lstrip("/")
@@ -569,5 +570,6 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError("LIVE_ENTRY_REQUIRED", 403)
         raw = target.read_bytes()
         kind = "application/manifest+json" if is_manifest else (mimetypes.guess_type(target)[0] or "application/octet-stream")
-        self._headers(200, kind, len(raw))
+        # Browser asset pools otherwise keep gateway workers occupied between requests.
+        self._headers(200, kind, len(raw), close=True)
         self.wfile.write(raw)
