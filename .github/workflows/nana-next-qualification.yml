@@ -13,6 +13,7 @@ on:
     branches: [dev/nana-core-next-experience-codex]
     paths:
       - .github/workflows/nana-next-qualification.yml
+      - PROJECT_BRAIN/09_STATE.md
       - tools/nana_portable_cloud/build.py
       - tools/nana_portable_cloud/unpack.py
       - tools/nana_next_experience/experiments/video_coverage.py
@@ -222,7 +223,7 @@ jobs:
                   client_workflow_changed=client_workflow_contract(old)!=client_workflow_contract(current)
               except subprocess.CalledProcessError:
                   client_workflow_changed=True  # newly introduced/missing workflow
-          core=explicit or any(p.startswith(('src/nana_core/','tools/nana_','packaging/portable/','tests/','contracts/','requirements-core-dev.lock')) for p in paths)
+          core=explicit or 'PROJECT_BRAIN/09_STATE.md' in paths or any(p.startswith(('src/nana_core/','tools/nana_','packaging/portable/','tests/','contracts/','requirements-core-dev.lock')) for p in paths)
           client=not portable_only and (manual or client_workflow_changed or any(p.startswith(('apps/nana-space/','contracts/nana-space-live-v2/','src/nana_core/life/live_api/','tools/nana_first_life_android_v2/schema.py')) for p in paths))
           native_world=not portable_only and (explicit or any(any(marker in p for marker in ('world_loop/cognition.py','world_loop/anthropic.py','world_loop/semantics.py','world_loop/perception.py','continuity/provider_routing.py','tests/provider_routing/','tests/world_loop/','tests/h2_perception/','tests/h1_semantics/','tests/h1_live_semantics/','life/bilibili_frames.py','test_bilibili_frames.py','test_bilibili_frame_unknown.py')) for p in paths))
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
@@ -362,6 +363,8 @@ jobs:
           groups=[
             (('open_life/meta_learning.py','open_agency/learning.py','test_meta_learning.py'), ['tests/open_life/test_meta_learning.py','tests/world_loop/test_learning.py','tests/open_autonomy/test_learning.py','tests/open_life/test_learning_renewal.py','tests/person_self/test_growth_inner_choice.py']),
             (('continuity/hands/service.py','controlled_hands/test_application.py'), ['tests/controlled_hands/test_application.py','tests/controlled_hands/test_boundaries.py']),
+            (('life/surfaces.py','cloud_life/test_surfaces.py'), ['tests/cloud_life/test_surfaces.py','tests/portable_subject/test_surfaces.py']),
+            (('PROJECT_BRAIN/09_STATE.md','continuity/current_state.py','test_project_status_context.py'), ['tests/first_life/test_project_status_context.py::test_repository_current_state_is_consumable_by_the_runtime']),
             (('continuity/context.py','test_independent_interpret_context.py'), ['tests/person_self/test_independent_interpret_context.py']),
             (('subject/growth.py',), ['tests/continuous_self/test_subject_loop.py','tests/continuous_self/test_subject_life.py','tests/portable_subject/test_relational_reuse.py','tests/person_self/test_social_tendency_competition.py','tests/person_self/test_fresh_social_choice.py','tests/first_life_hardening/test_inspector.py']),
             (('experiments/video_coverage.py','test_video_coverage_prototype.py'), ['tests/nana_next_experience/test_video_coverage_prototype.py']),

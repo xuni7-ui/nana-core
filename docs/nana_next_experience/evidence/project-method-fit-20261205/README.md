@@ -56,3 +56,5 @@
 | 最终受控应用、项目和旧目录兼容 8 通过 | `c760664a1213ee6b861a608911e2697dc78408d57030593a5208bc1e832708b6` |
 
 B 的 PR #42 已交接联合候选 `474990d2`，其 A 基线固定 `7e22bcd8`，B 源 `7fff9780`，统一归档 SHA-256 `c7f1504655afa3dc35c0491c9beee6a975cb825d90ef9038b3a3992db2a581fa`。沿用 B 所报实际双槽、断线原回执和浏览器证据。后继 A 源码未改 Web 和 Live API 契约，候选配对仍以固定制品记录为准。真实模型、账号、手机、长期体验及签发均待。 [B 固定联合交接](https://github.com/xuni7-ui/nana-core/pull/42)
+
+固定后继 `6221452c` 源码 165 项通过，1 个警告。GitHub 实际固定两建、全新依赖离线安装、预检及 11 项包内通过，核对 175 个已安装 Core 模块。候选 ZIP SHA-256 由远端报告为 `a8312f44b1f7b1258a585472ee05df954fe7f731c62a9b2d8a064779febf770c`。独立 Cloud 下载差额仍保留。 [源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47525654153/job/145691744893) [安装 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47525653963/job/145691653637) [固定候选](https://github.com/xuni7-ui/nana-core/actions/runs/47525653963/artifacts/15935127098)

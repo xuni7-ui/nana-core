@@ -7,26 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 484,
-  "as_of_us": 1796477569449431,
+  "revision": 485,
+  "as_of_us": 1796477845336440,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "跨端批准摘要同时保留发生/接收时间。后到旧B站事件不再压过新的QQ决定，重启、撤回、已/未知时间的中断重试通过。事实账本已恢复原读取上限。",
+    "固定6221452c源码165通过，匹配双构建、全新离线预检和11包内通过，继承当前已有安装资格。",
     "受控本地应用也复用按课来源。表单撤回后文档仍用原方法并实际写入，失去课程的表单失败不会阻断无关文档。兼容原G来源目录字段，8定向。",
-    "固定c54c1adf两构建/新离线预检/11包内通过，含源撤回和第三文件。源码CI150过1失败暴露原来源列表兼容，后继已本地复验。B交接474990d2固定A7e22bcd8。",
+    "固定c54c1adf离线11包内通过，含撤回和第三文件。后继修复原来源列表兼容。B交接474990d2固定A7e22bcd8。",
     "原G文件课程按课绑定训练来源。撤回二级材料，三级课保留且同主体重启完成第三份未见文件并独立SUCCESS。旧版双停用及修订前SOURCE_DELETED启动阻塞均复现。",
-    "固定7e22bcd8源码109和CI新离线安装10项通过，独立Cloud下载本窗403/DNS未完成；固定556074fe源码708通过。B与现役API树无差异。",
-    "同主体重启后，原C/Planner/Kernel按明确材料的提纲结构选合适资格。旧版误选二级导致三级报告失败；新版两份未见文件分别核验成功并回流原G对应课程；保留无匹配的真实反例。6项定向。",
-    "原C先按当前项目有来源的方法约束筛原G资格，再按近期选择。两种实际独立资格分别被引用；无匹配时保留原C建议且不附不相干课程。原版1失败，新版4项定向通过。",
-    "固定5cec4c24定向83，匹配双构建及离线10项。本地内外摘要、包内前缀复验、旧实装合成库顺序升级/回退/返回通过。",
-    "原D完整词复验和原词形探索独立去重。重启与同快照在文本资格暂停后可观察词形实际前缀反例。旧1失败，新5相关通过。",
-    "固定4f953513解包Core实测在文本落库与词形前SIGKILL，同主体重启不重算文本成功；撤回旧快照后仍可独立复验有效笔记，原两课程保留。",
-    "固定4f953513匹配双构建、全新离线安装和预检，CI包内10项、本地真实解包双检索2项通过。独立复算候选内外摘要。",
-    "固定ea51514e定向82通过。原D在普通维护中复验文本及词形，变动前后逐条核验实际命中且无重复课程。旧2210c33e保留安装资格。",
-    "固定8fbdc80f定向81通过。原D完成文本复验后同一维护片复验词形以覆盖期间新笔记，每片至多一次学习提议，后继CI待。",
-    "固定2210c33e源码定向80通过；同源便携两构建、全新离线实装、预检和包内10通过。B合同源码无差异。正式指针266272a/409。",
-    "原 G 复验按独立评价器形状与容量选择方法，重启未见词形复用 SUCCESS，避免新文本资格遮挡原词形能力和重复学习。4项定向。"
+    "原C/Planner/Kernel依据项目约束及材料结构选二级/三级资格。重启后两份未见文件核验成功并回流原G；无匹配时保留原反例路径。",
+    "固定5cec4c24定向83、离线10项；本地复算内外摘要，包内前缀和同主体升级/回退/返回通过。原D独立记完整词复验与前缀探索。",
+    "固定4f953513实测原D在文本落库后词形前SIGKILL，同主体补齐后续复验不重算；撤回快照后仍可独立复验有效笔记。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -34,20 +28,19 @@
     "紧凑冷布局三种64条合成负载，计入新档案净省440/820/2584KiB。固定旧写者回填回退、物理撤回与V1恢复已演练。长期净量、真实宿主与异机灾备待验。",
     "完整模型特定请求Token/费用/超时及更多协议/产品待；失败响应数字计量已有，真实Provider用量/费用仍待。原生目录受控、c79297c编译验签，真实手机及最终签发待。",
     "已证原G私人课程通过获授权的PERSONAL只读密封本地文件完成未见输入、同主体重启并可撤回。原C重新考虑私人问题。真实私人材料、更多用途的限域执行、情感因果和跨日仍待。",
-    "2026-11-22续办实核当前源码、/tmp联合候选和近期日志仍在。2026-11-17曾重建并失去旧安装，本批不沿用旧20万统计作为新性能或生产验收。",
+    "Cloud 后继候选独立下载仍遇403/DNS，GitHub实装与B交接分列。旧20万统计保留历史范围，真实部署和实际长期成本继续。",
     "CURRENT仍266272a/409。B Web 50fb334b 联合 Core 68027084/58d422f 桌面 TLS 通过，较早两槽四视口证据保留。B 真机签名、真实模型、平台和生产待。",
     "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/surface-summary-event-time-20261205/README.md",
     "docs/nana_next_experience/evidence/project-method-fit-20261205/README.md",
     "docs/nana_next_experience/evidence/note-review-coverage-20261205/README.md",
     "docs/nana_next_experience/evidence/portable-4f953513-20261205/README.md",
     "docs/nana_next_experience/evidence/due-note-profile-review-20261205/README.md",
     "docs/nana_next_experience/evidence/qualified-note-profile-review-20261205/README.md",
     "docs/nana_next_experience/evidence/portable-ccdd822c-20261205/README.md",
-    "docs/nana_next_experience/evidence/independent-install-runner-20261205/README.md",
-    "docs/nana_next_experience/evidence/note-study-proof-identity-20261205/README.md",
-    "docs/nana_next_experience/evidence/checkpointed-note-study-recovery-20261205/README.md"
+    "docs/nana_next_experience/evidence/independent-install-runner-20261205/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
