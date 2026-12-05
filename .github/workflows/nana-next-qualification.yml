@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       qualification:
-        description: 'Targeted integration, portable installation, or full release qualification'
+        description: 'Targeted integration, portable installation, fixed Web pairing, or full release qualification'
         type: choice
         default: targeted
-        options: [targeted, portable, full]
+        options: [targeted, portable, paired, full]
   push:
     branches: [dev/nana-core-next-experience-codex]
     paths:
@@ -233,7 +233,7 @@ jobs:
 
   original-core-feedback:
     needs: affected-components
-    if: needs.affected-components.outputs.core == 'true'
+    if: needs.affected-components.outputs.core == 'true' && inputs.qualification != 'paired'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Run the original bwrap qualification on the disposable GitHub runner host.
@@ -528,7 +528,7 @@ jobs:
 
   client-feedback:
     needs: affected-components
-    if: needs.affected-components.outputs.client == 'true'
+    if: needs.affected-components.outputs.client == 'true' && inputs.qualification != 'paired'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -561,4 +561,122 @@ jobs:
           path: |
             apps/nana-space/test-results
             apps/nana-space/dist
+          retention-days: 14
+
+  fixed-web-pair:
+    if: github.event_name == 'workflow_dispatch' && inputs.qualification == 'paired'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PRIMARY_SHA: 1d93b1de9b128c6fe9053fd9529499a41fbebe19
+      PREVIOUS_SHA: 6221452c683da30f7cba73181c66dc226e07734a
+      WEB_SHA: 474990d2e2da4052a7276da10625b5380447f493
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          filter: blob:none
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.WEB_SHA }}
+          path: fixed-web
+          persist-credentials: false
+          sparse-checkout: apps/nana-space
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47526219304
+          name: nana-portable-candidate-${{ env.PRIMARY_SHA }}
+          path: paired-primary
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47525653963
+          name: nana-portable-candidate-${{ env.PREVIOUS_SHA }}
+          path: paired-previous
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify and install previously published candidates
+        run: |
+          umask 077
+          uv python install 3.12.14
+          uv venv --python 3.12.14 /tmp/nana-pair-py
+          mkdir paired-evidence
+          /tmp/nana-pair-py/bin/python - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          assert subprocess.check_output(['git','-C','fixed-web','rev-parse','HEAD'], text=True).strip() == os.environ['WEB_SHA']
+          for source, destination, key in [('paired-primary','/tmp/nana-pair-a','PRIMARY_SHA'),
+                                            ('paired-previous','/tmp/nana-pair-b','PREVIOUS_SHA')]:
+              path = pathlib.Path(source)
+              data = json.loads((path/'source-and-build.json').read_text())
+              assert data['source_commit'] == os.environ[key]
+              assert data['offline_install'] == 'PASS' and data['two_builds_match'] and not data['production_changed']
+              subprocess.run([sys.executable,'-I','tools/nana_portable_cloud/unpack.py',
+                              str(path/'nana-first-life-portable-v1.tar.gz'),'--sha256',data['sha256'],
+                              '--destination',destination], check=True)
+              subprocess.run([sys.executable,'-I',destination+'/bootstrap.py','install'], check=True)
+              installed = json.loads((pathlib.Path(destination)/'runtime.json').read_text())
+              assert installed['source_commit'] == os.environ[key]
+              (pathlib.Path('paired-evidence')/(source+'.json')).write_text(json.dumps(data,indent=2)+'\n')
+          PY
+      - name: Build Web from the exact B handoff source
+        working-directory: fixed-web/apps/nana-space
+        run: |
+          npm ci
+          npm run build:live
+          npx playwright install --with-deps chromium
+          cat > playwright.paired.config.ts <<'CONFIG'
+          import base from './playwright.unified.config';
+          export default {...base, use: {...base.use,
+            launchOptions: {...base.use?.launchOptions, executablePath: undefined}}};
+          CONFIG
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$GITHUB_WORKSPACE/paired-evidence/web-files.sha256"
+          printf '%s\n' "$WEB_SHA" > "$GITHUB_WORKSPACE/paired-evidence/web-source.txt"
+      - name: Exercise actual TLS Gateway, browser receipts, upgrade and rollback
+        run: |
+          umask 077
+          work=$(mktemp -d /tmp/npair.XXXXXX)
+          web="$PWD/fixed-web/apps/nana-space"
+          launch="$PWD/tools/nana_first_life_android_v2/installed_web_gateway.py"
+          out="$PWD/paired-evidence"
+          for view in desktop phone-390; do
+            for scenario in release chat; do
+              base=/tmp/nana-pair-a
+              more=()
+              filter='Original chat receipt recovers after a failed lookup'
+              if [ "$scenario" = release ]; then
+                base=/tmp/nana-pair-b
+                more=(--alternate /tmp/nana-pair-a)
+                filter='Original host switches and rolls back'
+              fi
+              dev="$work/$view-$scenario"
+              "$base/.venv/bin/python" -I "$launch" --bundle "$base" "${more[@]}" --web-root "$web/dist" \
+                --work "$dev" > "$out/$view-$scenario-gateway.txt" 2>&1 &
+              pid=$!
+              trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+              for _ in $(seq 1 100); do
+                if [ -s "$dev/target.json" ]; then break; fi
+                kill -0 "$pid"
+                sleep .2
+              done
+              test -s "$dev/target.json"
+              (cd "$web" && NANA_V2_TARGET="$dev/target.json" NANA_UNIFIED_ORIGIN=https://127.0.0.1:18445 \
+                npx playwright test --config playwright.paired.config.ts --project "$view" --grep "$filter" \
+                --output "$out/$view-$scenario-browser")
+              cp "$web/test-results/unified-report.json" "$out/$view-$scenario-report.json"
+              kill -TERM "$pid"
+              wait "$pid"
+              trap - EXIT
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nana-fixed-web-pair-${{ github.sha }}
+          path: paired-evidence
           retention-days: 14
