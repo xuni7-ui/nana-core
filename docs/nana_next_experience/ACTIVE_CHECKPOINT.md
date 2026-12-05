@@ -1,3 +1,7 @@
+## 当前 含 NanaLink 的原发行候选与包内验收 revision466
+
+重连并比对本地副本后快进。原全量 CI 接入完整功能候选与独立安装的预检和四例消费者。静态脚本及依赖锁一致，下一按固定提交查实际 CI。 [证据](evidence/full-portable-nanalink-20261205/README.md)
+
 ## 当前 历史绑定与 NanaLink 定向复验 revision465
 
 固定业务源码 8dd1a1b7 同范围重跑 637 项通过，含历史隔离、源撤回及原 8 项 NanaLink 图片用例。当前完整离线候选仍为 9f90c23b 默认配置，最新源码待匹配构建。Cloud 离线时的本地用例复本重连后先核对，不覆盖在途工作。 [证据](evidence/bound-conversation-history-20261204/README.md)

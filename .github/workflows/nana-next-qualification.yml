@@ -433,7 +433,7 @@ jobs:
           .qualification-venv/bin/python - <<'PY' > qualification-wheel-requirements.txt
           from tools.nana_portable_cloud.build import DEPENDENCIES, FEATURE_DEPENDENCIES
           dependencies = dict(DEPENDENCIES)
-          for feature in ('HOST_VAULT', 'PUBLIC_VIDEO_FRAMES'):
+          for feature in ('HOST_VAULT', 'NANALINK', 'PUBLIC_VIDEO_FRAMES'):
               dependencies.update(FEATURE_DEPENDENCIES[feature])
           for package, version in sorted(dependencies.items()):
               print(package + '==' + version)
@@ -443,22 +443,55 @@ jobs:
           for replica in a b; do
             .qualification-venv/bin/python tools/nana_portable_cloud/build.py --revision "$GITHUB_SHA" \
               --wheels qualification-wheels --output "qualification-build-$replica" \
-              --feature HOST_VAULT --feature PUBLIC_VIDEO_FRAMES > "qualification-build-$replica.json"
+              --feature HOST_VAULT --feature NANALINK --feature PUBLIC_VIDEO_FRAMES > "qualification-build-$replica.json"
           done
           .qualification-venv/bin/python - <<'PY'
-          import json, os, pathlib, shutil, subprocess, sys
+          import json, os, pathlib, shutil, subprocess, sys, tempfile
           a = json.loads(pathlib.Path('qualification-build-a.json').read_text())
           b = json.loads(pathlib.Path('qualification-build-b.json').read_text())
           assert a['sha256'] == b['sha256'] and a['source_commit'] == b['source_commit'] == os.environ['GITHUB_SHA']
+          installed = pathlib.Path('qualification-installed').resolve()
           subprocess.run([sys.executable, '-I', 'qualification-build-a/nana-unpack.py', a['archive'],
-                          '--sha256', a['sha256'], '--destination', 'qualification-installed'], check=True)
-          subprocess.run([sys.executable, '-I', 'qualification-installed/bootstrap.py', 'install'], check=True)
+                          '--sha256', a['sha256'], '--destination', str(installed)], check=True)
+          subprocess.run([sys.executable, '-I', str(installed / 'bootstrap.py'), 'install'], check=True)
+          runtime = json.loads((installed / 'runtime.json').read_text())
+          assert runtime['features'] == ['HOST_VAULT', 'NANALINK', 'PUBLIC_VIDEO_FRAMES']
+          with tempfile.TemporaryDirectory(prefix='npi-', dir='/tmp') as scratch:
+              preflight = json.loads(subprocess.check_output(
+                  [str(installed / 'nana'), 'preflight', '--home', str(pathlib.Path(scratch) / 'life')],
+                  text=True))
+              assert preflight['state'] == 'PREFLIGHT_PASS' and preflight['subject_present'] is False
+              assert preflight['unknown_provider_requests'] == 0
+              print('INSTALLED_PREFLIGHT', json.dumps(preflight), flush=True)
+          # Reuse the test harness without putting the source checkout or its
+          # dependencies ahead of the package being qualified.
+          test_site = next(pathlib.Path(sys.prefix).glob('lib/python*/site-packages'))
+          smoke = """
+          import pathlib, sys
+          source = pathlib.Path(sys.argv[1]).resolve() / 'src'
+          sys.path.insert(0, str(source))
+          sys.path.append(sys.argv[2])
+          import aiohttp, pydantic, pytest
+          assert all(pathlib.Path(module.__file__).is_relative_to(sys.prefix) for module in (aiohttp, pydantic))
+          result = pytest.main(['-q', '--basetemp=/tmp/npi-smoke',
+              'tests/person_self/test_compaction_durability.py',
+              'tests/living_release_v4/test_conversation_history.py::test_history_window_is_taken_after_matching_bound_entity_and_exchange_kind',
+              'tests/person_self/test_nanalink_media_choice.py::test_selected_image_binds_original_endorsed_contact_and_withdraws[ack]'])
+          modules = [pathlib.Path(module.__file__).resolve() for name, module in sys.modules.items()
+                     if name.startswith('nana_core') and getattr(module, '__file__', None)]
+          assert modules and all(path.is_relative_to(source) for path in modules)
+          print('INSTALLED_CORE_MODULES', len(modules), flush=True)
+          sys.exit(result)
+          """
+          subprocess.run([str(installed / '.venv/bin/python'), '-I', '-c', smoke,
+                          str(installed), str(test_site)], check=True)
           out = pathlib.Path('qualification-portable'); out.mkdir()
           for name in ('nana-first-life-portable-v1.tar.gz', 'nana-first-life-portable-v1.tar.gz.sha256', 'nana-unpack.py'):
               shutil.copyfile(pathlib.Path('qualification-build-a') / name, out / name)
           (out / 'source-and-build.json').write_text(json.dumps({
               'source_commit': a['source_commit'], 'sha256': a['sha256'], 'bundle_files': a['bundle_files'],
               'two_builds_match': True, 'offline_install': 'PASS', 'production_changed': False,
+              'features': runtime['features'], 'installed_preflight': 'PASS', 'installed_consumer_tests': 'PASS',
               'CURRENT_updated': False, 'real_provider_calls': 0, 'physical_phone': 'NOT_RUN'}, indent=2) + chr(10))
           PY
       - uses: actions/upload-artifact@v4
