@@ -7,13 +7,13 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 475,
-  "as_of_us": 1796457769358000,
+  "revision": 476,
+  "as_of_us": 1796457959891000,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
-    "固定0b88de02改源对照81通过、1失败：新出现第三条复验证据。后继逐条验原方法与笔记来源，业务码相同，CI待。",
+    "固定ea51514e定向82通过。原D在普通维护中复验文本及词形，变动前后逐条核验实际命中且无重复课程。旧2210c33e保留安装资格。",
     "固定8fbdc80f定向81通过。原D完成文本复验后同一维护片复验词形以覆盖期间新笔记，每片至多一次学习提议，后继CI待。",
     "固定2210c33e源码定向80通过；同源便携两构建、全新离线实装、预检和包内10通过。B合同源码无差异。正式指针266272a/409。",
     "原 G 复验按独立评价器形状与容量选择方法，重启未见词形复用 SUCCESS，避免新文本资格遮挡原词形能力和重复学习。4项定向。",
@@ -44,6 +44,8 @@
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision476 GitHub 定向报告 ZIP 摘要：`2e1243e08097298422dd7931c6299949fc8a321c40e259fff28e29d3aa5f285d`。
 
 A revision472 验证证据指纹锚：`a6ca540390069c549d0d17de8caadb951b304b39827e9418a94adc9ab1ceeb03`。
 
