@@ -177,6 +177,7 @@ export class V2Client {
   ): Promise<unknown> {
     const incarnation = this.incarnation;
     let response: Response;
+    let text: string;
     try {
       response = await fetch("/api/nana-space/v2/" + path, {
         method,
@@ -191,12 +192,13 @@ export class V2Client {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(path === "messages/sequence" ? SEQUENCE_TIMEOUT_MS : path === "messages" ? MESSAGE_TIMEOUT_MS : method === "GET" ? 10000 : 22000),
       });
+      text = await response.text();
     } catch {
+      if (incarnation !== this.incarnation) throw new V2Error("SESSION_REVOKED");
       throw new V2Error(
         method === "GET" ? "CONNECTION_LOST" : "UNKNOWN_VERIFY_ONLY",
       );
     }
-    const text = await response.text();
     if (incarnation !== this.incarnation) throw new V2Error("SESSION_REVOKED");
     if (text.length > 524288) throw new V2Error("RESPONSE_BOUND");
     let parsed: unknown;
