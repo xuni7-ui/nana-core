@@ -697,7 +697,7 @@ class NoteRetrievalGrowth:
                 return result
             # A checked text profile did not use this slice's study admission.
             # Check whole words on the same source snapshot before it changes.
-            word_result = self._review(snapshot, candidates=probes(snapshot, whole_tokens=True))
+            word_result = self._review(snapshot, whole_tokens=True)
             return word_result if word_result is not None else result
         result = self._review(snapshot)
         if result and (result['note_retrieval'] == 'OFFERED_TO_C'
@@ -802,12 +802,18 @@ class NoteRetrievalGrowth:
         study = self._offer_study(snapshot["scope"], key, learning_key, *proof)
         return self._finish_review(snapshot, key, 3, study)
 
-    def _review(self, snapshot, *, candidates=None):
+    def _review(self, snapshot, *, candidates=None, whole_tokens=False):
         r = self.runtime
         scope = snapshot['scope']
         profile = snapshot_evaluator(snapshot)
-        key = digest([r.config.entity_id, scope, snapshot["stamp"], *([self.max_notes] if self.max_notes != MAX_NOTES else []),
-                      *([profile] if profile in TEXT_EVALUATORS.values() else [])])
+        key_parts = [r.config.entity_id, scope, snapshot["stamp"],
+                     *([self.max_notes] if self.max_notes != MAX_NOTES else []),
+                     *([profile] if profile in TEXT_EVALUATORS.values() else [])]
+        # A whole-token follow-up has not explored prefixes. Keep its durable
+        # completion separate from the ordinary word-first review.
+        if whole_tokens:
+            key_parts.append('whole-tokens')
+        key = digest(key_parts)
         if r.store.db.execute(
             "SELECT 1 FROM events WHERE source_namespace='living.note-retrieval' AND source_key=?", (key,)
         ).fetchone():
@@ -827,7 +833,9 @@ class NoteRetrievalGrowth:
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes, profile=profile)
         gaps = []
         checked = []
-        for mid, terms in (candidates if candidates is not None else probes(snapshot, partial=selected is not None)):
+        if candidates is None:
+            candidates = probes(snapshot, partial=selected is not None and not whole_tokens, whole_tokens=whole_tokens)
+        for mid, terms in candidates:
             method = selected[1] if selected else "IDENTITY"
             expected = self.evaluator.oracle(snapshot, terms)
             literal = self.evaluator.lookup('IDENTITY', terms, snapshot)

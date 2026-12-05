@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from nana_core.contracts import CoreError
 from nana_core.continuity.records import RecordService
+from nana_core.continuity.learning import ExperienceService
 from nana_core.continuity.memory import MemoryService
 from nana_core.continuity.retrieval_growth import case_for
 from nana_core.continuity.subject.experience_need import project_need
@@ -315,6 +316,50 @@ def test_due_maintenance_reviews_both_qualified_profiles_after_restart(tmp_path,
         assert sorted(observed) == sorted(expected)
         assert len(runtime.store.all('lessons')) == lesson_count
         assert sum(job['work_kind'] == 'LEARNING' for job in runtime.store.all('jobs')) == course_count
+        assert not runtime.store.all('cognitive_requests')
+
+
+def test_whole_token_reuse_does_not_complete_later_prefix_exploration(tmp_path):
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    initialize(home, active=0)
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        growth = runtime.work.note_retrieval_growth
+        for i, text in enumerate(('ＭＩＳＴ  ＰＯＮＤ', 'ＳＵＮ  ＭＵＧ', 'ＢＩＲＤ  ＫＩＴＥ')):
+            save(app, text=text, privacy='PROJECT', request_id=f'prefix-review-training-{i}')
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        word_lesson = selected(app)
+        assert word_lesson[1] == 'UNICODE_WORDS'
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        text_lesson = selected(app)
+        assert text_lesson[1] == 'NFKC_CASEFOLD'
+        later = save(app, text='ＰＬＡＮＥＴ', privacy='PROJECT', request_id='prefix-review-unseen')['memory_id']
+        advance(app,180)
+        word_id = runtime.store.db.execute('SELECT lesson_id FROM lessons WHERE record_id=?', (word_lesson[0],)).fetchone()[0]
+        text_id = runtime.store.db.execute('SELECT lesson_id FROM lessons WHERE record_id=?', (text_lesson[0],)).fetchone()[0]
+        reused, = runtime.store.db.execute('SELECT record_id FROM strategy_assessments WHERE lesson_id=? AND verdict=?',
+                                          (word_id, 'SUCCESS')).fetchall()
+        assert RecordService(runtime.store).read(reused[0])['payload']['result']['cases'][0]['actual'] == [later]
+        identity = runtime.identity_id
+        stamp = growth.evaluator.snapshot(SCOPE)['stamp']
+        ExperienceService(runtime.store, runtime.authority).suspend(text_id, runtime.authority)
+        assert growth.evaluator.snapshot(SCOPE)['stamp'] == stamp
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        assert runtime.identity_id == identity and selected(app) == word_lesson
+        advance(app,180)
+        assert runtime.work.note_retrieval_growth.evaluator.snapshot(SCOPE)['stamp'] == stamp
+        assert runtime.store.one('lessons', word_id)['state'] == 'SUSPENDED'
+        row, = runtime.store.db.execute(
+            'SELECT a.payload FROM continuity_evidence e JOIN artifacts a ON a.artifact_id=e.payload_artifact_id '
+            "WHERE e.source_namespace='recorded.project.note-retrieval' AND e.source_reference GLOB 'episode.counter.*'"
+        ).fetchall()
+        case = json.loads(json.loads(row[0])['text'])['strategy_episode']['case']
+        assert case['data']['terms'] == ['PLANE'] and case['expected'] == [later]
         assert not runtime.store.all('cognitive_requests')
 
 
