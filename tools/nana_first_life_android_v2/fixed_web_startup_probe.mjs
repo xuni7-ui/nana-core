@@ -4,14 +4,14 @@ import { chromium } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 
 const origin = process.env.NANA_UNIFIED_ORIGIN;
-if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin ?? "")) {
-  throw new Error("LOOPBACK_TLS_ORIGIN_REQUIRED");
+const spki = process.env.NANA_LOOPBACK_TLS_SPKI;
+if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin ?? "") || !/^[A-Za-z0-9+/]{43}=$/.test(spki ?? "")) {
+  throw new Error("PINNED_LOOPBACK_TLS_REQUIRED");
 }
 
 async function probe(browser, { route, mobile, sample }) {
   const width = mobile ? 390 : 1440;
   const context = await browser.newContext({
-    ignoreHTTPSErrors: true,
     viewport: { width, height: 844 },
     isMobile: mobile,
     hasTouch: mobile,
@@ -53,7 +53,7 @@ async function probe(browser, { route, mobile, sample }) {
   return { route, width, sample, state, failures };
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: [`--ignore-certificate-errors-spki-list=${spki}`] });
 const results = [];
 try {
   for (let sample = 0; sample < 4; sample++) {

@@ -585,7 +585,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          filter: blob:none
+          sparse-checkout: |
+            tools/nana_first_life_android_v2
+            tools/nana_portable_cloud
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.WEB_SHA }}
@@ -632,6 +634,7 @@ jobs:
               (pathlib.Path('paired-evidence')/(source+'.json')).write_text(json.dumps(data,indent=2)+'\n')
           PY
       - name: Build Web from the exact B handoff source
+        id: paired_web
         working-directory: fixed-web/apps/nana-space
         run: |
           npm ci
@@ -639,8 +642,11 @@ jobs:
           npx playwright install --with-deps chromium
           cat > playwright.paired.config.ts <<'CONFIG'
           import base from './playwright.unified.config';
+          const pin = process.env.NANA_LOOPBACK_TLS_SPKI;
+          if (!pin || !/^[A-Za-z0-9+/]{43}=$/.test(pin)) throw new Error("PINNED_LOOPBACK_TLS_REQUIRED");
           export default {...base, use: {...base.use, trace: 'retain-on-failure',
-            launchOptions: {...base.use?.launchOptions, executablePath: undefined}}};
+            launchOptions: {...base.use?.launchOptions, executablePath: undefined,
+              args: [...(base.use?.launchOptions?.args ?? []), '--ignore-certificate-errors-spki-list=' + pin]}}};
           CONFIG
           find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$GITHUB_WORKSPACE/paired-evidence/web-files.sha256"
           printf '%s\n' "$WEB_SHA" > "$GITHUB_WORKSPACE/paired-evidence/web-source.txt"
@@ -680,7 +686,9 @@ jobs:
                 sleep .2
               done
               test -s "$dev/target.json"
+              pin=$(cat "$dev/tls-spki.txt")
               if ! (cd "$web" && NANA_V2_TARGET="$dev/target.json" NANA_UNIFIED_ORIGIN="https://127.0.0.1:$port" \
+                NANA_LOOPBACK_TLS_SPKI="$pin" \
                 npx playwright test --config playwright.paired.config.ts --project "$view" --grep "$filter" \
                 --output "$out/$view-$scenario-browser"); then
                 failed=1
@@ -693,14 +701,14 @@ jobs:
           done
           exit "$failed"
       - name: Probe fresh desktop and mobile browser starts
-        if: inputs.qualification == 'paired-startup'
+        if: ${{ !cancelled() && steps.paired_web.outcome == 'success' }}
         run: |
           umask 077
           work=$(mktemp -d /tmp/npair.XXXXXX)
           web="$PWD/fixed-web/apps/nana-space"
           out="$PWD/paired-evidence"
           /tmp/nana-pair-a/.venv/bin/python -I tools/nana_first_life_android_v2/installed_web_gateway.py \
-            --bundle /tmp/nana-pair-a --web-root "$web/dist" --work "$work/dev" --measure-network \
+            --bundle /tmp/nana-pair-a --web-root "$web/dist" --work "$work/dev" --measure-network --port 18449 \
             > "$out/startup-gateway.txt" 2>&1 &
           pid=$!
           trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
@@ -713,7 +721,9 @@ jobs:
             sleep .2
           done
           test -s "$work/dev/target.json"
-          (cd "$web" && NANA_UNIFIED_ORIGIN=https://127.0.0.1:18445 NANA_STARTUP_REPORT="$out/startup.json" \
+          pin=$(cat "$work/dev/tls-spki.txt")
+          (cd "$web" && NANA_UNIFIED_ORIGIN=https://127.0.0.1:18449 NANA_STARTUP_REPORT="$out/startup.json" \
+            NANA_LOOPBACK_TLS_SPKI="$pin" \
             node --input-type=module - < "$GITHUB_WORKSPACE/tools/nana_first_life_android_v2/fixed_web_startup_probe.mjs")
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,6 +1,8 @@
 """Serve fixed Web assets from an installed Core on a fresh loopback-only TLS fixture."""
 
 import argparse
+import base64
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -72,6 +74,9 @@ def main():
                     "-keyout", str(key), "-out", str(cert), "-subj", "/CN=127.0.0.1",
                     "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
     key.chmod(0o600)
+    public_key = subprocess.check_output(["openssl", "x509", "-in", str(cert), "-pubkey", "-noout"])
+    public_key_der = subprocess.check_output(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_key)
+    spki_pin = base64.b64encode(hashlib.sha256(public_key_der).digest()).decode("ascii")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
     origin = f"https://127.0.0.1:{args.port}"
@@ -101,6 +106,7 @@ def main():
                 threading.Thread(target=server.shutdown, daemon=True).start()
 
             signal.signal(signal.SIGTERM, stop)
+            (work / "tls-spki.txt").write_text(spki_pin + "\n")
             (work / "target.json").write_text(json.dumps({
                 "subject_id": identity, "lineage_binding": lineage, "origin": origin,
                 "realm": "OWNED_DEVELOPMENT_ONLY", "release_switch_qualification": args.alternate is not None,
