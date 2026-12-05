@@ -9,6 +9,12 @@ on:
         type: choice
         default: targeted
         options: [targeted, portable, paired, paired-startup, full]
+      paired_candidate_run:
+        description: 'Optional Actions run ID for a newer fixed portable candidate'
+        type: string
+      paired_candidate_sha:
+        description: 'Exact source SHA of that candidate'
+        type: string
   push:
     branches: [dev/nana-core-next-experience-codex]
     paths:
@@ -571,7 +577,8 @@ jobs:
       actions: read
       contents: read
     env:
-      PRIMARY_SHA: 1d93b1de9b128c6fe9053fd9529499a41fbebe19
+      PRIMARY_SHA: ${{ inputs.paired_candidate_sha || '1d93b1de9b128c6fe9053fd9529499a41fbebe19' }}
+      PRIMARY_RUN: ${{ inputs.paired_candidate_run || '47526219304' }}
       PREVIOUS_SHA: 6221452c683da30f7cba73181c66dc226e07734a
       WEB_SHA: 474990d2e2da4052a7276da10625b5380447f493
     steps:
@@ -588,7 +595,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 47526219304
+          run-id: ${{ env.PRIMARY_RUN }}
           name: nana-portable-candidate-${{ env.PRIMARY_SHA }}
           path: paired-primary
       - uses: actions/download-artifact@v4

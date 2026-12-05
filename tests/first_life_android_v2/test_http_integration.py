@@ -3,6 +3,7 @@
 import http.client as http_client
 import json
 import threading
+from contextlib import ExitStack
 import pytest
 from nana_core.life.live_api.auth import AuthService
 from nana_core.life.live_api.bridge import GatewayService
@@ -107,6 +108,29 @@ def test_public_web_app_manifest_keeps_the_live_entry_boundary(running, tmp_path
     assert read('/another.webmanifest')[0] == 404
     assert read('/index.html')[0] == 403
     assert read('/index.html?source=live')[0] == 200
+
+
+def test_completed_web_assets_leave_gateway_slots_for_another_browser(tmp_path):
+    asset = tmp_path / "app.css"
+    asset.write_bytes(b"body { color: navy }")
+    with ApiServer(("127.0.0.1", 0), None, public_origin=ORIGIN, web_root=tmp_path) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with ExitStack() as clients:
+                results = []
+                for _ in range(9):
+                    # A browser can keep each completed connection available.
+                    # Keep the client objects open until all requests finish.
+                    connection = http_client.HTTPConnection(*server.server_address, timeout=3)
+                    clients.callback(connection.close)
+                    connection.request("GET", "/app.css", headers={"Host": "space.test"})
+                    response = connection.getresponse()
+                    results.append((response.status, response.getheader("Connection"), response.read()))
+                assert results == [(200, "close", asset.read_bytes())] * 9
+        finally:
+            server.shutdown()
+            thread.join(timeout=3)
 
 
 def test_existing_topic_boundary_returns_verified_silence_without_assistant_turn(running):

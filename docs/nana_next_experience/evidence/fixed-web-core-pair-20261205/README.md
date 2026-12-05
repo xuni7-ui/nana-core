@@ -18,3 +18,14 @@ S1-C02/C03、S4 与 S7-C04 Advanced，沿原 Nana Space、TLS 网关、Superviso
 最终两视口共四项通过，跳过、重试及失败均为 0。升级从前一槽进入本版，首次回包被受控丢弃，浏览器按原编号找回已经验证的回执。停机回退仍为同一主体和谱系，原笔记持续可读，所有者 epoch 前进。聊天直连本版，模拟回执查询断线后保留旧对话和新草稿，恢复仅核验原编号，客户端只提交一次。每个场景使用全新隔离库，没有真实 Provider 调用、平台账号或生产激活。早先的偶发首屏错误仍未定位，本轮成功不关闭该缺口。
 
 四份浏览器 JSON、网关启动来源及 46 文件摘要均已本地从原证据归档独立读取。最终证据 ZIP 实际复算 SHA-256 `d23a80889257298af56471f3242185aabd13ff1c8c381793429cc75fe9454530`，证据直指 Core 固定制品和由 B 固定源码构建的 Web。Native 签名、真机、实际账号、商业模型及长期运行独立验收。 [最终作业](https://github.com/xuni7-ui/nana-core/actions/runs/47540626051/job/145737857445) · [可复核原证据](https://github.com/xuni7-ui/nana-core/actions/runs/47540626051/artifacts/15941426496)
+
+## 首屏资源连接复现
+
+沿固定安装 `1d93b1de` 和相同 Web，4 个独立串行桌面样本均进入错误边界；4 组桌面/390px 并发共 8 个样本，4 个登录页就绪、4 个进入错误边界。失败指向 CSS/JS 资源，浏览器记录 `ERR_TOO_MANY_RETRIES`、`ERR_EMPTY_RESPONSE` 和 `ERR_CONNECTION_RESET`。基线报告 ZIP 独立复算 `b859c97fe18379d42db1ac0c5d1627fb1218d3506b1b51b3fa678dad44442f5b`。 [首屏基线](https://github.com/xuni7-ui/nana-core/actions/runs/47541136264/job/145739437841) · [可复核基线](https://github.com/xuni7-ui/nana-core/actions/runs/47541136264/artifacts/15940689950)
+
+原 BFF 上的真实 HTTP 回归保留八个已经读取完资源的连接，旧版第九个资源请求被重置。改为在静态文件和首页跳转响应完成时释放连接，九项均返回。连接槽仍为 8，JSON API 与流式行为继承原策略。修订后的匹配 Web/TLS 实测待做，因此独立 HTTP 回归暂不升级为首屏闭合。
+
+| 本地回归原始日志 | SHA-256 |
+| --- | --- |
+| 旧版真实连接重置 | `eb2f6c56853efeea5697fa59a3bc658746fda722d9683b6f714cc044808241e8` |
+| 修订版定向通过 | `320418a142dbb681dcc95cf0e2eab02616c1e2706712b2586cfb6de4b81dfb5b` |
