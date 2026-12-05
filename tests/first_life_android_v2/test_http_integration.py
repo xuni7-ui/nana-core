@@ -99,14 +99,15 @@ def test_public_web_app_manifest_keeps_the_live_entry_boundary(running, tmp_path
         try:
             connection.request('GET', path, headers={'Host':'space.test'})
             response = connection.getresponse()
-            return response.status, response.getheader('Content-Type'), response.read()
+            return response.status, response.getheader('Content-Type'), response.read(), response.will_close
         finally:
             connection.close()
 
-    assert read('/manifest.webmanifest') == (200, 'application/manifest+json', manifest)
+    assert read('/manifest.webmanifest') == (200, 'application/manifest+json', manifest, True)
     assert read('/another.webmanifest')[0] == 404
     assert read('/index.html')[0] == 403
-    assert read('/index.html?source=live')[0] == 200
+    assert read('/index.html?source=live') == (200, 'text/html', b'<!doctype html>', True)
+    assert read('/') == (303, None, b'', True)
 
 
 def test_existing_topic_boundary_returns_verified_silence_without_assistant_turn(running):
