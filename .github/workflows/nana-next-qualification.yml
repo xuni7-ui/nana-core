@@ -5,14 +5,15 @@ on:
   workflow_dispatch:
     inputs:
       qualification:
-        description: 'Targeted integration, portable installation, or full release qualification'
+        description: 'Targeted integration, portable installation, fixed Web pairing, or full release qualification'
         type: choice
         default: targeted
-        options: [targeted, portable, full]
+        options: [targeted, portable, paired, paired-startup, full]
   push:
     branches: [dev/nana-core-next-experience-codex]
     paths:
       - .github/workflows/nana-next-qualification.yml
+      - PROJECT_BRAIN/09_STATE.md
       - tools/nana_portable_cloud/build.py
       - tools/nana_portable_cloud/unpack.py
       - tools/nana_next_experience/experiments/video_coverage.py
@@ -222,7 +223,7 @@ jobs:
                   client_workflow_changed=client_workflow_contract(old)!=client_workflow_contract(current)
               except subprocess.CalledProcessError:
                   client_workflow_changed=True  # newly introduced/missing workflow
-          core=explicit or any(p.startswith(('src/nana_core/','tools/nana_','packaging/portable/','tests/','contracts/','requirements-core-dev.lock')) for p in paths)
+          core=explicit or 'PROJECT_BRAIN/09_STATE.md' in paths or any(p.startswith(('src/nana_core/','tools/nana_','packaging/portable/','tests/','contracts/','requirements-core-dev.lock')) for p in paths)
           client=not portable_only and (manual or client_workflow_changed or any(p.startswith(('apps/nana-space/','contracts/nana-space-live-v2/','src/nana_core/life/live_api/','tools/nana_first_life_android_v2/schema.py')) for p in paths))
           native_world=not portable_only and (explicit or any(any(marker in p for marker in ('world_loop/cognition.py','world_loop/anthropic.py','world_loop/semantics.py','world_loop/perception.py','continuity/provider_routing.py','tests/provider_routing/','tests/world_loop/','tests/h2_perception/','tests/h1_semantics/','tests/h1_live_semantics/','life/bilibili_frames.py','test_bilibili_frames.py','test_bilibili_frame_unknown.py')) for p in paths))
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
@@ -232,7 +233,7 @@ jobs:
 
   original-core-feedback:
     needs: affected-components
-    if: needs.affected-components.outputs.core == 'true'
+    if: needs.affected-components.outputs.core == 'true' && !startsWith(inputs.qualification, 'paired')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Run the original bwrap qualification on the disposable GitHub runner host.
@@ -361,6 +362,9 @@ jobs:
               subprocess.run(['git','diff','--exit-code','--','contracts/nana-space-live-v2/api-v2.schema.json','contracts/nana-space-live-v2/openapi.json','apps/nana-space/src/data/v2.generated.ts'],check=True)
           groups=[
             (('open_life/meta_learning.py','open_agency/learning.py','test_meta_learning.py'), ['tests/open_life/test_meta_learning.py','tests/world_loop/test_learning.py','tests/open_autonomy/test_learning.py','tests/open_life/test_learning_renewal.py','tests/person_self/test_growth_inner_choice.py']),
+            (('continuity/hands/service.py','controlled_hands/test_application.py'), ['tests/controlled_hands/test_application.py','tests/controlled_hands/test_boundaries.py']),
+            (('life/surfaces.py','cloud_life/test_surfaces.py'), ['tests/cloud_life/test_surfaces.py','tests/portable_subject/test_surfaces.py']),
+            (('PROJECT_BRAIN/09_STATE.md','continuity/current_state.py','test_project_status_context.py'), ['tests/first_life/test_project_status_context.py::test_repository_current_state_is_consumable_by_the_runtime']),
             (('continuity/context.py','test_independent_interpret_context.py'), ['tests/person_self/test_independent_interpret_context.py']),
             (('subject/growth.py',), ['tests/continuous_self/test_subject_loop.py','tests/continuous_self/test_subject_life.py','tests/portable_subject/test_relational_reuse.py','tests/person_self/test_social_tendency_competition.py','tests/person_self/test_fresh_social_choice.py','tests/first_life_hardening/test_inspector.py']),
             (('experiments/video_coverage.py','test_video_coverage_prototype.py'), ['tests/nana_next_experience/test_video_coverage_prototype.py']),
@@ -484,6 +488,7 @@ jobs:
               'tests/living_release_v4/test_conversation_history.py::test_history_window_is_taken_after_matching_bound_entity_and_exchange_kind',
               'tests/independent_life/test_retrieval_growth.py::test_restart_before_study_checkpoint_binds_each_lookup_to_its_own_proof',
               'tests/independent_life/test_retrieval_growth.py::test_restart_offers_the_checkpointed_note_study_before_reprobing',
+              'tests/real_life/test_project_work.py::test_project_work_uses_a_fitting_verified_outline_method_after_reopen',
               # The standalone NanaLink sidecar remains a separate product.
               'tests/living_release_v4/test_platform_bridge.py::test_lost_ack_restart_remains_unknown_with_zero_resends_or_regeneration',
               'tests/nanalink/test_bilibili_notifications.py::test_c4_real_http_pages_then_original_c_reply_and_restart_no_repeat',
@@ -523,7 +528,7 @@ jobs:
 
   client-feedback:
     needs: affected-components
-    if: needs.affected-components.outputs.client == 'true'
+    if: needs.affected-components.outputs.client == 'true' && !startsWith(inputs.qualification, 'paired')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -556,4 +561,155 @@ jobs:
           path: |
             apps/nana-space/test-results
             apps/nana-space/dist
+          retention-days: 14
+
+  fixed-web-pair:
+    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.qualification, 'paired')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PRIMARY_SHA: 1d93b1de9b128c6fe9053fd9529499a41fbebe19
+      PREVIOUS_SHA: 6221452c683da30f7cba73181c66dc226e07734a
+      WEB_SHA: 474990d2e2da4052a7276da10625b5380447f493
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          filter: blob:none
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.WEB_SHA }}
+          path: fixed-web
+          persist-credentials: false
+          sparse-checkout: apps/nana-space
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47526219304
+          name: nana-portable-candidate-${{ env.PRIMARY_SHA }}
+          path: paired-primary
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47525653963
+          name: nana-portable-candidate-${{ env.PREVIOUS_SHA }}
+          path: paired-previous
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify and install previously published candidates
+        run: |
+          umask 077
+          uv python install 3.12.14
+          uv venv --python 3.12.14 /tmp/nana-pair-py
+          mkdir paired-evidence
+          /tmp/nana-pair-py/bin/python - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          assert subprocess.check_output(['git','-C','fixed-web','rev-parse','HEAD'], text=True).strip() == os.environ['WEB_SHA']
+          for source, destination, key in [('paired-primary','/tmp/nana-pair-a','PRIMARY_SHA'),
+                                            ('paired-previous','/tmp/nana-pair-b','PREVIOUS_SHA')]:
+              path = pathlib.Path(source)
+              data = json.loads((path/'source-and-build.json').read_text())
+              assert data['source_commit'] == os.environ[key]
+              assert data['offline_install'] == 'PASS' and data['two_builds_match'] and not data['production_changed']
+              subprocess.run([sys.executable,'-I','tools/nana_portable_cloud/unpack.py',
+                              str(path/'nana-first-life-portable-v1.tar.gz'),'--sha256',data['sha256'],
+                              '--destination',destination], check=True)
+              subprocess.run([sys.executable,'-I',destination+'/bootstrap.py','install'], check=True)
+              installed = json.loads((pathlib.Path(destination)/'runtime.json').read_text())
+              assert installed['source_commit'] == os.environ[key]
+              (pathlib.Path('paired-evidence')/(source+'.json')).write_text(json.dumps(data,indent=2)+'\n')
+          PY
+      - name: Build Web from the exact B handoff source
+        working-directory: fixed-web/apps/nana-space
+        run: |
+          npm ci
+          npm run build:live
+          npx playwright install --with-deps chromium
+          cat > playwright.paired.config.ts <<'CONFIG'
+          import base from './playwright.unified.config';
+          export default {...base, use: {...base.use, trace: 'retain-on-failure',
+            launchOptions: {...base.use?.launchOptions, executablePath: undefined}}};
+          CONFIG
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$GITHUB_WORKSPACE/paired-evidence/web-files.sha256"
+          printf '%s\n' "$WEB_SHA" > "$GITHUB_WORKSPACE/paired-evidence/web-source.txt"
+      - name: Exercise actual TLS Gateway, browser receipts, upgrade and rollback
+        if: inputs.qualification == 'paired'
+        run: |
+          umask 077
+          work=$(mktemp -d /tmp/npair.XXXXXX)
+          web="$PWD/fixed-web/apps/nana-space"
+          launch="$PWD/tools/nana_first_life_android_v2/installed_web_gateway.py"
+          out="$PWD/paired-evidence"
+          port=18444
+          failed=0
+          for view in desktop phone-390; do
+            for scenario in release chat; do
+              port=$((port + 1))
+              base=/tmp/nana-pair-a
+              more=()
+              filter='Original chat receipt recovers after a failed lookup'
+              if [ "$scenario" = release ]; then
+                base=/tmp/nana-pair-b
+                more=(--alternate /tmp/nana-pair-a)
+                filter='Original host switches and rolls back'
+              fi
+              dev="$work/$view-$scenario"
+              gateway_log="$out/$view-$scenario-gateway.txt"
+              "$base/.venv/bin/python" -I "$launch" --bundle "$base" "${more[@]}" --web-root "$web/dist" \
+                --work "$dev" --port "$port" > "$gateway_log" 2>&1 &
+              pid=$!
+              trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+              for _ in $(seq 1 100); do
+                if [ -s "$dev/target.json" ]; then break; fi
+                if ! kill -0 "$pid" 2>/dev/null; then
+                  cat "$gateway_log"
+                  exit 1
+                fi
+                sleep .2
+              done
+              test -s "$dev/target.json"
+              if ! (cd "$web" && NANA_V2_TARGET="$dev/target.json" NANA_UNIFIED_ORIGIN="https://127.0.0.1:$port" \
+                npx playwright test --config playwright.paired.config.ts --project "$view" --grep "$filter" \
+                --output "$out/$view-$scenario-browser"); then
+                failed=1
+              fi
+              cp "$web/test-results/unified-report.json" "$out/$view-$scenario-report.json"
+              kill -TERM "$pid"
+              wait "$pid"
+              trap - EXIT
+            done
+          done
+          exit "$failed"
+      - name: Probe fresh desktop and mobile browser starts
+        if: inputs.qualification == 'paired-startup'
+        run: |
+          umask 077
+          work=$(mktemp -d /tmp/npair.XXXXXX)
+          web="$PWD/fixed-web/apps/nana-space"
+          out="$PWD/paired-evidence"
+          /tmp/nana-pair-a/.venv/bin/python -I tools/nana_first_life_android_v2/installed_web_gateway.py \
+            --bundle /tmp/nana-pair-a --web-root "$web/dist" --work "$work/dev" > "$out/startup-gateway.txt" 2>&1 &
+          pid=$!
+          trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for _ in $(seq 1 100); do
+            if [ -s "$work/dev/target.json" ]; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+              cat "$out/startup-gateway.txt"
+              exit 1
+            fi
+            sleep .2
+          done
+          test -s "$work/dev/target.json"
+          (cd "$web" && NANA_UNIFIED_ORIGIN=https://127.0.0.1:18445 NANA_STARTUP_REPORT="$out/startup.json" \
+            node --input-type=module - < "$GITHUB_WORKSPACE/tools/nana_first_life_android_v2/fixed_web_startup_probe.mjs")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nana-fixed-web-pair-${{ github.sha }}
+          path: paired-evidence
           retention-days: 14

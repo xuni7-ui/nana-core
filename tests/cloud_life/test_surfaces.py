@@ -50,6 +50,81 @@ def test_recent_sources_only_considers_approved_summaries_for_the_topic(tmp_path
   app.forget(current)
   assert recent_sources(app,'shared','PROJECT')==()
 
+def test_delayed_surface_summary_keeps_event_time_across_restart_and_withdrawal(tmp_path):
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.presence.authority import VirtualClock
+
+    home = tmp_path / 'life'
+    initialize(home, max_autonomous_materials=0, surface_bindings=bindings())
+    clock = VirtualClock()
+    before = clock.utc_now_us()
+    clock.advance(2_000_000)
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        identity = app.runtime.identity_id
+        current = app.surfaces.receive(obs(
+            'qq.shadow', 'recent', approved_summary='Synthetic later decision.',
+            summary_authorization='EXPLICIT_PROJECT_SUMMARY', occurred_at_us=before + 1_000_000,
+        ))['summary_memory_ids'][0]
+        clock.advance(1_000_000)
+        delayed = app.surfaces.receive(obs(
+            'bili.shadow', 'delayed', approved_summary='Synthetic earlier discussion.',
+            summary_authorization='EXPLICIT_PROJECT_SUMMARY', occurred_at_us=before,
+        ))['summary_memory_ids'][0]
+        assert recent_sources(app, 'shared', 'PROJECT') == (current, delayed)
+        record = MemoryService(app.runtime.store).read(delayed)
+        assert record['event_time_us'] == before and record['observed_time_us'] == clock.utc_now_us()
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        assert app.runtime.identity_id == identity
+        assert recent_sources(app, 'shared', 'PROJECT') == (current, delayed)
+        app.forget(current)
+        assert recent_sources(app, 'shared', 'PROJECT') == (delayed,)
+        assert not recent_sources(app, 'shared', 'PUBLIC')
+        assert not app.runtime.store.all('cognitive_requests')
+
+
+@pytest.mark.parametrize('timestamp_already_recorded', [True, False])
+def test_surface_summary_retry_keeps_original_observation_after_interruption(tmp_path, monkeypatch,
+                                                                            timestamp_already_recorded):
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.presence.authority import VirtualClock
+
+    home = tmp_path / 'life'
+    initialize(home, max_autonomous_materials=0, surface_bindings=bindings())
+    clock = VirtualClock()
+    occurred = clock.utc_now_us()
+    clock.advance(1_000_000)
+    observed = clock.utc_now_us()
+    observation = obs('qq.shadow', 'retry', approved_summary='Synthetic interrupted summary.',
+                      summary_authorization='EXPLICIT_PROJECT_SUMMARY', occurred_at_us=occurred)
+    first = observation if timestamp_already_recorded else observation.model_copy(update={'occurred_at_us': None})
+
+    def stop_after_summary(*args, **kwargs):
+        raise RuntimeError('synthetic stop after saving the approved summary')
+
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        with monkeypatch.context() as patch:
+            patch.setattr(app, 'chat', stop_after_summary)
+            with pytest.raises(RuntimeError, match='synthetic stop'):
+                app.surfaces.receive(first)
+        saved, = recent_sources(app, 'shared', 'PROJECT')
+        assert not app.runtime.store.db.execute(
+            "SELECT 1 FROM subject_events WHERE source_key LIKE 'local.surface.%'"
+        ).fetchone()
+
+    clock.advance(1_000_000)
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        reply = app.surfaces.receive(observation)
+        assert reply['summary_memory_ids'] == (saved,)
+        assert recent_sources(app, 'shared', 'PROJECT') == (saved,)
+        record = MemoryService(app.runtime.store).read(saved)
+        assert (record['event_time_us'], record['observed_time_us']) == (first.occurred_at_us, observed)
+        assert app.surfaces.receive(observation)['state'] == 'ALREADY_REVIEWED_NO_REPLAY'
+
+
 def test_cross_surface_context_reuses_approved_summary_without_echoing_raw_exchange(tmp_path):
  from tests.independent_life.test_dialogue import relay
 
