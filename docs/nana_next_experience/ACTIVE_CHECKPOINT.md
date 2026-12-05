@@ -1,3 +1,7 @@
+## 当前 原 G 学习提议至 D 入队中断恢复 revision467
+
+同一快照先续原提议及核验，若已经入队则用原 ID。18 项定向通过。Cloud 重连后补 193 条历史窗口同库 SQL 旧0、新1对照。前一固定 11c02dbe 的完整候选 CI 47467401066 按实际回执接续，最新源码尚待匹配。 [证据](evidence/checkpointed-note-study-recovery-20261205/README.md)
+
 ## 当前 含 NanaLink 的原发行候选与包内验收 revision466
 
 重连并比对本地副本后快进。原全量 CI 接入完整功能候选与独立安装的预检和四例消费者。静态脚本及依赖锁一致，下一按固定提交查实际 CI。 [证据](evidence/full-portable-nanalink-20261205/README.md)

@@ -478,7 +478,7 @@ class NoteRetrievalGrowth:
             except CoreError:
                 continue
             service = self.service()
-            if len(service.specs) < 16:
+            if spec.learning_key in service.specs or len(service.specs) < 16:
                 service.specs[spec.learning_key] = spec
                 self.restored_specs[spec.learning_key] = row['record_id']
 
@@ -693,7 +693,9 @@ class NoteRetrievalGrowth:
             return self._review({**snapshot, 'profile': TEXT_EVALUATORS[self.max_notes]}, candidates=candidates)
         result = self._review(snapshot)
         if result and (result['note_retrieval'] == 'OFFERED_TO_C'
-                       or result.get('reason') == 'NOTE_STRATEGY_EXECUTION_MISMATCH'):
+                       or result.get('reason') in {
+                           'NOTE_STRATEGY_EXECUTION_MISMATCH', 'NOTE_STRATEGY_CHECKPOINT_UNAVAILABLE',
+                       }):
             return result
         if candidates:
             # A new query shape needs a new trial, never a counterexample to a
@@ -725,6 +727,73 @@ class NoteRetrievalGrowth:
             )
         }
 
+    def _offer_study(self, scope, key, learning_key, result, verification):
+        from .subject.opportunities import ConcernCue, LearningValue
+        from .subject.contracts import SubjectInput
+        from ..presence.contracts import RuntimeEvent, Cause
+
+        r = self.runtime
+        cue = ConcernCue(
+            cue_kind="OPEN_LOOP",
+            motivation_source="CAPABILITY_GAP",
+            topic_key="note-retrieval",
+            program_id=learning_key,
+            possible_behaviors=("LEARN", "WATCH", "REST"),
+            learning_value=LearningValue(goal_value="RELEVANT", future_reuse="RELEVANT"),
+        )
+        source = self.capture(
+            "cue." + key,
+            cue.model_dump_json(),
+            scope,
+            (result, verification),
+            predicate="concern.note-retrieval." + key[:24],
+        )
+        now = MemoryService(r.store).read(source)["observed_time_us"]
+        event = SubjectInput(
+            domain="SOURCED_LIFE", source_key="local.note-retrieval." + key,
+            kind="WAKE", origin="SELF_WAKE", entity_id=r.config.entity_id,
+            scope=scope, privacy_class="PROJECT", observed_at_us=now,
+            source_memory_ids=(source,), task_class=DOMAIN,
+        )
+        return r.submit(RuntimeEvent(
+            event_type="SELF_EVENT", trigger="SELF_TRIGGER", input=event,
+            causes=(Cause(kind="MEMORY", reference_id=source),), due_at_us=now, priority=0,
+        ))
+
+    def _finish_review(self, snapshot, key, gap_count, study):
+        with self.runtime.store.transaction(
+            "living.note_retrieval_reviewed",
+            {"study_queue_id": study, "source_stamp": snapshot["stamp"], "scope": snapshot["scope"],
+             "gap_count": gap_count},
+            source_namespace="living.note-retrieval",
+            source_key=key,
+        ):
+            pass
+        return {"note_retrieval": "OFFERED_TO_C" if study else "CHECKED", "queue_id": study}
+
+    def _resume_study(self, snapshot, key, learning_key, checkpoint):
+        store = self.runtime.store
+        records = RecordService(store)
+        deferred = {"note_retrieval": "DEFER", "reason": "NOTE_STRATEGY_CHECKPOINT_UNAVAILABLE"}
+        if self.restored_specs.get(learning_key) != checkpoint:
+            self.restore()
+        if self.restored_specs.get(learning_key) != checkpoint or not records.current_support(checkpoint):
+            return deferred
+        support = records.support(checkpoint)
+        if len(support) != 2:
+            return deferred
+        proof = store.db.execute(
+            "SELECT e.result_memory_id, e.verification_memory_id FROM experiences e "
+            "JOIN continuity_records c ON c.record_id=e.record_id "
+            "WHERE e.task_class=? AND e.outcome='FAILURE' AND c.lifecycle='ACTIVE' AND c.scope=? "
+            "AND e.result_memory_id IN (?,?) AND e.verification_memory_id IN (?,?)",
+            (DOMAIN, snapshot["scope"], *support, *support),
+        ).fetchone()
+        if proof is None:
+            return deferred
+        study = self._offer_study(snapshot["scope"], key, learning_key, *proof)
+        return self._finish_review(snapshot, key, 3, study)
+
     def _review(self, snapshot, *, candidates=None):
         r = self.runtime
         scope = snapshot['scope']
@@ -735,6 +804,16 @@ class NoteRetrievalGrowth:
             "SELECT 1 FROM events WHERE source_namespace='living.note-retrieval' AND source_key=?", (key,)
         ).fetchone():
             return None
+        learning_key = "learn.note-retrieval." + key[:24]
+        checkpoint = r.store.db.execute(
+            "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' "
+            "AND target_id=? AND scope=? AND privacy_class='PROJECT' AND lifecycle='ACTIVE'",
+            (learning_key, scope),
+        ).fetchone()
+        if checkpoint:
+            # A cut after the checkpoint may occur before D accepted the cue.
+            # Keep the persisted study and checked gap together on replay.
+            return self._resume_study(snapshot, key, learning_key, checkpoint[0])
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)
         if selected and qualified_note_limit(r.store, selected) < self.max_notes:
             selected = None  # Independent scope qualification, not a counterexample to16.
@@ -781,12 +860,8 @@ class NoteRetrievalGrowth:
         study = None
         if len(gaps) >= 3:
             from .open_agency.learning import LearningSpec
-            from .subject.opportunities import ConcernCue, LearningValue
-            from .subject.contracts import SubjectInput
-            from ..presence.contracts import RuntimeEvent, Cause
 
             service = self.service()
-            learning_key = "learn.note-retrieval." + key[:24]
             # Registry holds executable configurations, not authoritative history.
             # Do not evict another domain or an unfinished/UNKNOWN study.
             for old in tuple(service.specs):
@@ -816,67 +891,11 @@ class NoteRetrievalGrowth:
                 snapshot, gaps[0][1], selected[1] if selected else "IDENTITY", "gap." + key,
                 observation=gaps[0][2:],
             )
-            cue = ConcernCue(
-                cue_kind="OPEN_LOOP",
-                motivation_source="CAPABILITY_GAP",
-                topic_key="note-retrieval",
-                program_id=learning_key,
-                possible_behaviors=("LEARN", "WATCH", "REST"),
-                learning_value=LearningValue(goal_value="RELEVANT", future_reuse="RELEVANT"),
-            )
-            existing_spec = r.store.db.execute(
-                "SELECT 1 FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=? AND lifecycle='ACTIVE'",
-                (learning_key,),
-            ).fetchone()
-            if not existing_spec:
-                with r.store.transaction("living.note_retrieval_spec") as tx:
-                    RecordService(r.store).create(
-                        tx,
-                        kind="RUNTIME_WORK",
-                        scope=scope,
-                        target_id=learning_key,
-                        payload={
-                            "kind": snapshot_evaluator(snapshot),
-                            "entity_id": r.config.entity_id,
-                            "spec": spec.model_dump(mode="json"),
-                        },
-                        memories=(result, verification),
-                    )
-            source = self.capture(
-                "cue." + key,
-                cue.model_dump_json(),
-                scope,
-                (result, verification),
-                predicate="concern.note-retrieval." + key[:24],
-            )
-            now = MemoryService(r.store).read(source)["observed_time_us"]
-            event = SubjectInput(
-                domain="SOURCED_LIFE",
-                source_key="local.note-retrieval." + key,
-                kind="WAKE",
-                origin="SELF_WAKE",
-                entity_id=r.config.entity_id,
-                scope=scope,
-                privacy_class="PROJECT",
-                observed_at_us=now,
-                source_memory_ids=(source,),
-                task_class=DOMAIN,
-            )
-            study = r.submit(
-                RuntimeEvent(
-                    event_type="SELF_EVENT",
-                    trigger="SELF_TRIGGER",
-                    input=event,
-                    causes=(Cause(kind="MEMORY", reference_id=source),),
-                    due_at_us=now,
-                    priority=0,
+            with r.store.transaction("living.note_retrieval_spec") as tx:
+                RecordService(r.store).create(
+                    tx, kind="RUNTIME_WORK", scope=scope, target_id=learning_key,
+                    payload={"kind": profile, "entity_id": r.config.entity_id, "spec": spec.model_dump(mode="json")},
+                    memories=(result, verification),
                 )
-            )
-        with r.store.transaction(
-            "living.note_retrieval_reviewed",
-            {"study_queue_id": study, "source_stamp": snapshot["stamp"], "scope": scope, "gap_count": len(gaps)},
-            source_namespace="living.note-retrieval",
-            source_key=key,
-        ):
-            pass
-        return {"note_retrieval": "OFFERED_TO_C" if study else "CHECKED", "queue_id": study}
+            study = self._offer_study(scope, key, learning_key, result, verification)
+        return self._finish_review(snapshot, key, len(gaps), study)
