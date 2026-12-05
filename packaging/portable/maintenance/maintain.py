@@ -1,0 +1,413 @@
+"""Independent loopback maintenance for a registered Nana installation."""
+
+import argparse
+from datetime import datetime, timezone
+import errno
+import fcntl
+import html
+from http.client import HTTPConnection, HTTPSConnection, HTTPException
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import ssl
+import subprocess
+import sys
+from threading import Event, Lock, Thread
+from uuid import uuid4
+
+GATEWAY_PATH = "/api/nana-space/v2/bootstrap"
+BODY_LIMIT = 64 * 1024
+PROBE = """
+import json
+import sys
+from pathlib import Path
+
+root, home, scope, entity = sys.argv[1:]
+sys.path.insert(0, str(Path(root) / 'src'))
+from nana_core.life.cloud import health
+from nana_core.contracts import CoreError
+out = {}
+try:
+    h = health(home)
+    state = h['runtime']
+    out['runtime'] = 'UNKNOWN'
+    if state.get('process_alive') is False:
+        out['runtime'] = 'STOPPED_OR_CRASHED'
+    elif state.get('process_alive') is True:
+        out['runtime'] = ('READY' if h['process_ready'] and h['control_ready'] is True
+                          else 'LIVE_NOT_READY')
+    out['disk_low'] = h['disk_pressure'] == 'LOW_SPACE'
+except (OSError, ValueError, CoreError):
+    pass
+if scope:
+    try:
+        from nana_core.life.inspector import inspect
+        view = inspect(home, scope=scope, entity_id=entity, privacy=('PUBLIC',), limit=4)
+        out['sections'] = [k for k, v in view.sections.items() if v]
+    except (OSError, ValueError, CoreError):
+        pass
+print(json.dumps(out))
+"""
+
+DOMAINS = {
+    "S1": ("主体标识", ()),
+    "S2": ("记忆与经历", ("experience", "provenance", "source_lifecycle")),
+    "S3": ("关系与动机", ("needs", "affect", "relationship", "interests")),
+    "S4": ("持续运行", ()),
+    "S5": ("世界感知", ("world",)),
+    "S6": ("判断与计划", ("decisions", "goals")),
+    "S7": ("行动与核验", ("authority", "unknown")),
+    "S8": ("学习", ("learning",)),
+    "S9": ("能力扩展", ("skills",)),
+    "S10": ("版本与谱系", ()),
+}
+
+
+def request(port, path, *, host="127.0.0.1", context=None, body=None, timeout=2):
+    connection = (HTTPSConnection("127.0.0.1", port, context=context, timeout=timeout)
+                  if context else HTTPConnection("127.0.0.1", port, timeout=timeout))
+    try:
+        connection.request("POST" if body is not None else "GET", path, body=body,
+                           headers={"Host": host, "Content-Type": "application/json"})
+        response = connection.getresponse()
+        raw = response.read(BODY_LIMIT + 1)
+        if len(raw) > BODY_LIMIT:
+            raise ValueError("RESPONSE_BOUND")
+        return response.status, json.loads(raw)
+    finally:
+        connection.close()
+
+
+def gateway(args):
+    try:
+        status, data = request(args.gateway_port, GATEWAY_PATH, host=args.gateway_host,
+                               context=args.gateway_tls)
+    except OSError as error:
+        return "UNREACHABLE" if error.errno == errno.ECONNREFUSED else "UNVERIFIED"
+    except (ValueError, HTTPException):
+        return "UNVERIFIED"
+    if (status in (200, 401) and isinstance(data, dict)
+            and data.get("contract") == "nana-space-live/v2"):
+        return "REACHABLE"
+    return "RESPONDED_UNVERIFIED"
+
+
+def core(args):
+    if not args.bundle:
+        return {}
+    try:
+        result = subprocess.run(
+            [args.bundle / ".venv/bin/python", "-B", "-I", "-c", PROBE, args.bundle,
+             args.home, args.scope or "", args.entity or ""],
+            check=True, capture_output=True, timeout=5,
+        )
+        data = json.loads(result.stdout)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
+def release_selection(args):
+    if args.gateway_state is None:
+        return "NO_PROBE"
+    try:
+        with (args.gateway_state / "supervisor.json").open("rb") as stream:
+            raw = stream.read(BODY_LIMIT + 1)
+        value = json.loads(raw) if len(raw) <= BODY_LIMIT else None
+        release = value.get("active_release") if isinstance(value, dict) else None
+        if isinstance(release, str) and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", release):
+            return "RELEASE_SELECTION_SEEN"
+    except (OSError, ValueError):
+        pass
+    return "UNKNOWN"
+
+
+def model_runtime(args):
+    if not args.model:
+        return "NOT_CONFIGURED"
+    try:
+        status, data = request(args.model_port, "/api/tags")
+    except (OSError, ValueError, HTTPException):
+        return "SERVICE_UNVERIFIED"
+    models = data.get("models") if isinstance(data, dict) else None
+    if status != 200 or not isinstance(models, list):
+        return "SERVICE_UNVERIFIED"
+    name = args.model if ":" in args.model.rsplit("/", 1)[-1] else args.model + ":latest"
+    if any(isinstance(row, dict) and row.get("name") in (args.model, name) for row in models):
+        return "READY_TO_LOAD"
+    return "MODEL_NOT_FOUND"
+
+
+def snapshot(args):
+    transport = gateway(args)
+    observed = core(args)
+    sections = observed.get("sections")
+    runtime = observed.get("runtime", "UNKNOWN")
+    domains = {}
+    for key, (_, related) in DOMAINS.items():
+        if key == "S4":
+            state = runtime
+        elif key == "S10":
+            state = release_selection(args)
+        elif sections is None:
+            state = "UNKNOWN"
+        elif key == "S1" or any(section in sections for section in related):
+            state = "PUBLIC_EVIDENCE_SEEN"
+        else:
+            state = "NO_PUBLIC_EVIDENCE"
+        domains[key] = state
+    return {"gateway": transport, "runtime": runtime, "disk_low": observed.get("disk_low"),
+            "domains": domains, "model_configured": bool(args.model), "model_runtime": model_runtime(args)}
+
+
+def analyze(args, facts):
+    if not args.model:
+        return {"state": "MODEL_NOT_CONFIGURED"}
+    prompt = ("仅根据以下脱敏的运行观测，用中文简短说明可能故障层、支持证据和建议检查。"
+              "UNKNOWN、NO_PROBE、NO_PUBLIC_EVIDENCE 都不能证明故障。"
+              "不要提供命令、要求秘密或声称已经修复。\n" + json.dumps(facts))
+    try:
+        status, result = request(args.model_port, "/api/generate", timeout=40, body=json.dumps({
+            "model": args.model, "prompt": prompt, "stream": False, "keep_alive": 0,
+            "options": {"num_predict": 192, "num_ctx": 2048},
+        }))
+        text = result.get("response") if isinstance(result, dict) else None
+        if status == 200 and result.get("done") is True and isinstance(text, str) and text.strip():
+            return {"state": "ADVISORY_ONLY", "advice": text.strip()[:2000]}
+    except (OSError, ValueError, HTTPException):
+        pass
+    return {"state": "MODEL_UNAVAILABLE"}
+
+
+def systemctl(unit, verb):
+    command = ["/usr/bin/systemctl", "--user"]
+    command += ["show", "--property=ActiveState", "--value", unit] if verb == "state" else ["start", unit]
+    return subprocess.run(command, check=True, capture_output=True, text=True, timeout=12).stdout.strip()
+
+
+def recover(args, verify=False):
+    """Only start a failed, operator-registered Gateway user unit."""
+    if not args.gateway_unit:
+        return {"state": "GATEWAY_UNIT_NOT_CONFIGURED"}
+    pending = args.state / "pending-gateway.json"
+    try:
+        state = systemctl(args.gateway_unit, "state")
+    except (OSError, subprocess.SubprocessError):
+        return {"state": "UNIT_STATE_UNVERIFIED"}
+    transport = gateway(args)
+    if verify:
+        if not pending.is_file():
+            return {"state": "NO_PENDING_ATTEMPT"}
+        try:
+            receipt = json.loads(pending.read_text())
+            if not re.fullmatch(r"[a-f0-9]{32}", receipt["attempt_id"]):
+                return {"state": "PENDING_RECEIPT_UNVERIFIED"}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"state": "PENDING_RECEIPT_UNVERIFIED"}
+        if state == "active" and transport == "REACHABLE":
+            record(args, {"event": "GATEWAY_START_VERIFIED", **receipt, "gateway": transport})
+            pending.unlink(missing_ok=True)
+            return {"state": "GATEWAY_START_VERIFIED", **receipt}
+        return {"state": "UNKNOWN", **receipt}
+    if pending.exists():
+        return {"state": "VERIFY_ORIGINAL_ATTEMPT"}
+    if state != "failed" or transport != "UNREACHABLE":
+        return {"state": "START_NOT_ADMITTED", "unit": state, "gateway": transport}
+    receipt = {"attempt_id": uuid4().hex}
+    try:
+        with pending.open("x") as stream:
+            json.dump(receipt, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except FileExistsError:
+        return {"state": "VERIFY_ORIGINAL_ATTEMPT"}
+    record(args, {"event": "GATEWAY_START_REQUESTED", **receipt})
+    try:
+        systemctl(args.gateway_unit, "start")
+    except (OSError, subprocess.SubprocessError):
+        return {"state": "UNKNOWN", **receipt}
+    return recover(args, verify=True)
+
+
+def record(args, event):
+    path = args.state / "incidents.jsonl"
+    with (args.state / "incidents.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if path.exists() and path.stat().st_size >= 128 * 1024:
+            path.replace(path.with_suffix(".previous.jsonl"))
+        with path.open("a") as stream:
+            stream.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(), **event}) + "\n")
+
+
+def record_observation(args, event):
+    try:
+        record(args, event)
+    except OSError:
+        # Diagnostics must remain readable when the incident disk is full.
+        return False
+    return True
+
+
+def page(facts, analysis=None):
+    esc = html.escape
+    rows = "".join(f"<tr><th>{key} · {name}</th><td>{esc(facts['domains'][key])}</td></tr>"
+                   for key, (name, _) in DOMAINS.items())
+    advisory = esc((analysis or {}).get("advice", (analysis or {}).get("state", "")))
+    return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
+<style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}}
+th,td{{text-align:left;padding:.3rem 1rem .3rem 0}}button{{font:inherit;padding:.4rem .8rem}}
+pre{{white-space:pre-wrap;overflow-wrap:anywhere}}</style>
+<h1>Nana 独立维护</h1><p>网关 <strong>{esc(facts['gateway'])}</strong> ·
+Core <strong>{esc(facts['runtime'])}</strong></p>
+<p>本地模型 {esc(facts.get('model_runtime', 'UNKNOWN'))}</p>
+<p>最近采样 {esc(facts.get('observed_at', '等待采样'))}</p>
+<p>{'诊断记录暂时无法写入。' if facts.get('audit_available') is False else ''}</p>
+<p>各域显示有限的公开证据。证据缺失时，运行状况仍待核实。</p>
+<table aria-label="十域观测"><tr><th>域</th><th>观测</th></tr>{rows}</table>
+<p><a href="/">查看最新观测与模型建议</a></p>
+<form method="post" action="/analyze"><button {'disabled' if not facts['model_configured'] else ''}>
+请本地维护模型分析</button></form><pre>{advisory}</pre></html>"""
+
+
+def serve(args):
+    origin = f"http://127.0.0.1:{args.port}"
+    stopped = Event()
+    model_lock = Lock()
+    facts = {"gateway": "UNKNOWN", "runtime": "UNKNOWN", "disk_low": None,
+             "domains": dict.fromkeys(DOMAINS, "UNKNOWN"), "model_configured": bool(args.model)}
+    observation = facts
+    advisory = None
+
+    def sample():
+        nonlocal facts, observation
+        while not stopped.is_set():
+            latest = snapshot(args)
+            logged = True
+            if facts != latest:
+                logged = record_observation(args, {"event": "OBSERVATION_CHANGED", **latest})
+                if logged:
+                    facts = latest
+            observation = {**latest, "observed_at": datetime.now(timezone.utc).isoformat(), "audit_available": logged}
+            stopped.wait(15)
+
+    def request_advice():
+        nonlocal advisory
+        observed = observation
+        try:
+            result = analyze(args, observed)
+            record_observation(args, {"event": "OPERATOR_ANALYSIS", "model_state": result["state"], **observed})
+            advisory = result
+        finally:
+            model_lock.release()
+
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            self.request.settimeout(5)
+            super().setup()
+
+        def log_message(self, *_):
+            pass
+
+        def respond(self, body, content_type):
+            raw = body.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy",
+                             "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            if self.headers.get_all("Host") != [origin.removeprefix("http://")]:
+                return self.send_error(403)
+            if self.path not in ("/", "/status"):
+                return self.send_error(404)
+            if self.path == "/status":
+                return self.respond(json.dumps(observation), "application/json")
+            return self.respond(page(observation, advisory), "text/html")
+
+        def do_POST(self):
+            if (self.headers.get_all("Host") != [origin.removeprefix("http://")]
+                    or self.headers.get_all("Origin") != [origin]):
+                return self.send_error(403)
+            if self.path != "/analyze":
+                return self.send_error(404)
+            nonlocal advisory
+            if args.model and model_lock.acquire(blocking=False):
+                advisory = {"state": "本地模型正在分析，稍后查看建议。"}
+                Thread(target=request_advice, daemon=True).start()
+            return self.respond(page(observation, advisory), "text/html")
+
+    with HTTPServer(("127.0.0.1", args.port), Handler) as server:
+        Thread(target=sample, daemon=True).start()
+        try:
+            server.serve_forever()
+        finally:
+            stopped.set()
+
+
+def port(value):
+    number = int(value)
+    if not 1 <= number <= 65535:
+        raise argparse.ArgumentTypeError("invalid loopback port")
+    return number
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("operation", choices=("serve", "status", "analyze", "start-gateway", "verify-gateway"))
+    parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--port", type=port, default=18767)
+    parser.add_argument("--gateway-port", type=port, default=18765)
+    parser.add_argument("--gateway-host", default="127.0.0.1:18765")
+    parser.add_argument("--gateway-ca", type=Path)
+    parser.add_argument("--gateway-state", type=Path)
+    parser.add_argument("--bundle", type=Path)
+    parser.add_argument("--home", type=Path)
+    parser.add_argument("--scope")
+    parser.add_argument("--entity")
+    parser.add_argument("--model")
+    parser.add_argument("--model-port", type=port, default=11434)
+    parser.add_argument("--gateway-unit")
+    args = parser.parse_args()
+    if bool(args.bundle) != bool(args.home) or bool(args.scope) != bool(args.entity):
+        parser.error("supply bundle/home and scope/entity as pairs")
+    if not re.fullmatch(r"[A-Za-z0-9.-]+(?::[0-9]{1,5})?", args.gateway_host):
+        parser.error("invalid gateway Host")
+    if args.gateway_unit and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}\.service", args.gateway_unit):
+        parser.error("invalid registered systemd user unit")
+    if args.model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}", args.model):
+        parser.error("invalid local model name")
+    os.umask(0o077)
+    args.state = args.state.absolute()
+    args.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if (args.state.resolve() != args.state or args.state.stat().st_uid != os.getuid()
+            or args.state.stat().st_mode & 0o077):
+        parser.error("state must be an owned private directory")
+    args.gateway_tls = ssl.create_default_context(cafile=str(args.gateway_ca)) if args.gateway_ca else None
+    if args.operation == "serve":
+        try:
+            serve(args)
+        except KeyboardInterrupt:
+            pass
+        return
+    if args.operation in ("start-gateway", "verify-gateway"):
+        result = recover(args, verify=args.operation == "verify-gateway")
+    else:
+        facts = snapshot(args)
+        result = analyze(args, facts) if args.operation == "analyze" else facts
+        if args.operation == "analyze":
+            record(args, {"event": "OPERATOR_ANALYSIS", "model_state": result["state"], **facts})
+    print(json.dumps(result, ensure_ascii=False))
+    if args.operation in ("start-gateway", "verify-gateway") and result["state"] != "GATEWAY_START_VERIFIED":
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
