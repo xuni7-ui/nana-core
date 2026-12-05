@@ -49,6 +49,75 @@ def test_real_two_source_use_original_learning_kernel_and_reopen(tmp_path):
         assert not r.store.db.execute("SELECT 1 FROM runtime_queue WHERE state='PROCESSING'").fetchone()
 
 
+def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_path):
+    from nana_core.continuity.project_work.documents import document_learning_spec, expected_outline
+    from nana_core.continuity.project_work.service import capture, post
+    from nana_core.continuity.subject.opportunities import ConcernCue
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+
+    def case(name, depth):
+        path = repo / f'{name}.md'
+        path.write_text('\n'.join(f"{'#' * level} {name} {level}" for level in range(1, depth + 1)))
+        return material_for(repo, path.name)
+
+    targets = (case('unseen-guide', 3), case('unseen-readme', 2))
+    specs = []
+    for depth in (3, 2):
+        spec = document_learning_spec(*(read_material(repo, case(f'{split}-{depth}', depth))
+                                        for split in ('practice', 'heldout', 'transfer')))
+        specs.append(spec.model_copy(update={'learning_key': f'learn.outline-depth-{depth}'}))
+
+    clock = VirtualClock()
+    state = tmp_path / 'subject' / 'state.db'
+    reports = tmp_path / 'reports'
+    with open_project_runtime(state, clock) as runtime:
+        work = ProjectWork(runtime, repo, targets, reports, specs, grant=True)
+        identity = runtime.identity_id
+        lessons = {}
+        for depth, spec in zip((3, 2), specs, strict=True):
+            cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP',
+                             topic_key=f'depth-{depth}', program_id=spec.learning_key,
+                             possible_behaviors=('LEARN',))
+            mid = capture(runtime, f'training-{depth}', cue.model_dump(mode='json'),
+                          predicate=f'concern.outline-training-{depth}')
+            post(runtime, f'training-{depth}', (mid,), task_class=spec.domain)
+            expected_method = f'MD_OUTLINE_{depth}'
+            work.run_until(lambda: (choice := runtime.work.open_learning.strategy(spec.domain, 'project-work'))
+                           and choice[1] == expected_method)
+            lessons[expected_method] = runtime.work.open_learning.strategy(spec.domain, 'project-work')[0]
+
+    with open_project_runtime(state, clock) as runtime:
+        work = ProjectWork(runtime, repo, targets, reports, specs)
+        assert runtime.identity_id == identity
+        for target, method in zip(targets, ('MD_OUTLINE_3', 'MD_OUTLINE_2'), strict=True):
+            work.request(target.material_id)
+            work.run_until(lambda: (goal := work.goal_for(target.material_id))
+                           and goal['state'] in {'COMPLETED', 'FAILED', 'BLOCKED'})
+            goal = work.goal_for(target.material_id)
+            plan = RecordService(runtime.store).read(json.loads(goal['body_json'])['plan_record_id'])['payload']
+            compute = next(step for step in plan['steps'] if step['capability'] == 'world.compute')
+            assert (compute['args']['method'], goal['state']) == (method, 'COMPLETED')
+            assert plan['strategy_ids'] == [lessons[method]]
+            cycle = runtime.store.db.execute(
+                "SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id "
+                "WHERE e.source_key=?", ('development.project.request.' + work.objects[target.material_id].objective_id,)
+            ).fetchone()
+            assert runtime.subject.result(cycle).judgment.selected_method == method
+            assessment = work.assess_later_use()
+            proof = runtime.store.one('strategy_assessments', assessment['later_use_assessment_id'])
+            lesson = runtime.store.one('lessons', proof['lesson_id'])
+            assert (proof['verdict'], lesson['record_id']) == ('SUCCESS', lessons[method])
+        result_by_file = {}
+        for path in reports.glob('*.json'):
+            value = json.loads(path.read_text())
+            result_by_file[value['source_path']] = value['data']
+        assert result_by_file == {target.relative_path: expected_outline(read_material(repo, target))
+                                  for target in targets}
+        assert not runtime.store.all('cognitive_requests')
+
+
 def test_manifest_blocks_traversal_symlinks_and_changed_source(tmp_path):
     (tmp_path/'safe.py').write_text('def work():\n    pass\n')
     material=material_for(tmp_path,'safe.py')

@@ -80,7 +80,18 @@ class ProjectMaterialPort:
         if any(not m.private_analysis and m.sha256 in private_digests for m in materials):
             raise CoreError('PROJECT_PRIVATE_ANALYSIS_VISIBILITY_OVERLAP')
         self.permitted_privacy = ('PROJECT',)
-        for m in self.materials.values():read_material(self.root, m)
+        self.outline_methods = {}
+        from .documents import outline
+        for material in self.materials.values():
+            source = read_material(self.root, material)
+            if material.task_type == 'MARKDOWN_OUTLINE' and not material.private_analysis:
+                depth = max((row['level'] for row in outline('MD_OUTLINE_6', source)), default=1)
+                self.outline_methods[f'project://{material.material_id}/inventory'] = tuple(
+                    f'MD_OUTLINE_{level}' for level in range(depth, 7)
+                )
+
+    def preferred_methods_for(self, resource):
+        return self.outline_methods.get(resource, ())
 
     def skill_for(self, method):
         bindings = getattr(self, 'skill_bindings', {})

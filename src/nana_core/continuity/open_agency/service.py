@@ -63,10 +63,18 @@ class OpenAgencyService(AgencyService):
         if self.learning and any(op.strategy_selectable and op.capability=='world.compute' for op in obj.operators):
             privacy = self.store.one('continuity_records', rid)['privacy_class']
             operators=[]
+            preferred_methods = getattr(self.realization.kernel.capability, 'preferred_methods_for', None)
             for op in obj.operators:
                 if not op.strategy_selectable or op.capability != 'world.compute':
                     operators.append(op);continue
-                strategy = self.learning.strategy(op.task_domain or obj.task_domain, obj.scope, max_privacy_class=privacy)
+                allowed = preferred_methods(op.resource) if preferred_methods else ()
+                domain = op.task_domain or obj.task_domain
+                strategy = self.learning.strategy(domain, obj.scope, max_privacy_class=privacy,
+                                                  allowed_methods=allowed)
+                if strategy is None and allowed:
+                    # Unknown fit keeps the normal verified path, including
+                    # its counterexamples when no applicable lesson exists.
+                    strategy = self.learning.strategy(domain, obj.scope, max_privacy_class=privacy)
                 if strategy is None:
                     operators.append(op);continue
                 op=op.model_copy(update={'args':{**op.args,'method':strategy[1]}})
