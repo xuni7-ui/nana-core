@@ -192,6 +192,35 @@ test("Chat keeps the composer and conversation usable in a short tablet viewport
   await expect(composer).toHaveValue("SYNTHETIC tablet draft");
 });
 
+test("Public-only memory note uses the privacy choice displayed by the original host", async ({page}) => {
+  const target = JSON.parse(await readFile(process.env.NANA_V2_TARGET!, "utf8"));
+  test.skip(!target.public_only_qualification, "Requires the explicit PUBLIC-only development session");
+  await page.goto("/index.html?source=live#memories");
+  await page.getByLabel("Subject ID", {exact:true}).fill(target.subject_id);
+  await page.getByLabel("会话口令", {exact:true}).fill("TEST_ONLY_NOT_SECRET_web_password");
+  await page.getByRole("button", {name:"安全连接", exact:true}).click();
+  await expect(page.getByRole("button", {name:"查找更早记忆", exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"写一条备注", exact:true}).click();
+  const text = "SYNTHETIC public note matches its visible scope";
+  await page.getByLabel("记忆草稿内容").fill(text);
+  const scope = page.getByLabel("备注保存范围", {exact:true});
+  await expect(scope).toHaveValue("PUBLIC");
+  await expect(scope.locator("option")).toHaveCount(1);
+  const save = page.getByRole("button", {name:"保存备注", exact:true});
+  await expect(save).toBeDisabled();
+  const posted = page.waitForResponse(response =>
+    response.url().endsWith("/memories/notes") && response.request().method() === "POST");
+  await page.getByLabel("同意将这条用户备注保存到云端记忆").check();
+  await save.click();
+  const response = await posted;
+  expect(response.request().postDataJSON()).toMatchObject({text, privacy_class:"PUBLIC", consent:true});
+  expect(response.status()).toBe(200);
+  expect((await response.json()).data.state).toBe("VERIFIED");
+  await expect(page.getByText(text, {exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(text, {exact:true})).toBeVisible();
+});
+
 test("V3 real Core provider configuration, model route and backup receipt projection", async ({
   page,
 }, info) => {
