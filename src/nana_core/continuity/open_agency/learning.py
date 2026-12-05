@@ -152,11 +152,20 @@ class IndependentEvaluator:
         }
 
 
-def method_strategies(records, domain, scope, privacy):
+def method_strategies(records, domain, scope, privacy, *, allowed_methods=()):
     """Yield currently supported method lessons in the order C and Planner use."""
     if not privacy:
         return
     privacy_slots = ",".join("?" for _ in privacy)
+    method_filter = ""
+    params = (domain, scope, *privacy)
+    if allowed_methods:
+        method_filter = (
+            "AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) "
+            "THEN json_extract(CAST(a.payload AS TEXT),'$.rule.method') END "
+            "IN (SELECT value FROM json_each(?)) "
+        )
+        params = (*params, canonical(allowed_methods))
     for lesson_id, record_id in records.store.db.execute(
         "SELECT l.lesson_id,l.record_id FROM lessons l JOIN continuity_records h ON h.record_id=l.record_id "
         "JOIN artifacts a ON a.artifact_id=h.payload_artifact_id "
@@ -164,8 +173,8 @@ def method_strategies(records, domain, scope, privacy):
         f"AND h.privacy_class IN ({privacy_slots}) "
         "AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) "
         "THEN json_extract(CAST(a.payload AS TEXT),'$.rule.kind') END='METHOD_SELECTION' "
-        "ORDER BY l.rowid DESC LIMIT 16",
-        (domain, scope, *privacy),
+        f"{method_filter}ORDER BY l.rowid DESC LIMIT 16",
+        params,
     ):
         if records.current_support(record_id):
             payload = records.read(record_id)["payload"]["rule"]

@@ -7,12 +7,13 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 480,
-  "as_of_us": 1796468270586153,
+  "revision": 481,
+  "as_of_us": 1796468543700742,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原C先按当前项目有来源的方法约束筛原G资格，再按近期选择。两种实际独立资格分别被引用；无匹配时保留原C建议且不附不相干课程。原版1失败，新版4项定向通过。",
     "固定5cec4c24定向83，匹配双构建及离线10项。本地内外摘要、包内前缀复验、旧实装合成库顺序升级/回退/返回通过。",
     "原D完整词复验和原词形探索独立去重。重启与同快照在文本资格暂停后可观察词形实际前缀反例。旧1失败，新5相关通过。",
     "固定4f953513解包Core实测在文本落库与词形前SIGKILL，同主体重启不重算文本成功；撤回旧快照后仍可独立复验有效笔记，原两课程保留。",
@@ -33,6 +34,7 @@
     "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/project-method-fit-20261205/README.md",
     "docs/nana_next_experience/evidence/note-review-coverage-20261205/README.md",
     "docs/nana_next_experience/evidence/portable-4f953513-20261205/README.md",
     "docs/nana_next_experience/evidence/due-note-profile-review-20261205/README.md",

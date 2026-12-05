@@ -133,7 +133,9 @@ class SubjectLoop:
                     lesson_record_ids.append(record_id)
             if self.store.schema_target>=12 and event.goal_step is None:
                 from ..open_agency.learning import method_strategies
-                selected = next(method_strategies(self.records, event.task_class, event.scope, lesson_privacy), None)
+                selected = next(method_strategies(
+                    self.records, event.task_class, event.scope, lesson_privacy, allowed_methods=methods
+                ), None)
                 if selected is not None:
                     lesson_id, record_id, selected_method = selected
                     lesson_ids.append(lesson_id)
