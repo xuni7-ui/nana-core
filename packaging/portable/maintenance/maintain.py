@@ -36,8 +36,14 @@ try:
     if state.get('process_alive') is False:
         out['runtime'] = 'STOPPED_OR_CRASHED'
     elif state.get('process_alive') is True:
-        out['runtime'] = ('READY' if h['process_ready'] and h['control_ready'] is True
-                          else 'LIVE_NOT_READY')
+        out['runtime'] = 'LIVE_NOT_READY'
+        if h['process_ready'] and h['control_ready'] is True:
+            from nana_core.life.control import request
+            try:
+                status = request(home, {'operation': 'view', 'view': 'status'}, timeout=1)
+                out['runtime'] = 'READY' if status.get('ok') is True else 'LIVE_CONTROL_UNVERIFIED'
+            except (OSError, CoreError):
+                out['runtime'] = 'LIVE_CONTROL_UNVERIFIED'
     out['disk_low'] = h['disk_pressure'] == 'LOW_SPACE'
 except (OSError, ValueError, CoreError):
     pass
@@ -68,6 +74,7 @@ DISPLAY = {
     "UNREACHABLE": "连接被拒绝", "RESPONDED_UNVERIFIED": "有响应，网关身份未核实",
     "READY": "已就绪", "STOPPED_OR_CRASHED": "进程已停，原因待核实",
     "LIVE_NOT_READY": "进程存在，服务未就绪", "PUBLIC_EVIDENCE_SEEN": "有公开观测证据",
+    "LIVE_CONTROL_UNVERIFIED": "进程存在，控制请求未得到有效响应",
     "NO_PUBLIC_EVIDENCE": "有限窗口无公开证据", "RELEASE_SELECTION_SEEN": "已读到版本选择记录",
     "NO_PROBE": "未配置探针", "NOT_CONFIGURED": "未配置", "READY_TO_LOAD": "模型已安装，可按需加载",
     "MODEL_NOT_FOUND": "本地模型未找到", "SERVICE_UNVERIFIED": "本地模型服务不可用或待核实",
