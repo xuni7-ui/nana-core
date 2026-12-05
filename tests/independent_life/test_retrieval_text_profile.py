@@ -138,9 +138,12 @@ def test_original_g_text_qualification_restores_and_reuses_on_unseen_sources_and
             assert actual==sorted(later[label] for label in case['expected']),case
         before={mid:MemoryService(app.runtime.store).read(mid) for mid in later.values()}
         before_jobs=len(app.runtime.store.all('jobs'))
+        before_assessments={a['assessment_id'] for a in app.runtime.store.all('strategy_assessments')}
         for _ in range(4):app.runtime.work.note_retrieval_growth.slice(SCOPE)
         assert len(app.runtime.store.all('jobs'))==before_jobs
-        assert len(app.runtime.store.all('strategy_assessments'))==assessments+1
+        added=[a for a in app.runtime.store.all('strategy_assessments') if a['assessment_id'] not in before_assessments]
+        assert len(added)==2 and all(a['verdict']=='SUCCESS' for a in added)
+        assert {app.runtime.store.one('lessons', a['lesson_id'])['record_id'] for a in added}=={lesson[0],old_word_lesson[0]}
         assert project_need(app.runtime.store,'retrieval.notes',scope=SCOPE,privacy_classes=('PROJECT',)).state=='SETTLED'
         # An actual failure of a different earlier lesson must not reopen the
         # now independently settled text gap merely because the domain matches.
@@ -250,6 +253,42 @@ def test_newer_text_qualification_does_not_force_relearning_a_qualified_word_loo
         ).fetchone()
         assert assessment and assessment[0] == 'SUCCESS'
         assert selected(app) == text_lesson
+        assert not runtime.store.all('cognitive_requests')
+
+
+def test_due_maintenance_reviews_both_qualified_profiles_after_restart(tmp_path):
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    initialize(home, active=0)
+    with LifeApplication(home, clock=clock) as app:
+        for i, text in enumerate(('ＭＩＳＴ  ＰＯＮＤ', 'ＳＵＮ  ＭＵＧ', 'ＢＩＲＤ  ＫＩＴＥ')):
+            save(app, text=text, privacy='PROJECT', request_id=f'due-review-training-{i}')
+        growth = app.runtime.work.note_retrieval_growth
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        word_lesson = selected(app)
+        assert word_lesson[1] == 'UNICODE_WORDS'
+        assert growth.slice(SCOPE)['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        text_lesson = selected(app)
+        assert text_lesson[1] == 'NFKC_CASEFOLD'
+        identity = app.runtime.identity_id
+        lesson_count = len(app.runtime.store.all('lessons'))
+        course_count = sum(job['work_kind'] == 'LEARNING' for job in app.runtime.store.all('jobs'))
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        assert runtime.identity_id == identity and selected(app) == text_lesson
+        save(app, text='ＤＵＮＥ', privacy='PROJECT', request_id='due-review-unseen-word')
+        save(app, text='ＴＥＡ  ＣＵＰ', privacy='PROJECT', request_id='due-review-unseen-text')
+        advance(app, 180)
+        successful = runtime.store.db.execute(
+            'SELECT l.record_id FROM strategy_assessments a JOIN lessons l ON l.lesson_id=a.lesson_id '
+            "WHERE a.verdict='SUCCESS' AND a.episode_key GLOB 'reuse.*'",
+        ).fetchall()
+        assert {row[0] for row in successful} == {word_lesson[0], text_lesson[0]}
+        assert len(successful) == len(runtime.store.all('lessons')) == lesson_count
+        assert sum(job['work_kind'] == 'LEARNING' for job in runtime.store.all('jobs')) == course_count
         assert not runtime.store.all('cognitive_requests')
 
 

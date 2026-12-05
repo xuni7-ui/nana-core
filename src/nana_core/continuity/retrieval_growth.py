@@ -331,20 +331,20 @@ def case_for(snapshot, terms, label):
     )
 
 
-def probes(snapshot, *, partial=False):
+def probes(snapshot, *, partial=False, whole_tokens=False):
     """Source-derived probes, never a model/user assertion of the expected answer."""
     seen = set()
     for row in snapshot["notes"]:
         text = unicodedata.normalize("NFKC", row["text"])
-        for word in re.findall(r"[^\W_]{2,64}", text):
+        words = text.split() if whole_tokens else re.findall(r"[^\W_]{2,64}", text)
+        for word in words:
             terms = (word[:-1] if partial and len(word) >= 5 else word,)
-            if terms in seen:
+            if terms in seen or not word_queries(terms):
                 continue
             seen.add(terms)
             if len(seen) > 64:
                 return
-            if word_queries(terms):
-                yield row["memory_id"], terms
+            yield row["memory_id"], terms
 
 
 def text_probes(snapshot):
@@ -691,8 +691,14 @@ class NoteRetrievalGrowth:
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)
         profile = qualified_query_profile(r.store, selected) if selected else None
         candidates = tuple(text_probes(snapshot))
-        if profile in TEXT_EVALUATORS.values():
-            return self._review({**snapshot, 'profile': TEXT_EVALUATORS[self.max_notes]}, candidates=candidates)
+        if candidates and profile in TEXT_EVALUATORS.values():
+            result = self._review({**snapshot, 'profile': TEXT_EVALUATORS[self.max_notes]}, candidates=candidates)
+            if result is not None:
+                return result
+            # Once the text profile is checked, use a later slice to test
+            # whole words from the notes. Prefix and token-fragment exploration
+            # still belong to the ordinary word-first pass.
+            return self._review(snapshot, candidates=probes(snapshot, whole_tokens=True))
         result = self._review(snapshot)
         if result and (result['note_retrieval'] == 'OFFERED_TO_C'
                        or result.get('reason') in {

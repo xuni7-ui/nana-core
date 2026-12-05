@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 472,
-  "as_of_us": 1796439620936485,
+  "revision": 473,
+  "as_of_us": 1796457288811000,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原 D 文本已复验快照后让同容量词形完成复验。保留原 C/G。Cloud 本地合跑137中断，等待定向 CI。",
     "固定2210c33e源码定向80通过；同源便携两构建、全新离线实装、预检和包内10通过。B合同源码无差异。正式指针266272a/409。",
     "原 G 复验按独立评价器形状与容量选择方法，重启未见词形复用 SUCCESS，避免新文本资格遮挡原词形能力和重复学习。4项定向。",
     "固定ccdd822c含NanaLink双构建和全新离线安装、预检、实际包内10项通过；前一11c02dbe全量3370通过/12跳过，旧安装夹具失败。",
     "便携安装CI修复源码优先和包外侧车夹具，源全量范围保持，独立portable模式待实际回执。ad735282 CI 79项。",
     "原 G 课程落库前中断以实际查询区分核验证据，相同查询去重、不同查询各自存证。9项定向，上轮e0ae38ea定向CI通过。",
     "原 G 已存学习提议与核验在 D 入队前后中断均可重启接续，无重复差额。18 项相关。固定11c02dbe完整候选CI 47467401066续验。",
-    "工作区复本与远端相同，保存后快进。全量CI接入含NANALINK的完整候选、独立CLI预检和包内四例，静态检查通过，远端结果待。",
-    "固定8dd1a1b7保留会话历史绑定及NanaLink锁定依赖，同范围637项通过。安装候选仍固定9f90c23b，最新源码待匹配构建。"
+    "工作区复本与远端相同，保存后快进。全量CI接入含NANALINK的完整候选、独立CLI预检和包内四例，静态检查通过，远端结果待。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -33,14 +33,14 @@
     "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/due-note-profile-review-20261205/README.md",
     "docs/nana_next_experience/evidence/qualified-note-profile-review-20261205/README.md",
     "docs/nana_next_experience/evidence/portable-ccdd822c-20261205/README.md",
     "docs/nana_next_experience/evidence/independent-install-runner-20261205/README.md",
     "docs/nana_next_experience/evidence/note-study-proof-identity-20261205/README.md",
     "docs/nana_next_experience/evidence/checkpointed-note-study-recovery-20261205/README.md",
     "docs/nana_next_experience/evidence/full-portable-nanalink-20261205/README.md",
-    "docs/nana_next_experience/evidence/bound-conversation-history-20261204/README.md",
-    "docs/nana_next_experience/evidence/ci-install-9f90c23b-20261204/README.md"
+    "docs/nana_next_experience/evidence/bound-conversation-history-20261204/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
