@@ -794,16 +794,18 @@ class LearningService:
         ) as tx:
             tx.update("jobs", work_id, state="WAITING", revision=job["revision"] + 1)
 
-    def strategy(self, domain, scope, *, max_privacy_class=None):
-        return next(self.strategies(domain, scope, max_privacy_class=max_privacy_class), None)
+    def strategy(self, domain, scope, *, max_privacy_class=None, allowed_methods=()):
+        return next(self.strategies(domain, scope, max_privacy_class=max_privacy_class,
+                                    allowed_methods=allowed_methods), None)
 
-    def strategies(self, domain, scope, *, max_privacy_class=None):
+    def strategies(self, domain, scope, *, max_privacy_class=None, allowed_methods=()):
         if scope not in self.scopes:
             raise CoreError("LEARNING_SCOPE_DENIED")
         privacy = self.privacy
         if max_privacy_class is not None:
             privacy = tuple(p for p in privacy if PRIVACY_RANK[p] <= PRIVACY_RANK[max_privacy_class])
-        for _, record_id, method in method_strategies(self.records, domain, scope, privacy):
+        for _, record_id, method in method_strategies(self.records, domain, scope, privacy,
+                                                     allowed_methods=allowed_methods):
             yield record_id, method
 
     def monitor(self, lesson_id, cases, *, authority):
