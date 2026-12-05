@@ -22,6 +22,11 @@ async function probe(browser, { route, mobile, sample }) {
     if (failures.length < 12) failures.push(failure);
   };
   page.on("pageerror", (error) => record({ pageError: error.message }));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /preload|dynamically imported|stylesheet|loading chunk/i.test(message.text())) {
+      record({ browserError: message.text() });
+    }
+  });
   page.on("requestfailed", (request) => {
     const url = new URL(request.url());
     if (url.origin === origin) record({ path: url.pathname, error: request.failure()?.errorText });

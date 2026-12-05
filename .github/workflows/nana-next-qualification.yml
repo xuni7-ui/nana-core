@@ -700,7 +700,8 @@ jobs:
           web="$PWD/fixed-web/apps/nana-space"
           out="$PWD/paired-evidence"
           /tmp/nana-pair-a/.venv/bin/python -I tools/nana_first_life_android_v2/installed_web_gateway.py \
-            --bundle /tmp/nana-pair-a --web-root "$web/dist" --work "$work/dev" > "$out/startup-gateway.txt" 2>&1 &
+            --bundle /tmp/nana-pair-a --web-root "$web/dist" --work "$work/dev" --measure-network \
+            > "$out/startup-gateway.txt" 2>&1 &
           pid=$!
           trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
           for _ in $(seq 1 100); do

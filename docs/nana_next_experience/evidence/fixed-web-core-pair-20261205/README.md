@@ -29,3 +29,5 @@ S1-C02/C03、S4 与 S7-C04 Advanced，沿原 Nana Space、TLS 网关、Superviso
 | --- | --- |
 | 旧版真实连接重置 | `eb2f6c56853efeea5697fa59a3bc658746fda722d9683b6f714cc044808241e8` |
 | 修订版定向通过 | `320418a142dbb681dcc95cf0e2eab02616c1e2706712b2586cfb6de4b81dfb5b` |
+
+固定修订 `6115dd20` 通过 265 项源码回归及 11 项包内实装测试。候选 ZIP SHA-256 `02284d09e80446f7137fbfb2c3431996099b801e7da13ecfc08ef61a6aed3bbb`，内层 `ea735250e9f810ce030e0ad474af4f583708c03d89f7080cad1b6ab4ab47a282`。以同源实际安装和相同 B Web 重测 12 次首屏，12 次均失败，均是 `LiveSpace-BDROH-ax.css` 产生 `ERR_TOO_MANY_RETRIES`，没有观察到原第二种资源 reset/empty-response。该受控报告 ZIP 独立复算 `6769c951f5e45d1d9791a336b71268d4c4137f6dab0df9cdb762dfc6f89dffff`。下一记录原网关连接拒绝、TLS 失败、实际请求及浏览器控制台。 [源码](https://github.com/xuni7-ui/nana-core/actions/runs/47556050220/job/145786595620) · [实装候选](https://github.com/xuni7-ui/nana-core/actions/runs/47556050303/artifacts/15947683690) · [流量失败报告](https://github.com/xuni7-ui/nana-core/actions/runs/47556238840/artifacts/15948066513)

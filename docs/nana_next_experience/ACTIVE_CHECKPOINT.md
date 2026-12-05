@@ -1,3 +1,7 @@
+## 当前 首屏静态连接修订后的失败诊断 revision489
+
+固定6115dd20定向265、全新离线11包内通过。同一B Web和12次真实TLS对照仍全败，仅同一CSS报ERR_TOO_MANY_RETRIES。修订已修复第9个HTTP连接的独立缺口，尚未改善首屏。接续已挂同源已装Core的纯开发诊断，区分连接准入、网关实际请求、TLS 握手与浏览器报错，再按证据定位。 [证据](evidence/fixed-web-core-pair-20261205/README.md)
+
 ## 当前 Web 静态响应连接槽 revision488
 
 已独立取回首屏基线报告。固定B Web经实际安装Core和回环TLS，4次串行与8次双端并发共8次脚本或CSS失败。旧网关8条已传完静态请求继续持有连接，第9条真实socket重置。后继静态响应完成即关闭连接，原槽上限保持；定向1项通过。接续固定源码CI、同源便携安装与相同12次浏览器对照。 [证据](evidence/fixed-web-core-pair-20261205/README.md)

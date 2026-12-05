@@ -9,6 +9,21 @@ import ssl
 import subprocess
 import sys
 import threading
+from urllib.parse import urlsplit
+
+
+class MeasuredConnectionSlots:
+    def __init__(self, slots):
+        self.slots = slots
+
+    def acquire(self, *args, **kwargs):
+        acquired = self.slots.acquire(*args, **kwargs)
+        if not acquired:
+            print('STARTUP_SLOT_REJECTED', flush=True)
+        return acquired
+
+    def release(self):
+        self.slots.release()
 
 
 def main():
@@ -18,6 +33,7 @@ def main():
     parser.add_argument("--web-root", required=True, type=Path)
     parser.add_argument("--work", required=True, type=Path)
     parser.add_argument("--port", default=18445, type=int)
+    parser.add_argument("--measure-network", action="store_true")
     args = parser.parse_args()
     bundle = args.bundle.resolve(strict=True)
     web_root = args.web_root.resolve(strict=True)
@@ -59,10 +75,28 @@ def main():
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
     origin = f"https://127.0.0.1:{args.port}"
+
+    class MeasuredApiServer(ApiServer):
+        def get_request(self):
+            try:
+                return super().get_request()
+            except ssl.SSLError as error:
+                print("STARTUP_TLS_ERROR", error.reason, flush=True)
+                raise
+
     try:
         supervisor.start()
-        with ApiServer(("127.0.0.1", args.port), service, public_origin=origin, web_root=web_root,
-                       tls_context=tls) as server:
+        server_class = MeasuredApiServer if args.measure_network else ApiServer
+        with server_class(("127.0.0.1", args.port), service, public_origin=origin, web_root=web_root,
+                          tls_context=tls) as server:
+            if args.measure_network:
+                class MeasuredHandler(server.RequestHandlerClass):
+                    def log_request(self, code="-", size="-"):
+                        print("STARTUP_REQUEST", code, urlsplit(self.path).path, flush=True)
+
+                server.slots = MeasuredConnectionSlots(server.slots)
+                server.RequestHandlerClass = MeasuredHandler
+
             def stop(*_):
                 threading.Thread(target=server.shutdown, daemon=True).start()
 
