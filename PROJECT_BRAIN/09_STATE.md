@@ -7,20 +7,20 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 470,
-  "as_of_us": 1796439106919273,
+  "revision": 471,
+  "as_of_us": 1796439260147409,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
+    "原 G 复验按独立评价器形状与容量选择方法，重启未见词形复用 SUCCESS，避免新文本资格遮挡原词形能力和重复学习。4项定向。",
     "固定ccdd822c含NanaLink双构建和全新离线安装、预检、实际包内10项通过；前一11c02dbe全量3370通过/12跳过，旧安装夹具失败。",
     "便携安装CI修复源码优先和包外侧车夹具，源全量范围保持，独立portable模式待实际回执。ad735282 CI 79项。",
     "原 G 课程落库前中断以实际查询区分核验证据，相同查询去重、不同查询各自存证。9项定向，上轮e0ae38ea定向CI通过。",
     "原 G 已存学习提议与核验在 D 入队前后中断均可重启接续，无重复差额。18 项相关。固定11c02dbe完整候选CI 47467401066续验。",
     "工作区复本与远端相同，保存后快进。全量CI接入含NANALINK的完整候选、独立CLI预检和包内四例，静态检查通过，远端结果待。",
     "固定8dd1a1b7保留会话历史绑定及NanaLink锁定依赖，同范围637项通过。安装候选仍固定9f90c23b，最新源码待匹配构建。",
-    "保留会话历史按绑定实体和类型筛选后限额，新增隔离和撤回用例通过。定向629通过，8项缺NanaLink依赖，修CI复跑。",
-    "固定9f90c23b全量3369通过/12跳过，默认303文件候选双构建、全新离线安装及下载摘要核验通过。含NANALINK的本地313文件包仍待全新依赖安装。"
+    "保留会话历史按绑定实体和类型筛选后限额，新增隔离和撤回用例通过。定向629通过，8项缺NanaLink依赖，修CI复跑。"
   ],
   "open_gates": [
     "原C沉默、可信群确认语零模型、同域热引用受控。L1–L4调配、授权群聊回放、实际模型/自然度、多端并发、真机、跨日和签发继续。",
@@ -33,17 +33,19 @@
     "S10 新恢复版撤回及计划护栏已安装验证。精确旧审计接续、停机回退、撤回及重启已有两份实装数据库。缺审计历史及 S8 更广迁移、真实长期资格继续。"
   ],
   "evidence_refs": [
+    "docs/nana_next_experience/evidence/qualified-note-profile-review-20261205/README.md",
     "docs/nana_next_experience/evidence/portable-ccdd822c-20261205/README.md",
     "docs/nana_next_experience/evidence/independent-install-runner-20261205/README.md",
     "docs/nana_next_experience/evidence/note-study-proof-identity-20261205/README.md",
     "docs/nana_next_experience/evidence/checkpointed-note-study-recovery-20261205/README.md",
     "docs/nana_next_experience/evidence/full-portable-nanalink-20261205/README.md",
     "docs/nana_next_experience/evidence/bound-conversation-history-20261204/README.md",
-    "docs/nana_next_experience/evidence/ci-install-9f90c23b-20261204/README.md",
-    "docs/nana_next_experience/evidence/matching-9f90c23b-20261204/README.md"
+    "docs/nana_next_experience/evidence/ci-install-9f90c23b-20261204/README.md"
   ]
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
+
+A revision471 验证证据指纹锚：`c5e84e47e535594b497597f984ee96212152051bdc588b4220fd1365d2c9207b`。
 
 A revision470 验证证据指纹锚：`e5771391033d426453a82193d9a3c4a76acf76180de6efc7f65c75a28d56b454`。
 

@@ -237,9 +237,11 @@ class NoteRetrievalEvaluator:
         }
 
 
-def qualified_method(store, authority, entity_id, scope, privacy_classes):
-    selected = next(_qualified_methods(store, authority, entity_id, scope, privacy_classes), None)
-    return selected[:2] if selected else None
+def qualified_method(store, authority, entity_id, scope, privacy_classes, *, profile=None):
+    for lesson, method, checked_profile in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
+        if profile is None or checked_profile == profile:
+            return lesson, method
+    return None
 
 
 def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
@@ -814,11 +816,9 @@ class NoteRetrievalGrowth:
             # A cut after the checkpoint may occur before D accepted the cue.
             # Keep the persisted study and checked gap together on replay.
             return self._resume_study(snapshot, key, learning_key, checkpoint[0])
-        selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)
-        if selected and qualified_note_limit(r.store, selected) < self.max_notes:
-            selected = None  # Independent scope qualification, not a counterexample to16.
-        if selected and qualified_query_profile(r.store, selected) != profile:
-            selected = None
+        # Capacity and query shape belong to the independent evaluator profile.
+        # A newer lesson for another profile does not replace this method.
+        selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes, profile=profile)
         gaps = []
         checked = []
         for mid, terms in (candidates if candidates is not None else probes(snapshot, partial=selected is not None)):
