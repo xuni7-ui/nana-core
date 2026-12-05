@@ -27,6 +27,42 @@ def test_source_supported_history_survives_restart_but_not_withdrawal(tmp_path):
             assert history(app, privacy=("PROJECT",))["items"] == []
 
 
+def test_history_window_is_taken_after_matching_bound_entity_and_exchange_kind(tmp_path):
+    from nana_core.continuity.person_self import retain_input
+    from nana_core.continuity.records import RecordService
+
+    home = tmp_path / "home"
+    initialize(home)
+    with LifeApplication(home, clock=VirtualClock()) as app:
+        app.pause()
+        kept = app.chat("先不聊这个话题", privacy="PROJECT", retain_shared_life=True)
+        runtime = app.runtime
+        records = RecordService(runtime.store)
+        scope = runtime.config.scopes[0]
+        owner = runtime.config.entity_id
+        other = records.memory.entity("synthetic.other-person", "PERSON")
+        unrelated = retain_input(runtime.store, entity_id=other, scope=scope,
+            text="SYNTHETIC unrelated statement", privacy="PROJECT", message_id="fixture.other-person")
+        exchange = records.read(kept["exchange_record_id"])["payload"]
+        with runtime.store.transaction("test.populate_history") as tx:
+            for index in range(96):
+                body = {**exchange, "entity_id": other, "user_memory_id": unrelated,
+                        "user_statement": "SYNTHETIC unrelated statement", "assistant_utterance": str(index)}
+                records.create(tx, kind="RELATIONSHIP_EVENT", scope=scope, payload=body, memories=(unrelated,))
+            for _ in range(96):
+                records.create(tx, kind="RELATIONSHIP_EVENT", scope=scope,
+                    payload={"person_kind": "OTHER_RELATIONSHIP_EVENT", "entity_id": owner},
+                    memories=(kept["message_memory_id"],))
+
+        view = history(app, privacy=("PROJECT",), scope=scope, entity_id=owner)
+        item, = view["items"]
+        assert item["exchange_record_id"] == kept["exchange_record_id"]
+        assert view["omitted_count"] == 0
+        assert history(app, privacy=("PUBLIC",), scope=scope, entity_id=owner)["items"] == []
+        app.forget(kept["message_memory_id"])
+        assert history(app, privacy=("PROJECT",), scope=scope, entity_id=owner)["items"] == []
+
+
 def test_actual_bff_history_is_role_scoped_and_receipts_never_replay(running):  # noqa:F811
     from nana_core.life.live_api.contracts import Completion, Role
     from nana_core.life.live_api.auth import Principal

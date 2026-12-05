@@ -1104,6 +1104,7 @@ export function LiveSpace() {
     try{
       const b=await fresh();
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+      if(!b.privacy_scope.includes(privacy_class))throw new V2Error("SCOPE_DENIED");
       dispatched=true;
       const response=await client.current.write("memories.note",{...writeBase(b,id),text,privacy_class,consent:true,...(target_id?{target_id}:{})});
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");

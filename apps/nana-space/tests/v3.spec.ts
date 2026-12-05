@@ -1322,6 +1322,7 @@ test("SYNTHETIC note retention: explicit consent, verified save and current-note
   await expect(page.locator(".v3-memory-card")).toContainText("你提供的备注");
   await page.locator(".v3-memory-card").click();
   await page.getByRole("button",{name:"更新这条备注",exact:true}).click();
+  await expect(page.getByLabel("备注保存范围").locator('option[value="PUBLIC"]')).toHaveCount(0);
   await page.getByLabel("记忆草稿内容").fill("SYNTHETIC 项目约定改为周五");
   await page.getByLabel("同意将这条用户备注保存到云端记忆").check();
   await page.getByRole("button",{name:"保存备注",exact:true}).click();
@@ -1329,6 +1330,35 @@ test("SYNTHETIC note retention: explicit consent, verified save and current-note
   await expect(page.locator(".v3-memory-card")).toContainText("周五");
   expect(state.requests.filter(r=>r.method==="POST")).toEqual([{method:"POST",path:"memories/notes"},{method:"POST",path:"memories/notes"}]);
   await noHorizontalOverflow(page);
+});
+
+test("SYNTHETIC note privacy change requires fresh consent and starts a clean next draft", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {memory_notes:true};
+  state.noteRows = [];
+  await open(page, "memories");
+  const newNote = page.getByRole("button", {name:"写一条备注", exact:true});
+  const scope = page.getByLabel("备注保存范围");
+  const consent = page.getByLabel("同意将这条用户备注保存到云端记忆");
+  const save = page.getByRole("button", {name:"保存备注", exact:true});
+  await newNote.click();
+  await page.getByLabel("记忆草稿内容").fill("SYNTHETIC consent tied to the selected scope");
+  await expect(scope).toHaveValue("PROJECT");
+  await consent.check();
+  await scope.selectOption("PUBLIC");
+  await expect(consent).not.toBeChecked();
+  await expect(save).toBeDisabled();
+  expect(state.requests.filter(row => row.method === "POST")).toHaveLength(0);
+  await consent.check();
+  await save.click();
+  await expect(page.locator(".v3-memory-card")).toHaveCount(1);
+  await page.locator(".v3-memory-card").click();
+  await page.getByRole("button", {name:"更新这条备注", exact:true}).click();
+  await expect(scope).toHaveValue("PUBLIC");
+  await newNote.click();
+  await expect(scope).toHaveValue("PROJECT");
+  await expect(consent).not.toBeChecked();
+  expect(state.requests.filter(row => row.method === "POST")).toHaveLength(1);
 });
 
 test("SYNTHETIC note UNKNOWN: verify the original receipt without another write",async({page})=>{
