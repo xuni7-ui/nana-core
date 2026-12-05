@@ -63,6 +63,16 @@ DOMAINS = {
     "S9": ("能力扩展", ("skills",)),
     "S10": ("版本与谱系", ()),
 }
+DISPLAY = {
+    "UNKNOWN": "待核实", "UNVERIFIED": "连接结果待核实", "REACHABLE": "网关可达",
+    "UNREACHABLE": "连接被拒绝", "RESPONDED_UNVERIFIED": "有响应，网关身份未核实",
+    "READY": "已就绪", "STOPPED_OR_CRASHED": "进程已停，原因待核实",
+    "LIVE_NOT_READY": "进程存在，服务未就绪", "PUBLIC_EVIDENCE_SEEN": "有公开观测证据",
+    "NO_PUBLIC_EVIDENCE": "有限窗口无公开证据", "RELEASE_SELECTION_SEEN": "已读到版本选择记录",
+    "NO_PROBE": "未配置探针", "NOT_CONFIGURED": "未配置", "READY_TO_LOAD": "模型已安装，可按需加载",
+    "MODEL_NOT_FOUND": "本地模型未找到", "SERVICE_UNVERIFIED": "本地模型服务不可用或待核实",
+    "MODEL_UNAVAILABLE": "这次未获得模型建议，仍可查看独立观测。",
+}
 
 
 def request(port, path, *, host="127.0.0.1", context=None, body=None, timeout=2):
@@ -201,11 +211,12 @@ def recover(args, verify=False):
         if not pending.is_file():
             return {"state": "NO_PENDING_ATTEMPT"}
         try:
-            receipt = json.loads(pending.read_text())
-            if not re.fullmatch(r"[a-f0-9]{32}", receipt["attempt_id"]):
+            attempt_id = json.loads(pending.read_text())["attempt_id"]
+            if not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
                 return {"state": "PENDING_RECEIPT_UNVERIFIED"}
         except (OSError, ValueError, KeyError, TypeError):
             return {"state": "PENDING_RECEIPT_UNVERIFIED"}
+        receipt = {"attempt_id": attempt_id}
         if state == "active" and transport == "REACHABLE":
             record(args, {"event": "GATEWAY_START_VERIFIED", **receipt, "gateway": transport})
             pending.unlink(missing_ok=True)
@@ -252,24 +263,29 @@ def record_observation(args, event):
 
 def page(facts, analysis=None):
     esc = html.escape
-    rows = "".join(f"<tr><th>{key} · {name}</th><td>{esc(facts['domains'][key])}</td></tr>"
+    def label(code):
+        return esc(DISPLAY.get(code, code))
+
+    rows = "".join(f"<tr><th>{key} · {name}</th><td>{label(facts['domains'][key])}</td></tr>"
                    for key, (name, _) in DOMAINS.items())
-    advisory = esc((analysis or {}).get("advice", (analysis or {}).get("state", "")))
+    advisory = label((analysis or {}).get("advice", (analysis or {}).get("state", "")))
+    disk = {True: "空间不足", False: "空间可用", None: "待核实"}[facts["disk_low"]]
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
 <style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}}
 th,td{{text-align:left;padding:.3rem 1rem .3rem 0}}button{{font:inherit;padding:.4rem .8rem}}
 pre{{white-space:pre-wrap;overflow-wrap:anywhere}}</style>
-<h1>Nana 独立维护</h1><p>网关 <strong>{esc(facts['gateway'])}</strong> ·
-Core <strong>{esc(facts['runtime'])}</strong></p>
-<p>本地模型 {esc(facts.get('model_runtime', 'UNKNOWN'))}</p>
+<h1>Nana 独立维护</h1><p><strong>{label(facts['gateway'])}</strong> ·
+Core <strong>{label(facts['runtime'])}</strong></p>
+<p>磁盘 {disk} · 本地模型 {label(facts.get('model_runtime', 'UNKNOWN'))}</p>
 <p>最近采样 {esc(facts.get('observed_at', '等待采样'))}</p>
 <p>{'诊断记录暂时无法写入。' if facts.get('audit_available') is False else ''}</p>
 <p>各域显示有限的公开证据。证据缺失时，运行状况仍待核实。</p>
 <table aria-label="十域观测"><tr><th>域</th><th>观测</th></tr>{rows}</table>
 <p><a href="/">查看最新观测与模型建议</a></p>
 <form method="post" action="/analyze"><button {'disabled' if not facts['model_configured'] else ''}>
-请本地维护模型分析</button></form><pre>{advisory}</pre></html>"""
+请本地维护模型分析</button></form>
+<p>模型的建议需要人工核验。</p><pre>{advisory}</pre></html>"""
 
 
 def serve(args):
