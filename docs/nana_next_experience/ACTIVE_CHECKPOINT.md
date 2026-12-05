@@ -1,3 +1,31 @@
+## 当前 固定 2210c33e 匹配独立安装 revision472
+
+定向 47470234849 的 80 项通过。新固定候选 47470498646 匹配双构建和全新离线预检、包内10项通过。先沿原 D 验证不同检索形状在正常维护中是否得到适当复验机会，再推进实际场景和原长期资格。Cloud 根盘余量不足，使用 GitHub 固定候选，保留本地源与数据库。 [证据](evidence/qualified-note-profile-review-20261205/README.md)
+
+## 当前 原 G 复验按独立资格复用检索方法 revision471
+
+新文本课不再遮挡仍合格的词形方法。同主体重启，在未见笔记以原方法得到 SUCCESS，无重复学习或 Provider 请求。4 项定向通过，保留本地组合运行内存中断。下一核对源码 CI 并推进原不同情境迁移与受控真实资格，固定安装候选仍 ccdd822c。 [证据](evidence/qualified-note-profile-review-20261205/README.md)
+
+## 当前 固定 ccdd822c 含 NanaLink 全新离线安装 revision470
+
+CI 47469427173 同源两建、独立离线安装、CLI 预检及10包内用例通过。已独立下载复算安装报告。11c02dbe 源全量3370通过、12跳过，旧安装夹具导入失败由后继处理。客户端同源文件的原CI与当前发布指针分别继承。续原持续自主行为与学习迁移，真实模型、真机及长期实际体验仍待。 [证据](evidence/portable-ccdd822c-20261205/README.md)
+
+## 当前 便携候选独立安装验证 revision469
+
+装包测试的模块来源固定为安装目录。原 QQ 丢回执与 QR 消费者用旧固定包实证；新增学习恢复及 B站包内验收待最新CI，保留本地资源中断。ad735282 源码 CI 79 项通过，固定 11c02dbe 完整 CI 继续按实际回执，下一推送后用原工作流 portable 选项验证最新提交。 [证据](evidence/independent-install-runner-20261205/README.md)
+
+## 当前 原 G 课程落库前的核验证据归属 revision468
+
+同一快照的旧原差额键在重启交换候选时碰撞。现在按实际查询和核验区分，新课只引用对应证据，重复查询继续去重。9 项定向通过，上轮远端定向通过。固定 11c02dbe 的完整 CI 仍需按实际结论接续。 [证据](evidence/note-study-proof-identity-20261205/README.md)
+
+## 当前 原 G 学习提议至 D 入队中断恢复 revision467
+
+同一快照先续原提议及核验，若已经入队则用原 ID。18 项定向通过。Cloud 重连后补 193 条历史窗口同库 SQL 旧0、新1对照。前一固定 11c02dbe 的完整候选 CI 47467401066 按实际回执接续，最新源码尚待匹配。 [证据](evidence/checkpointed-note-study-recovery-20261205/README.md)
+
+## 当前 含 NanaLink 的原发行候选与包内验收 revision466
+
+重连并比对本地副本后快进。原全量 CI 接入完整功能候选与独立安装的预检和四例消费者。静态脚本及依赖锁一致，下一按固定提交查实际 CI。 [证据](evidence/full-portable-nanalink-20261205/README.md)
+
 ## 当前 历史绑定与 NanaLink 定向复验 revision465
 
 固定业务源码 8dd1a1b7 同范围重跑 637 项通过，含历史隔离、源撤回及原 8 项 NanaLink 图片用例。当前完整离线候选仍为 9f90c23b 默认配置，最新源码待匹配构建。Cloud 离线时的本地用例复本重连后先核对，不覆盖在途工作。 [证据](evidence/bound-conversation-history-20261204/README.md)

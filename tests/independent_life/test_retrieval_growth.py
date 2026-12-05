@@ -292,6 +292,118 @@ def test_pause_and_personal_notes_do_not_create_a_study(tmp_path):
         assert not app.runtime.store.all("experiences")
 
 
+@pytest.mark.parametrize("admitted", (False, True))
+def test_restart_offers_the_checkpointed_note_study_before_reprobing(tmp_path, monkeypatch, admitted):
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        note_ids = notes(app)
+        runtime = app.runtime
+        identity = runtime.identity_id
+        growth = runtime.work.note_retrieval_growth
+
+        submit = type(runtime).submit
+
+        def interrupt(owner, event):
+            if admitted:
+                submit(owner, event)
+            raise RuntimeError("cut during D admission of the note study")
+
+        with monkeypatch.context() as fixture:
+            fixture.setattr(type(runtime), "submit", interrupt)
+            with pytest.raises(RuntimeError, match="cut during D admission"):
+                growth.slice("project-work")
+        checkpoint = runtime.store.db.execute(
+            "SELECT record_id, target_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' "
+            "AND target_id LIKE 'learn.note-retrieval.%'"
+        ).fetchone()
+        records = RecordService(runtime.store)
+        spec = records.read(checkpoint["record_id"])["payload"]["spec"]
+        support = set(records.support(checkpoint["record_id"]))
+        queued = runtime.store.db.execute(
+            "SELECT queue_id FROM runtime_queue WHERE source_key LIKE 'local.note-retrieval.%'"
+        ).fetchone()
+        assert bool(queued) == admitted
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        assert runtime.identity_id == identity
+        growth = runtime.work.note_retrieval_growth
+        snapshot = growth.evaluator.snapshot("project-work")
+        candidates = tuple(zip(reversed(note_ids), (("LYRA",), ("ATLAS",), ("ORION",))))
+        offer = growth._review(snapshot, candidates=candidates)
+        assert offer["note_retrieval"] == "OFFERED_TO_C"
+        if queued:
+            assert offer["queue_id"] == queued[0]
+        assert growth.service().specs[checkpoint["target_id"]].model_dump(mode="json") == spec
+        queue = runtime.store.one("runtime_queue", offer["queue_id"])
+        cause = json.loads(queue["cause_json"])[0]["reference_id"]
+        cue_support = runtime.store.db.execute(
+            "SELECT parent_id FROM memory_dependencies WHERE memory_id=? AND parent_kind='MEMORY'", (cause,)
+        ).fetchall()
+        assert {row[0] for row in cue_support} == support
+        assert growth._review(snapshot, candidates=candidates) is None
+        assert len(runtime.store.all("experiences")) == 1
+        advance(app)
+        assert selected(app)[1] == "UNICODE_WORDS"
+        assert len([row for row in runtime.store.all("experiences") if row["outcome"] == "FAILURE"]) == 1
+        assert not runtime.store.all("cognitive_requests")
+
+
+@pytest.mark.parametrize("reordered", (False, True))
+def test_restart_before_study_checkpoint_binds_each_lookup_to_its_own_proof(tmp_path, monkeypatch, reordered):
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        mids = notes(app)
+        runtime = app.runtime
+        identity = runtime.identity_id
+        growth = runtime.work.note_retrieval_growth
+        transaction = type(runtime.store).transaction
+        probes = tuple(zip(mids, (("ORION",), ("ATLAS",), ("LYRA",))))
+
+        def interrupt(store, kind, *args, **kwargs):
+            if kind == "living.note_retrieval_spec":
+                raise RuntimeError("cut before publishing the study checkpoint")
+            return transaction(store, kind, *args, **kwargs)
+
+        with monkeypatch.context() as fixture:
+            fixture.setattr(type(runtime.store), "transaction", interrupt)
+            with pytest.raises(RuntimeError, match="cut before publishing"):
+                growth._review(growth.evaluator.snapshot("project-work"), candidates=probes)
+        first, = runtime.store.all("experiences")
+        assert first["outcome"] == "FAILURE"
+        assert not runtime.store.db.execute(
+            "SELECT 1 FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'learn.note-retrieval.%'"
+        ).fetchone()
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        assert runtime.identity_id == identity
+        growth = runtime.work.note_retrieval_growth
+        retry = tuple(reversed(probes)) if reordered else probes
+        snapshot = growth.evaluator.snapshot("project-work")
+        result = growth._review(snapshot, candidates=retry)
+        assert result["note_retrieval"] == "OFFERED_TO_C"
+        experiences = runtime.store.all("experiences")
+        assert len(experiences) == (2 if reordered else 1)
+        assert runtime.store.one("experiences", first["experience_id"]) == first
+        proof = next(row for row in experiences if row["experience_id"] != first["experience_id"]) if reordered else first
+        checkpoint = runtime.store.db.execute(
+            "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'learn.note-retrieval.%'"
+        ).fetchone()
+        records = RecordService(runtime.store)
+        assert set(records.support(checkpoint[0])) == {
+            proof["result_memory_id"], proof["verification_memory_id"],
+        }
+        spec = records.read(checkpoint[0])["payload"]["spec"]
+        assert tuple(spec["practice"][0]["data"]["terms"]) == retry[0][1]
+        assert growth._review(snapshot, candidates=retry) is None
+        assert not runtime.store.all("cognitive_requests")
+
+
 @pytest.mark.parametrize(('later_checkpoint','selected_before_restart'),[
     (None,False),('different-entity',False),('unsupported-profile',False),('eligible',False),('eligible',True),
 ])

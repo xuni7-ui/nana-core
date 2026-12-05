@@ -36,6 +36,7 @@ class InspectorSkill(DTO):
     passed_cases: int | None = None
     test_cases: int | None = None
     verified_mismatch_action_id: str | None = None
+    verified_success_action_id: str | None = None
 
 
 class InspectorSnapshot(DTO):
@@ -125,6 +126,39 @@ class _ReadView:
         return [dict(row) for row in rows if 'record_id' not in row.keys() or self.one('continuity_records',row['record_id'])]
 
 
+def _verified_skill_uses(view, records, entity_id, skill_ids):
+    if not skill_ids:
+        return {}
+    marks = ','.join('?' for _ in view.allowed)
+    rows = view.db.execute(
+        'SELECT e.record_id, e.result_memory_id, a.action_id FROM experiences e '
+        'JOIN continuity_records r ON r.record_id=e.record_id '
+        'JOIN memories m ON m.memory_id=e.result_memory_id '
+        'JOIN continuity_evidence s ON s.evidence_id=m.source_evidence_id '
+        "JOIN actions a ON a.action_id=s.source_reference AND a.capability='world.skill' AND a.state='SUCCEEDED' "
+        "WHERE e.outcome='SUCCESS' AND r.scope=? AND r.lifecycle='ACTIVE' "
+        f'AND r.privacy_class IN ({marks}) AND m.scope=? AND m.entity_id=? '
+        f"AND m.privacy_class IN ({marks}) AND m.lifecycle='ACTIVE' "
+        f"AND s.privacy_class IN ({marks}) AND s.state='AVAILABLE' "
+        "AND s.source_namespace='recorded.project.local-action' AND s.source_kind='SYSTEM_VERIFICATION' "
+        'ORDER BY e.created_at_us DESC, e.rowid DESC LIMIT 32',
+        (view.scope, *view.allowed, view.scope, entity_id, *view.allowed, *view.allowed),
+    )
+    proofs = {}
+    for row in rows:
+        try:
+            if not records.current_support(row['record_id'], read_payload=False):
+                continue
+            source = records.memory.read(row['result_memory_id'])
+            result = json.loads(source['text']) if source['authority'] == 'DIRECT' else None
+        except (CoreError, ValueError):
+            continue
+        skill_id = result.get('skill_record_id') if isinstance(result, dict) else None
+        if isinstance(skill_id, str) and skill_id in skill_ids:
+            proofs.setdefault(skill_id, row['action_id'])
+    return proofs
+
+
 def inspect(home,*,scope,entity_id,privacy=('PUBLIC','PROJECT'),limit=16):
     if type(limit) is not int or not 1<=limit<=32 or not privacy or set(privacy)-{'PUBLIC','PROJECT','PERSONAL'}:raise CoreError('INSPECTOR_POLICY_DENIED')
     home=Path(home).absolute()
@@ -204,6 +238,10 @@ def inspect(home,*,scope,entity_id,privacy=('PUBLIC','PROJECT'),limit=16):
                         state=_token(state), passed_cases=sum(case['passed'] for case in cases) if counted else None,
                         test_cases=len(cases) if counted else None,
                         verified_mismatch_action_id=action_id if verified_mismatch else None))
+        proofs = _verified_skill_uses(view, records, entity_id,
+            {skill.record_id for skill in skill_versions if skill.state == 'ACTIVE'})
+        skill_versions = [skill.model_copy(update={'verified_success_action_id': proofs[skill.record_id]})
+            if skill.record_id in proofs else skill for skill in skill_versions]
         for row in db.execute('SELECT c.* FROM subject_cycles c JOIN continuity_records r ON c.record_id=r.record_id WHERE r.scope=? AND r.privacy_class IN ('+marks+') ORDER BY c.revision DESC LIMIT ?',(scope,*privacy,limit)):
             if visible(row['record_id']):
                 rid=row['record_id'];refs=records.support(rid)
