@@ -28,6 +28,27 @@ def test_unreachable_core_does_not_report_all_domains_down(maintenance, monkeypa
     assert value["domains"]["S10"] == "NO_PROBE"
 
 
+def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maintenance):
+    from nana_core.life.inspector import InspectorItem
+
+    placeholder = InspectorItem(category="COVERAGE", reference="none", state="UNKNOWN")
+    public_attempt = InspectorItem(category="COGNITION_ATTEMPT", reference="private-marker-attempt-id",
+                                   state="FAILED", record_id="private-marker-record-id")
+    public_lesson = InspectorItem(category="METHOD_LESSON", reference="private-marker-lesson-id",
+                                  state="ACTIVE", record_id="private-marker-lesson-record")
+    action = InspectorItem(category="ACTION", reference="private-marker-action-id", state="UNKNOWN")
+    count = InspectorItem(category="ACTION_COUNT", reference="2", state="UNKNOWN")
+    view = SimpleNamespace(sections={"world": (placeholder,), "skills": (placeholder,),
+                                     "learning": (placeholder,), "unknown": (placeholder,)})
+    assert maintenance.project_inspector(view) == {"sections": [], "domain_signals": {
+        "last_public_cognition": None, "local_unknown_actions": 0, "active_public_lessons_observed": 0}}
+    view.sections.update(provider=(public_attempt,), learning=(public_lesson,), authority=(action,), unknown=(count,))
+    projected = maintenance.project_inspector(view)
+    assert projected == {"sections": ["learning"], "domain_signals": {
+        "last_public_cognition": "FAILED", "local_unknown_actions": 2, "active_public_lessons_observed": 1}}
+    assert "private-marker" not in str(projected)
+
+
 def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance, monkeypatch):
     args = SimpleNamespace(model="local-maintenance:latest", model_port=11435, gateway_state=None)
     monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")

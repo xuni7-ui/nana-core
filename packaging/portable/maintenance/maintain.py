@@ -21,10 +21,11 @@ GATEWAY_PATH = "/api/nana-space/v2/bootstrap"
 BODY_LIMIT = 64 * 1024
 PROBE = """
 import json
+import runpy
 import sys
 from pathlib import Path
 
-root, home, scope, entity = sys.argv[1:]
+root, home, scope, entity, maintenance = sys.argv[1:]
 sys.path.insert(0, str(Path(root) / 'src'))
 from nana_core.life.cloud import health
 from nana_core.contracts import CoreError
@@ -51,7 +52,7 @@ if scope:
     try:
         from nana_core.life.inspector import inspect
         view = inspect(home, scope=scope, entity_id=entity, privacy=('PUBLIC',), limit=4)
-        out['sections'] = [k for k, v in view.sections.items() if v]
+        out.update(runpy.run_path(maintenance)['project_inspector'](view))
     except (OSError, ValueError, CoreError):
         pass
 print(json.dumps(out))
@@ -75,11 +76,42 @@ DISPLAY = {
     "READY": "已就绪", "STOPPED_OR_CRASHED": "进程已停，原因待核实",
     "LIVE_NOT_READY": "进程存在，服务未就绪", "PUBLIC_EVIDENCE_SEEN": "有公开观测证据",
     "LIVE_CONTROL_UNVERIFIED": "进程存在，控制请求未得到有效响应",
+    "IDENTITY_READABLE": "已读取原主体身份记录",
     "NO_PUBLIC_EVIDENCE": "有限窗口无公开证据", "RELEASE_SELECTION_SEEN": "已读到版本选择记录",
     "NO_PROBE": "未配置探针", "NOT_CONFIGURED": "未配置", "READY_TO_LOAD": "模型已安装，可按需加载",
     "MODEL_NOT_FOUND": "本地模型未找到", "SERVICE_UNVERIFIED": "本地模型服务不可用或待核实",
     "MODEL_UNAVAILABLE": "这次未获得模型建议，仍可查看独立观测。",
 }
+
+COGNITION_STATES = {
+    "PREPARED": "已准备", "CALLING": "调用中", "PROPOSED": "已有提议",
+    "FAILED": "已失败", "UNKNOWN": "结果待核验", "STALE": "已过期", "REJECTED": "已拒绝",
+}
+
+
+def project_inspector(view):
+    """Emit only evidence categories and bounded operational signals."""
+    source_sections = {section for _, related in DOMAINS.values() for section in related}
+    sections = []
+    for section in sorted(source_sections):
+        rows = view.sections.get(section, ())
+        if any(row.category != "COVERAGE" and (row.record_id or row.source_memory_ids
+                                               or (section == "source_lifecycle" and row.category == "MEMORY"))
+               for row in rows):
+            sections.append(section)
+    attempt = next((row.state for row in view.sections.get("provider", ())
+                    if row.category == "COGNITION_ATTEMPT" and row.record_id), None)
+    unknown = view.sections.get("unknown", ())
+    count = next((int(row.reference) for row in unknown if row.category == "ACTION_COUNT"
+                  and row.state == "UNKNOWN" and re.fullmatch(r"[0-9]{1,16}", row.reference)), None)
+    if count is None and any(row.category == "COVERAGE" for row in unknown):
+        count = 0
+    return {"sections": sections, "domain_signals": {
+        "last_public_cognition": attempt if attempt in COGNITION_STATES else None,
+        "local_unknown_actions": count,
+        "active_public_lessons_observed": sum(row.category == "METHOD_LESSON"
+            and row.state == "ACTIVE" and bool(row.record_id) for row in view.sections.get("learning", ())),
+    }}
 
 
 def request(port, path, *, host="127.0.0.1", context=None, body=None, timeout=2):
@@ -117,7 +149,7 @@ def core(args):
     try:
         result = subprocess.run(
             [args.bundle / ".venv/bin/python", "-B", "-I", "-c", PROBE, args.bundle,
-             args.home, args.scope or "", args.entity or ""],
+             args.home, args.scope or "", args.entity or "", Path(__file__).resolve()],
             check=True, capture_output=True, timeout=5,
         )
         data = json.loads(result.stdout)
@@ -170,13 +202,16 @@ def snapshot(args):
             state = release_selection(args)
         elif sections is None:
             state = "UNKNOWN"
-        elif key == "S1" or any(section in sections for section in related):
+        elif key == "S1":
+            state = "IDENTITY_READABLE"
+        elif any(section in sections for section in related):
             state = "PUBLIC_EVIDENCE_SEEN"
         else:
             state = "NO_PUBLIC_EVIDENCE"
         domains[key] = state
     return {"gateway": transport, "runtime": runtime, "disk_low": observed.get("disk_low"),
-            "domains": domains, "model_configured": bool(args.model), "model_runtime": model_runtime(args)}
+            "domains": domains, "domain_signals": observed.get("domain_signals", {}),
+            "model_configured": bool(args.model), "model_runtime": model_runtime(args)}
 
 
 def analyze(args, facts):
@@ -277,6 +312,10 @@ def page(facts, analysis=None):
                    for key, (name, _) in DOMAINS.items())
     advisory = label((analysis or {}).get("advice", (analysis or {}).get("state", "")))
     disk = {True: "空间不足", False: "空间可用", None: "待核实"}[facts["disk_low"]]
+    signals = facts.get("domain_signals", {})
+    cognition = COGNITION_STATES.get(signals.get("last_public_cognition"), "当前范围未观测到")
+    actions = signals.get("local_unknown_actions")
+    lessons = signals.get("active_public_lessons_observed")
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
 <style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}}
@@ -289,6 +328,9 @@ Core <strong>{label(facts['runtime'])}</strong></p>
 <p>{'诊断记录暂时无法写入。' if facts.get('audit_available') is False else ''}</p>
 <p>各域显示有限的公开证据。证据缺失时，运行状况仍待核实。</p>
 <table aria-label="十域观测"><tr><th>域</th><th>观测</th></tr>{rows}</table>
+<dl><dt>S5 最近公开认知请求</dt><dd>{cognition}</dd>
+<dt>S7 本机行动待核验数</dt><dd>{esc(str(actions)) if actions is not None else '待核实'}</dd>
+<dt>S8 本次读到的有效公开学习记录数（窗口上限 4）</dt><dd>{esc(str(lessons)) if lessons is not None else '待核实'}</dd></dl>
 <p><a href="/">查看最新观测与模型建议</a></p>
 <form method="post" action="/analyze"><button {'disabled' if not facts['model_configured'] else ''}>
 请本地维护模型分析</button></form>
