@@ -80,6 +80,57 @@ def test_real_failure_does_not_force_learning_under_high_load(tmp_path):
             assert r.work.open_learning.after_cycle(r,c,inp) is None
 
 
+def test_owned_failure_review_can_end_in_rest_without_stranding_new_work(tmp_path, monkeypatch):
+    from nana_core.continuity.cognition import AnalyticalFixturePort
+
+    class ChooseRest(AnalyticalFixturePort):
+        def propose(self, request):
+            proposal = json.loads(super().propose(request))
+            proposal.update(preferred_behavior='REST', proposed_operations=['WAIT'])
+            return json.dumps(proposal)
+
+    tasks = (
+        ApplicationTask(task_id='first-form', kind='FORM', fields=('other', 'label'), wanted={'label': 'green'}),
+        ApplicationTask(task_id='later-document', kind='DOCUMENT', wanted='Independent work'),
+    )
+    with OwnedApplication(tmp_path / 'target', tasks=tasks) as host:
+        home = tmp_path / 'life'
+        initialize(home, host.profile, skills=False)
+        with LifeApplication(home, bootstrap_grant=True) as app:
+            r = app.runtime
+            identity = r.identity_id
+            original_run = r.subject.run
+
+            def consider(event, **kwargs):
+                if event.reflection_experience_id and not kwargs:
+                    failure = r.store.one('experiences', event.reflection_experience_id)
+                    if failure['outcome'] == 'FAILURE' and failure['task_class'] == 'owned-form':
+                        try:
+                            return r.subject.cognize(event, model=ChooseRest(), authority=r.authority, policy=app.policy)
+                        except CoreError as exc:
+                            pytest.fail(f'owned failure deliberation did not reach C: {exc}')
+                return original_run(event, **kwargs)
+
+            monkeypatch.setattr(r.subject, 'run', consider)
+            until(app, lambda: bool(r.store.db.execute(
+                "SELECT 1 FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
+            ).fetchone()))
+            review, = r.store.db.execute(
+                "SELECT cycle_id FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
+            ).fetchone()
+            assert r.subject.result(r.store.one('subject_cycles', review)).intention.behavior == 'REST'
+            assert app.work.goal_for('first-form')['state'] == 'FAILED'
+            assert app.work.goal_for('later-document') is None
+            assert not r.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
+
+        with LifeApplication(home) as app:
+            assert app.runtime.identity_id == identity
+            until(app, lambda: (app.work.goal_for('later-document') or {}).get('state') == 'COMPLETED', seconds=5)
+            assert (Path(host.target.workspace) / 'later-document.txt').read_text() == 'Independent work'
+            assert app.work.goal_for('first-form')['state'] == 'FAILED'
+            assert not app.runtime.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
+
+
 def test_owned_target_scope_stale_revision_and_operation_are_denied_before_effect(tmp_path):
     task=ApplicationTask(task_id='doc',kind='DOCUMENT',wanted='approved')
     with OwnedApplication(tmp_path/'target',tasks=(task,)) as host:

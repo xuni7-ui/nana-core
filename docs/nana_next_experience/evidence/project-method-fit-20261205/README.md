@@ -58,3 +58,7 @@
 B 的 PR #42 已交接联合候选 `474990d2`，其 A 基线固定 `7e22bcd8`，B 源 `7fff9780`，统一归档 SHA-256 `c7f1504655afa3dc35c0491c9beee6a975cb825d90ef9038b3a3992db2a581fa`。沿用 B 所报实际双槽、断线原回执和浏览器证据。后继 A 源码未改 Web 和 Live API 契约，候选配对仍以固定制品记录为准。真实模型、账号、手机、长期体验及签发均待。 [B 固定联合交接](https://github.com/xuni7-ui/nana-core/pull/42)
 
 固定后继 `6221452c` 源码 165 项通过，1 个警告。GitHub 实际固定两建、全新依赖离线安装、预检及 11 项包内通过，核对 175 个已安装 Core 模块。候选 ZIP SHA-256 由远端报告为 `a8312f44b1f7b1258a585472ee05df954fe7f731c62a9b2d8a064779febf770c`。独立 Cloud 下载差额仍保留。 [源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47525654153/job/145691744893) [安装 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47525653963/job/145691653637) [固定候选](https://github.com/xuni7-ui/nana-core/actions/runs/47525653963/artifacts/15935127098)
+
+## 原 C 的休息选择和实际后续机会
+
+受控应用进程的表单真实产生独立质量失败，有效课程仍在。原版随失败回放的项目线索使本地结构化模型夹具的 `REST` 选项被原 C 拒绝（`UNSUPPORTED_COGNITIVE_BEHAVIOR`）。只恢复复盘的可选行为后，原运行循环保存 `DONE` 的 `REST` 决策，没有学习任务。同主体重新打开后旧调度仍卡住，5 秒内无文档目标。新调度用原失败结果关联的持久化复盘回执来结束等待，仍保留在途复盘及已采纳学习的排序。Cloud 组合测试和随后尝试被内存上限终止，待独立 CI。［受控对照］

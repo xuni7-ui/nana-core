@@ -60,7 +60,9 @@ def offered_directions(situation):
     if situation.memory_review_id:return ('MAINTAIN','REST')
     if situation.goal_review_purpose=='REPLAN':
         return tuple(dict.fromkeys((*(directions(situation.cue) if situation.cue else ()), 'LEARN','REST')))
-    return directions(situation.cue) if situation.cue else ('REFLECT','REST') if situation.reflection_experience_id else ()
+    if situation.reflection_experience_id:
+        return tuple(dict.fromkeys((*(directions(situation.cue) if situation.cue else ()), 'REFLECT','REST')))
+    return directions(situation.cue) if situation.cue else ()
 
 
 def deliberation_frame(subject_event_id,situation,appraisal,motives,attention):

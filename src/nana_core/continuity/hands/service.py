@@ -173,6 +173,33 @@ class HandsWork:
             aid = review.assess(lesson['lesson_id'], observed, authority=r.authority)
             return {'strategy_assessment_id':aid,'actual_external_task':task.task_id}
         return None
+
+    def _failure_review_pending(self, domain):
+        r = self.runtime
+        agency = r.work.agency
+        for goal in r.store.db.execute("SELECT body_json FROM goals WHERE state='FAILED' AND template=?", (domain,)):
+            work = r.store.one('jobs', json.loads(goal['body_json'])['work_id'])
+            if not work or not agency.records.current_support(work['record_id']):
+                continue
+            for output in reversed(agency._current_outputs(work)):
+                if output['quality'] or not output['experience_id']:
+                    continue
+                experience = r.store.one('experiences', output['experience_id'])
+                if not experience or not r.subject.visible(experience['record_id'], 'project-work'):
+                    break
+                # The existing scheduled review may settle without adopting a
+                # lesson. A finished REST decision must survive host restart.
+                settled = r.store.db.execute(
+                    "SELECT 1 FROM runtime_schedules s LEFT JOIN runtime_queue q ON q.queue_id=s.last_queue_id "
+                    "WHERE s.dedupe_key=? AND (s.state='CANCELLED' OR q.state IN ('DONE','IGNORED','EXPIRED')) "
+                    "UNION ALL SELECT 1 FROM subject_reflections WHERE experience_id=? LIMIT 1",
+                    ('reflection-' + experience['experience_id'], experience['experience_id']),
+                ).fetchone()
+                if not settled:
+                    return True
+                break
+        return False
+
     def opportunity(self):
         r=self.runtime;now=r.clock.utc_now_us()
         if now<self.next_at:return None
@@ -192,7 +219,7 @@ class HandsWork:
                 if course.learning_key in failed_courses and not r.store.db.execute(
                     "SELECT 1 FROM jobs j JOIN continuity_records c ON c.record_id=j.record_id "
                     "WHERE j.work_kind='LEARNING' AND c.target_id=? LIMIT 1", (course.learning_key,)
-                ).fetchone():
+                ).fetchone() and self._failure_review_pending(course.domain):
                     return None
         if r.store.db.execute("SELECT 1 FROM jobs WHERE work_kind IN ('LEARNING','CODE_DEVELOPMENT') AND state IN ('WAITING','RUNNING') LIMIT 1").fetchone():return None
         for t in self.port.tasks.values():
