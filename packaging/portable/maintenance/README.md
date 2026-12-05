@@ -11,12 +11,12 @@ python3 -I /opt/nana-maintenance/maintain.py serve \
   --bundle /opt/nana-core/current --home /private/nana-subject \
   --gateway-state /private/nana-gateway \
   --scope project-work --entity project-user \
-  --model your-local-model --model-port 11434
+  --model your-local-model --model-port 11435
 ```
 
 参数换成目标机器的已登记路径和原有会话范围。维护页地址为 `http://127.0.0.1:18767/`，机器可达时也可以通过既有 SSH 本地转发访问。服务仅监听 IPv4 回环，校验 Host 及模型调用的 Origin。按本机操作员入口部署，公开暴露需另接认证通道。HTTPS 测试网关可显式传入可信 `--gateway-ca`，本地代理后的 HTTP 网关不需要该参数。
 
-同机 Ollama 服务应单独启动，独立于 Nana 的网关、Core 和 Provider。维护程序只连接回环端口，同意分析后才在本机推理。首次请求按 Ollama 配置加载权重，输出完成后卸载权重，Ollama 服务继续在线。模型建议留在当前维护进程内，事故日志仅记录脱敏观测和模型结果状态。即使模型在加载、故障或返回超时，状态页继续可读。
+同机 Ollama 服务应单独启动，独立于 Nana 的网关、Core 和 Provider。下面的模型单元模板监听 11435，与常见的 Nana 本地模型端口 11434 分开。维护程序只连接回环端口，同意分析后才在本机推理。首次请求按 Ollama 配置加载权重，输出完成后卸载权重，Ollama 服务继续在线。模型建议留在当前维护进程内，事故日志仅记录脱敏观测和模型结果状态。即使模型在加载、故障或返回超时，状态页继续可读。
 
 ## 观测与恢复
 
