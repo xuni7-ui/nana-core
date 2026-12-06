@@ -81,6 +81,7 @@ import "./next/experience.css";
 import { ModelCenter } from "./v3/ModelCenter";
 import { MemoryCenter } from "./v3/MemoryCenter";
 import { BilibiliView } from "./v3/BilibiliView";
+import { NotificationInbox } from "./v3/NotificationInbox";
 import { PlatformPanel } from "./v3/PlatformPanel";
 import { mergeRetainedTurns, retainedTurns, pendingReceiptTurns, sharedCandidates, vaultMetadata, hasCurrentProviderCredential, sequenceTextWireBytes, sequenceReceiptTurns, messageReceiptTurns } from "../data/living";
 import { languageFeedbackSample, languageFeedbackResponseBinding, reviewableResponse, type FeedbackChoice } from "../data/feedback";
@@ -171,6 +172,8 @@ const v3Descriptions: Partial<Record<Destination, string>> = {
   devices: "很多扇窗，通向同一个持续的主体。",
   backup: "可靠的备份，保护同一个主体的连续性。",
 };
+const maintenanceEntryUnavailable =
+  "此 Space 未配置独立维护入口。请用管理员提供且已授权的入口做独立诊断。恢复须另行确认。";
 const reasons: Record<string, string> = {
   INVALID_IDENTITY: "主体或谱系不匹配，已清除当前视图。",
   SESSION_REQUIRED: "请先登录。",
@@ -312,6 +315,7 @@ export function LiveSpace() {
     unknown
   > | null>(null);
   const [biliSnapshot, setBiliSnapshot] = useState<unknown>(null);
+  const [notificationInbox, setNotificationInbox] = useState<Record<string, unknown> | null>(null);
   const [sharedSnapshot, setSharedSnapshot] = useState<unknown>(null);
   const [credentialStatus, setCredentialStatus] = useState<unknown>(null);
   const [providerRuntime, setProviderRuntime] = useState<unknown>(null);
@@ -461,6 +465,7 @@ export function LiveSpace() {
     setReceipt(null);
     setBackupStatus(null);
     setBiliSnapshot(null);
+    setNotificationInbox(null);
     setSharedSnapshot(null);
     setCredentialStatus(null);
     setProviderRuntime(null);
@@ -472,6 +477,8 @@ export function LiveSpace() {
     }
   }, [clearQueuedInputs,clearModelSetup,clearHostAttempts]);
   const accept = useCallback((b: Envelope) => {
+    if (current.current?.session_generation !== b.session_generation || current.current?.owner_epoch !== b.owner_epoch)
+      setNotificationInbox(null);
     const roles = object(b.data).roles;
     if (Array.isArray(roles)) {
       if (roles.includes("HOST_ADMIN")) {
@@ -494,6 +501,7 @@ export function LiveSpace() {
       setReceipt(null);
       setBackupStatus(null);
       setBiliSnapshot(null);
+      setNotificationInbox(null);
       setSharedSnapshot(null);
       setCredentialStatus(null);
       setProviderRuntime(null);
@@ -520,6 +528,7 @@ export function LiveSpace() {
       setRememberConnection(false);
       setReceipt(null);
       setBiliSnapshot(null);
+      setNotificationInbox(null);
       setSharedSnapshot(null);
       clearModelSetup();
       bodyGeneration.current++;
@@ -581,6 +590,16 @@ export function LiveSpace() {
         if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
         setBiliSnapshot(readings.data);
       } else setBiliSnapshot(null);
+      if (requestedPage === "notifications" && !isNative() && canConverse && b.capabilities.notification_inbox === true) {
+        const inbox = await client.current.notificationInbox().catch(() => null);
+        if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
+        if (inbox && inbox.owner_epoch === b.owner_epoch && inbox.run_generation === b.run_generation &&
+          inbox.session_generation === b.session_generation && inbox.privacy_scope.join(",") === b.privacy_scope.join(",") &&
+          typeof inbox.data.privacy_watermark === "string") {
+          acceptPrivacy(inbox.data);
+          setNotificationInbox(inbox.data);
+        } else setNotificationInbox(null);
+      } else setNotificationInbox(null);
       if (requestedPage === "models" && b.capabilities.durable_provider_binding === true
         && Array.isArray(object(b.data).roles) && (object(b.data).roles as unknown[]).includes("HOST_ADMIN")) {
         const credentials = await client.current.providerCredentials();
@@ -635,6 +654,7 @@ export function LiveSpace() {
         setSnapshot(null);
         setBackupStatus(null);
         setBiliSnapshot(null);
+        setNotificationInbox(null);
         setSharedSnapshot(null);
         setCredentialStatus(null);
         setProviderRuntime(null);
@@ -1719,6 +1739,7 @@ export function LiveSpace() {
     runtimeBudgetAttempt.current=undefined;
     setBackupStatus(null);
     setBiliSnapshot(null);
+    setNotificationInbox(null);
     setSharedSnapshot(null);
     setCredentialStatus(null);
     setProviderRuntime(null);
@@ -1843,6 +1864,7 @@ export function LiveSpace() {
     setSnapshot(null);
     setBackupStatus(null);
     setBiliSnapshot(null);
+    setNotificationInbox(null);
     setSharedSnapshot(null);
     setCredentialStatus(null);
     setProviderRuntime(null);
@@ -2177,6 +2199,7 @@ export function LiveSpace() {
                   不要输入 Provider API Key。
                 </span>
               </div>
+              <p className="v3-muted">{maintenanceEntryUnavailable}</p>
               <button
                 className="v3-button ghost v3-full"
                 onClick={() => setBrowsing(true)}
@@ -2399,15 +2422,18 @@ export function LiveSpace() {
                 backup={() => void host("BACKUP")}
               />
             )}
-            {["journal", "goals", "world", "growth", "notifications"].includes(
+            {page === "notifications" && (
+              <NotificationInbox data={healthy ? notificationInbox : null}
+                supported={!isNative() && bootstrap?.capabilities.notification_inbox === true && roles.includes("CONVERSATION")}
+                openHome={() => go("home")} />
+            )}
+            {["journal", "goals", "world", "growth"].includes(
               page,
             ) && (
               <div className="v3-stack">
                 <V3Card
                   title={
-                    page === "notifications"
-                      ? "值得被看见的消息"
-                      : page === "growth"
+                    page === "growth"
                         ? "一步一步，真正学会"
                         : page === "world"
                           ? "正在留意的世界"
@@ -2433,19 +2459,10 @@ export function LiveSpace() {
                     </span>
                   </div>
                 )}
-                {page === "notifications" && (
-                  <p className="v3-muted">
-                    当前 API
-                    未提供独立通知信箱，仅展示同源生活记录。后台推送尚未接入，不声称
-                    App 退出后仍会收到消息。
-                  </p>
-                )}
-                {page !== "notifications" && (
-                  <button className="v3-button soft" onClick={() => go("chat")}>
-                    <MessageCircle size={17} />
-                    聊聊这个方向
-                  </button>
-                )}
+                <button className="v3-button soft" onClick={() => go("chat")}>
+                  <MessageCircle size={17} />
+                  聊聊这个方向
+                </button>
               </div>
             )}
             {page === "devices" && (
@@ -2621,6 +2638,7 @@ export function LiveSpace() {
                     roles={roles}
                     showNext
                   />
+                  <p className="v3-muted">{maintenanceEntryUnavailable}</p>
                   <details className="v3-technical">
                     <summary>运行元数据与诊断</summary>
                     {observedHost && Object.keys(observedHost).length > 0 ? <dl className="v3-facts">

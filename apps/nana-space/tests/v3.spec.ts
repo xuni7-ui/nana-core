@@ -889,6 +889,50 @@ test("SYNTHETIC inner state: sourced concerns use plain Chinese, withdrawal remo
   expect(state.requests.filter(x=>x.method!=="GET")).toEqual([]);
 });
 
+test("Sharing notification inbox opens the authorized life view and withholds changed sources", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {notification_inbox: true};
+  let inboxReads = 0;
+  let sourcesChanged = false;
+  await page.route(`**${API}notifications/inbox`, route => {
+    inboxReads++;
+    expect(route.request().method()).toBe("GET");
+    const item = {event_id:"share.fixture", page:"home", kind:"SHARED_CANDIDATE_AVAILABLE"};
+    return route.fulfill({status:200, json:envelope(state, {
+      privacy_watermark:state.watermark,
+      state:sourcesChanged ? "SOURCE_CHANGED_REFRESH_REQUIRED" : "SUBSCRIPTION_HINTS_NOT_SOCIAL_DELIVERY",
+      ...(sourcesChanged ? {} : {private_body_in_notification:false}),
+      items:sourcesChanged ? [] : [item],
+    })});
+  });
+  await open(page, "home");
+  const bell = page.getByRole("button", {name:"打开通知信箱", exact:true});
+  await bell.click();
+  await expect(page.getByRole("status").filter({hasText:"有 1 条分享提示"})).toBeVisible();
+  await expect(page.getByText("原始分类：journal", {exact:false})).toHaveCount(0);
+  expect(inboxReads).toBe(1);
+  const openLife = page.getByRole("button", {name:"查看生活空间", exact:true});
+  await openLife.click();
+  await expect(page).toHaveURL(/#home$/);
+
+  sourcesChanged = true;
+  await bell.click();
+  await expect(page.getByRole("status").filter({hasText:"通知来源已变化"})).toBeVisible();
+  await expect(openLife).toHaveCount(0);
+  expect(inboxReads).toBe(2);
+
+  state.roles = ["READER"];
+  await page.getByRole("button", {name:"刷新真实状态", exact:true}).click();
+  await expect(page.getByRole("status").filter({hasText:"当前会话无法读取通知信箱"})).toBeVisible();
+  expect(inboxReads).toBe(2);
+  await go(page, "runtime");
+  const maintenance = page.getByText("此 Space 未配置独立维护入口。", {exact:false});
+  await expect(maintenance).toBeVisible();
+  await expect(maintenance.getByRole("link")).toHaveCount(0);
+  expect(state.requests.filter(r => r.method !== "GET")).toEqual([]);
+  await noHorizontalOverflow(page);
+});
+
 test("Next Experience: authorized console reads and filters original projections", async ({ page }) => {
   const state = await installMock(page);
   await open(page);
