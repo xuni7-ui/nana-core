@@ -527,3 +527,138 @@ def test_coexisting_private_interests_choose_separate_original_courses_after_res
         assert calls == [('source-curiosity', 'learn.python-api'),
                          ('reading-curiosity', 'learn.markdown-outline')]
         assert not store.all('cognitive_requests') and not store.all('actions') and not store.all('grants')
+
+
+
+def test_hourly_budget_recovery_only_enrolls_current_private_learning_choice(tmp_path):
+    from nana_core.continuity.project_work.service import material_for
+    from nana_core.life.readiness import budget_report
+    from nana_core.presence.contracts import HOUR
+    from tests.lived_growth.test_work import DOCS
+
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    initialize(home)
+    config = load_config(home)
+    update_config(home, config.model_copy(update={
+        'revision': config.revision + 1,
+        'provider_background_cognition': True,
+        'provider_calls_per_hour': 1,
+        'provider_context_tokens': 32768,
+        'document_learning': tuple(material_for(config.project_root, name) for name in DOCS),
+    }), expected_revision=config.revision)
+
+    subjects = {
+        'python-study': ('How can I recognize a Python public API in source?', 'learn.python-api'),
+        'reading-study': ('How can I outline the headings in long Markdown guides?', 'learn.markdown-outline'),
+        'python-later': ('Which typing patterns might help a future personal project?', 'learn.python-api'),
+    }
+    choices = []
+
+    def choose(request):
+        context = json.loads(request['context_json'])
+        blocks = context['blocks']
+        private = [json.loads(block['data_json']) for block in blocks if block['kind'] == 'PRIVATE_INTERNAL_STATE']
+        topic, = (item['topic'] for item in private if item['topic'] in subjects)
+        appraisal = next(json.loads(block['data_json']) for block in blocks
+                         if block['kind'] == 'SUBJECT_APPRAISAL')
+        key = subjects[topic][1]
+        course = next(option for option in appraisal['learning_programs'] if option['learning_key'] == key)
+        choices.append(topic)
+        manifest = context['manifest']
+        return {'interpretation': 'SYNTHETIC choose from the currently sourced question',
+                'subject_cognition': {
+                    'identity_id': manifest['identity_id'], 'identity_revision': manifest['identity_revision'],
+                    'interpretation': 'SYNTHETIC choose the course for this current question',
+                    'preferred_behavior': 'LEARN', 'proposed_operations': ['DRAFT'],
+                    'learning_program_ref': {k: course[k] for k in ('learning_key', 'spec_digest')},
+                }}
+
+    def queue_rows(runtime, refs):
+        return {
+            topic: runtime.store.one('runtime_queue', runtime.store.db.execute(
+                'SELECT last_queue_id FROM runtime_schedules WHERE dedupe_key=?', ('private-thought.' + rid,),
+            ).fetchone()[0])
+            for topic, rid in refs.items()
+        }
+
+    def learning_jobs(app):
+        return {job['job_id']: job for job in app.runtime.store.all('jobs') if job['work_kind'] == 'LEARNING'}
+
+    def complete_current_job(app, topic, *, advance_quiet_window=False):
+        for _ in range(24):
+            app.tick()
+            if advance_quiet_window:
+                clock.advance(SECOND)
+            for job in learning_jobs(app).values():
+                if job['state'] != 'DONE':
+                    continue
+                body = app.runtime.work.open_learning.records.read(job['record_id'])['payload']
+                if body['context_binding']['topic'] == topic:
+                    assert body['results']['EVALUATE']['all_passed']
+                    assert body['results']['TRANSFER']['all_passed']
+                    return job, body
+        pytest.fail(f'Original G did not finish the selected course for {topic}')
+
+    with relay(home, subject_builder=choose, context_limit=65536) as (router, requests):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            runtime = app.runtime
+            identity = runtime.identity_id
+            for topic, (question, _) in subjects.items():
+                form(app, key=topic, topic=topic, text=question, kind='private_question')
+                # Give the real D schedule distinct due times before the
+                # first claim. Equal due times are ordered by schedule ID.
+                clock.advance(3 * SECOND)
+                runtime.refresh_attention()
+                runtime._watch_sources()
+            refs = {value.topic: rid for rid, value in candidates(runtime.store, 'project-work', ('PROJECT',))}
+            assert not requests
+            app.pause(False)
+            first, first_body = complete_current_job(app, 'python-study')
+            proof = dict(runtime.store.one('lessons', first_body['lesson_id']))
+            assert choices == ['python-study'] and proof['state'] == 'ACTIVE'
+            pending = queue_rows(runtime, {topic: refs[topic] for topic in ('reading-study', 'python-later')})
+            assert all(row['state'] == 'READY' and row['attempts'] == 0 for row in pending.values())
+            request, = runtime.store.all('cognitive_requests')
+            route = app.session.route_snapshot
+            assert budget_report(app, route)['block_reason'] == 'PROVIDER_HOURLY_BUDGET'
+            for _ in range(4):
+                runtime.refresh_attention()
+                app.tick()
+            assert len(requests) == 1 and learning_jobs(app) == {first['job_id']: first}
+            assert all(runtime.store.one('runtime_queue', row['queue_id']) == row for row in pending.values())
+
+        clock.advance(request['created_at_us'] + HOUR - clock.utc_now_us())
+        with LifeApplication(home, clock=clock, router=router) as app:
+            runtime = app.runtime
+            assert runtime.identity_id == identity
+            app.tick()  # The rolling window still includes its lower endpoint.
+            assert budget_report(app, route)['block_reason'] == 'PROVIDER_HOURLY_BUDGET'
+            assert len(requests) == 1 and learning_jobs(app) == {first['job_id']: first}
+            assert all(runtime.store.one('runtime_queue', row['queue_id']) == row for row in pending.values())
+
+            clock.advance(SECOND)
+            assert budget_report(app, route)['block_reason'] is None
+            second, second_body = complete_current_job(app, 'reading-study', advance_quiet_window=True)
+            for _ in range(4):
+                runtime.refresh_attention()
+                app.tick()
+            assert choices == ['python-study', 'reading-study']
+            assert second_body['origin_private_thought_ref']['record_id'] == refs['reading-study']
+            assert set(learning_jobs(app)) == {first['job_id'], second['job_id']}
+            assert learning_jobs(app)[first['job_id']] == first
+            assert runtime.store.one('lessons', first_body['lesson_id']) == proof
+            chosen = runtime.store.one('runtime_queue', pending['reading-study']['queue_id'])
+            waiting = runtime.store.one('runtime_queue', pending['python-later']['queue_id'])
+            assert chosen['state'] == 'DONE'
+            assert waiting['state'] in {'READY', 'DEFERRED'} and waiting['cycle_id'] is None
+            assert waiting['subject_event_id'] == pending['python-later']['subject_event_id']
+            assert requests[-1]['role_input']['subject_cognition']['subject_event_id'] == chosen['subject_event_id']
+            current = {value.topic: (rid, value.activity_state) for rid, value in
+                       candidates(runtime.store, 'project-work', ('PROJECT',))}
+            assert current['python-later'] == (refs['python-later'], 'ACTIVE')
+            assert [call['cognitive_role'] for call in requests] == ['SELF', 'SELF']
+            assert len(runtime.store.all('cognitive_requests')) == 2
+            assert not runtime.store.all('runtime_cognition_calls')
+            assert not runtime.store.all('actions') and not runtime.store.all('grants')
