@@ -217,10 +217,22 @@ class ProjectWork:
     def _has_prior_method_exposure(self, action, material, method):
         """A repaired or previously analyzed input is still the same occurrence."""
         kernel=self.runtime.work.agency.realization.kernel
+        segment = 'private-inventory' if material.private_analysis else 'inventory'
+        # The approved manifest is bounded. A renamed copy is the same input
+        # when the task type, content and visibility match an approved sibling.
+        resources = tuple(f'project://{candidate.material_id}/{segment}'
+                          for candidate in self.port.materials.values()
+                          if (candidate.sha256, candidate.task_type, candidate.private_analysis)
+                          == (material.sha256, material.task_type, material.private_analysis))
+        marks = ','.join('?' for _ in resources)
+        privacy = 'PERSONAL' if material.private_analysis else 'PROJECT'
         previous=self.runtime.store.db.execute(
-            "SELECT * FROM actions WHERE resource=? AND capability IN ('world.compute','world.skill') "
-            "AND state='SUCCEEDED' AND rowid<(SELECT rowid FROM actions WHERE action_id=?)",
-            (action['resource'],action['action_id']))
+            "SELECT a.* FROM actions a JOIN continuity_records r "
+            "ON r.record_id=json_extract(a.result_json,'$.action_payload_record') "
+            f"WHERE a.resource IN ({marks}) AND a.capability IN ('world.compute','world.skill') "
+            "AND a.state='SUCCEEDED' AND r.scope='project-work' AND r.privacy_class=? AND r.lifecycle='ACTIVE' "
+            "AND a.rowid<(SELECT rowid FROM actions WHERE action_id=?)",
+            (*resources,privacy,action['action_id']))
         for earlier in previous:
             try:result=json.loads(kernel.payload(earlier,'result_json'))
             except CoreError:continue

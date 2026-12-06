@@ -154,6 +154,63 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         assert (proof['verdict'], lesson['record_id']) == ('SUCCESS', lessons['MD_OUTLINE_3'])
 
 
+def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path):
+    from nana_core.continuity.project_work.service import capture, post
+    from nana_core.continuity.subject.opportunities import ConcernCue
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+
+    def material(name, class_name):
+        path = repo / f'{name}.py'
+        path.write_text(f'class {class_name}:\n    def run(self):\n        return 1\n')
+        return material_for(repo, path.name)
+
+    original = material('navigation', 'Navigator')
+    renamed = material('navigation-copy', 'Navigator')
+    unseen = material('review', 'Reviewer')
+    spec = learning_spec(*(read_material(repo, material(name, name.title()))
+                           for name in ('practice', 'heldout', 'transfer')))
+    state = tmp_path / 'subject' / 'state.db'
+    reports = tmp_path / 'reports'
+    clock = VirtualClock()
+
+    def finish(work, target):
+        work.request(target.material_id)
+        work.run_until(lambda: (goal := work.goal_for(target.material_id))
+                       and goal['state'] in {'COMPLETED', 'FAILED', 'BLOCKED'})
+        return work.goal_for(target.material_id)['state']
+
+    assert original.sha256 == renamed.sha256 and original.material_id != renamed.material_id
+    materials = (original, renamed, unseen)
+    with open_project_runtime(state, clock) as runtime:
+        work = ProjectWork(runtime, repo, materials, reports, spec, grant=True)
+        identity = runtime.identity_id
+        assert finish(work, original) == 'FAILED'
+        failure, = runtime.store.all('experiences')
+        assert failure['outcome'] == 'FAILURE'
+        cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP', topic_key='navigate-api',
+                         program_id=spec.learning_key, possible_behaviors=('LEARN',))
+        source = capture(runtime, 'qualify-project-api', cue.model_dump(mode='json'),
+                         predicate='concern.qualify-project-api')
+        post(runtime, 'qualify-project-api', (source,), task_class=spec.domain)
+        work.run_until(lambda: runtime.work.open_learning.strategy(spec.domain, 'project-work') is not None)
+
+    with open_project_runtime(state, clock) as runtime:
+        work = ProjectWork(runtime, repo, materials, reports, spec)
+        assert runtime.identity_id == identity
+        assert finish(work, renamed) == 'COMPLETED'
+        assert finish(work, unseen) == 'COMPLETED'
+        proof = work.assess_later_use()
+        assessment, = runtime.store.all('strategy_assessments')
+        episode = RecordService(runtime.store).read(assessment['record_id'])['payload']['episode']
+        assert assessment['verdict'] == 'SUCCESS' and proof['later_use_assessment_id'] == assessment['assessment_id']
+        assert episode['case']['data']['filename'] == unseen.relative_path
+        assert work.assess_later_use() is None
+        assert runtime.store.one('experiences', failure['experience_id']) == failure
+        assert not runtime.store.all('cognitive_requests')
+
+
 def test_manifest_blocks_traversal_symlinks_and_changed_source(tmp_path):
     (tmp_path/'safe.py').write_text('def work():\n    pass\n')
     material=material_for(tmp_path,'safe.py')
