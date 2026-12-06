@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import {
   ArrowUp,
@@ -19,6 +19,19 @@ import { memoryUseModes, reviewableResponse, type FeedbackChoice, type MemoryUse
 import type { MemoryUseFeedback } from "../../data/v2.generated";
 export type { FeedbackTag } from "../../data/feedback";
 const memoryReceiptKey = (turnId: string, memoryId: string) => `${turnId}/memory/${memoryId}`;
+
+// Draft edits and incoming chunks need not reparse completed replies.
+const ReplyMarkdown = memo(function ReplyMarkdown({text}: {text: string}) {
+  return <Markdown components={{
+    img: () => <em>图片内容未自动加载</em>,
+    a: ({href, children}) => (
+      <a href={href && /^https?:\/\//i.test(href) ? href : undefined}
+        target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    ),
+  }}>{text}</Markdown>;
+});
 
 function MemoryUseReview({turn, receipts, busy, save, verify}: {
   turn: Turn;
@@ -299,26 +312,7 @@ export function ChatPane({
               <SubjectAvatar size={34} enabled={avatar} />
               <div className="live-reply">
                 {t.reply ? (
-                  <Markdown
-                    components={{
-                      img: () => <em>图片内容未自动加载</em>,
-                      a: ({ href, children }) => (
-                        <a
-                          href={
-                            href && /^https?:\/\//i.test(href)
-                              ? href
-                              : undefined
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {children}
-                        </a>
-                      ),
-                    }}
-                  >
-                    {t.reply}
-                  </Markdown>
+                  <ReplyMarkdown text={t.reply} />
                 ) : (
                   <span>
                     {t.state === "REJECTED" ? (
