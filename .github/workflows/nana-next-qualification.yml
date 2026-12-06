@@ -497,6 +497,7 @@ jobs:
               'tests/independent_life/test_retrieval_growth.py::test_restart_before_study_checkpoint_binds_each_lookup_to_its_own_proof',
               'tests/independent_life/test_retrieval_growth.py::test_restart_offers_the_checkpointed_note_study_before_reprobing',
               'tests/real_life/test_project_work.py::test_project_work_uses_a_fitting_verified_outline_method_after_reopen',
+              'tests/controlled_hands/test_boundaries.py::test_scheduled_failure_review_uses_opted_in_background_provider[LEARN]',
               # The standalone NanaLink sidecar remains a separate product.
               'tests/living_release_v4/test_platform_bridge.py::test_lost_ack_restart_remains_unknown_with_zero_resends_or_regeneration',
               'tests/nanalink/test_bilibili_notifications.py::test_c4_real_http_pages_then_original_c_reply_and_restart_no_repeat',

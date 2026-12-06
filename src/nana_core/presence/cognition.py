@@ -146,6 +146,16 @@ class CognitionCoordinator:
         appraisal=appraise(event,situation)
         if event.retention=='DO_NOT_REMEMBER':return 'LIGHT_COGNITION','NONRETENTION_NO_MODEL'
         need=explicit_relational_choice or (appraisal.uncertainty in {'RELEVANT','HIGH'} and (appraisal.risk=='HIGH' or event.significance=='HIGH' or appraisal.novelty=='HIGH'))
+        review_choice = False
+        if (self.provider_factory is not None and row['event_type']=='REFLECTION_EVENT'
+                and event.origin=='SELF_WAKE' and event.reflection_experience_id and situation.learning_programs
+                and (not situation.context_fit or situation.context_fit.allow_deepening)
+                and (not situation.experience_need or situation.experience_need.state!='SETTLED')):
+            experience = self.store.one('experiences', event.reflection_experience_id)
+            review_choice = bool(experience and experience['outcome']=='FAILURE'
+                and any(program.domain==experience['task_class'] for program in situation.learning_programs)
+                and {'REST','LEARN'}.isdisjoint(situation.prohibited_behaviors))
+            need = need or review_choice
         from ..continuity.autonomy.private_intent import is_private_consideration
         private_opportunity=is_private_consideration(event)
         if private_opportunity:
@@ -163,6 +173,8 @@ class CognitionCoordinator:
         if not need:return 'LIGHT_COGNITION','C_POLICY_SUFFICIENT'
         if self.provider_factory is not None:
             mode,reason=self._provider_choice(row,event,loop,source,situation,appraisal,preview=preview)
+            if mode=='FULL_COGNITION' and review_choice and not private_opportunity:
+                return mode,'VERIFIED_FAILURE_REVIEW_CHOICE'
             return mode,'PRIVATE_CONSIDERATION_AVAILABLE' if mode=='FULL_COGNITION' and private_opportunity else reason
         now=self.store.clock.utc_now_us()
         if self.model_kind is None or self.availability=='UNAVAILABLE':return 'LIGHT_COGNITION','MODEL_UNAVAILABLE_SELF_CONTINUES'

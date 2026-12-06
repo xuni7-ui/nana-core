@@ -8,6 +8,7 @@ from ..contracts import CoreError
 from ..storage import canonical, digest
 from ..continuity import ContinuityStore, IdentityService
 from ..continuity.context import ContextPolicy
+from ..continuity.memory import PRIVACY_RANK
 from ..continuity.subject import SubjectLoop, SubjectInput
 from ..continuity.subject.projections import project_self, Environment
 from .contracts import RuntimeConfig, RuntimeEvent, RuntimeHealth, ScheduleSpec, Cause
@@ -222,12 +223,28 @@ class NanaRuntime:
                 quiet_since_us=self.oper["last_activity_us"],
                 quiet_window_us=self.config.idle_recall_us,
             )
+            default_privacy = max(self.config.privacy_classes, key=PRIVACY_RANK.get, default='PUBLIC')
             for opportunity in opportunities:
+                privacy_class = default_privacy
+                if (opportunity.event_type == 'REFLECTION_EVENT' and opportunity.source_kind == 'EXPERIENCE'
+                        and opportunity.source_id == opportunity.reflection_experience_id
+                        and getattr(opportunity, 'private_thought_ref', None) is None
+                        and opportunity.task_class != 'private.feedback.review'):
+                    # A verified outcome already carries the class of its
+                    # evidence. Private reviews and derived records retain
+                    # their own classes and causal dependencies.
+                    failure = self.store.db.execute(
+                        "SELECT r.privacy_class FROM experiences e JOIN continuity_records r ON r.record_id=e.record_id "
+                        "WHERE e.experience_id=? AND e.outcome='FAILURE' AND r.scope=? AND r.lifecycle='ACTIVE'",
+                        (opportunity.source_id, opportunity.scope),
+                    ).fetchone()
+                    if failure and failure['privacy_class'] in self.config.privacy_classes:
+                        privacy_class = failure['privacy_class']
                 inp = SubjectInput(
                     source_key="synthetic.runtime.attention-template",
                     private_thought_ref=getattr(opportunity,"private_thought_ref",None),
                     communication_method_record_id=getattr(opportunity,"communication_method_record_id",None),
-                    privacy_class=max(self.config.privacy_classes,key=lambda p: {'PUBLIC':0,'PROJECT':1,'PERSONAL':2}[p],default='PUBLIC'),
+                    privacy_class=privacy_class,
                     kind="WAKE",
                     origin="SELF_WAKE",
                     entity_id=opportunity.entity_id,
