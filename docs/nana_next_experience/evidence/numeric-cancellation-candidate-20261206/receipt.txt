@@ -1,0 +1,3 @@
+{"baseline_numeric_sum_vs_oracle": [[0.125, 0.375], [-0.0625, 0.0625]], "candidate_source_digest": "a5b4ee5cc384211d0291efff73278f3926f1209de183fdd88839d30e7ed819d1", "candidate_test_cases": 3, "candidate_test_wall_us": 103229, "new_monitor_case": [0.375, 1.375], "provider_calls": 0, "retired_without_grants": true, "suspension_received_two_failed_cases": true}
+.
+1 passed in 1.08s
