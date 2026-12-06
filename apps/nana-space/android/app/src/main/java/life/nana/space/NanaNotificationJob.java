@@ -169,11 +169,21 @@ public class NanaNotificationJob extends JobService {
             });
             cleanup.putStringSet("seen", seen).commit();
             String event = null;
+            String shownEvent = p.getString("shown_event", "");
+            boolean shownEventCurrent = false;
             for (int i = 0; i < items.length(); i++) {
                 String id = items.getJSONObject(i).optString("event_id");
                 if (!id.matches("[A-Za-z0-9._:-]{1,96}")) throw new Exception("BACKGROUND_RESPONSE_BOUND");
                 String scoped = b.getString("subject_id") + ":" + b.getString("lineage_binding") + ":" + id;
-                if (!seen.contains(scoped)) { event = scoped; break; }
+                if (shownEvent.equals(scoped)) shownEventCurrent = true;
+                if (event == null && !seen.contains(scoped)) event = scoped;
+            }
+            NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            // The old notification has no source metadata before this update.
+            // An authenticated inbox read is enough to discard that old hint.
+            if (!shownEventCurrent) {
+                manager.cancel(JOB);
+                p.edit().remove("shown_event").apply();
             }
             if (event == null || today >= 3 || System.currentTimeMillis() - p.getLong("last_at", 0) < 3600000L) return;
             if (seen.size() >= 128) return; // Explicit disable/re-enable does not clear dedupe.
@@ -182,8 +192,8 @@ public class NanaNotificationJob extends JobService {
             seen.add(event);
             if (!p.edit().putStringSet("seen", seen).putString("day", day).putInt("today", today+1)
                 .putLong("seen_at." + event, System.currentTimeMillis())
-                .putLong("last_at", System.currentTimeMillis()).putString("state", "LOCAL_HINT_SUBMITTED_NOT_HUMAN_ACK").commit()) return;
-            NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+                .putLong("last_at", System.currentTimeMillis()).putString("shown_event", event)
+                .putString("state", "LOCAL_HINT_SUBMITTED_NOT_HUMAN_ACK").commit()) return;
             if (Build.VERSION.SDK_INT >= 26)
                 manager.createNotificationChannel(new NotificationChannel("nana_presence", "生活动态", NotificationManager.IMPORTANCE_DEFAULT));
             Intent intent = new Intent(this, MainActivity.class).putExtra("nana_page", "home")
