@@ -18,12 +18,23 @@ from ..presence.contracts import RuntimeEvent,Cause,DAY
 
 class SharedPresence:
     def __init__(self,app):self.app=app;self.next_at=0
-    def inbox(self, *, privacy, scope=None, entity_id=None):
+    def _admission(self, entity_id, scope, privacy):
+        return DeliveryAdmission(self.app.runtime.store,DeliveryPolicy(recipients=('synthetic://recipient/'+entity_id,),
+            privacy_classes=tuple(p for p in privacy if p in {'PUBLIC','PROJECT'}),quiet_timezone=self.app.config.timezone,
+            quiet_start_local_hour=self.app.config.quiet_start_local_hour,quiet_end_local_hour=self.app.config.quiet_end_local_hour),
+            scopes=(scope,),privacy_classes=tuple(privacy))
+
+    def inbox(self, *, privacy, scope=None, entity_id=None, _include_reception=True):
         """Current original-C candidates, not notifications or delivered speech."""
         app=self.app;s=app.runtime.store;records=RecordService(s);out=[]
         allowed=set(privacy)&set(app.policy.readable_privacy)&{'PUBLIC','PROJECT'}
         scope=app.runtime.config.scopes[0] if scope is None else scope
         entity_id=app.runtime.config.entity_id if entity_id is None else entity_id
+        admission = None
+        states = {}
+        if _include_reception and any(b.enabled and b.scope == scope and b.entity_id == entity_id
+                                      for b in app.config.surface_bindings):
+            admission = self._admission(entity_id, scope, tuple(p for p in privacy if p in allowed))
         for row in s.db.execute("SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'shared-candidate:%' ORDER BY created_at_us DESC,rowid DESC LIMIT 64"):
             if row['scope']!=scope or row['scope'] not in app.policy.allowed_scopes or row['privacy_class'] not in allowed or row['lifecycle']!='ACTIVE':continue
             try:
@@ -33,8 +44,21 @@ class SharedPresence:
                 if not raw or app.runtime.subject.result(raw).intention.kind!='SOCIAL_INTERACTION':continue
                 event=s.one('subject_events',raw['subject_event_id'])
                 if not event or event['entity_id']!=entity_id:continue
+                state = body['state']
+                if _include_reception:
+                    classification = row['privacy_class']
+                    if classification not in states:
+                        if admission:
+                            states[classification] = admission._reception(
+                                'synthetic://recipient/'+entity_id, scope, classification, s.clock.utc_now_us()
+                            )[0]
+                        else:
+                            available, _ = availability(s, entity_id, scope=scope, privacy_classes=tuple(allowed))
+                            states[classification] = {'BUSY':'DEFER_BUSY',
+                                'UNKNOWN':'SAVE_FOR_LATER_UNKNOWN_AVAILABILITY'}.get(available, 'SAVE_FOR_LATER_NO_SURFACE')
+                    state = states[classification]
                 out.append({'candidate_record_id':row['record_id'],'cycle_id':body['cycle_id'],
-                    'topic':body.get('topic'),'state':body['state'],'delivery':'NONE',
+                    'topic':body.get('topic'),'state':state,'delivery':'NONE',
                     'source_record_ids':[raw['record_id']],
                     'source_memory_ids':list(records.support(row['record_id']))})
             except CoreError:continue
@@ -52,11 +76,8 @@ class SharedPresence:
         app=self.app;r=app.runtime;s=r.store
         scope=r.config.scopes[0] if scope is None else scope
         entity_id=r.config.entity_id if entity_id is None else entity_id
-        inbox=self.inbox(privacy=privacy,scope=scope,entity_id=entity_id)
-        admission=DeliveryAdmission(s,DeliveryPolicy(recipients=('synthetic://recipient/'+entity_id,),
-            privacy_classes=tuple(p for p in privacy if p in {'PUBLIC','PROJECT'}),quiet_timezone=app.config.timezone,
-            quiet_start_local_hour=app.config.quiet_start_local_hour,quiet_end_local_hour=app.config.quiet_end_local_hour),
-            scopes=(scope,),privacy_classes=tuple(privacy))
+        inbox=self.inbox(privacy=privacy,scope=scope,entity_id=entity_id,_include_reception=False)
+        admission=self._admission(entity_id,scope,privacy)
         _,recipient=admission._recipient('synthetic://recipient/'+entity_id,scope)
         now=r.clock.utc_now_us()
         if admission._recipient_resting(entity_id,scope):
@@ -107,17 +128,13 @@ class SharedPresence:
             cycle=r.subject.result(row);key='shared-candidate:'+cycle.cycle_id
             old=s.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=?",(key,)).fetchone()
             if not old:
-                state,parents=availability(s,r.config.entity_id,scope=head['scope'],privacy_classes=r.config.privacy_classes)
-                status='SAVE_FOR_LATER_NO_SURFACE'
-                if state=='BUSY':status='DEFER_BUSY'
-                elif state=='UNKNOWN':status='SAVE_FOR_LATER_UNKNOWN_AVAILABILITY'
                 if app.config.surface_bindings:
                     enabled=next((b for b in app.config.surface_bindings if b.enabled),None)
-                    if enabled:status=self.review(cycle.cycle_id,enabled.binding_id)['decision']['result']
+                    if enabled:self.review(cycle.cycle_id,enabled.binding_id)
                 topic=cycle.context_fit.topic_key if cycle.context_fit else None
-                body={'kind':'SHARED_LIFE_CANDIDATE','cycle_id':cycle.cycle_id,'intention_id':row['intention_id'],'state':status,'topic':topic,'delivery':'NONE','internal_candidate_complete':True,'external_action':False,'authority_granted':False}
+                body={'kind':'SHARED_LIFE_CANDIDATE','cycle_id':cycle.cycle_id,'intention_id':row['intention_id'],'state':'SAVE_FOR_LATER_NO_SURFACE','topic':topic,'delivery':'NONE','internal_candidate_complete':True,'external_action':False,'authority_granted':False}
                 with s.transaction('life.share_candidate_formed',{'cycle_id':cycle.cycle_id,'delivery':'NONE'}) as tx:
-                    rid=records.create(tx,kind='RUNTIME_WORK',scope=head['scope'],payload=body,records=(cycle.record_id,),memories=parents,target_id=key)
+                    rid=records.create(tx,kind='RUNTIME_WORK',scope=head['scope'],payload=body,records=(cycle.record_id,),target_id=key)
             else:rid=old[0]
             intention=s.one('subject_intentions',row['intention_id'])
             if intention['state']=='PENDING':r.subject.transition_intention(row['intention_id'],expected_revision=intention['revision'],state='COMPLETED')
@@ -135,13 +152,12 @@ class SharedPresence:
         if s.db.execute("SELECT 1 FROM goals WHERE state='ACTIVE' LIMIT 1").fetchone():return None
         day=now//DAY;prefix='development.shared.'+str(day)+'.'
         if s.db.execute('SELECT count(*) FROM subject_events WHERE source_key LIKE ?',(prefix+'%',)).fetchone()[0]>=8:return None
-        state,parents=availability(s,r.config.entity_id,scope=r.config.scopes[0],privacy_classes=r.config.privacy_classes)
         for c in self.candidates():
             if c['privacy_class'] not in {'PUBLIC','PROJECT'}:continue
             ref='shared-experience:'+c['experience_id']
             if s.db.execute("SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.material' AND source_reference=?",(ref,)).fetchone():continue
             cue=ConcernCue(cue_kind='DISCOVERY',topic_key=c['topic'],motivation_source='SOCIAL_CONNECTION',
-                possible_behaviors=('SOCIALIZE','STAY_SILENT'),resource_class='ORDINARY',availability=state,
+                possible_behaviors=('SOCIALIZE','STAY_SILENT'),resource_class='ORDINARY',
                 behavior_domain='COMPANIONSHIP')
             # Relevance is sourced from this outcome/relationship support, not a
             # permanent sentiment score or delivery authority. Quiet/busy remains
@@ -151,10 +167,11 @@ class SharedPresence:
             visible=tuple(p for p in r.config.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[c['privacy_class']])
             influence=relationship_influence(s,r.config.entity_id,scope=c['scope'],privacy_classes=visible)
             relationship_sources=tuple(m for rid in influence.source_record_ids for m in RecordService(s).support(rid))
-            support=tuple(dict.fromkeys((*c['source_memory_ids'],*parents,*relationship_sources)))
+            # Temporary recipient readiness is checked separately for delivery.
+            support=tuple(dict.fromkeys((*c['source_memory_ids'],*relationship_sources)))
             if len(support)>32:continue
             designated=any(b.enabled and b.entity_id==r.config.entity_id and b.scope==c['scope'] for b in app.config.surface_bindings)
-            share=ShareAssessment(relational_relevance='RELEVANT' if influence.source_record_ids or designated else 'LOW',affect_relevance='RELEVANT' if c['outcome']=='FAILURE' else 'LOW',interruption_cost='HEAVY' if state=='BUSY' else 'LIGHT')
+            share=ShareAssessment(relational_relevance='RELEVANT' if influence.source_record_ids or designated else 'LOW',affect_relevance='RELEVANT' if c['outcome']=='FAILURE' else 'LOW')
             cue=cue.model_copy(update={'share_assessment':share})
             mid=capture(r,ref,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',
                 parents=support,predicate='concern.'+c['topic'])

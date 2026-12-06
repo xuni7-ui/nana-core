@@ -39,7 +39,13 @@ def test_real_owned_outcome_original_c_candidate_projection_and_withdrawal(tmp_p
             assert app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'),scope='other')['items']==[]
             app.presence('BUSY', privacy_classes=('PUBLIC','PROJECT'))
             assert app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items']==[]
+            busy, = app.shared.inbox(privacy=('PUBLIC','PROJECT'))['items']
+            assert busy['candidate_record_id']==view['items'][0]['candidate_record_id']
+            assert busy['state']=='DEFER_BUSY'
             app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
+            assert app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items']==hints['items']
+            resumed, = app.shared.inbox(privacy=('PUBLIC','PROJECT'))['items']
+            assert resumed['cycle_id']==busy['cycle_id'] and resumed['state']=='ELIGIBLE'
             app.forget(candidate['source_memory_ids'][0])
             assert app.shared.inbox(privacy=('PUBLIC','PROJECT'))['items']==[]
             assert app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items']==[]

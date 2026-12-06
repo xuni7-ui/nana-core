@@ -118,21 +118,26 @@ class DeliveryAdmission:
             rid=self.records.create(tx,kind='DELIVERY_DECISION',scope=head['scope'],payload=body,
                 records=(cycle.record_id,),memories=tuple(source_memory_ids),target_id=key)
         return {'record_id':rid,**body}
-    def assess(self,cycle,resource,*,payload=None,source_memory_ids=()):
-        if not cycle.intention_id or not cycle.evaluation or cycle.evaluation.normative!='ENDORSED':raise CoreError('ENDORSED_SOCIAL_INTENTION_REQUIRED')
-        event=self.store.one('subject_events',cycle.event_id);scope=event['scope']
-        if scope not in self.scopes or cycle.intention.kind not in {'SOCIAL_INTERACTION','ACTION_PROPOSAL'}:raise CoreError('DELIVERY_SCOPE_DENIED')
-        mid,state=self._recipient(resource,scope);now=self.store.clock.utc_now_us()
+    def _reception(self, resource, scope, classification, now):
+        mid,state=self._recipient(resource,scope)
         code='ELIGIBLE'
         if resource not in self.policy.recipients:code='DENY_RECIPIENT'
         elif not mid or state.observed_at_us>now or state.expires_at_us<=now:code='UNKNOWN_AVAILABILITY'
         elif state.availability!='AVAILABLE':code='DEFER_BUSY' if state.availability=='BUSY' else 'UNKNOWN_AVAILABILITY'
         elif self._recipient_resting(state.entity_id,scope):code='DEFER_RECIPIENT_REST'
         elif self._quiet():code='DEFER_QUIET_WINDOW'
+        if classification not in self.policy.privacy_classes or (state and classification not in state.permitted_privacy):code='DENY_PRIVACY'
+        return code, mid, state
+
+    def assess(self,cycle,resource,*,payload=None,source_memory_ids=()):
+        if not cycle.intention_id or not cycle.evaluation or cycle.evaluation.normative!='ENDORSED':raise CoreError('ENDORSED_SOCIAL_INTENTION_REQUIRED')
+        event=self.store.one('subject_events',cycle.event_id);scope=event['scope']
+        if scope not in self.scopes or cycle.intention.kind not in {'SOCIAL_INTERACTION','ACTION_PROPOSAL'}:raise CoreError('DELIVERY_SCOPE_DENIED')
         parent=self.records.read(cycle.record_id)
         from ..memory import PRIVACY_RANK
         classification=max((parent['privacy_class'],*(self.records.memory.read(m)['privacy_class'] for m in source_memory_ids)),key=PRIVACY_RANK.get)
-        if classification not in self.policy.privacy_classes or (state and classification not in state.permitted_privacy):code='DENY_PRIVACY'
+        now=self.store.clock.utc_now_us()
+        code,mid,state=self._reception(resource,scope,classification,now)
         key=digest([cycle.cycle_id,resource,mid,code,digest(payload)])
         old=self.store.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='DELIVERY_DECISION' AND target_id=?",(key,)).fetchone()
         if old:return {'record_id':old[0],**self.records.read(old[0])['payload']}
