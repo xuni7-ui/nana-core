@@ -98,6 +98,114 @@ def test_saved_note_recall_changes_original_c_before_render_and_after_withdrawal
         assert not app.runtime.store.all("actions") and not app.runtime.store.all("subject_goal_candidates")
 
 
+def test_private_sequence_person_correction_survives_withdrawal_of_quoted_note(tmp_path):
+    from nana_core.life.control import request
+    from tests.first_life_android_v2.test_continuous_inputs import running_owner
+
+    home = tmp_path / 'home'
+    config = initialize(home, active=0)
+    binding = SurfaceBinding(binding_id='test.private', platform='cloud.local',
+                             surface='chat.direct', adapter='shadow.local')
+    update_config(home, config.model_copy(update={
+        'revision': config.revision + 1,
+        'surface_bindings': (binding,),
+        'provider_context_tokens': 32768,
+    }), expected_revision=config.revision)
+
+    old_person = 'ORCHID-OLD-RUNNER'
+    current_person = 'KESTREL-CURRENT-RUNNER'
+    preface = 'About the MIRROR runner you just quoted, I need to correct the name.'
+    correction = f'Correction: the runner for MIRROR is {current_person}.'
+
+    def meaning(call):
+        dialogue = call['role_input']['dialogue']
+        if dialogue['text'] == correction:
+            prior = dialogue['recent_turns']
+            if not any(turn['speaker'] == 'USER' and turn['text'] == preface for turn in prior):
+                return {'kind': 'UNCLEAR'}
+            return {'kind': 'CORRECTION'}
+        return {'recall_saved_note': dialogue['text'].startswith('What did I save')}
+
+    def render(call):
+        dialogue = call['role_input']['dialogue']
+        if dialogue['text'] == correction:
+            return f'SYNTHETIC corrected runner: {current_person}' if (
+                dialogue['context_mode'] == 'CORRECTION'
+                and 'Acknowledge the correction' in dialogue['communication_purpose']['purpose']
+            ) else 'SYNTHETIC correction was not understood'
+        return render_from_supplied_sources(call)
+
+    def observation(event_id, text):
+        return {'binding_id': binding.binding_id, 'event_id': event_id, 'thread_id': 'mirror-private',
+                'privacy_class': 'PROJECT', 'text': text}
+
+    def owner_call(command):
+        receipt = request(home, command, timeout=8)
+        assert receipt['ok'], receipt
+        return receipt['result']
+
+    def note(key, text, target=None):
+        return owner_call({'operation': 'memory-note', 'request_id': key, 'text': text,
+                           'privacy': 'PROJECT', 'target_id': target, 'surface_binding_id': binding.binding_id,
+                           'request_digest': None})['memory_id']
+
+    def ask(key):
+        return owner_call({'operation': 'surface',
+                           'observation': observation(key, 'What did I save about the MIRROR runner?')})
+
+    with relay(home, 'CHAT', renderer=render, meaning_builder=meaning,
+               recall_query_terms=('MIRROR',), context_limit=32768) as (router, calls):
+        with running_owner(home, router) as owner:
+            identity = owner['identity']
+            old_note = note('mirror.initial', f'SYNTHETIC MIRROR runner is {old_person}.')
+            quoted = ask('mirror.quote-old')
+            assert old_person in quoted['text']
+            assert [entry['memory_id'] for entry in supplied_notes(calls[-1])] == [old_note]
+
+            combined = owner_call({'operation': 'surface-sequence', 'observations': [
+                observation('mirror.preface', preface), observation('mirror.correction', correction),
+            ]})
+            before, corrected = combined['results']
+            assert combined['coalesced'] and before['text'] is None
+            assert corrected['mode'] == 'CORRECTION' and corrected['judgment'] == 'WATCH'
+            assert corrected['text'] == f'SYNTHETIC corrected runner: {current_person}'
+            assert corrected['respond_to_memory_ids'] == [before['message_memory_id'], corrected['message_memory_id']]
+            correction_input = calls[-2]['role_input']['dialogue']
+            assert correction_input['text'] == correction
+            assert correction_input['recent_turns'][-1]['text'] == preface
+            previous_quote, = [turn for turn in correction_input['recent_turns']
+                               if turn['speaker'] == 'ASSISTANT' and old_person in turn['text']]
+            assert old_note in previous_quote['support_memory_ids']
+
+            # Speech alone does not authorize a durable fact change. Use the
+            # original explicit note correction, then erase the quoted source.
+            new_note = note('mirror.corrected', correction, old_note)
+            assert owner_call({'operation': 'forget', 'memory_id': old_note})['forgotten'] == old_note
+            after = ask('mirror.hot-recall')
+            assert after['judgment'] == 'WATCH' and current_person in after['text']
+            assert [entry['memory_id'] for entry in supplied_notes(calls[-1])] == [new_note]
+            for call in calls[-2:]:
+                assert old_note not in call['source_context_refs']
+                assert old_person not in json.dumps(call)
+                assert any(turn['speaker'] == 'USER' and turn['text'] == correction
+                           for turn in call['role_input']['dialogue']['recent_turns'])
+        assert owner['actions'] == 0 and not owner['unknown']
+
+        with running_owner(home, router) as reopened:
+            assert reopened['identity'] == identity
+            after_restart = ask('mirror.restarted-recall')
+            assert after_restart['judgment'] == 'WATCH' and current_person in after_restart['text']
+            assert [entry['memory_id'] for entry in supplied_notes(calls[-1])] == [new_note]
+            for call in calls[-2:]:
+                assert old_note not in call['source_context_refs']
+                assert old_person not in json.dumps(call)
+        assert reopened['actions'] == 0 and not reopened['unknown']
+        assert [call['cognitive_role'] for call in calls] == [
+            'INTERPRET', 'SOCIAL', 'INTERPRET', 'INTERPRET', 'SOCIAL',
+            'INTERPRET', 'SOCIAL', 'INTERPRET', 'SOCIAL',
+        ]
+
+
 def test_note_withdrawn_after_lookup_reaches_c_as_uncertain(tmp_path, monkeypatch):
     home = tmp_path / "home"
     initialize(home, active=0)
