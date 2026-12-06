@@ -2,6 +2,8 @@
 
 ## CURRENT ENTRY CONTRACT — Master Framework Freeze V1（2026-10-20）
 
+**2026-12-06 十域纵深与既有机制收敛 V1.0。** [用户原文](docs/nana_next_experience/task_inputs/TEN_DOMAIN_DEPTH_CONSOLIDATION_AND_SELECTIVE_REUSE_V1_2026_12_06.md)归入现役 `NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT`。按真实调用链收敛重复机制，优先复用原生与已交付成果，以十域因果收益、证据和成本决定技术去留。A 沿 Core 及原 C/D/G 深化，Space 与多端仍由 B 负责。
+
 **2026-11-30 Nana Space 软件分工。** B 负责 Nana Space Web、Android 及软件体验精修。A 负责 Core 主线，并向 B 交接服务端契约、可复用制品、版本对应关系与验收记录。恢复工作时优先查阅 [当前 Space 交接](docs/nana_next_experience/CODEX_B_QUEUE.md)。
 
 **2026-11-26 专项固定终点与主线分工。** 已交接或 `CLOSED_HANDOFF` 的专项保持结项。新的专项按明确输入输出独立安装、运行和验收，通过稳定 CLI、HTTP API、SDK 或现有插件协议一次性交付。A 按实际收益复用成熟工具，保留已融合成果，核心研发照常推进。B 视频成果只作为轻量感知输入，原 S5/S2/S3/S8 统一负责理解、经历、情感与学习。QQ 协议端、平台通信和通用媒体可独立运行。A 负责原主体、认知、成长、行为决策与最终产品融合，专项无需跟踪 A 的每次提交或等待内部契约。

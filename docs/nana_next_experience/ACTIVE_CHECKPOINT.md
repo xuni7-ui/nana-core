@@ -1,3 +1,7 @@
+## 当前 十域纵深与既有机制收敛 V1.0 已继承
+
+用户原文逐字节归档，SHA-256 `c124bbaa34c470b82028e80d08f5475cb1989e3f87069b4a00081acb320118d3`。A 原入口 `NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT`，同一主体与原 C/D/G。接续时远端 `d1f829d`，账本 rev508；已有 `64817bf` 的受控离线安装与原 G 同主体选备选回执。A 优先检查原 G 的独立方法证据是否会被旧历史挤出正常选择，按实际差额决定改动，Space 仍由 B 负责。 [用户原文](task_inputs/TEN_DOMAIN_DEPTH_CONSOLIDATION_AND_SELECTIVE_REUSE_V1_2026_12_06.md)
+
 ## 当前 原 G 回退提案保留有证备选
 
 S8-C04/C05 受控，固定基线 `9b8bb7d58abdeb84ea3b120feb135414590bb969`。旧用例覆盖自动选法策略仍启用。新例在原独立反证仍有效时暂停自动策略并重开同一主体。旧版再次选 `CASEFOLD`，在新目录样本上停于 `BLOCKED`。修订后只向提案器与练习比较提供 `NFKC_CASEFOLD`。备选已有独立资格，当前作业仍在新留出与迁移样本各自通过后才到 `DONE`。旧方法与成功经验保留，新的选择依赖当前反证来源。 [单例](../../tests/open_life/test_meta_learning.py)
