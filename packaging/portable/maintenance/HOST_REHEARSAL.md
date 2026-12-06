@@ -12,6 +12,8 @@ work=$(mktemp -d /tmp/nmt.XXXXXX)
   --bundle "$bundle" --work "$work/probe"
 ```
 
+若隔离执行器的 PID 1 不回收孤儿子进程，在上述 Python 命令前加 `tini -s --` 或 `docker-init -s --`。原 Docker 拓扑使用 `init: true`。在无回收器的环境里，杀掉 BFF 后原 Core 退出可能留下僵尸 PID，原 Supervisor 会将停机结果保留为待核实。准备真实子进程回收机制后重新跑隔离实验，保留待核实回执。
+
 实验使用原 Core、原 BFF、原固定转发器和维护进程。使用独立 DEV 主体与回环监听，以受控方式丢失启动确认。单元状态和启动分派由测试替身提供，实验不覆盖真实 systemd 开机、Docker 退出策略或公网代理。只共享标准输出的脱敏验收结果，当地故障诊断可检查私有工作目录的进程日志。
 
 ## 获准的隔离 Linux 宿主
