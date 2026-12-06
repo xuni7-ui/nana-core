@@ -1,3 +1,9 @@
+## 当前 失效检查点后的笔记学习恢复 revision506
+
+固定 445a54c3 复现同一主体重启后，16 条失效检查点挡住原课程，作业停在 LEARNING_POLICY_CHANGED。修复先校验来源和去重再计入 16 项上限。同一作业恢复完成，后续原对话取得未见笔记。7 项定向通过。固定 9e9a0b5 双构建一致、全新离线安装及预检，包内只验证此反例和 rev505 的 S10 复核摘要，两项均通过。 [固定包](https://github.com/xuni7-ui/nana-core/actions/runs/47638361435/artifacts/15982733799) [证据](evidence/project-method-fit-20261205/README.md)
+
+Cloud 根盘余量为零，本次用 /tmp 稀疏副本定向验证，原工作树两份草稿的 blob 与 dd9e7863 对应文件一致，另存原差异。当前无获准真实模型、签发实机、平台或真实跨日入口。下一次从固定候选与在途作业核对，只补具备授权的真实验收或新的用户可见反例。正式指针 266272a/409。
+
 ## 当前 同主体学习接续实装与复核摘要 revision505
 
 固定 `c5366dee` 与 `dd9e7863` 运行源码一致。既有 GitHub 便携流程按主线明确提交启动，双构建摘要一致，独立 Linux 全新离线安装及原预检通过。只跑新增接续用例。它从安装目录装入 84 个 Core 模块，旧来源停用、同主体重启、新来源完成留出和迁移、再次复用均通过。沿用上一固定包已通过的其余 14 项证据。 [本次候选](https://github.com/xuni7-ui/nana-core/actions/runs/47634585207/artifacts/15981218223) [包内报告](https://github.com/xuni7-ui/nana-core/actions/runs/47634585207/artifacts/15981088553)
