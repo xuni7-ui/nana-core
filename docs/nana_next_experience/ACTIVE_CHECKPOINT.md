@@ -1,3 +1,9 @@
+## 当前 停学后独立新想法仍可选择同一课程 revision515
+
+S8-C01/C06。固定基线 `e10e458`，同一主体重启后，原 C 放弃已暂停的想法。旧版因作业不再调度，后来一个独立想法选择同课程时仍收到旧作业。原 G 在新选择的同课程查询中关闭已失去私人来源的暂停作业，保留历史及游标，新想法获自己的授课作业。现有暂停、再选续学、直接放弃、语境关闭与 REST 都按原路径通过。 [受控用例](../../tests/person_self/test_private_learning_selection.py)
+
+本例基线失败，修订相关 5 通过。基线日志 SHA-256 `53301250b9287fc3245805a9170009023b5984cfe4dd43a45d75e37afd8c71f1`，定向 `7ca39436abefc4046ba9b0dc2fe414d2e671270bd24f898d960747dfefe9cd2b`。候选统一承接 rev513 的独立授课和 rev514–515 的自主停学。
+
 ## 当前 原 C 自主选择暂停、续学与放弃 revision514
 
 [选择性学习 V1.0 原文](task_inputs/SELECTIVE_LEARNING_AND_RECURSIVE_EVOLUTION_V1_2026_12_06.md)已继承。S8-C01/C06，固定基线 `67ac713`。已有学习进入 OBSERVE 后，原 C 暂停对应私人想法，旧版仍执行 VALUE。现原 G 在阶段前读取原想法的当前状态并保存游标。重启及仅恢复兴趣都不会继续作业；原 C 对同一想法再选 LEARN 后从 VALUE 续原作业。放弃时取消旧作业，另一独立想法仍可选择原课程。旧语境关闭暂停、普通观察、原动作与模型边界均由既有路径承担。 [单例](../../tests/person_self/test_private_learning_selection.py)

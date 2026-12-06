@@ -325,12 +325,25 @@ class LearningService:
         # Suppressed or corrected sources can leave a terminal record active.
         # Keep unfinished work authoritative, especially a pending UNKNOWN,
         # and reuse terminal work only while its original support is current.
-        previous = next(
-            (job for job in previous_jobs
-             if job["state"] not in {"DONE", "BLOCKED", "CANCELLED"}
-             or self.records.current_support(job["record_id"], read_payload=False)),
-            None,
-        )
+        previous = None
+        closed_origins = []
+        for job in previous_jobs:
+            if job["state"] in {"DONE", "BLOCKED", "CANCELLED"} and not self.records.current_support(
+                    job["record_id"], read_payload=False):
+                continue
+            if job["state"] == "BLOCKED":
+                body = self.records.read(job["record_id"])["payload"]
+                paused = body.get("context_paused") or body.get("private_origin_paused")
+                if paused and body.get("origin_private_thought_ref") and not self._private_origin(body, event.scope):
+                    closed_origins.append(job)
+                    continue
+            previous = job
+            break
+        previous_jobs.close()
+        # A parked job has no runnable slice to observe a later abandonment.
+        # Close it when C next selects the course, after releasing the reader.
+        for job in closed_origins:
+            self._close_private_origin(job)
         reconsider = previous is not None and self._new_verified_gap(previous, experience, spec, event.scope)
         if previous and not reconsider:
             b = self.records.read(previous["record_id"])["payload"]
@@ -500,6 +513,10 @@ class LearningService:
             tx.update("jobs", job["job_id"], record_id=rid, state="BLOCKED", revision=job["revision"] + 1)
         return {"work_id": job["job_id"], "reason": reason}
 
+    def _close_private_origin(self, job):
+        return self._terminal(job, "CANCELLED", "LEARNING_PRIVATE_ORIGIN_CLOSED",
+                              source_namespace=PRIVATE_ORIGIN_CLOSED, source_key=job["job_id"])
+
     def slice(self):
         job = self.next_job()
         if not job:
@@ -521,8 +538,7 @@ class LearningService:
         if body.get("origin_private_thought_ref"):
             origin = self._private_origin(body, head["scope"])
             if not origin:
-                return self._terminal(job, "CANCELLED", "LEARNING_PRIVATE_ORIGIN_CLOSED",
-                                      source_namespace=PRIVATE_ORIGIN_CLOSED, source_key=job["job_id"])
+                return self._close_private_origin(job)
             if origin[1].activity_state == "PAUSED":
                 return self._pause_learning(job, head, body, flag="private_origin_paused",
                                             reason="LEARNING_PRIVATE_ORIGIN_PAUSED", event="open.learning_private_paused")

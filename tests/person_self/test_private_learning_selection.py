@@ -306,7 +306,7 @@ def test_private_g_uses_original_topic_pause_and_default_wire_remains_omitted(tm
         assert not r.store.all('lessons') and not r.store.all('actions') and not r.store.all('grants')
 
 
-@pytest.mark.parametrize('decision', ['PAUSED', 'ABANDONED'])
+@pytest.mark.parametrize('decision', ['PAUSED', 'ABANDONED', 'PAUSE_THEN_ABANDON'])
 def test_original_c_controls_its_own_learning_after_restart(tmp_path, decision):
     from nana_core.continuity.cognition import AnalyticalFixturePort
     from nana_core.continuity.subject import SubjectInput
@@ -355,13 +355,14 @@ def test_original_c_controls_its_own_learning_after_restart(tmp_path, decision):
         _, result = decide(app, 'learn', 'LEARN')
         work_id = result['learning_work_id']
         assert r.work.open_learning.slice()['stage'] == 'OBSERVE'
-        decide(app, 'stop', decision)
-        assert candidates(r.store, 'project-work', ('PROJECT', 'PERSONAL'))[0][1].activity_state == decision
+        first_stop = 'ABANDONED' if decision == 'ABANDONED' else 'PAUSED'
+        decide(app, 'stop', first_stop)
+        assert candidates(r.store, 'project-work', ('PROJECT', 'PERSONAL'))[0][1].activity_state == first_stop
         next_slice = r.work.open_learning.slice()
-        assert next_slice['reason'] == ('LEARNING_PRIVATE_ORIGIN_PAUSED' if decision == 'PAUSED' else
+        assert next_slice['reason'] == ('LEARNING_PRIVATE_ORIGIN_PAUSED' if first_stop == 'PAUSED' else
                                         'LEARNING_PRIVATE_ORIGIN_CLOSED')
         parked = r.store.one('jobs', work_id)
-        assert (parked['state'], parked['cursor']) == ('BLOCKED' if decision == 'PAUSED' else 'CANCELLED', 1)
+        assert (parked['state'], parked['cursor']) == ('BLOCKED' if first_stop == 'PAUSED' else 'CANCELLED', 1)
 
     with LifeApplication(home, clock=clock) as app:
         app.pause()
@@ -374,6 +375,9 @@ def test_original_c_controls_its_own_learning_after_restart(tmp_path, decision):
             assert g.slice() is None
             assert r.store.one('jobs', work_id) == parked
         else:
+            if decision == 'PAUSE_THEN_ABANDON':
+                decide(app, 'abandon-parked', 'ABANDONED')
+                assert g.slice() is None
             clock.advance(SECOND)
             form(app, key='different-own-question', text='SYNTHETIC a separate question about Python interfaces.',
                  topic='python-api', kind='private_question')
