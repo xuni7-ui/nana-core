@@ -166,6 +166,7 @@ def method_strategies(records, domain, scope, privacy, *, allowed_methods=()):
             "IN (SELECT value FROM json_each(?)) "
         )
         params = (*params, canonical(allowed_methods))
+    supported = 0
     for lesson_id, record_id in records.store.db.execute(
         "SELECT l.lesson_id,l.record_id FROM lessons l JOIN continuity_records h ON h.record_id=l.record_id "
         "JOIN artifacts a ON a.artifact_id=h.payload_artifact_id "
@@ -173,13 +174,16 @@ def method_strategies(records, domain, scope, privacy, *, allowed_methods=()):
         f"AND h.privacy_class IN ({privacy_slots}) "
         "AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) "
         "THEN json_extract(CAST(a.payload AS TEXT),'$.rule.kind') END='METHOD_SELECTION' "
-        f"{method_filter}ORDER BY l.rowid DESC LIMIT 16",
+        f"{method_filter}ORDER BY l.rowid DESC",
         params,
     ):
         if records.current_support(record_id):
             payload = records.read(record_id)["payload"]["rule"]
             rule = MethodStrategyRule.model_validate_json(canonical(payload))
             yield lesson_id, record_id, rule.method
+            supported += 1
+            if supported == 16:
+                return
 
 
 class LearningService:

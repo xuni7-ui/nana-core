@@ -1,3 +1,9 @@
+## 当前 原 C 与 Planner 保留仍有来源的已学方法 revision509
+
+S8-C04/C06。原 Project/Store 选法先取最新 16 个课头，再核验支持。固定基线 `758131b` 上，16 条较新的排序课来源归档后，同一主体重启，原 C 漏掉旧的有效数值求和课，Planner 使用 `NAIVE_SUM`，后续任务失败。原查询改为按既有可见性和顺序检查，最多返回 16 条有当前支持的课程。同输入下 C 与 Planner 都选 `NUMERIC_SUM`，原独立核验通过。新单例 1 通过，相关同主体选择和已采纳计划约束 2 通过。 [单例](../../tests/open_life/test_learning_renewal.py)
+
+最初夹具一次配置 17 个课程触发原配置上限，按实际逐课配置后重现上述行为差异。基线日志 SHA-256 `67f35081595e6d54a5bd3ddd966aba7bf781bc3ea0aff0a4926f973fde531649`，新单例 `070a0a1a384f8986bf91c5e6a28d1adb0cf8744a853fe1ce7e8ca4541698f8d4`。受控源码证据，匹配包继续使用 `64817bf` 的现有资格，待下一实质合批。下一处优先让同一主体把有效学习用于另一项真实任务类别，按原证据、预算和实际结果判定收益。
+
 ## 当前 十域纵深与既有机制收敛 V1.0 已继承
 
 用户原文逐字节归档，SHA-256 `c124bbaa34c470b82028e80d08f5475cb1989e3f87069b4a00081acb320118d3`。A 原入口 `NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT`，同一主体与原 C/D/G。接续时远端 `d1f829d`，账本 rev508；已有 `64817bf` 的受控离线安装与原 G 同主体选备选回执。A 优先检查原 G 的独立方法证据是否会被旧历史挤出正常选择，按实际差额决定改动，Space 仍由 B 负责。 [用户原文](task_inputs/TEN_DOMAIN_DEPTH_CONSOLIDATION_AND_SELECTIVE_REUSE_V1_2026_12_06.md)

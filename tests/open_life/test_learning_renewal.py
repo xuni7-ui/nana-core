@@ -221,6 +221,46 @@ def test_c_and_planner_use_the_same_supported_method_after_restart(tmp_path):
         assert [goal['state'] for goal in r.store.all('goals')] == ['COMPLETED', 'COMPLETED']
 
 
+def test_c_and_planner_keep_supported_method_behind_retired_training_sources(tmp_path):
+    path, clock = tmp_path / 'subject.db', VirtualClock()
+    numeric = number_learning()
+    newer = tuple(ordering_spec().model_copy(update={'learning_key': f'learn.ordering-{n}'})
+                  for n in range(16))
+
+    with runtime(path, clock) as r:
+        r.work.configure_open_learning((numeric,))
+        start_learning(r, numeric, 'verified-total-method')
+        first, = r.store.all('lessons')
+        memory = MemoryService(r.store, r.authority)
+        records = RecordService(r.store)
+        for n, spec in enumerate(newer):
+            r.work.configure_open_learning((spec,))
+            source = start_learning(r, spec, f'archived-ordering-{n}')
+            lesson = r.store.all('lessons')[-1]
+            assert lesson['state'] == 'ACTIVE'
+            memory.set_lifecycle(source, 'ARCHIVED', r.authority)
+            assert not records.current_support(lesson['record_id'])
+        assert len(r.store.all('lessons')) == 17
+        identity = r.identity_id
+
+    with runtime(path, clock) as r:
+        assert r.identity_id == identity
+        total = objective(method='NAIVE_SUM', expected=3.75)
+        port = configure(r, tmp_path / 'world.fixture.json', (total,))
+        r.work.configure_open_learning((numeric,))
+        port.seed_observation(total.operators[0].resource, [2.5, 1.25])
+        send(r, 'total-after-archived-sources', (cue(r, total),), task_class='numbers')
+        cycle = r.step()['cycle']
+        goal, = r.store.all('goals')
+        plan = RecordService(r.store).read(json.loads(goal['body_json'])['plan_record_id'])['payload']
+        compute = next(step for step in plan['steps'] if step['capability'] == 'world.compute')
+        advance(r, 8)
+        assert (cycle.judgment.selected_method, compute['args']['method'],
+                r.store.one('goals', goal['goal_id'])['state']) == ('NUMERIC_SUM', 'NUMERIC_SUM', 'COMPLETED')
+        assert cycle.judgment.lesson_ids == (first['lesson_id'],)
+        assert plan['strategy_ids'] == [first['record_id']]
+
+
 def test_new_learning_does_not_change_the_method_of_an_adopted_plan_step(tmp_path):
     with runtime(tmp_path/'subject.db', VirtualClock()) as r:
         numeric = number_learning()
