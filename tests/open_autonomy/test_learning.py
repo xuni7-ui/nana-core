@@ -99,6 +99,49 @@ def test_project_revalidation_needs_distinct_contents(tmp_path, aliases):
         assert examples=={novel['source'],second['source']}
 
 
+def test_owned_revalidation_requires_two_distinct_unseen_inputs(tmp_path):
+    from nana_core.continuity.hands.service import independent_commands, specifications
+
+    spec = next(spec for spec in specifications() if spec.domain == 'owned-document')
+    original = spec.transfer[0].data
+
+    def task(name, *, wanted=None, revision=1):
+        data = {**original['task'], 'task_id': name, 'context': name}
+        if wanted is not None:
+            data['wanted'] = wanted
+        return {'task': data, 'revision': revision}
+
+    with fresh(tmp_path / 'subject.db', schema_target=13) as runtime:
+        runtime.work.configure_open_learning((spec,))
+        start_learning(runtime, spec, 'owned-method-qualification')
+        lesson, = runtime.store.all('lessons')
+        lesson_id = lesson['lesson_id']
+        ExperienceService(runtime.store, runtime.authority).suspend(lesson_id, runtime.authority)
+        review = EpisodeLearning(runtime.store, runtime.authority, scopes=('lab',), privacy_classes=('PERSONAL',))
+
+        def assess(data):
+            name = data['task']['task_id']
+            case = LearningCase(case_id=name, context=name, data=data, expected=independent_commands(data))
+            episode = {'episode_key': name, 'lesson_id': lesson_id, 'case': case.model_dump(mode='json')}
+            source = capture(runtime, name, json.dumps({'strategy_episode': episode}))
+            return runtime.store.one('strategy_assessments', review.assess(lesson_id, source,
+                                                                          authority=runtime.authority))['record_id']
+
+        assess(task('retitled-trial', revision=2))
+        assess(task('new-note', wanted='New note'))
+        assess(task('new-note-copy', wanted='New note', revision=3))
+        with pytest.raises(CoreError, match='INDEPENDENT_REVALIDATION_REQUIRED'):
+            review.revalidate(lesson_id, authority=runtime.authority)
+
+        other = assess(task('other-note', wanted='Other note'))
+        assert review.revalidate(lesson_id, authority=runtime.authority)['state'] == 'ACTIVE'
+        event, = runtime.store.db.execute("SELECT data_json FROM events WHERE kind='world.strategy_revalidated'").fetchall()
+        support = json.loads(event[0])['data']['support_records']
+        assert other in support
+        assert {review.records.read(record)['payload']['episode']['case']['data']['task']['wanted']
+                for record in support} == {'New note', 'Other note'}
+
+
 def test_learning_heldout_transfer_changes_actual_later_plan_and_judgment(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:
         spec=number_learning();ls=LearningService(r.store,r.authority,(spec,),privacy_classes=('PERSONAL',),scopes=('lab',));r.work.open_learning=ls

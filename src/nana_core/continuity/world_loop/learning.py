@@ -5,7 +5,10 @@ from ...storage import canonical,digest,uid
 from ..memory import PRIVATE_PROJECT_ACTION, PRIVACY_RANK
 from ..records import RecordService
 from ..learning import ExperienceService
-from ..open_agency.learning import IndependentEvaluator, LearningCase, PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
+from ..open_agency.learning import (
+    IndependentEvaluator, LearningCase, OWNED_TASK_DOMAINS, PROJECT_SOURCE_DOMAINS,
+    evaluation_input_key, qualification_spec,
+)
 from ..open_agency.world import METHOD_INPUT_REJECTION_CODES
 
 class EpisodeLearning:
@@ -214,13 +217,13 @@ class EpisodeLearning:
             raise CoreError('STRATEGY_SOURCE_RETIRED')
         trial=self.records.read(rule.trial_record_id)['payload']
         seen_inputs = {case['input_digest'] for stage in trial['results'].values() for case in stage['cases']}
-        project = lesson['task_class'] in PROJECT_SOURCE_DOMAINS
-        if project:
+        compare_contents = lesson['task_class'] in PROJECT_SOURCE_DOMAINS | OWNED_TASK_DOMAINS
+        if compare_contents:
             spec = qualification_spec(self.records, rule.trial_record_id)
             if not spec or spec.domain != lesson['task_class']:
                 raise CoreError('INDEPENDENT_REVALIDATION_REQUIRED')
-            seen_project_inputs = {evaluation_input_key(spec.domain, case.data)
-                                   for case in (*spec.practice, *spec.evaluation, *spec.transfer)}
+            seen_contents = {evaluation_input_key(spec.domain, case.data)
+                             for case in (*spec.practice, *spec.evaluation, *spec.transfer)}
         # Positive evidence can only restore use at its own visibility or narrower.
         # An authorized reviewer seeing both lanes cannot promote PERSONAL success
         # into the support for a method that callers can use as PUBLIC.
@@ -248,11 +251,11 @@ class EpisodeLearning:
                 episode=self.records.read(row['record_id'])['payload']['episode']
                 input_digest = digest(episode['case']['data'])
                 if input_digest in seen_inputs:continue
-                if project:
+                if compare_contents:
                     contents = evaluation_input_key(spec.domain, episode['case']['data'])
-                    if contents in seen_project_inputs:
+                    if contents in seen_contents:
                         continue
-                    seen_project_inputs.add(contents)
+                    seen_contents.add(contents)
                 seen_inputs.add(input_digest)
                 support.append(row['record_id'])
                 if len(support)==2:break
