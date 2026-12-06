@@ -1147,11 +1147,16 @@ test("Daily chat: a failed connection check returns the unsent message to the co
   await go(page, "chat", "chat");
   const composer = page.getByLabel("输入消息");
   const send = page.getByRole("button", {name:"发送", exact:true});
+  const hasTouch = page.viewportSize()!.width < 900;
+  if (hasTouch) await composer.tap();
   await composer.fill("还没有发出的话");
+  await expect(composer).toBeFocused();
   await page.route(`**${API}bootstrap`, route => route.abort("failed"), {times:1});
-  await send.click();
+  if (hasTouch) await send.tap();
+  else await send.click();
   await expect(page.getByRole("alert")).toContainText("草稿已恢复");
   await expect(composer).toHaveValue("还没有发出的话");
+  if (hasTouch) await expect(composer).toBeFocused();
   await expect(send).toBeDisabled();
   expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
 
@@ -1159,8 +1164,13 @@ test("Daily chat: a failed connection check returns the unsent message to the co
   await expect(send).toBeEnabled();
   await expect(composer).toHaveValue("还没有发出的话");
   expect(state.requests.filter(request => request.method === "POST")).toHaveLength(0);
-  await send.click();
-  await expect.poll(() => state.requests.filter(request => request.method === "POST").length).toBe(1);
+  if (hasTouch) await send.tap();
+  else await send.click();
+  await expect(page.locator(".live-reply")).toContainText(PRIVATE_MARKER);
+  expect(state.requests.filter(request => request.method === "POST")).toEqual([
+    {method:"POST", path:"messages"},
+  ]);
+  expect(state.messageBodies?.map(body => body.text)).toEqual(["还没有发出的话"]);
 });
 
 for (const mode of ["NEWER_DRAFT", "UNKNOWN", "SCOPE_DENIED"] as const) {

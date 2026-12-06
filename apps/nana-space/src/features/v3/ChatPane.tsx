@@ -157,6 +157,7 @@ export function ChatPane({
     log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true),
     composing = useRef(false);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const [attachment, setAttachment] = useState<{
     name: string;
     url?: string;
@@ -440,6 +441,7 @@ export function ChatPane({
           }}
         >
           <textarea
+            ref={composer}
             aria-label="输入消息"
             aria-describedby={allowed ? undefined : "chat-draft-status"}
             placeholder={allowed ? "这一刻，想聊些什么？" : "先写下想说的话"}
@@ -498,6 +500,11 @@ export function ChatPane({
               className="v3-send"
               aria-label="发送"
               disabled={(busy && !canQueue) || !allowed || !scopeAllowed || !draft.trim()}
+              onPointerDown={(event) => {
+                // Keep an active touch keyboard while the send check runs.
+                if (event.pointerType === "touch" && document.activeElement === composer.current)
+                  event.preventDefault();
+              }}
             >
               <ArrowUp size={21} />
             </button>
