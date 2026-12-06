@@ -2,7 +2,9 @@
 
 S3-C05/C07 与 S7 接收边界。rev507 的受控原 C/D 场景中，同一 PROJECT 经历在两个私聊入口及重启后只有一个候选和提示，但旧标记为 chat.direct 的群入口仍可取回旧本地影子放行。修订按实际群路由与原私聊绑定校验，候选自动复核跳过群入口；显式群、旧标记群及仅 PUBLIC 私聊均无法取用该 PROJECT 回执。旧回执只绑本地合成接收路，不能用于群资源。切换私聊、重启和旧回执重放仍保留同一提示，撤回原经历后退出。受控 2 定向通过，群未新增回执及联系人动作。 [反例](../../tests/living_release_v4/test_shared_projection.py)
 
-首轮配置夹具因群绑定缺标准模式而未进入行为验证，修正后旧版实际失败。行为基线日志摘要 `355966f63d4b498033fd93fe78fe28f68a0f1dba3f3661a8517b9ede757b8e7f`。继续使用 2c4b19d 的原安装证据，本轮源码合批后再做匹配包内验证。真实授权资源仍待，正式指针 266272a/409。
+首轮配置夹具因群绑定缺标准模式而未进入行为验证，修正后旧版实际失败。行为基线日志摘要 `355966f63d4b498033fd93fe78fe28f68a0f1dba3f3661a8517b9ede757b8e7f`。2c4b19d 的原安装证据继续继承。真实授权资源仍待，正式指针 266272a/409。
+
+**后续包内验收**　固定 `298ebbe3e56e76836e3f6a77e3051a035c2eead6` 的同源 CI 仅有 [源码反馈](https://github.com/xuni7-ui/nana-core/actions/runs/47646175844/artifacts/15985744526)。沿用原联合便携构建器及已核对哈希的锁定离线依赖，本地双构建、全新离线安装和无主体预检通过。包含 313 文件，两份包的 SHA-256 均为 `2973220a74edbe3ca4e24fb912e4197165f9aeb3155bb22b7ec1dd8586a871a5`。仅重放本节受控反例一次通过，148 个已加载 Core 模块均来自安装目录。两私聊入口与重启同提示，旧群及显式群入口均未新增回执或联系人动作，撤回清除提示。 JUnit SHA-256 `c71968c85bc9288e11ce40991b71211267dfc61114491c3bfcb513448525263a`。本地原包和回执目录 `/tmp/nana-rev508-package.X24Zgo`。若临时目录丢失，按上述固定 SHA 和原锁用 `tools/nana_portable_cloud/build.py` 复原三功能包（HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES），只选 `test_same_private_experience_cannot_gain_a_group_review_or_duplicate_hint`。
 
 ## 当前 分享候选与接收时序隔离 revision507
 
