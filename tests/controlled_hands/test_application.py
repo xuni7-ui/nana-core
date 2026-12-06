@@ -55,6 +55,43 @@ def test_real_subject_outcome_learning_transfer_and_bounded_extension(tmp_path):
             assert len(reopened.runtime.store.all('actions'))==count
 
 
+def test_successful_owned_write_only_credits_unseen_learning_input(tmp_path):
+    from nana_core.continuity.hands.service import specifications
+    from nana_core.continuity.subject.growth_life import project
+
+    document_spec = next(spec for spec in specifications() if spec.domain == 'owned-document')
+    known = ApplicationTask.model_validate_json(json.dumps(document_spec.transfer[0].data['task']))
+    repeated = known.model_copy(update={'task_id': 'meeting-copy', 'context': 'new-folder'})
+    later = known.model_copy(update={'task_id': 'new-note', 'wanted': 'New archive note', 'context': 'archive'})
+    first = ApplicationTask(task_id='first-note', kind='DOCUMENT', initial='Stale: ',
+                            wanted='Fix this note', context='notes')
+
+    with OwnedApplication(tmp_path / 'target', tasks=(first, repeated, later)) as host:
+        home = tmp_path / 'life'
+        initialize(home, host.profile, skills=False)
+        with LifeApplication(home, bootstrap_grant=True) as app:
+            runtime = app.runtime
+            until(app, lambda: runtime.work.open_learning.strategy('owned-document', 'project-work') is not None)
+            identity = runtime.identity_id
+        with LifeApplication(home) as app:
+            runtime = app.runtime
+            assert runtime.identity_id == identity
+            until(app, lambda: (goal := app.work.goal_for(later.task_id)) and goal['state'] == 'COMPLETED')
+            until(app, lambda: bool(runtime.store.all('strategy_assessments')))
+            assert app.work.goal_for(repeated.task_id)['state'] == 'COMPLETED'
+            for task in (repeated, later):
+                assert (Path(host.target.workspace) / (task.task_id + '.txt')).read_text() == task.wanted
+            records = RecordService(runtime.store)
+            assessments = runtime.store.all('strategy_assessments')
+            cases = [records.read(row['record_id'])['payload']['episode']['case']['data']['task']['task_id']
+                     for row in assessments]
+            assert cases == [later.task_id]
+            assert project(runtime.store, assessments[0]['assessment_id'], scope='project-work',
+                           privacy_classes=('PROJECT',))
+            assert app.work.assess_later_use() is None
+            assert not runtime.store.all('cognitive_requests')
+
+
 def test_owned_document_lesson_survives_unrelated_form_training_withdrawal(tmp_path):
     from nana_core.continuity.hands.service import specifications
     from nana_core.storage import digest

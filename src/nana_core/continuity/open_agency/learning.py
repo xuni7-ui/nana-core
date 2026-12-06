@@ -16,6 +16,7 @@ from .world import ComputeArgs, METHOD_INPUT_REJECTION_CODES, transform, bounded
 
 STAGES = ("OBSERVE", "VALUE", "HYPOTHESIZE", "BASELINE", "PRACTICE", "EVALUATE", "TRANSFER", "CONSOLIDATE", "MONITOR")
 PROJECT_SOURCE_DOMAINS = {"python-api", "markdown-outline"}
+OWNED_TASK_DOMAINS = {"owned-document", "owned-form"}
 
 
 def evaluation_input_key(domain, data):
@@ -24,6 +25,12 @@ def evaluation_input_key(domain, data):
         # The project methods and independent oracles use the source contents.
         # Renaming an identical input does not leave it unobserved.
         return ("source", data["source"])
+    if domain in OWNED_TASK_DOMAINS and isinstance(data, dict) and set(data) == {"task", "revision"}:
+        task = data["task"]
+        if isinstance(task, dict) and set(task) == {"task_id", "kind", "initial", "wanted", "fields", "context"}:
+            # Binding metadata distinguishes effects, but the same operation
+            # and inputs under another task ID give no independent evidence.
+            return ("data", digest({field: task[field] for field in ("kind", "initial", "wanted", "fields")}))
     return ("data", digest(data))
 
 

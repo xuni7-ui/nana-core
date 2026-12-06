@@ -42,7 +42,7 @@ def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None,
         if not head or head['scope']!=scope or head['privacy_class'] not in privacy_classes or head['lifecycle']!='ACTIVE' or not records.current_support(rid):return None
     review=records.read(row['record_id'])['payload'];rule=records.read(lesson['record_id'])['payload']['rule']
     if rule.get('kind')!='METHOD_SELECTION':return None
-    from ..open_agency.learning import PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
+    from ..open_agency.learning import OWNED_TASK_DOMAINS, PROJECT_SOURCE_DOMAINS, evaluation_input_key, qualification_spec
 
     trial=records.read(rule['trial_record_id'])['payload'];case=review['episode']['case']
     trial_id = rule['trial_record_id']
@@ -50,21 +50,20 @@ def project(store,assessment_id,*,scope,privacy_classes,_training_contexts=None,
     if inputs is None:
         keys = {x['input_digest'] for stage in trial['results'].values() for x in stage['cases']}
         project_inputs = set()
-        if lesson['task_class'] in PROJECT_SOURCE_DOMAINS:
+        if lesson['task_class'] in PROJECT_SOURCE_DOMAINS | OWNED_TASK_DOMAINS:
             spec = qualification_spec(records, trial_id)
             if not spec or spec.domain != lesson['task_class']:
                 return None
             for example in (*spec.practice, *spec.evaluation, *spec.transfer):
                 kind, value = evaluation_input_key(spec.domain, example.data)
-                if kind == 'source':
-                    project_inputs.add(value)
+                (project_inputs if kind == 'source' else keys).add(value)
         inputs = keys, project_inputs
         if _training_cache is not None:
             _training_cache[trial_id] = inputs
     training, project_inputs = inputs
-    input_digest = digest(case['data'])
-    project_key = evaluation_input_key(lesson['task_class'], case['data']) if project_inputs else None
-    if input_digest in training or (project_key and project_key[0] == 'source' and project_key[1] in project_inputs):
+    kind, value = evaluation_input_key(lesson['task_class'], case['data'])
+    known_input = (value in project_inputs or digest(case['data']) in training) if kind == 'source' else value in training
+    if known_input:
         if _training_contexts is not None:_training_contexts[row['lesson_id'],row['context_digest']]=inputs
         return None
     if not review['result']['all_passed']:return None

@@ -6,7 +6,7 @@ from ..project_work.service import capture, configure_project_learning, post
 from ..subject.opportunities import ConcernCue
 from ..open_agency.contracts import Objective,Operator
 from ..open_agency.service import OpenGoalPolicy
-from ..open_agency.learning import LearningSpec,LearningCase,IndependentEvaluator
+from ..open_agency.learning import LearningSpec,LearningCase,IndependentEvaluator,evaluation_input_key,qualification_spec
 from ..autonomy.governance import GovernanceController
 from ..records import RecordService
 from .contracts import ApplicationTask,HandsEffectContext,command_plan,load_target
@@ -116,7 +116,8 @@ class HandsWork:
                     break
             if not lesson:
                 continue
-            method = records.read(lesson['record_id'])['payload']['rule']['method']
+            rule = records.read(lesson['record_id'])['payload']['rule']
+            method = rule['method']
             outputs = {output['operator_id']: output for output in agency._current_outputs(work)
                        if output['plan_record_id'] == plan_record_id}
             prepared, effect = outputs.get('prepare'), outputs.get('apply')
@@ -166,6 +167,14 @@ class HandsWork:
                                  'actual_commands_digest':digest(applied_data),'expected_commands_digest':digest(case.expected)},
                         records=(plan_record_id, lesson['record_id']), memories=parents)
                 return {'execution_mismatch_record_id':rid,'actual_external_task':task.task_id}
+            if effect['quality']:
+                spec = qualification_spec(records, rule['trial_record_id'])
+                if not spec or spec.domain != lesson['task_class']:
+                    continue
+                current = evaluation_input_key(spec.domain, source)
+                if any(evaluation_input_key(spec.domain, example.data) == current
+                       for example in (*spec.practice, *spec.evaluation, *spec.transfer)):
+                    continue
             episode = {'episode_key':key,'lesson_id':lesson['lesson_id'],'case':case.model_dump(mode='json'),
                        'actual_effect_memory_id':effect['memory_id'],'actual_effect_quality':effect['quality'],
                        'action_id':effect['action_id'],'attribution':'REAL_EXTERNAL_TASK_WITH_INDEPENDENT_VERIFY_PLUS_PREPARATION_TRIAL'}
