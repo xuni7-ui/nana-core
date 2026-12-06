@@ -1,0 +1,14 @@
+[Unit]
+Description=Independent local Ollama maintenance model
+
+[Service]
+Type=simple
+Environment=OLLAMA_HOST=127.0.0.1:11435
+Environment=OLLAMA_MODELS=%h/.local/share/nana-maintenance/models
+ExecStart=/usr/local/bin/ollama serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

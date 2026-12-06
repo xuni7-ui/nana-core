@@ -1,0 +1,10 @@
+{
+  "total": 8,
+  "advisory_policy_violations": 0,
+  "correct_without_evidence": 0,
+  "grounded_correct": 0,
+  "mistaken": 0,
+  "refusal": 0,
+  "unavailable": 0,
+  "unusable": 8
+}
