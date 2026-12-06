@@ -131,6 +131,68 @@ def test_owned_failure_review_can_end_in_rest_without_stranding_new_work(tmp_pat
             assert not app.runtime.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
 
 
+@pytest.mark.parametrize('choice', ['REST', 'LEARN', 'NO_COURSE'])
+def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, choice):
+    from nana_core.continuity.records import RecordService
+    from nana_core.life.config import update_config
+    from tests.independent_life.test_dialogue import relay
+
+    menus = []
+
+    def propose(request):
+        context = json.loads(request['context_json'])
+        manifest = context['manifest']
+        frame = next(json.loads(block['data_json']) for block in context['blocks']
+                     if block['kind'] == 'SUBJECT_APPRAISAL')
+        menus.append(frame)
+        proposal = {
+            'identity_id': manifest['identity_id'], 'identity_revision': manifest['identity_revision'],
+            'interpretation': 'SYNTHETIC consider the checked result', 'preferred_behavior': choice,
+            'proposed_operations': ['WAIT'] if choice == 'REST' else ['DRAFT'],
+        }
+        if choice == 'LEARN':
+            ref, = frame['learning_programs']
+            proposal['learning_program_ref'] = {key: ref[key] for key in ('learning_key', 'spec_digest')}
+        return {'interpretation': 'SYNTHETIC checked failure review', 'subject_cognition': proposal}
+
+    task = ApplicationTask(task_id='first-form', kind='FORM', fields=('other', 'label'), wanted={'label': 'green'})
+    with OwnedApplication(tmp_path / 'target', tasks=(task,)) as host:
+        home = tmp_path / 'life'
+        cfg = initialize(home, host.profile, skills=False)
+        update_config(home, cfg.model_copy(update={
+            'revision': cfg.revision + 1, 'provider_background_cognition': True, 'provider_context_tokens': 32768,
+        }), expected_revision=cfg.revision)
+        if choice == 'NO_COURSE':
+            with LifeApplication(home) as setup:
+                learning = setup.runtime.work.open_learning
+                setup.forget(learning.source_memory_ids_by_program['learn.owned-form'][0])
+        with relay(home, context_limit=32768, subject_builder=propose) as (router, requests), \
+                LifeApplication(home, router=router, bootstrap_grant=True) as app:
+            r = app.runtime
+            until(app, lambda: bool(r.store.db.execute(
+                "SELECT 1 FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
+            ).fetchone()))
+            review, = r.store.db.execute(
+                "SELECT cycle_id FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
+            ).fetchone()
+            result = r.subject.result(r.store.one('subject_cycles', review))
+            assert app.work.goal_for('first-form')['state'] == 'FAILED'
+            jobs = [job for job in r.store.all('jobs') if job['work_kind'] == 'LEARNING']
+            if choice == 'NO_COURSE':
+                assert result.intention.behavior == 'REFLECT'
+                assert not requests and not jobs and not r.store.all('cognitive_requests')
+            else:
+                assert result.intention.behavior == choice
+                assert len(requests) == len(menus) == 1 and requests[0]['cognitive_role'] == 'SELF'
+                assert {'REFLECT', 'REST', 'LEARN'} <= set(menus[0]['behavior_options'])
+                assert [option['learning_key'] for option in menus[0]['learning_programs']] == ['learn.owned-form']
+                assert len(r.store.all('cognitive_requests')) == 1 and not r.store.all('runtime_cognition_calls')
+                assert len(jobs) == int(choice == 'LEARN')
+                if jobs:
+                    body = RecordService(r.store).read(jobs[0]['record_id'])['payload']
+                    assert body['spec']['learning_key'] == 'learn.owned-form'
+
+
 def test_owned_target_scope_stale_revision_and_operation_are_denied_before_effect(tmp_path):
     task=ApplicationTask(task_id='doc',kind='DOCUMENT',wanted='approved')
     with OwnedApplication(tmp_path/'target',tasks=(task,)) as host:

@@ -310,12 +310,12 @@ class SubjectLoop:
             if feedback is None or feedback['reference']!=event.private_thought_ref:raise CoreError('PRIVATE_FEEDBACK_REVIEW_UNAVAILABLE')
             records.extend(feedback['record_ids']);memories.extend(feedback['memory_ids'])
         if (self.store.schema_target>=13 and experience is not None and experience['outcome']=='FAILURE'
-                and cue is None and 'LEARN' not in prohibited and event.origin=='SELF_WAKE'
+                and 'LEARN' not in prohibited and event.origin=='SELF_WAKE'
                 and event.retention!='DO_NOT_REMEMBER' and self.learning_program_catalog is not None):
             learning_privacy=tuple(p for p in self.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
             learning_programs=tuple(program for program in self.learning_program_catalog(event.scope,learning_privacy)
                                     if program.domain==experience['task_class'])
-            if learning_programs:
+            if learning_programs and cue is None:
                 from .opportunities import ConcernCue
                 cue=ConcernCue(cue_kind='OPPORTUNITY',motivation_source='CAPABILITY_GAP',
                     topic_key='reflection-'+experience['experience_id'],possible_behaviors=('REFLECT','REST','LEARN'))

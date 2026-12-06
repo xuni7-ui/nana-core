@@ -7,19 +7,19 @@
   "project_id": "nana-core",
   "scope": "project-work",
   "privacy_class": "PROJECT",
-  "revision": 495,
-  "as_of_us": 1796498967508250,
+  "revision": 496,
+  "as_of_us": 1796516679872072,
   "stage": "H",
   "workstream": "NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT",
   "status": "IN_PROGRESS_CONTINUOUS_DIALOGUE_AND_LIFE_QUALIFICATION",
   "progress": [
     "固定32b7cc53与旧6221452c由独立执行器取回离线安装。B固定Web配对4项与TLS首屏12次通过，252次HTTP，0证书或槽拒绝。证据ZIP已复算。",
     "固定32b7cc53双构建、全新离线11项通过。原C复盘休息、同主体重启后再执行已证。初始749过2失败保留，5424b3de核验原沙箱后定向132全过。",
+    "后台可选复盘接原宿主启用的认知路线，按原G本域课程与预算进入原C。场景含REST、LEARN和撤回后无课，独立CI待核。",
     "异机独立取回既有1d93b1de/6221452c，双层摘要与离线安装通过。B固定474990d2 Web下，桌面/390px升级回退及聊天断线回执4项通过。本地复算联合证据ZIP。",
     "固定1d93b1de源码204、两构建/全新离线/11包内通过。跨端真实原链同组9条限8，旧版两阶段漏最新决定，新版带入、撤回后消失。",
     "已恢复事实账本原读取限制。实际项目问题在原INTERPRET/SOCIAL投影当前状态，公开问题未投影。原摘要重启、撤回和中断去重通过。",
     "受控本地应用也复用按课来源。表单撤回后文档仍用原方法并实际写入，失去课程的表单失败不会阻断无关文档。兼容原G来源目录字段，8定向。",
-    "固定c54c1adf离线11包内通过，含撤回和第三文件。后继修复原来源列表兼容。B交接474990d2固定A7e22bcd8。",
     "原G文件课程按课绑定训练来源。撤回二级材料，三级课保留且同主体重启完成第三份未见文件并独立SUCCESS。旧版双停用及修订前SOURCE_DELETED启动阻塞均复现。"
   ],
   "open_gates": [

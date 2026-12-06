@@ -61,7 +61,9 @@ def offered_directions(situation):
     if situation.goal_review_purpose=='REPLAN':
         return tuple(dict.fromkeys((*(directions(situation.cue) if situation.cue else ()), 'LEARN','REST')))
     if situation.reflection_experience_id:
-        return tuple(dict.fromkeys((*(directions(situation.cue) if situation.cue else ()), 'REFLECT','REST')))
+        # Keep the current review options within the original eight-slot frame.
+        learning = ('LEARN',) if situation.learning_programs else ()
+        return tuple(dict.fromkeys(('REFLECT','REST',*learning,*(directions(situation.cue) if situation.cue else ()))))[:8]
     return directions(situation.cue) if situation.cue else ()
 
 
