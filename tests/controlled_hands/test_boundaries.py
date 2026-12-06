@@ -156,7 +156,9 @@ def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, ch
         return {'interpretation': 'SYNTHETIC checked failure review', 'subject_cognition': proposal}
 
     task = ApplicationTask(task_id='first-form', kind='FORM', fields=('other', 'label'), wanted={'label': 'green'})
-    with OwnedApplication(tmp_path / 'target', tasks=(task,)) as host:
+    later = ApplicationTask(task_id='future-form', kind='FORM', fields=('sort', 'name'),
+                            wanted={'name': 'unseen-value'}, context='catalog')
+    with OwnedApplication(tmp_path / 'target', tasks=(task, later)) as host:
         home = tmp_path / 'life'
         cfg = initialize(home, host.profile, skills=False)
         update_config(home, cfg.model_copy(update={
@@ -166,31 +168,53 @@ def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, ch
             with LifeApplication(home) as setup:
                 learning = setup.runtime.work.open_learning
                 setup.forget(learning.source_memory_ids_by_program['learn.owned-form'][0])
-        with relay(home, context_limit=32768, subject_builder=propose) as (router, requests), \
-                LifeApplication(home, router=router, bootstrap_grant=True) as app:
-            r = app.runtime
-            until(app, lambda: bool(r.store.db.execute(
-                "SELECT 1 FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
-            ).fetchone()))
-            review, = r.store.db.execute(
-                "SELECT cycle_id FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
-            ).fetchone()
-            result = r.subject.result(r.store.one('subject_cycles', review))
-            assert app.work.goal_for('first-form')['state'] == 'FAILED'
-            jobs = [job for job in r.store.all('jobs') if job['work_kind'] == 'LEARNING']
-            if choice == 'NO_COURSE':
-                assert result.intention.behavior == 'REFLECT'
-                assert not requests and not jobs and not r.store.all('cognitive_requests')
-            else:
-                assert result.intention.behavior == choice
-                assert len(requests) == len(menus) == 1 and requests[0]['cognitive_role'] == 'SELF'
-                assert {'REFLECT', 'REST', 'LEARN'} <= set(menus[0]['behavior_options'])
-                assert [option['learning_key'] for option in menus[0]['learning_programs']] == ['learn.owned-form']
-                assert len(r.store.all('cognitive_requests')) == 1 and not r.store.all('runtime_cognition_calls')
-                assert len(jobs) == int(choice == 'LEARN')
-                if jobs:
-                    body = RecordService(r.store).read(jobs[0]['record_id'])['payload']
-                    assert body['spec']['learning_key'] == 'learn.owned-form'
+        with relay(home, context_limit=32768, subject_builder=propose) as (router, requests):
+            with LifeApplication(home, router=router, bootstrap_grant=True) as app:
+                r = app.runtime
+                until(app, lambda: bool(r.store.db.execute(
+                    "SELECT 1 FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
+                ).fetchone()))
+                review, = r.store.db.execute(
+                    "SELECT cycle_id FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
+                ).fetchone()
+                result = r.subject.result(r.store.one('subject_cycles', review))
+                assert app.work.goal_for('first-form')['state'] == 'FAILED'
+                jobs = [job for job in r.store.all('jobs') if job['work_kind'] == 'LEARNING']
+                if choice == 'NO_COURSE':
+                    assert result.intention.behavior == 'REFLECT'
+                    assert not requests and not jobs and not r.store.all('cognitive_requests')
+                else:
+                    assert result.intention.behavior == choice
+                    assert len(requests) == len(menus) == 1 and requests[0]['cognitive_role'] == 'SELF'
+                    assert {'REFLECT', 'REST', 'LEARN'} <= set(menus[0]['behavior_options'])
+                    assert [option['learning_key'] for option in menus[0]['learning_programs']] == ['learn.owned-form']
+                    assert len(r.store.all('cognitive_requests')) == 1 and not r.store.all('runtime_cognition_calls')
+                    assert len(jobs) == int(choice == 'LEARN')
+                if choice != 'LEARN':
+                    return
+                body = RecordService(r.store).read(jobs[0]['record_id'])['payload']
+                assert body['spec']['learning_key'] == 'learn.owned-form'
+                until(app, lambda: r.work.open_learning.strategy('owned-form', 'project-work'))
+                strategy = r.work.open_learning.strategy('owned-form', 'project-work')
+                lesson_id = r.store.db.execute('SELECT lesson_id FROM lessons WHERE record_id=?', (strategy[0],)).fetchone()[0]
+                assert strategy[1] == 'HANDS_NAMED' and app.work.goal_for(later.task_id) is None
+                identity = r.identity_id
+
+            with LifeApplication(home, router=router) as app:
+                assert app.runtime.identity_id == identity
+                until(app, lambda: (app.work.goal_for(later.task_id) or {}).get('state') == 'COMPLETED')
+                submitted = app.work.port.peek(later.task_id)['state']
+                assert submitted['submitted'] and submitted['values'] == {'sort': '', 'name': 'unseen-value'}
+                assert len(requests) == 1
+                goal = app.work.goal_for(later.task_id)
+                records = RecordService(app.runtime.store)
+                plan = records.read(json.loads(goal['body_json'])['plan_record_id'])['payload']
+                assert strategy[0] in plan['strategy_ids']
+                assert next(step['args']['method'] for step in plan['steps'] if step['operator_id'] == 'prepare') == 'HANDS_NAMED'
+                proof = app.work.assess_later_use()
+                assert proof['actual_external_task'] == later.task_id
+                assessment = app.runtime.store.one('strategy_assessments', proof['strategy_assessment_id'])
+                assert (assessment['lesson_id'], assessment['verdict']) == (lesson_id, 'SUCCESS')
 
 
 def test_owned_target_scope_stale_revision_and_operation_are_denied_before_effect(tmp_path):
