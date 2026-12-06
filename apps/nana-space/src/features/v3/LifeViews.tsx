@@ -469,24 +469,60 @@ export function BackupView({
     </div>
   );
 }
+export function describeRuntime(host?: Record<string, unknown>) {
+  if (host?.disk_pressure === "LOW_SPACE") return {
+    label: "磁盘空间不足", detail: "宿主报告可用空间低于运行要求。",
+    next: "请联系宿主管理员检查磁盘空间，再重新读取状态。", ready: false,
+  };
+  if (["INVALID_FAIL_CLOSED", "STATE_SIZE_LIMIT_STOP", "STATE_GROWTH_LIMIT_STOP"].some(
+    state => state === host?.storage_status,
+  )) return {
+    label: "存储需要检查", detail: "宿主报告存储保护或监测异常。",
+    next: "请联系宿主管理员检查存储；先保留现有数据。", ready: false,
+  };
+  if (host?.supervisor_state === "STOP_LATCHED" && host.stop_latch === true && host.runtime_active === false) return {
+    label: "已停机", detail: "宿主已确认停机。",
+    next: "如需上线，请由有宿主管理权限的人确认启动。", ready: false,
+  };
+  if (host?.supervisor_state === "START_TIMEOUT_UNKNOWN" || host?.supervisor_state === "RECOVERY_REVIEW_REQUIRED") return {
+    label: "运行状态未知", detail: "宿主报告启动或恢复结果需要核验。",
+    next: "请先核验已有操作回执，再重新读取状态。", ready: false,
+  };
+  if (host?.process_ready === true && host.runtime_active !== false) return {
+    label: "已就绪", detail: "宿主已确认主体通过就绪检查。",
+    next: "可以回到聊天；已有操作可按原编号核验。", ready: true,
+  };
+  if (host?.process_ready === false) return {
+    label: "未就绪", detail: host.runtime_active === true ? "主体进程仍在运行，尚未通过就绪检查。" : "宿主报告主体未通过就绪检查。",
+    next: "重新读取状态；若持续未就绪，请联系宿主管理员查看诊断。", ready: false,
+  };
+  return {
+    label: "运行状态未知", detail: "没有可核实的当前主体运行状态。",
+    next: host
+      ? "重新读取状态；若仍未知，请联系宿主管理员核对状态来源。"
+      : "重新读取状态；若仍失败，请检查与网关的连接。",
+    ready: false,
+  };
+}
+
 export function ConnectionView({
-  host,
-  connected,
+  runtime,
+  gateway,
   roles,
+  showNext = false,
 }: {
-  host: Record<string, unknown>;
-  connected: boolean;
+  runtime: ReturnType<typeof describeRuntime>;
+  gateway: "REACHABLE" | "UNKNOWN" | "DISCONNECTED";
   roles: string[];
+  showNext?: boolean;
 }) {
+  const gatewayLabel = {REACHABLE: "已建立认证连接", UNKNOWN: "连接状态未知", DISCONNECTED: "未连接"}[gateway];
   return (
     <div className="v3-diagnostics">
       {[
-        [Link2, "网关连接", connected ? "已建立认证连接" : "未连接"],
-        [
-          Cloud,
-          "Core Runtime",
-          host.process_ready ? "当前已就绪" : "未就绪 / 未提供",
-        ],
+        [Link2, "网关连接", gatewayLabel],
+        [Cloud, "主体运行", `${runtime.label} · ${runtime.detail}`],
+        ...(showNext ? [[CircleHelp, "下一步", runtime.next]] : []),
         [Fingerprint, "会话权限", roles.length ? roles.join(" · ") : "未授权"],
         [CircleHelp, "往返延迟", "按刷新请求实际测量，非 Provider 延迟"],
       ].map(([Icon, title, value]) => {

@@ -63,6 +63,7 @@ import {
   RecordCards,
   BackupView,
   ConnectionView,
+  describeRuntime,
 } from "./v3/LifeViews";
 import { ChatPane, type Turn } from "./v3/ChatPane";
 import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
@@ -1797,6 +1798,9 @@ export function LiveSpace() {
   const hostState = object(
     data.host || (bootstrap ? object(bootstrap.data).host : {}) || {},
   );
+  const gatewayObservation = !bootstrap ? "DISCONNECTED" : error ? "UNKNOWN" : "REACHABLE";
+  const observedHost = bootstrap && gatewayObservation === "REACHABLE" ? object(bootstrap.data.host) : undefined;
+  const runtimeStatus = describeRuntime(observedHost);
   const items = Array.isArray(data.items) ? data.items.map(object) : [];
   const skillVersions = page === "growth" && !["UNKNOWN", "UNAVAILABLE", "STALE", "BLOCKED_SCOPE"].includes(snapshot?.coverage ?? "UNKNOWN") &&
     Array.isArray(data.skill_versions) ? data.skill_versions : undefined;
@@ -1938,7 +1942,7 @@ export function LiveSpace() {
             </small>
           </span>
           <span
-            className={`v3-dot ${hostState.process_ready && healthy ? "online" : ""}`}
+            className={`v3-dot ${runtimeStatus.ready ? "online" : ""}`}
           />
         </div>
         <label className="v3-search v3-destination-search">
@@ -1981,13 +1985,13 @@ export function LiveSpace() {
           </div>
           <div className="v3-top-tools">
             <span className="v3-connection-label">
-              <span className={`v3-dot ${healthy ? "online" : ""}`} />
+              <span className={`v3-dot ${runtimeStatus.ready ? "online" : ""}`} />
               {connected
-                ? healthy
+                ? runtimeStatus.ready
                   ? bootstrap?.realm === "PRODUCTION_SINGLE_SUBJECT"
                     ? "在线"
                     : "测试连接"
-                  : "状态待确认"
+                  : runtimeStatus.label
                 : "未连接"}
             </span>
             <button
@@ -2499,8 +2503,8 @@ export function LiveSpace() {
                 </V3Card>
                 <V3Card title="连接诊断">
                   <ConnectionView
-                    host={hostState}
-                    connected={healthy}
+                    runtime={runtimeStatus}
+                    gateway={gatewayObservation}
                     roles={roles}
                   />
                   <div className="v3-inline">
@@ -2606,33 +2610,27 @@ export function LiveSpace() {
             )}
             {page === "runtime" && (
               <div className="v3-stack">
-                <DataConsole key={`${bootstrap?.run_generation}:${privacy.current}:${healthy}`} read={p => client.current.view(p)} connected={healthy}/>
-                <ReceiptLookup key={`${sessionVersion.current}:${bootstrap?.run_generation}:${healthy}`} connected={healthy}
-                  read={async id => {
-                    const version=sessionVersion.current;
-                    const result=await client.current.receipt(id);
-                    if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
-                    return result;
-                  }}/>
                 <V3Card
-                  title="持续存在，可靠地休息"
-                  eyebrow="RUNTIME & GOVERNANCE"
+                  title="运行状态"
+                  action={<button className="v3-button soft" disabled={!connected}
+                    onClick={() => void refresh().catch(() => {})}>重新读取运行状态</button>}
                 >
                   <ConnectionView
-                    host={hostState}
-                    connected={healthy}
+                    runtime={runtimeStatus}
+                    gateway={gatewayObservation}
                     roles={roles}
+                    showNext
                   />
                   <details className="v3-technical">
                     <summary>运行元数据与诊断</summary>
-                    <dl className="v3-facts">
-                      {Object.entries(hostState).map(([k, v]) => (
+                    {observedHost && Object.keys(observedHost).length > 0 ? <dl className="v3-facts">
+                      {Object.entries(observedHost).map(([k, v]) => (
                         <div key={k}>
                           <dt>{k}</dt>
                           <dd>{text(v)}</dd>
                         </div>
                       ))}
-                    </dl>
+                    </dl> : <p className="v3-muted">暂无可核实的当前运行元数据。</p>}
                   </details>
                   {controls}
                   <p className="v3-muted">
@@ -2640,6 +2638,14 @@ export function LiveSpace() {
                     服务端单次确认。不会通过 APK 创建 genesis 或执行任意 Shell。
                   </p>
                 </V3Card>
+                <ReceiptLookup key={`${sessionVersion.current}:${bootstrap?.run_generation}:${healthy}`} connected={healthy}
+                  read={async id => {
+                    const version=sessionVersion.current;
+                    const result=await client.current.receipt(id);
+                    if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+                    return result;
+                  }}/>
+                <DataConsole key={`${bootstrap?.run_generation}:${privacy.current}:${healthy}`} read={p => client.current.view(p)} connected={healthy}/>
                 {admin && healthy && typeof hostState.release_id === "string" && Array.isArray(data.registered_releases) && (
                   <HostReleaseControls active={hostState.release_id} registered={data.registered_releases}
                     disabled={busy || priorityBusy} onRequest={(operation, id) => void host(operation, id)} />
