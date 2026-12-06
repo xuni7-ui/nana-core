@@ -121,9 +121,15 @@ type HostAttempt = {id: string; operation: RecoverableOperation; releaseId?: str
 type HostRecovery = HostAttempt & {checking: boolean; error?: string};
 const isTerminalReceipt = (state: unknown) =>
   ["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(state));
+const isUnsettledLocalReceipt = (turn: Turn) =>
+  !turn.restored && (turn.state === "UNKNOWN" || turn.state === "GROUP_PENDING");
 const hostAttemptStorageKey = "nana-space.host-attempt.v1";
 const hostAttemptLimit = 8;
 const hostAttemptScope = (b: Envelope) => JSON.stringify([b.realm, b.subject_id, b.lineage_binding, b.session_generation]);
+function sameChatReceiptBinding(before: Envelope, after: Envelope) {
+  return hostAttemptScope(before) === hostAttemptScope(after) && before.owner_epoch === after.owner_epoch &&
+    before.run_generation === after.run_generation && before.privacy_scope.join(",") === after.privacy_scope.join(",");
+}
 function readRuntimeBudgetContext(raw: unknown): RuntimeBudgetContext | undefined {
   const {revision, ownerEpoch, run, providerId, profileRevision} = object(raw);
   if (typeof revision === "number" && Number.isSafeInteger(revision) && revision > 0 &&
@@ -305,6 +311,9 @@ export function LiveSpace() {
   // Opt-in for this authenticated connection only; never persisted on the device.
   const [rememberConnection, setRememberConnection] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [chatResumeRequested, setChatResumeRequested] = useState(false);
+  const chatResumeRunning = useRef(false);
+  const chatReceiptReads = useRef(new Set<string>());
   const [pairOffer, setPairOffer] = useState("");
   const offerVersion = useRef(0);
   const [offerBusy, setOfferBusy] = useState(false);
@@ -453,7 +462,8 @@ export function LiveSpace() {
     offerVersion.current++;
     setOfferBusy(false);
     setDevices([]);
-    setTurns([]);
+    setTurns(turns => keepUnsentDraft ? turns.filter(isUnsettledLocalReceipt)
+      .map(({id, state, receiptId}) => ({id, state, receiptId, input:""})) : []);
     bodyGeneration.current++;
     clearQueuedInputs();
     if (!keepUnsentDraft) {
@@ -494,6 +504,8 @@ export function LiveSpace() {
     }
   }, [clearQueuedInputs,clearModelSetup,clearHostAttempts]);
   const accept = useCallback((b: Envelope) => {
+    if (current.current && !sameChatReceiptBinding(current.current, b))
+      setTurns(turns => turns.filter(turn => !isUnsettledLocalReceipt(turn)));
     if (current.current?.session_generation !== b.session_generation || current.current?.owner_epoch !== b.owner_epoch)
       setNotificationInbox(null);
     const roles = object(b.data).roles;
@@ -650,6 +662,7 @@ export function LiveSpace() {
       setSnapshot(view);
       setLatency(Math.round(performance.now() - started));
       setError("");
+      return b;
     } catch (e) {
       if (
         version === sessionVersion.current &&
@@ -685,22 +698,25 @@ export function LiveSpace() {
     if (!bootstrap) return;
     let active = true;
     const poll = () => {
-      if (active && !document.hidden && !writePending.current) void refresh().catch(() => {});
+      if (active && !document.hidden && !writePending.current && !chatResumeRunning.current)
+        void refresh().catch(() => {});
     };
     // Explicit navigation must still load Manager/read views during a chat.
     // Only periodic background refresh yields to the pending write.
     void refresh().catch(() => {});
     const timer = setInterval(poll, 10000);
-    const visible = () => {
-      if (!document.hidden) poll();
+    const resume = () => {
+      if (!active || document.hidden) return;
+      if (pageName.current === "chat") setChatResumeRequested(true);
+      else poll();
     };
-    window.addEventListener("online", poll);
-    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       active = false;
       clearInterval(timer);
-      window.removeEventListener("online", poll);
-      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
     };
   }, [Boolean(bootstrap), refresh]);
   useEffect(() => {
@@ -874,13 +890,13 @@ export function LiveSpace() {
     accept(b);
     return b;
   };
-  const updateTurn = (id: string, r: Envelope) => {
+  const updateTurn = useCallback((id: string, r: Envelope) => {
     const d = object(r.data);
     setTurns((xs) =>
       sequenceReceiptTurns(id,d,xs) ?? messageReceiptTurns(id,d,xs),
     );
     setReceipt(d);
-  };
+  }, []);
   const cancelQueuedInput = (id: string) => {
     if (!chatInputs.current.some(item => item.id === id)) return;
     chatInputs.current = chatInputs.current.filter(item => item.id !== id);
@@ -1057,34 +1073,66 @@ export function LiveSpace() {
       }
     }
   };
-  const verify = async (id: string) => {
+  const verify = useCallback(async (id: string, automatic = false) => {
+    const pending = chatReceiptReads.current;
+    const original = current.current;
+    if (pending.has(id) || !original) return;
     const version = sessionVersion.current,
       bodyVersion = bodyGeneration.current;
-    const parent=turns.find(t=>t.id===id)?.receiptId || id;
     const stillCurrent = () => version === sessionVersion.current && bodyVersion === bodyGeneration.current;
-    setNotice("");
+    pending.add(id);
+    if (!automatic) setNotice("");
     try {
-      const result = await client.current.receipt(parent);
+      const result = await client.current.receipt(id);
       if (!stillCurrent()) return;
       const shown = current.current;
-      if (!shown || shown.owner_epoch !== result.owner_epoch || shown.run_generation !== result.run_generation ||
-          shown.session_generation !== result.session_generation || shown.privacy_scope.join(",") !== result.privacy_scope.join(",")) {
-        await refresh().catch(() => {});
+      if (!shown || !sameChatReceiptBinding(original, shown) || !sameChatReceiptBinding(shown, result)) {
+        if (!automatic) await refresh().catch(() => {});
         return;
       }
-      if (object(result.data).receipt_id !== parent) {
-        setNotice("宿主未返回这条消息的原回执，请稍后重试。");
+      const receipt = object(result.data);
+      if (receipt.receipt_id !== id || (automatic && receipt.operation !== "MESSAGE" && receipt.operation !== "MESSAGE_SEQUENCE")) {
+        if (!automatic) setNotice("宿主未返回这条消息的原回执，请稍后重试。");
         return;
       }
-      updateTurn(parent, result);
+      if (!isTerminalReceipt(receipt.state)) {
+        if (!automatic) setNotice("原回执还没有最终结果，可稍后再次核验。");
+        return;
+      }
+      updateTurn(id, result);
     } catch (e) {
       if (!stillCurrent()) return;
-      if (isConnectionReadFailure(e)) setNotice("暂时无法核验这条回执，请在连接恢复后重试。");
+      if (automatic) {
+        if (e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)) fail(e);
+      } else if (isConnectionReadFailure(e)) setNotice("暂时无法核验这条回执，请在连接恢复后重试。");
       else if (e instanceof V2Error && e.code === "RECEIPT_NOT_FOUND")
         setNotice("宿主暂时没有这条回执，请稍后核验原请求。");
       else fail(e);
+    } finally {
+      pending.delete(id);
     }
-  };
+  }, [fail, refresh, updateTurn]);
+  useEffect(() => {
+    if (!chatResumeRequested || busy || document.hidden) return;
+    setChatResumeRequested(false);
+    const original = current.current;
+    if (!original || pageName.current !== "chat" || chatResumeRunning.current) return;
+    const version = sessionVersion.current;
+    const bodyVersion = bodyGeneration.current;
+    const pageVersion = routeVersion.current;
+    const ids = new Set(turns.filter(isUnsettledLocalReceipt).map(turn => turn.receiptId || turn.id));
+    const stillHere = () => version === sessionVersion.current && bodyVersion === bodyGeneration.current &&
+      pageVersion === routeVersion.current && !document.hidden && current.current &&
+      sameChatReceiptBinding(original, current.current);
+    chatResumeRunning.current = true;
+    void refresh().then(async session => {
+      if (!session || !sameChatReceiptBinding(original, session)) return;
+      for (const id of ids) {
+        if (!stillHere()) break;
+        await verify(id, true);
+      }
+    }).catch(() => {}).finally(() => { chatResumeRunning.current = false; });
+  }, [busy, chatResumeRequested, refresh, turns, verify]);
   const command = async (
     operation: CommandRequest["operation"],
     target?: string,
@@ -2316,7 +2364,7 @@ export function LiveSpace() {
                   setRememberConnection(next);
                   setRememberDraft(false);
                 }}
-                verify={(id) => void verify(id)}
+                verify={(id) => void verify(turns.find(turn => turn.id === id)?.receiptId || id)}
                 notice={notify}
               />
             )}
