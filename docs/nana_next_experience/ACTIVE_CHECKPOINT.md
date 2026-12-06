@@ -4,6 +4,8 @@ S8 选择性学习，继承 `c66cdc2` 双需求和额度恢复证据。旧版原
 
 固定基线 `c66cdc2784589caa52438096ee96f6fe29a2d528` 新例旧版 1 失败，日志 SHA-256 `cb4066a28cd6d37ebc23e722045d38d637439385533f9f89e15fb0213c23a1b1`。修订后 5 项定向通过，含原超时、暂停恢复、错误指纹拒绝与普通目录，日志 SHA-256 `b220d675ce0d762643d583a1880680a5969a022bfcc9c7db38ebbbefca20372a`。本地隔离注入确定性评价超时，实际 Provider 与外部动作均为零。当前 Cloud 未发现获准的可用模型绑定或跨实际日期的常驻验收宿主。后续优先具备授权的实际验收，否则对照原 G 不同任务的未覆盖行为，继承已有 UNKNOWN 和原暂停证据。
 
+**匹配安装**　固定 `0137c2c3ec3340ee0caa8064f973df9877ff6a39` 沿用 rev515 已核验的 19 个离线 wheel 与同一锁。双构建独立重算一致，313 文件，包 SHA-256 `978aac9a179d9d7072361c1a3be54e59cd15589fb72109d256ed4aef9964ab10`。全新离线安装和无主体预检通过，仅运行此节 UNKNOWN 单例，1 通过，141 个已加载 Core 模块均来自安装目录。依赖锁 SHA-256 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`，JUnit `c61fb291dbed4cf2462c4e6bd7745ccdcb2bd1b6c5a6593f8e08d21a9761ec73`。本地包 `/tmp/nana-0137-installed.stkK64/build-a/nana-first-life-portable-v1.tar.gz`，验收目录同前缀。若环境更换，按固定 SHA 与上述依赖锁使用原便携构建器恢复 HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES 三功能包。实际模型与真实跨日仍待。 [同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47709483883)
+
 ## 当前 两项有源学习需求跨原小时预算恢复
 
 S8 选择性学习。已有单机会预算恢复与单课自主暂停的证据，本轮补双需求、已验证成果及原真实预算窗口的组合。隔离 LifeApplication 启用原每滚动小时一请求，Python API 先完成独立留出和迁移。另两项有源问题已排队，额度用完后反复刷新及重启直到窗口边界，两条原队列均保留，未新增请求或学习作业。跨过下界及原静默窗口后，仅当前的 Markdown 问题产生一次 SELF 回环请求，原 G 按当前疑问开课并通过独立留出和迁移。未选问题仍 ACTIVE、原队列无决策回执，先前已完成作业和已验证课逐行相同。实际 Provider、外部动作和新增授权均为 0。运行源码未改。 [定向用例](../../tests/person_self/test_private_learning_selection.py)
