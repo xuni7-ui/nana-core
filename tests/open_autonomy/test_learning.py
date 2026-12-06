@@ -368,6 +368,48 @@ def test_different_domain_and_timeout_does_not_advance_learning_cursor(tmp_path)
         job=r.store.db.execute("SELECT * FROM jobs WHERE work_kind='LEARNING'").fetchone()
         assert job['cursor']==3 and job['state']=='UNKNOWN' and not r.store.all('lessons')
 
+def test_erased_unknown_learning_does_not_block_independent_course_after_restart(tmp_path):
+    from nana_core.continuity.open_agency.learning import IndependentEvaluator
+
+    numbers, words = number_learning(), language_learning()
+
+    class OnlyNumbersTimeOut(IndependentEvaluator):
+        def evaluate(self, method, cases):
+            if method == 'NUMERIC_SUM' and cases == numbers.evaluation:
+                raise TimeoutError()
+            return super().evaluate(method, cases)
+
+    db = tmp_path / 'subject' / 'self.db'
+    with fresh(db, schema_target=13) as runtime:
+        identity = runtime.identity_id
+        runtime.work.configure_open_learning((numbers, words), max_pending=1, evaluator=OnlyNumbersTimeOut())
+        source = start_learning(runtime, numbers, 'initial-numbers')
+        unknown, = [job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING']
+        assert unknown['state'] == 'UNKNOWN'
+        assert RecordService(runtime.store).read(unknown['record_id'])['payload']['stage'] == 'EVALUATE'
+
+        start_learning(runtime, words, 'blocked-while-numbers-unresolved')
+        assert [job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING'] == [unknown]
+        MemoryService(runtime.store, runtime.authority).forget(source, runtime.authority)
+        assert runtime.store.one('continuity_records', unknown['record_id'])['lifecycle'] == 'DELETED'
+
+    with fresh(db, schema_target=13) as runtime:
+        assert runtime.identity_id == identity
+        runtime.work.configure_open_learning((numbers, words), max_pending=1, evaluator=OnlyNumbersTimeOut())
+        start_learning(runtime, words, 'new-language-concern')
+        jobs = [job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING']
+        assert len(jobs) == 2
+        assert next(job for job in jobs if job['job_id'] == unknown['job_id']) == unknown
+        result, = (job for job in jobs if job['job_id'] != unknown['job_id'])
+        assert result['state'] == 'DONE'
+        qualification = RecordService(runtime.store).read(result['record_id'])['payload']
+        assert qualification['spec']['learning_key'] == words.learning_key
+        assert qualification['results']['EVALUATE']['all_passed'] and qualification['results']['TRANSFER']['all_passed']
+        lesson, = runtime.store.all('lessons')
+        assert lesson['task_class'] == 'language' and lesson['state'] == 'ACTIVE'
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
+
+
 def test_verified_failure_selects_learning_then_runtime_replans_same_goal(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:
         obj=objective(method='NAIVE_SUM');p=configure(r,tmp_path/'w'/'world.fixture.json',(obj,))

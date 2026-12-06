@@ -409,9 +409,13 @@ class LearningService:
                 with self.store.transaction("open.learning_already_selected", {"work_id": previous["job_id"]}) as tx:
                     tx.update("subject_intentions", i["intention_id"], state="COMPLETED", revision=i["revision"] + 1)
             return previous["job_id"]
+        # Erasure leaves the old job header for history. A deleted checkpoint
+        # cannot run or be resumed and no longer occupies an admission slot.
         if (
             self.store.db.execute(
-                "SELECT count(*) FROM jobs WHERE work_kind='LEARNING' AND state IN ('WAITING','RUNNING','UNKNOWN')"
+                "SELECT count(*) FROM jobs j WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
+                "AND NOT EXISTS (SELECT 1 FROM continuity_records r "
+                "WHERE r.record_id=j.record_id AND r.lifecycle='DELETED')"
             ).fetchone()[0]
             >= self.max_pending
         ):
