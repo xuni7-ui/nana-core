@@ -788,9 +788,12 @@ def test_inactive_learning_strategies_do_not_hide_current_same_domain_strategy(t
             assert all(experience.test_lesson(strategy).values())
             experience.activate(strategy, runtime.authority)
             sources.append((source, runtime.store.one('lessons', strategy)['record_id']))
+        _, current_strategy = sources[0]
+        for source, _ in sources[1:]:
             memory.set_lifecycle(source, 'SUPPRESSED', runtime.authority)
-        current_source, current_strategy = sources[0]
-        memory.set_lifecycle(current_source, 'ACTIVE', runtime.authority)
+        records = RecordService(runtime.store)
+        assert records.current_support(current_strategy)
+        assert all(not records.current_support(record) for _, record in sources[1:])
 
         later = original.model_copy(update={
             'learning_key': 'learn.numbers-new',
