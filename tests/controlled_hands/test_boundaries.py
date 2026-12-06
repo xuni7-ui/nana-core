@@ -219,6 +219,54 @@ def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, ch
                 assert (assessment['lesson_id'], assessment['verdict']) == (lesson_id, 'SUCCESS')
 
 
+def test_source_withdrawal_while_failure_review_is_armed_keeps_the_review(tmp_path):
+    from nana_core.clock import Clock
+    from nana_core.presence.authority import VirtualClock
+    from nana_core.presence.contracts import SECOND
+
+    task = ApplicationTask(task_id='failed-form', kind='FORM', fields=('other', 'label'), wanted={'label': 'new'})
+    with OwnedApplication(tmp_path / 'target', tasks=(task,)) as host:
+        home = tmp_path / 'life'
+        initialize(home, host.profile, skills=False)
+        clock = VirtualClock(Clock().utc_now_us() + SECOND)
+        with LifeApplication(home, clock=clock, bootstrap_grant=True) as app:
+            r = app.runtime
+            for _ in range(32):
+                app.tick()
+                if (app.work.goal_for(task.task_id) or {}).get('state') == 'FAILED':
+                    break
+                clock.advance(SECOND // 4)
+            assert app.work.goal_for(task.task_id)['state'] == 'FAILED'
+            failure, = r.store.db.execute("SELECT experience_id FROM experiences WHERE outcome='FAILURE'").fetchone()
+            key = 'reflection-' + failure
+            r.refresh_attention()
+            app.tick()
+            schedule = r.store.db.execute('SELECT * FROM runtime_schedules WHERE dedupe_key=?', (key,)).fetchone()
+            assert schedule['state'] == 'ACTIVE' and schedule['due_at_us'] > clock.utc_now_us()
+
+            learning = r.work.open_learning
+            source = learning.source_memory_ids_by_program['learn.owned-form'][0]
+            app.forget(source)
+            assert r.store.one('memories', source)['lifecycle'] == 'DELETED'
+            assert [option.learning_key for option in learning.program_options(
+                scope='project-work', privacy_classes=('PROJECT',)
+            )] == ['learn.owned-document']
+
+            clock.advance(2 * SECOND)
+            for _ in range(8):
+                app.tick()
+                fired = r.store.one('runtime_schedules', schedule['schedule_id'])
+                result = r.store.one('runtime_queue', fired['last_queue_id']) if fired['last_queue_id'] else None
+                if result and result['state'] in {'DONE', 'IGNORED'}:
+                    break
+            assert result and result['state'] == 'DONE'
+            review = r.subject.result(r.store.one('subject_cycles', result['cycle_id']))
+            assert review.intention.behavior == 'REFLECT'
+            assert r.store.one('experiences', failure)['outcome'] == 'FAILURE'
+            assert not r.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
+            assert not r.store.all('cognitive_requests')
+
+
 def test_owned_target_scope_stale_revision_and_operation_are_denied_before_effect(tmp_path):
     task=ApplicationTask(task_id='doc',kind='DOCUMENT',wanted='approved')
     with OwnedApplication(tmp_path/'target',tasks=(task,)) as host:

@@ -268,8 +268,10 @@ class LearningService:
                 and cycle.intention.kind == "REFLECTION" and cycle.deliberation is None):
             # Keep the existing unambiguous offline path. An explicit reflection
             # or several possible courses cannot adopt one by registration order.
-            matching = [candidate for candidate in self.specs.values()
-                        if candidate.domain == experience["task_class"]]
+            privacy = tuple(p for p in self.privacy if PRIVACY_RANK[p] <= PRIVACY_RANK[event.privacy_class])
+            matching = [self.specs[option.learning_key]
+                        for option in self.program_options(scope=event.scope, privacy_classes=privacy)
+                        if option.domain == experience["task_class"]]
             if len(matching) == 1:
                 spec = matching[0]
         if not spec:
