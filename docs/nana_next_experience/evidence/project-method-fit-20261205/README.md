@@ -95,3 +95,8 @@ B 的 PR #42 已交接联合候选 `474990d2`，其 A 基线固定 `7e22bcd8`，
 正向策略也不再在原支持检查前截断。同源 `0fc9890d` 的独立源码回归 235 通过、1 失败、1 警告。双构建、离线安装及预检通过，179 个 Core 模块来自安装槽，包内 13 通过、1 失败，跨重启反例场景已通过。两处失败同属第二个场景：原夹具先停用再恢复拟保留的根，但停用已连带退役其派生证据。后继 `fb3aed91` 保留第一份独立资格，只停用后来八份来源，且显式断言正、负两组当前支持。运行源码和选课规则与 `0fc9890d` 逐字一致。［实测／受控及包内］ [源码首轮](https://github.com/xuni7-ui/nana-core/actions/runs/47612712389/artifacts/15971769117) [安装首轮](https://github.com/xuni7-ui/nana-core/actions/runs/47612722643/artifacts/15972435540) [修订后源码回归](https://github.com/xuni7-ui/nana-core/actions/runs/47613052181)
 
 修订 `fb3aed91` 的独立定向 194 通过、1 警告。同域正向用例已证实保留有效的原策略，在八条已停用来源之后仍选中 NUMERIC_SUM，留出、迁移均通过；同一回归也再次通过跨重启反例场景。报告 ZIP 的 GitHub SHA-256 为 `1fdd2eddcc6c440164c94a8424bc080229f6e825d835d54b2ec32258fbb30199`。Cloud 工作区在本轮断开，原便携运行入口待对该修订重新发起。上一全部通过且可取得的固定包仍为 `4269ef86`。 [原独立作业](https://github.com/xuni7-ui/nana-core/actions/runs/47613052181/job/145966992490) [源码报告](https://github.com/xuni7-ui/nana-core/actions/runs/47613052181/artifacts/15971548929)
+
+
+## 固定 66397fbd 的便携安装
+
+固定 `66397fbd` 与修订后定向 194 项的 `fb3aed91` 运行源码一致。独立 Linux 执行器两次构建摘要一致，从同源归档全新离线安装，原预检通过，179 个 Core 模块来自安装目录。包内 14 项通过，含同域策略仍可用及同主体重启后采用独立反例。候选发布 ZIP 为 18,104,807 字节，GitHub SHA-256 `6cb372773c2778335db20780faffc1ceeeeea9c5d70e603318e58fda7f1127e8`。报告 ZIP 的 GitHub SHA-256 `b4fd2b0e4380c5fff81002e5182c152f26bb09f23977ae5cde6dd622ae63583b`。已核对原作业日志及 GitHub 制品元数据，当前 Cloud 断连且根盘耗尽，未另行本地解包。真实模型回执和实机仍待，正式指针仍 `266272a/409`。［实测／包内］ [安装作业](https://github.com/xuni7-ui/nana-core/actions/runs/47615102043/job/145973475713) [便携候选](https://github.com/xuni7-ui/nana-core/actions/runs/47615102043/artifacts/15973630202) [包内报告](https://github.com/xuni7-ui/nana-core/actions/runs/47615102043/artifacts/15973102608)
