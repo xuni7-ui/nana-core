@@ -20,12 +20,15 @@ def recent_qualification_counterexample(store, problem, method, *, scope, privac
         return None
     key = transfer_counterexample_key(problem, method, scope)
     marks = ','.join('?' for _ in privacy)
+    # A correction or suppression can make support stale while leaving the
+    # blocked job and its record active. Stop at the first current match in
+    # this exact indexed key range, even if newer matching sources are stale.
     rows = store.db.execute(
         "SELECT r.record_id FROM events e JOIN jobs j ON j.job_id=json_extract(e.data_json,'$.data.work_id') "
         "JOIN continuity_records r ON r.record_id=j.record_id "
         "WHERE e.source_namespace IN (?,?) AND e.source_key>=? AND e.source_key<? "
         "AND j.work_kind='LEARNING' AND j.state='BLOCKED' AND r.lifecycle='ACTIVE' AND r.scope=? "
-        f"AND r.privacy_class IN ({marks}) ORDER BY e.seq DESC LIMIT 8",
+        f"AND r.privacy_class IN ({marks}) ORDER BY e.seq DESC",
         (TRANSFER_COUNTEREXAMPLE_NAMESPACE, EVALUATION_COUNTEREXAMPLE_NAMESPACE,
          key + ':', key + ';', scope, *privacy),
     )
@@ -182,8 +185,8 @@ def select(store,problem,*,scope,privacy,candidate_allowed=None):
     records=RecordService(store)
     if not privacy:return None,None
     allowed=tuple(dict.fromkeys(privacy));marks=','.join('?' for _ in allowed)
-    # Eight relevant strategy candidates, not eight global rows. A newer
-    # method for another domain/scope must not hide this problem's policy.
+    # Scope and domain narrow the candidates before the original support and
+    # qualification checks. Stale entries must not hide an older valid policy.
     rows=store.db.execute(
         "SELECT l.* FROM lessons l JOIN continuity_records h ON h.record_id=l.record_id "
         "JOIN artifacts a ON a.artifact_id=h.payload_artifact_id "
@@ -191,7 +194,7 @@ def select(store,problem,*,scope,privacy,candidate_allowed=None):
         f"AND h.scope=? AND h.privacy_class IN ({marks}) "
         "AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) "
         "THEN json_extract(CAST(a.payload AS TEXT),'$.rule.domain') END=? "
-        "ORDER BY l.rowid DESC LIMIT 8",(scope,*allowed,problem.domain))
+        "ORDER BY l.rowid DESC",(scope,*allowed,problem.domain))
     for row in rows:
         head=store.one('continuity_records',row['record_id'])
         if not head or head['scope']!=scope or head['privacy_class'] not in privacy or head['lifecycle']!='ACTIVE' or not records.current_support(head['record_id']):continue

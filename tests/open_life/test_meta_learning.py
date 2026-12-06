@@ -704,3 +704,108 @@ def test_reviewed_qualification_counterexample_redirects_matching_future_job_aft
         assert after['state']=='BLOCKED' and body['selected_method']=='CASEFOLD'
         print(f'S10 qualification comparison: policy={hypothesis_policy}, failure={failed_stage}, first=BLOCKED, other_practice=CASEFOLD, '
               'matching_practice=NFKC_CASEFOLD, redirected=DONE, withdrawn=BLOCKED, proposer_calls=0, real_model_calls=0')
+
+
+def test_inactive_qualification_sources_do_not_hide_current_counterexample_after_restart(tmp_path):
+    from nana_core.continuity.open_agency.learning import LearningSpec
+    from nana_core.presence.runtime import NanaRuntime
+
+    path = tmp_path / 'self.db'
+    training = LearningSpec(
+        learning_key='learn.catalog', domain='catalog', baseline_method='IDENTITY',
+        hypotheses=('CASEFOLD', 'NFKC_CASEFOLD'),
+        practice=(LearningCase(case_id='practice', context='labels', data='ALPHA', expected='alpha'),),
+        evaluation=(LearningCase(case_id='evaluation', context='labels', data='BETA', expected='beta'),),
+        transfer=(LearningCase(case_id='transfer', context='archive', data='GAMMA', expected='gamma'),),
+    )
+    with fresh(path, schema_target=13) as runtime:
+        runtime.work.configure_open_learning((training,))
+        start_learning(runtime, training)
+        method, = runtime.store.all('lessons')
+        strategy = propose(runtime.store, method['lesson_id'], authority=runtime.authority)
+        experience = ExperienceService(runtime.store, runtime.authority)
+        assert all(experience.test_lesson(strategy).values())
+        experience.activate(strategy, runtime.authority)
+        memory = MemoryService(runtime.store, runtime.authority)
+        failed_jobs = []
+        for index in range(9):
+            evaluation_text = f'ＤＥＬＴＡ-{index}'
+            trial = training.model_copy(update={
+                'learning_key': f'learn.catalog-{index}',
+                'evaluation': (LearningCase(case_id='evaluation', context='inventory',
+                    data=evaluation_text, expected=f'delta-{index}'),),
+            })
+            runtime.work.configure_open_learning((trial,))
+            source = start_learning(runtime, trial, f'catalog-{index}')
+            job = runtime.store.db.execute(
+                "SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+            body = RecordService(runtime.store).read(job['record_id'])['payload']
+            assert job['state'] == 'BLOCKED' and body['selected_method'] == 'CASEFOLD'
+            assert body['results']['PRACTICE']['all_passed']
+            assert not body['results']['EVALUATE']['all_passed']
+            failed_jobs.append((source, job['record_id']))
+            memory.set_lifecycle(source, 'SUPPRESSED', runtime.authority)
+        current_source, current_record = failed_jobs[0]
+        memory.set_lifecycle(current_source, 'ACTIVE', runtime.authority)
+        assert all(runtime.store.one('continuity_records', record)['lifecycle'] == 'ACTIVE'
+                   for _, record in failed_jobs)
+        config, clock, identity = runtime.config, runtime.clock, runtime.identity_id
+
+    later = training.model_copy(update={
+        'learning_key': 'learn.catalog-new',
+        'evaluation': (LearningCase(case_id='evaluation', context='shipments', data='ＥＴＡ', expected='eta'),),
+        'transfer': (LearningCase(case_id='transfer', context='archive', data='ＴＨＥＴＡ', expected='theta'),),
+    })
+    with NanaRuntime(path, config, clock=clock) as runtime:
+        assert runtime.identity_id == identity
+        runtime.work.configure_open_learning((later,))
+        start_learning(runtime, later, 'catalog-new')
+        job = runtime.store.db.execute(
+            "SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        body = RecordService(runtime.store).read(job['record_id'])['payload']
+        assert (job['state'], body['selected_method']) == ('DONE', 'NFKC_CASEFOLD')
+        assert body['learning_strategy_counterexample_ids'] == [current_record]
+        assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
+
+
+def test_inactive_learning_strategies_do_not_hide_current_same_domain_strategy(tmp_path):
+    with fresh(tmp_path / 'self.db', schema_target=13) as runtime:
+        original = number_learning()
+        experience = ExperienceService(runtime.store, runtime.authority)
+        memory = MemoryService(runtime.store, runtime.authority)
+        sources = []
+        for index in range(9):
+            training = original.model_copy(update={'learning_key': f'learn.numbers-{index}'})
+            runtime.work.configure_open_learning((training,))
+            source = start_learning(runtime, training, f'numbers-{index}')
+            method = runtime.store.db.execute(
+                "SELECT * FROM lessons WHERE task_class='numbers' ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+            strategy = propose(runtime.store, method['lesson_id'], authority=runtime.authority)
+            assert all(experience.test_lesson(strategy).values())
+            experience.activate(strategy, runtime.authority)
+            sources.append((source, runtime.store.one('lessons', strategy)['record_id']))
+            memory.set_lifecycle(source, 'SUPPRESSED', runtime.authority)
+        current_source, current_strategy = sources[0]
+        memory.set_lifecycle(current_source, 'ACTIVE', runtime.authority)
+
+        later = original.model_copy(update={
+            'learning_key': 'learn.numbers-new',
+            'hypotheses': ('NAIVE_SUM', 'NUMERIC_SUM'),
+            'practice': (LearningCase(case_id='practice', context='recipe', data=[1.5, .75], expected=2.25),),
+            'evaluation': (LearningCase(case_id='evaluation', context='recipe', data=[4.5, .625], expected=5.125),),
+            'transfer': (LearningCase(case_id='transfer', context='trail', data=[.125, .75], expected=.875),),
+        })
+        runtime.work.configure_open_learning((later,))
+        start_learning(runtime, later, 'numbers-new')
+        job = runtime.store.db.execute(
+            "SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        body = RecordService(runtime.store).read(job['record_id'])['payload']
+        assert (job['state'], body['selected_method']) == ('DONE', 'NUMERIC_SUM')
+        assert body['learning_strategy_record_id'] == current_strategy
+        assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
