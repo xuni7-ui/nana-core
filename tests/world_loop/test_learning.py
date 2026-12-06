@@ -3,7 +3,6 @@ import json
 import pytest
 from nana_core.contracts import CoreError
 from nana_core.storage import canonical
-from nana_core.continuity.open_agency.fixtures import numeric_learning
 from nana_core.continuity.open_agency.learning import LearningCase
 from nana_core.continuity.world_loop.learning import EpisodeLearning
 from nana_core.continuity.subject.opportunities import ConcernCue
@@ -12,6 +11,13 @@ from nana_core.presence.contracts import RuntimeEvent,Cause
 from nana_core.continuity.memory import MemoryService
 from nana_core.continuity.records import RecordService
 from .helpers import *
+
+
+def numeric_learning():
+    from nana_core.continuity.open_agency.fixtures import numeric_learning as fixture
+
+    return fixture()
+
 
 @pytest.mark.parametrize('counter_data,expected,inapplicable', [
     ([.1, .2], .3, False),
@@ -161,8 +167,8 @@ def test_later_success_population_cannot_hide_a_persisted_counterexample_on_rest
         assert not r.store.all('cognitive_requests')
 
 
-def _learn_public_numeric_lesson(runtime):
-    runtime.work.configure_open_learning((numeric_learning(),))
+def _learn_public_numeric_lesson(runtime, spec=None):
+    runtime.work.configure_open_learning((spec if spec is not None else numeric_learning(),))
     cue = ConcernCue(cue_kind='DISCOVERY', motivation_source='SELF_DEVELOPMENT', topic_key='numbers',
                      program_id='learn.numbers', possible_behaviors=('LEARN',))
     memory = MemoryService(runtime.store)
@@ -183,8 +189,10 @@ def _learn_public_numeric_lesson(runtime):
 
 
 def test_review_summary_retains_older_supported_contexts_after_replays(tmp_path):
+    from tests.open_autonomy.test_learning import number_learning
+
     with fresh(tmp_path / 'self.db') as runtime:
-        lesson = _learn_public_numeric_lesson(runtime)
+        lesson = _learn_public_numeric_lesson(runtime, number_learning())
         lesson_id = lesson['lesson_id']
         review = EpisodeLearning(runtime.store, runtime.authority, scopes=('world',), privacy_classes=('PUBLIC',))
 
