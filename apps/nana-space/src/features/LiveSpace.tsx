@@ -590,7 +590,7 @@ export function LiveSpace() {
         if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
         setBiliSnapshot(readings.data);
       } else setBiliSnapshot(null);
-      if (requestedPage === "notifications" && !isNative() && canConverse && b.capabilities.notification_inbox === true) {
+      if (requestedPage === "notifications" && canConverse && b.capabilities.notification_inbox === true) {
         const inbox = await client.current.notificationInbox().catch(() => null);
         if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
         if (inbox && inbox.owner_epoch === b.owner_epoch && inbox.run_generation === b.run_generation &&
@@ -2424,7 +2424,7 @@ export function LiveSpace() {
             )}
             {page === "notifications" && (
               <NotificationInbox data={healthy ? notificationInbox : null}
-                supported={!isNative() && bootstrap?.capabilities.notification_inbox === true && roles.includes("CONVERSATION")}
+                supported={bootstrap?.capabilities.notification_inbox === true && roles.includes("CONVERSATION")}
                 openHome={() => go("home")} />
             )}
             {["journal", "goals", "world", "growth"].includes(

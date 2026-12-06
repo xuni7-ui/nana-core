@@ -367,6 +367,7 @@ public class NanaHostPlugin extends Plugin {
                 } else if ("receipt".equals(op) && data.optString("id").matches("[A-Za-z0-9._:-]{1,96}")) route = "receipts/" + data.getString("id");
                 else if ("devices".equals(op)) route = "devices";
                 else if ("notifications".equals(op)) route = "notifications";
+                else if ("notifications.inbox".equals(op)) route = "notifications/inbox";
                 else if ("providers".equals(op)) route = "providers/status";
                 else if ("backup.status".equals(op)) route = "backup/status";
                 else if ("conversation.history".equals(op)) route = "conversation/history";

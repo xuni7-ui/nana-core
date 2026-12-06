@@ -486,8 +486,9 @@ export class V2Client {
       : await this.request("platform/bilibili"));
   }
   async notificationInbox(): Promise<Envelope> {
-    if (isNative()) throw new V2Error("CAPABILITY_UNAVAILABLE");
-    return this.accept(await this.request("notifications/inbox"));
+    return this.accept(isNative()
+      ? await this.nativeCall({ operation: "notifications.inbox", data: {} })
+      : await this.request("notifications/inbox"));
   }
   async platformStatus(): Promise<Envelope> {
     return this.accept(isNative()

@@ -933,6 +933,56 @@ test("Sharing notification inbox opens the authorized life view and withholds ch
   await noHorizontalOverflow(page);
 });
 
+test("Android foreground inbox uses the paired bridge and fails closed on older builds", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {notification_inbox: true};
+  let bridgeReads = 0;
+  let legacyBridge = false;
+  await page.route("**/synthetic-native-inbox", route => {
+    bridgeReads++;
+    expect(route.request().method()).toBe("GET");
+    if (legacyBridge) return route.fulfill({status:403, json:{code:"NATIVE_OPERATION_DENIED"}});
+    return route.fulfill({status:200, json:envelope(state, {
+      state:"SUBSCRIPTION_HINTS_NOT_SOCIAL_DELIVERY", private_body_in_notification:false,
+      privacy_watermark:state.watermark,
+      items:[{event_id:"native.share.fixture", kind:"SHARED_CANDIDATE_AVAILABLE", page:"home"}],
+    })});
+  });
+  await page.addInitScript(({subject, api}) => {
+    const w = window as unknown as Record<string, unknown>;
+    w.androidBridge = {};
+    w.Capacitor = {
+      PluginHeaders:[{name:"NanaHost", methods:["status","launchRoute","call"].map(name => ({name,rtype:"promise"}))}],
+      async nativePromise(_plugin: string, method: string, options: {operation:string; data:Record<string, string>}) {
+        if (method === "status") return {paired:true, subject_id:subject};
+        if (method === "launchRoute") return {page:"notifications"};
+        const op = options.operation;
+        const path = op === "bootstrap" ? api + "bootstrap"
+          : op === "view" ? api + "views/" + options.data.page
+          : op === "notifications.inbox" && !Object.keys(options.data).length ? "/synthetic-native-inbox"
+          : "";
+        if (!path) throw new Error("NATIVE_OPERATION_DENIED");
+        const response = await fetch(path);
+        const answer = await response.json();
+        if (!response.ok) throw new Error(answer.code);
+        return answer;
+      },
+    };
+  }, {subject:SUBJECT, api:API});
+  await open(page, "notifications");
+  const status = page.getByRole("status").filter({hasText:"分享提示"});
+  await expect(status).toContainText("有 1 条分享提示");
+  await expect(page.getByRole("button", {name:"查看生活空间",exact:true})).toBeVisible();
+  await expect.poll(() => bridgeReads).toBeGreaterThan(0);
+
+  legacyBridge = true;
+  await page.getByRole("button", {name:"刷新真实状态",exact:true}).click();
+  await expect(page.getByRole("status").filter({hasText:"通知信箱状态未知"})).toBeVisible();
+  await expect(page.getByRole("button", {name:"查看生活空间",exact:true})).toHaveCount(0);
+  expect(state.requests.some(r => r.path === "notifications/inbox")).toBe(false);
+  expect(state.requests.filter(r => r.method !== "GET")).toEqual([]);
+});
+
 test("Next Experience: authorized console reads and filters original projections", async ({ page }) => {
   const state = await installMock(page);
   await open(page);
