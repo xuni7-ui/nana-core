@@ -58,7 +58,9 @@ class DeliveryAdmission:
         for row in self.store.db.execute(
             "SELECT memory_id, privacy_class FROM memories WHERE scope=? AND predicate_key IN (?,?) "
             "AND lifecycle='ACTIVE' AND assessment IN ('CURRENT','UNASSESSED') AND authority='DIRECT' "
-            "ORDER BY created_at_us DESC,rowid DESC LIMIT 16",
+            # An older event can arrive after a fresh declaration. Keep
+            # observation time as the fallback for undated legacy records.
+            "ORDER BY COALESCE(event_time_us,observed_time_us) DESC,created_at_us DESC,rowid DESC LIMIT 16",
             (scope,predicate,predicate+'.presence'),
         ):
             # The same route has newer current evidence. An unreadable body

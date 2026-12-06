@@ -1,3 +1,5 @@
+import pytest
+
 from nana_core.life.application import LifeApplication
 from nana_core.life.surfaces import SurfaceBinding
 from nana_core.continuity.hands.host import OwnedApplication
@@ -43,9 +45,8 @@ def test_real_owned_outcome_original_c_candidate_projection_and_withdrawal(tmp_p
             assert app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items']==[]
 
 
-def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_path, monkeypatch):
-    import pytest
-
+@pytest.mark.parametrize('late_replay', [False, True], ids=['restricted-update', 'older-event-arrives-late'])
+def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_path, monkeypatch, late_replay):
     from nana_core.contracts import CoreError
     from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
     from nana_core.continuity.memory import MemoryService
@@ -68,11 +69,11 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         store = runtime.store
         memory = MemoryService(store, runtime.authority)
 
-        def observe(key, text, predicate):
+        def observe(key, text, predicate, *, event_time_us=None):
             evidence = memory.capture(EvidenceInput(
                 provenance=Provenance(source_namespace='synthetic.shared-visibility',
                                       source_reference=key, source_kind='DIRECT_OBSERVATION'),
-                text=text, privacy_class='PUBLIC', observed_time_us=clock.utc_now_us(),
+                text=text, privacy_class='PUBLIC', observed_time_us=clock.utc_now_us(), event_time_us=event_time_us,
             ))
             return memory.add(MemoryCandidate(entity_id=entity, scope=scope,
                 memory_type=MemoryType.EPISODIC, epistemic_kind='OBSERVATION',
@@ -81,7 +82,8 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         def recipient(key, address, state):
             state = RecipientState(resource=address, entity_id=entity, availability=state,
                 observed_at_us=clock.utc_now_us(), expires_at_us=clock.utc_now_us()+60*SECOND)
-            return observe(key, state.model_dump_json(), 'recipient.'+digest(address)[:32])
+            return observe(key, state.model_dump_json(), 'recipient.'+digest(address)[:32],
+                           event_time_us=state.observed_at_us)
 
         ready = recipient('visible-available', resource, 'AVAILABLE')
         cue = ConcernCue(cue_kind='DISCOVERY', topic_key='small-update', motivation_source='RELATIONSHIP',
@@ -110,6 +112,13 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         clock.advance(SECOND)
         hidden = app.presence('BUSY', privacy_classes=('PUBLIC','PROJECT'))['source_memory_id']
         assert store.one('memories', hidden)['privacy_class'] == 'PROJECT'
+        if late_replay:
+            previous = memory.read(ready)
+            clock.advance(SECOND)
+            delayed = observe('late-old-availability', previous['text'], previous['predicate_key'],
+                              event_time_us=previous['event_time_us'])
+            assert store.one('memories', delayed)['created_at_us'] > store.one('memories', hidden)['created_at_us']
+        assert app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items'] == []
         withheld_artifact = store.one('memories', hidden)['payload_artifact_id']
         read_artifact = store.artifact
 
