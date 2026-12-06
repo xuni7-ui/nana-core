@@ -139,12 +139,16 @@ class EpisodeLearning:
             'SELECT a.* FROM strategy_assessments a JOIN continuity_records h ON h.record_id=a.record_id '
             "WHERE a.lesson_id=? AND h.scope=? AND h.lifecycle='ACTIVE' "
             'AND h.privacy_class IN (SELECT value FROM json_each(?)) '
-            'ORDER BY a.created_at_us DESC,a.rowid DESC LIMIT 64',
-            (lesson_id,head['scope'],canonical(self.privacy))).fetchall()
+            'ORDER BY a.created_at_us DESC,a.rowid DESC',
+            (lesson_id,head['scope'],canonical(self.privacy)))
         seen=set();valid=[]
+        # Limit the visible sample after checking its current support and
+        # counting each context once. Replays cannot crowd out older evidence.
         for row in rows:
             if row['context_digest'] in seen or not self.records.current_support(row['record_id']):continue
             seen.add(row['context_digest']);valid.append(row)
+            if len(valid) == 64:
+                break
         success=sum(r['verdict']=='SUCCESS' for r in valid);counter=sum(r['verdict']=='COUNTEREXAMPLE' for r in valid)
         state=lesson['state']
         if state=='ACTIVE' and not self._activation_current(lesson):state='SUSPENDED'

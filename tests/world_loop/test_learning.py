@@ -182,6 +182,32 @@ def _learn_public_numeric_lesson(runtime):
     return lesson
 
 
+def test_review_summary_retains_older_supported_contexts_after_replays(tmp_path):
+    with fresh(tmp_path / 'self.db') as runtime:
+        lesson = _learn_public_numeric_lesson(runtime)
+        lesson_id = lesson['lesson_id']
+        review = EpisodeLearning(runtime.store, runtime.authority, scopes=('world',), privacy_classes=('PUBLIC',))
+
+        def assess(key, context, value):
+            case = LearningCase(case_id=key, context=context, data=[value, 1.25], expected=value + 1.25)
+            episode = {'episode_key': key, 'lesson_id': lesson_id, 'case': case.model_dump(mode='json')}
+            source = capture(runtime, key, {'strategy_episode': episode}, kind='SYSTEM_VERIFICATION', privacy='PUBLIC')
+            assessment = review.assess(lesson_id, source, authority=runtime.authority)
+            return source, runtime.store.one('strategy_assessments', assessment)['record_id']
+
+        _, earlier = assess('earlier-a', 'first-use', 10)
+        _, later = assess('earlier-b', 'second-use', 12)
+        for index in range(64):
+            _, newest_replay = assess(f'repeat-{index}', 'same-use', 14)
+        retired, _ = assess('retired-review', 'retired-use', 16)
+        MemoryService(runtime.store, runtime.authority).set_lifecycle(retired, 'SUPPRESSED', runtime.authority)
+
+        summary = review.view(lesson_id)
+        assert summary['distinct_checked_contexts'] == summary['supports'] == 3
+        assert summary['counterexamples'] == 0
+        assert summary['record_ids'] == (newest_replay, later, earlier)
+
+
 def test_private_success_cannot_reactivate_a_public_method(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as runtime:
         lesson = _learn_public_numeric_lesson(runtime)
