@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { newProviderDraft, modelSetupPresets, type ProviderDraft } from "../../data/provider-center";
 import type { ModelCatalogPage } from "../../data/model-catalog";
 
@@ -10,6 +9,8 @@ interface Props {
   phase?: ModelSetupPhase;
   draft: ProviderDraft;
   onDraftChange: (draft: ProviderDraft) => void;
+  status: string;
+  onStatusChange: (message: string) => void;
   onNew?: () => void;
   onSetup: (draft: ProviderDraft, status: (message: string) => void) => Promise<void>;
   onTest?: (status: (message: string) => void, afterId?: string) => Promise<number | undefined>;
@@ -23,10 +24,10 @@ interface Props {
 
 export function ModelSetup({
   disabled, canBindCredential = false, phase = "NEW", draft, onDraftChange, onNew,
+  status, onStatusChange: setStatus,
   onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0, catalog, onRequestHostAccess,
   candidatePreflight, candidateReady = false,
 }: Props) {
-  const [status, setStatus] = useState("");
   const preset = modelSetupPresets.find((item) => item.id === draft.preset);
   const locked = disabled || phase !== "NEW";
   const choosing = phase === "CHOOSE_MODEL";

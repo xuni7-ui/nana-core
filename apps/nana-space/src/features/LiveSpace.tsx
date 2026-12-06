@@ -320,6 +320,7 @@ export function LiveSpace() {
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
   const modelSetupPending = useRef<number | null>(null);
   const [modelSetupDraft, setModelSetupDraft] = useState(() => newProviderDraft("deepseek"));
+  const [modelSetupStatus, setModelSetupStatus] = useState("");
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
   const [modelSetupCandidateReady,setModelSetupCandidateReady] = useState(false);
   const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalog>();
@@ -347,6 +348,7 @@ export function LiveSpace() {
   const clearModelSetup = useCallback(() => {
     modelSetupProgress.current=null;setModelSetupPhase("NEW");
     setModelSetupDraft(newProviderDraft("deepseek"));
+    setModelSetupStatus("");
     setModelSetupCatalog(undefined);
     setModelSetupCandidateReady(false);
     setModelSetupHostBlocked(false);
@@ -2311,6 +2313,7 @@ export function LiveSpace() {
                 canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true}
                 key={modelSetupGeneration} phase={modelSetupPhase} draft={modelSetupDraft}
                 onDraftChange={setModelSetupDraft}
+                status={modelSetupStatus} onStatusChange={setModelSetupStatus}
                 candidatePreflight={bootstrap?.capabilities.provider_candidate_readiness}
                 candidateReady={modelSetupCandidateReady}
                 onNew={clearModelSetup} onSetup={setupModel}

@@ -1018,6 +1018,52 @@ test("SYNTHETIC web login connects without persisting the password", async ({pag
   await noHorizontalOverflow(page);
 });
 
+test("SYNTHETIC model setup draft is discarded at logout and re-login", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {provider_configuration_write: true};
+  let logins = 0;
+  await page.route(`**${API}session`, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    logins++;
+    state.loggedIn = true;
+    return route.fulfill({status: 200, json: envelope(state, {
+      csrf: "TEST_ONLY_NOT_SECRET_CSRF_BOUNDARY_00000000",
+    })});
+  });
+  await open(page, "models");
+  const wizard = page.getByRole("region", {name: "模型配置向导"});
+  const model = wizard.getByLabel("模型名称", {exact: true});
+  const savedRoute = page.getByRole("region", {name: "对话模型运行状态"});
+  await expect(savedRoute).toContainText("已保存的默认模型：fixture-text");
+  await expect(model).toBeEnabled();
+  const initialModel = await model.inputValue();
+  await wizard.getByRole("combobox", {name: "服务商", exact: true}).selectOption("compatible");
+  const address = wizard.getByLabel("API 地址", {exact: true});
+  await address.fill("https://unsaved-fixture.example/v1");
+  await model.fill("fixture.unsaved");
+  await go(page, "chat");
+  await go(page, "models", "settings");
+  await expect(model).toHaveValue("fixture.unsaved");
+  await expect(address).toHaveValue("https://unsaved-fixture.example/v1");
+
+  await page.getByRole("button", {name: "退出并清除本机视图", exact: true}).click();
+  await expect(wizard).toHaveCount(0);
+  const subject = page.getByLabel("Subject ID", {exact: true});
+  await subject.fill(SUBJECT);
+  await page.getByLabel("会话口令", {exact: true}).fill("synthetic-login-password");
+  await page.getByRole("button", {name: "安全连接", exact: true}).click();
+  await expect(savedRoute).toContainText("已保存的默认模型：fixture-text");
+  await expect(wizard.getByRole("combobox", {name: "服务商", exact: true})).toHaveValue("deepseek");
+  await expect(model).toHaveValue(initialModel);
+  await expect(address).not.toHaveValue("https://unsaved-fixture.example/v1");
+  await expect(wizard.getByRole("status")).toBeHidden();
+  expect(logins).toBe(1);
+  expect(state.requests.filter(({method}) => method !== "GET")).toEqual([
+    {method: "DELETE", path: "session"},
+  ]);
+  await noHorizontalOverflow(page);
+});
+
 test("Product navigation searches across the three spaces and opens the existing model center", async ({page}) => {
   await installMock(page);
   await open(page);
@@ -2039,6 +2085,8 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
   });
   await open(page,'models');const setup=page.locator('.next-setup');
   await expect(setup.getByLabel('模型名称',{exact:true})).toHaveCount(0);
+  if (scenario === 'draft-navigation')
+    await setup.getByRole('combobox', {name: '服务商', exact: true}).selectOption('openai');
   await setup.getByRole('button',{name:'继续，绑定 API Key'}).click();
   if(scenario==='lost-bind'){
     const recover=setup.getByRole('button',{name:'核验现有凭据并继续'});
@@ -2111,6 +2159,16 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     }
     await expect(setup.getByRole('status')).toContainText('今日调用额度已用完');
     expect(preflights).toBe(1);
+    if (scenario === 'preflight') {
+      await go(page, 'chat');
+      await expect(setup).toHaveCount(0);
+      await go(page, 'models', 'settings');
+      await expect(setup.getByRole('status')).toContainText('今日调用额度已用完');
+      await expect(setup.getByRole('status')).toContainText('当前默认模型保持不变');
+      await expect(setup.getByRole('button', {name: '重新预检候选', exact: true})).toBeEnabled();
+      expect(preflights).toBe(1);
+      expect(commands.map(c => c.operation)).toEqual(['UPSERT_PROVIDER', 'UPSERT_MODEL']);
+    }
     preflightReady=true;
     await setup.getByRole('button',{name:'重新预检候选',exact:true}).click();
     await expect(setup.getByRole('status')).toContainText('真实生成仍待确认');
@@ -2128,9 +2186,16 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
     expect(commands[1].model).toMatchObject({remote_model_id:'fixture.discovered'});
     if (scenario === 'draft-navigation') {
+      const savedModels = structuredClone(saved.models);
       await setup.getByRole('button', {name: '新建另一组配置', exact: true}).click();
       await expect(setup.getByRole('button', {name: '继续，绑定 API Key', exact: true})).toBeEnabled();
       await expect(setup.getByRole('combobox', {name: '服务商模型目录', exact: true})).toHaveCount(0);
+      await expect(setup.getByRole('combobox', {name: '服务商', exact: true})).toHaveValue('deepseek');
+      await expect(setup.getByRole('status')).toBeHidden();
+      await setup.getByRole('combobox', {name: '服务商', exact: true}).selectOption('compatible');
+      await setup.getByLabel('API 地址', {exact: true}).fill('https://new-fixture.example/v1');
+      expect(saved.models).toEqual(savedModels);
+      expect(commands.map(c => c.operation)).toEqual(['UPSERT_PROVIDER', 'UPSERT_MODEL', 'SET_CAPABILITY_ROUTE']);
     }
   }else if(scenario!=='pagination'){
     await setup.getByLabel('模型名称',{exact:true}).fill('fixture.manual');
