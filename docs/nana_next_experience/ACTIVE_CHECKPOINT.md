@@ -1,6 +1,6 @@
 ## 当前 同域历史中的有效策略与反例 revision503
 
-固定运行源码 `0fc9890d` 在原 G 选策略和同签名反例时先检查当前来源，再选最新合格项。旧版在八条停用来源之后漏掉反例，同主体重启后的新目录任务再次 `BLOCKED/CASEFOLD`。修订后 `NFKC_CASEFOLD` 通过独立留出和迁移，模型和动作均为零。独立源码首轮 235 过 1 失败，离线安装首轮 13 过 1 失败；同一正向策略夹具误退役本应保留的派生证据。已在 `fb3aed91` 修正夹具，继承同一运行源码。下一触发先核对原 A 工作树与远端接续，识别在途编号，读取修订后源码结果，再按该固定提交启动便携安装。仍可使用上一安装完成的 `4269ef86` 与配套 B Web 验收证据。 [首轮源码](https://github.com/xuni7-ui/nana-core/actions/runs/47612712389) [首轮安装](https://github.com/xuni7-ui/nana-core/actions/runs/47612722643) [修订后源码](https://github.com/xuni7-ui/nana-core/actions/runs/47613052181) [原证据](evidence/project-method-fit-20261205/README.md)
+固定运行源码 `0fc9890d` 在原 G 选策略和同签名反例时先检查当前来源，再选最新合格项。旧版在八条停用来源之后漏掉反例，同主体重启后的新目录任务再次 `BLOCKED/CASEFOLD`。修订后 `NFKC_CASEFOLD` 通过独立留出和迁移，模型和动作均为零。独立源码首轮 235 过 1 失败，离线安装首轮 13 过 1 失败；同一正向策略夹具误退役本应保留的派生证据。已在 `fb3aed91` 修正夹具，继承同一运行源码。修订后独立源码回归 194 通过，正向同域策略与跨重启反例均通过。下一触发先核对原 A 工作树和远端，保全断连前本地未提交的账本草稿，确认该固定提交是否已挂便携安装，再继续匹配安装。仍可使用上一安装完成的 `4269ef86` 与配套 B Web 验收证据。 [首轮源码](https://github.com/xuni7-ui/nana-core/actions/runs/47612712389) [首轮安装](https://github.com/xuni7-ui/nana-core/actions/runs/47612722643) [修订后源码](https://github.com/xuni7-ui/nana-core/actions/runs/47613052181) [原证据](evidence/project-method-fit-20261205/README.md)
 
 真实验收缺口按原授权分别推进：
 
