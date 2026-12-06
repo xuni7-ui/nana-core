@@ -48,6 +48,7 @@ on:
       - tests/person_self/test_growth_purpose_context.py
       - tests/world_loop/test_media_stream_binding.py
       - tests/world_loop/test_perception_reuse.py
+      - tests/world_loop/test_learning.py
       - src/nana_core/life/bilibili_frames.py
       - src/nana_core/continuity/world_loop/semantics.py
       - tests/living_release_v4/test_bilibili_frames.py
@@ -379,6 +380,7 @@ jobs:
               subprocess.run(['git','diff','--exit-code','--','contracts/nana-space-live-v2/api-v2.schema.json','contracts/nana-space-live-v2/openapi.json','apps/nana-space/src/data/v2.generated.ts'],check=True)
           groups=[
             (('open_life/meta_learning.py','open_agency/learning.py','test_meta_learning.py'), ['tests/open_life/test_meta_learning.py','tests/world_loop/test_learning.py','tests/open_autonomy/test_learning.py','tests/open_life/test_learning_renewal.py','tests/person_self/test_growth_inner_choice.py']),
+            (('tests/world_loop/test_learning.py',), ['tests/world_loop/test_learning.py']),
             (('continuity/hands/','tests/controlled_hands/','tests/foundation_closure/test_experience_need.py'), ['tests/controlled_hands/test_application.py','tests/controlled_hands/test_boundaries.py','tests/foundation_closure/test_experience_need.py']),
             (('life/surfaces.py','cloud_life/test_surfaces.py'), ['tests/cloud_life/test_surfaces.py','tests/portable_subject/test_surfaces.py']),
             (('PROJECT_BRAIN/09_STATE.md','continuity/current_state.py','test_project_status_context.py'), ['tests/first_life/test_project_status_context.py::test_repository_current_state_is_consumable_by_the_runtime']),
