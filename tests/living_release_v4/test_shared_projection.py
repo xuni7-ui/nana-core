@@ -7,6 +7,102 @@ from nana_core.continuity.hands.contracts import ApplicationTask
 from tests.cloud_life.conftest import initialize, until
 
 
+def test_same_private_experience_cannot_gain_a_group_review_or_duplicate_hint(tmp_path):
+    from nana_core.contracts import CoreError
+    from nana_core.continuity.open_agency.delivery import DeliveryAdmission, DeliveryPolicy
+    from nana_core.life.control import dispatch
+    from nana_core.life.platform_runtime import QQChannelBinding
+
+    home = tmp_path / 'life'
+    scope, entity = 'project-work', 'project-user'
+    privacy = ('PUBLIC', 'PROJECT')
+    route = 'synthetic://recipient/project-user'
+    group = SurfaceBinding(binding_id='qq.legacy-group', platform='qq.onebot',
+                           surface='chat.direct', adapter='onebot.http', mode='PLATFORM_ADAPTER_NO_SEND')
+    explicit_group = group.model_copy(update={'binding_id':'qq.explicit-group', 'surface':'chat.group'})
+    direct = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local',
+                            surface='chat.direct', adapter='shadow.local')
+    alternate = SurfaceBinding(binding_id='nana.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+    public_only = alternate.model_copy(update={'binding_id':'nana.public', 'permitted_privacy':('PUBLIC',)})
+    group_channel = QQChannelBinding(channel_id='group.legacy', binding_id=group.binding_id,
+        endpoint='http://127.0.0.1:1', account_id='42', sender_id='43', target_id='77', target_kind='group')
+
+    def review(app, binding):
+        return dispatch(app, {'operation':'review-share', 'cycle_id':cycle_id, 'binding_id':binding.binding_id})
+
+    def hints(app):
+        return dispatch(app, {'operation':'notification-inbox', 'privacy':list(privacy),
+                              'scope':scope, 'entity_id':entity})['items']
+
+    with OwnedApplication(tmp_path / 'app', tasks=(ApplicationTask(task_id='note', kind='DOCUMENT', wanted='finite'),)) as target:
+        initialize(home, owned_application_profile=str(target.profile),
+            surface_bindings=(group, explicit_group, direct, alternate, public_only), qq_channels=(group_channel,),
+            quiet_start_local_hour=0, quiet_end_local_hour=0)
+        with LifeApplication(home, bootstrap_grant=True) as app:
+            until(app, lambda: bool(app.shared.candidates()))
+            app.pause()
+            experience = app.shared.candidates()[0]
+            assert experience['privacy_class'] == 'PROJECT'
+            app.presence('AVAILABLE', privacy_classes=privacy)
+            offered = app.shared.opportunity()
+            assert offered['shared_experience_opportunity'] == experience['experience_id']
+            app.pause(False)
+            runtime = app.runtime
+            until(app, lambda: runtime.store.one('runtime_queue', offered['queue_id'])['state'] == 'DONE')
+            app.shared.reconcile()
+            candidate, = app.shared.inbox(privacy=privacy)['items']
+            cycle_id = candidate['cycle_id']
+            assert app.shared.inbox(privacy=('PUBLIC',))['items'] == []
+            assert len(hints(app)) == 1
+            initial = review(app, direct)
+            assert initial['decision']['result'] == 'ELIGIBLE'
+            existing_review, = runtime.store.db.execute(
+                "SELECT record_id FROM continuity_records WHERE record_kind='DELIVERY_DECISION'"
+            ).fetchall()
+            assert existing_review['record_id'] == initial['decision']['record_id']
+            cycle = runtime.subject.result(runtime.store.one('subject_cycles', cycle_id))
+            # Exercise the persisted receipt produced by the earlier shadow
+            # review shape. It binds only the owner's local synthetic route.
+            old_gate = DeliveryAdmission(runtime.store, DeliveryPolicy(recipients=(route,), privacy_classes=privacy,
+                quiet_start_utc_hour=0, quiet_end_utc_hour=0), scopes=(scope,), privacy_classes=privacy)
+            legacy = old_gate.assess(cycle, route, payload={'cycle_id':cycle_id, 'surface':group.binding_id},
+                                     source_memory_ids=cycle.intention.source_ids)
+            assert legacy['result'] == 'ELIGIBLE' and not legacy['authority_granted']
+            with pytest.raises(CoreError, match='DELIVERY_ADMISSION_STALE'):
+                old_gate.require(legacy['record_id'], 'project://qq/group.legacy')
+            expected = hints(app)
+            identity = runtime.identity_id
+
+        with LifeApplication(home) as app:
+            runtime = app.runtime
+            assert runtime.identity_id == identity
+            app.pause(False)
+            assert review(app, direct)['decision']['record_id'] == initial['decision']['record_id']
+            assert review(app, alternate)['decision']['result'] == 'ELIGIBLE'
+            assert hints(app) == expected
+            assert app.shared.opportunity() is None
+            assert hints(app) == expected
+            receipts_before = runtime.store.db.execute(
+                "SELECT count(*) FROM continuity_records WHERE record_kind='DELIVERY_DECISION'"
+            ).fetchone()[0]
+            for binding in (group, explicit_group):
+                with pytest.raises(CoreError, match='SHARED_GROUP_REVIEW_NOT_BOUND'):
+                    review(app, binding)
+            with pytest.raises(CoreError, match='SHARED_REVIEW_PRIVACY_NOT_BOUND'):
+                review(app, public_only)
+            assert runtime.store.db.execute(
+                "SELECT count(*) FROM continuity_records WHERE record_kind='DELIVERY_DECISION'"
+            ).fetchone()[0] == receipts_before
+            assert hints(app) == expected
+            assert runtime.store.db.execute(
+                "SELECT count(*) FROM continuity_records WHERE target_id LIKE 'shared-candidate:%'"
+            ).fetchone()[0] == 1
+            assert not runtime.store.db.execute("SELECT 1 FROM actions WHERE capability='world.contact'").fetchone()
+            app.forget(experience['source_memory_ids'][0])
+            assert hints(app) == []
+
+
 def test_real_owned_outcome_original_c_candidate_projection_and_withdrawal(tmp_path):
     task = ApplicationTask(task_id='note', kind='DOCUMENT', wanted='finite')
     with OwnedApplication(tmp_path/'app', tasks=(task,)) as target:

@@ -18,6 +18,18 @@ from ..presence.contracts import RuntimeEvent,Cause,DAY
 
 class SharedPresence:
     def __init__(self,app):self.app=app;self.next_at=0
+    def _group_binding(self, binding):
+        # Older QQ bindings used chat.direct even for a configured group.
+        return binding.surface == 'chat.group' or any(
+            channel.binding_id == binding.binding_id and channel.target_kind == 'group'
+            for channel in self.app.config.qq_channels
+        )
+
+    def _private_binding(self, scope, entity_id, privacy_class):
+        return next((binding for binding in self.app.config.surface_bindings
+                     if binding.enabled and binding.scope == scope and binding.entity_id == entity_id
+                     and privacy_class in binding.permitted_privacy and not self._group_binding(binding)), None)
+
     def _admission(self, entity_id, scope, privacy):
         return DeliveryAdmission(self.app.runtime.store,DeliveryPolicy(recipients=('synthetic://recipient/'+entity_id,),
             privacy_classes=tuple(p for p in privacy if p in {'PUBLIC','PROJECT'}),quiet_timezone=self.app.config.timezone,
@@ -30,11 +42,7 @@ class SharedPresence:
         allowed=set(privacy)&set(app.policy.readable_privacy)&{'PUBLIC','PROJECT'}
         scope=app.runtime.config.scopes[0] if scope is None else scope
         entity_id=app.runtime.config.entity_id if entity_id is None else entity_id
-        admission = None
         states = {}
-        if _include_reception and any(b.enabled and b.scope == scope and b.entity_id == entity_id
-                                      for b in app.config.surface_bindings):
-            admission = self._admission(entity_id, scope, tuple(p for p in privacy if p in allowed))
         for row in s.db.execute("SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'shared-candidate:%' ORDER BY created_at_us DESC,rowid DESC LIMIT 64"):
             if row['scope']!=scope or row['scope'] not in app.policy.allowed_scopes or row['privacy_class'] not in allowed or row['lifecycle']!='ACTIVE':continue
             try:
@@ -48,7 +56,10 @@ class SharedPresence:
                 if _include_reception:
                     classification = row['privacy_class']
                     if classification not in states:
-                        if admission:
+                        binding = self._private_binding(scope, entity_id, classification)
+                        if binding:
+                            readable = tuple(p for p in privacy if p in allowed and p in binding.permitted_privacy)
+                            admission = self._admission(entity_id, scope, readable)
                             states[classification] = admission._reception(
                                 'synthetic://recipient/'+entity_id, scope, classification, s.clock.utc_now_us()
                             )[0]
@@ -128,9 +139,9 @@ class SharedPresence:
             cycle=r.subject.result(row);key='shared-candidate:'+cycle.cycle_id
             old=s.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=?",(key,)).fetchone()
             if not old:
-                if app.config.surface_bindings:
-                    enabled=next((b for b in app.config.surface_bindings if b.enabled),None)
-                    if enabled:self.review(cycle.cycle_id,enabled.binding_id)
+                binding = self._private_binding(head['scope'], r.config.entity_id, head['privacy_class'])
+                if binding:
+                    self.review(cycle.cycle_id, binding.binding_id)
                 topic=cycle.context_fit.topic_key if cycle.context_fit else None
                 body={'kind':'SHARED_LIFE_CANDIDATE','cycle_id':cycle.cycle_id,'intention_id':row['intention_id'],'state':'SAVE_FOR_LATER_NO_SURFACE','topic':topic,'delivery':'NONE','internal_candidate_complete':True,'external_action':False,'authority_granted':False}
                 with s.transaction('life.share_candidate_formed',{'cycle_id':cycle.cycle_id,'delivery':'NONE'}) as tx:
@@ -170,7 +181,7 @@ class SharedPresence:
             # Temporary recipient readiness is checked separately for delivery.
             support=tuple(dict.fromkeys((*c['source_memory_ids'],*relationship_sources)))
             if len(support)>32:continue
-            designated=any(b.enabled and b.entity_id==r.config.entity_id and b.scope==c['scope'] for b in app.config.surface_bindings)
+            designated=self._private_binding(c['scope'], r.config.entity_id, 'PROJECT') is not None
             share=ShareAssessment(relational_relevance='RELEVANT' if influence.source_record_ids or designated else 'LOW',affect_relevance='RELEVANT' if c['outcome']=='FAILURE' else 'LOW')
             cue=cue.model_copy(update={'share_assessment':share})
             mid=capture(r,ref,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',
@@ -181,15 +192,22 @@ class SharedPresence:
         from .conversation_opportunity import opportunity
         return opportunity(app)
     def review(self,cycle_id,binding_id):
-        app=self.app;r=app.runtime;s=r.store;app.surfaces._binding(binding_id)
+        app=self.app;r=app.runtime;s=r.store;binding=app.surfaces._binding(binding_id)
+        if self._group_binding(binding):
+            raise CoreError('SHARED_GROUP_REVIEW_NOT_BOUND')
         raw=s.one('subject_cycles',cycle_id)
         if not raw:raise CoreError('SHARED_CYCLE_UNAVAILABLE')
+        event=s.one('subject_events',raw['subject_event_id'])
+        if not event or (event['scope'], event['entity_id']) != (binding.scope, binding.entity_id):
+            raise CoreError('SHARED_REVIEW_RECIPIENT_NOT_BOUND')
+        privacy=tuple(p for p in app.policy.readable_privacy if p in binding.permitted_privacy and p in {'PUBLIC','PROJECT'})
+        head=s.one('continuity_records',raw['record_id'])
+        if not head or head['privacy_class'] not in privacy:
+            raise CoreError('SHARED_REVIEW_PRIVACY_NOT_BOUND')
         cycle=r.subject.result(raw)
         if cycle.intention.kind!='SOCIAL_INTERACTION':raise CoreError('SUBJECT_DID_NOT_CHOOSE_SHARING')
-        resource='synthetic://recipient/'+r.config.entity_id
-        admission=DeliveryAdmission(s,DeliveryPolicy(recipients=(resource,),privacy_classes=('PUBLIC','PROJECT'),
-            quiet_timezone=app.config.timezone,quiet_start_local_hour=app.config.quiet_start_local_hour,
-            quiet_end_local_hour=app.config.quiet_end_local_hour),scopes=r.config.scopes,privacy_classes=app.policy.readable_privacy)
+        resource='synthetic://recipient/'+binding.entity_id
+        admission=self._admission(binding.entity_id,binding.scope,privacy)
         decision=admission.assess(cycle,resource,payload={'cycle_id':cycle_id,'surface':binding_id},source_memory_ids=cycle.intention.source_ids)
         return {'cycle_id':cycle_id,'surface':binding_id,'decision':decision,'delivered':False,
             'state':'SHADOW_ONLY_NO_SOCIAL_AUTHORIZATION','execution_authority':False}
