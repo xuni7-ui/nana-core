@@ -5,6 +5,7 @@ No user units, system host services, real accounts or production data are used.
 """
 import argparse
 from contextlib import ExitStack
+import errno
 from http.client import HTTPConnection, HTTPException
 import importlib.util
 import json
@@ -29,6 +30,17 @@ def free_port():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         return listener.getsockname()[1]
+
+
+def listener_bindable(port):
+    with socket.socket() as listener:
+        try:
+            listener.bind(("127.0.0.1", port))
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                return False
+            raise
+    return True
 
 
 def wait_for(read, predicate, timeout=35):
@@ -138,7 +150,11 @@ def run(bundle, work):
             nonlocal current_gateway
             current_gateway = start("gateway", [sys.executable, "-B", "-I", bundle / "host_gateway.py",
                                                 "--config", config])
-            wait_for(lambda: http(gateway_port, prefix + "bootstrap", headers=headers), lambda row: row[0] == 401)
+            def ready():
+                if current_gateway.poll() is not None:
+                    raise RuntimeError("ORIGINAL_GATEWAY_EXITED_SEE_PRIVATE_LOG")
+                return http(gateway_port, prefix + "bootstrap", headers=headers)[0] == 401
+            wait_for(ready, bool)
 
         def stop_fixture_core():
             try:
@@ -176,8 +192,7 @@ def run(bundle, work):
             if verb == "state":
                 return "active" if current_gateway.poll() is None else "inactive" if manually_stopped else "failed"
             start_count += 1
-            launch_gateway()
-            # Test-only loss of the unit-manager acknowledgement, after real gateway launch.
+            # The fake manager accepts the start. Its completion is driven below.
             raise subprocess.TimeoutExpired("TEST_ONLY_GATEWAY_ACK", 0)
 
         helper.systemctl = simulated_systemctl
@@ -194,6 +209,12 @@ def run(bundle, work):
         receipt = helper.recover(args)
         assert receipt["state"] == "UNKNOWN"
         assert helper.recover(args)["state"] == "VERIFY_ORIGINAL_ATTEMPT"
+        assert helper.recover(args, verify=True) == receipt
+        rebind_blocked = not listener_bindable(gateway_port)
+        # The original listener can retain TCP TIME_WAIT entries. Leave its
+        # bind policy untouched and complete the already-recorded attempt once.
+        wait_for(lambda: listener_bindable(gateway_port), bool, timeout=85)
+        launch_gateway()
         check = helper.recover(args, verify=True)
         assert check == {"state":"GATEWAY_START_VERIFIED","attempt_id":receipt["attempt_id"]}
         assert helper.recover(args, verify=True) == check and start_count == 1
@@ -211,6 +232,7 @@ def run(bundle, work):
         wait_for(panel, lambda row: row["gateway"] == "UNREACHABLE" and row["runtime"] == "STOPPED_OR_CRASHED")
         assert helper.recover(args)["state"] == "START_NOT_ADMITTED"
         assert helper.recover(args, verify=True) == check and start_count == 1
+        wait_for(lambda: listener_bindable(gateway_port), bool, timeout=85)
         launch_gateway()
         login()
         status, saved_stop, _ = api("receipts/" + stop_id)
@@ -225,6 +247,7 @@ def run(bundle, work):
             "ingress":"ORIGINAL_RELAY_LOOPBACK_ONLY", "systemd":"CONTROL_PLANE_SIMULATED_NO_BOOT_CLAIM",
             "ingress_only_no_restart":True, "gateway_failure_panel_survived":True,
             "gateway_recovery_attempts":start_count, "same_recovery_receipt_no_replay":True,
+            "original_listener_rebind_temporarily_blocked":rebind_blocked,
             "original_start_and_stop_receipts_survived":True, "same_subject_and_core_owner":True,
             "operator_stop_persisted":True, "real_provider_calls":0, "production_changes":0}
 
