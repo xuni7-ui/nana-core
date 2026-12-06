@@ -74,7 +74,7 @@ import { DataConsole } from "./next/DataConsole";
 import { ReceiptLookup } from "./next/ReceiptLookup";
 import { HostReleaseControls } from "./next/HostReleaseControls";
 import { SkillVersions } from "./next/SkillVersions";
-import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
+import { newProviderDraft, readProviderSettings, type ProviderDraft } from "../data/provider-center";
 import { providerCommand, modelCommand, routeCommand } from "../data/provider-commands";
 import "./next/experience.css";
 import { ModelCenter } from "./v3/ModelCenter";
@@ -319,6 +319,7 @@ export function LiveSpace() {
   const runtimeBudgetPending = useRef<number | null>(null);
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
   const modelSetupPending = useRef<number | null>(null);
+  const [modelSetupDraft, setModelSetupDraft] = useState(() => newProviderDraft("deepseek"));
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
   const [modelSetupCandidateReady,setModelSetupCandidateReady] = useState(false);
   const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalog>();
@@ -345,6 +346,7 @@ export function LiveSpace() {
   };
   const clearModelSetup = useCallback(() => {
     modelSetupProgress.current=null;setModelSetupPhase("NEW");
+    setModelSetupDraft(newProviderDraft("deepseek"));
     setModelSetupCatalog(undefined);
     setModelSetupCandidateReady(false);
     setModelSetupHostBlocked(false);
@@ -2307,7 +2309,8 @@ export function LiveSpace() {
                 catalogWaitSeconds={catalogWaitSeconds}
                 disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true}
                 canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true}
-                key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft}
+                key={modelSetupGeneration} phase={modelSetupPhase} draft={modelSetupDraft}
+                onDraftChange={setModelSetupDraft}
                 candidatePreflight={bootstrap?.capabilities.provider_candidate_readiness}
                 candidateReady={modelSetupCandidateReady}
                 onNew={clearModelSetup} onSetup={setupModel}

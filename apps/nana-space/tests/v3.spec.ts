@@ -1937,7 +1937,7 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','preflight-offline','pagination'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','preflight-offline','pagination','draft-navigation'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,native_secret_binding:true,
     durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind',
@@ -2049,6 +2049,18 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
   }
   await expect(setup.getByLabel('模型名称',{exact:true})).toBeEnabled();
   expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER']);
+  if (scenario === 'draft-navigation') {
+    const catalog = setup.getByRole('combobox', {name: '服务商模型目录', exact: true});
+    await catalog.selectOption('fixture.discovered');
+    await go(page, 'chat');
+    await expect(setup).toHaveCount(0);
+    await go(page, 'models', 'settings');
+    await expect(setup.getByLabel('模型名称', {exact: true})).toHaveValue('fixture.discovered');
+    await expect(catalog).toHaveValue('fixture.discovered');
+    expect(commands.map(command => command.operation)).toEqual(['UPSERT_PROVIDER']);
+    expect(binds).toBe(1);
+    expect(catalogReads).toBe(1);
+  }
   if(scenario==='host-blocked'){
     const runtime=page.getByRole('region',{name:'模型运行预算'});
     await setup.getByRole('button',{name:'前往授权此服务商',exact:true}).click();
@@ -2108,12 +2120,18 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     await expect(setup.getByRole('status')).toContainText('模型和路由已保存');
     expect(preflights).toBe(3);
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
-  }else if(scenario==='catalog'||scenario==='host-blocked'){
-    await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
+  }else if(scenario==='catalog'||scenario==='host-blocked'||scenario==='draft-navigation'){
+    if (scenario !== 'draft-navigation')
+      await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
     await setup.getByRole('button',{name:'保存并设为对话模型',exact:true}).click();
     await expect(setup).toContainText('模型和路由已保存');
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
     expect(commands[1].model).toMatchObject({remote_model_id:'fixture.discovered'});
+    if (scenario === 'draft-navigation') {
+      await setup.getByRole('button', {name: '新建另一组配置', exact: true}).click();
+      await expect(setup.getByRole('button', {name: '继续，绑定 API Key', exact: true})).toBeEnabled();
+      await expect(setup.getByRole('combobox', {name: '服务商模型目录', exact: true})).toHaveCount(0);
+    }
   }else if(scenario!=='pagination'){
     await setup.getByLabel('模型名称',{exact:true}).fill('fixture.manual');
     await setup.getByRole('button',{name:'保存模型，保留当前默认',exact:true}).click();

@@ -8,7 +8,8 @@ interface Props {
   disabled: boolean;
   canBindCredential?: boolean;
   phase?: ModelSetupPhase;
-  savedDraft?: ProviderDraft;
+  draft: ProviderDraft;
+  onDraftChange: (draft: ProviderDraft) => void;
   onNew?: () => void;
   onSetup: (draft: ProviderDraft, status: (message: string) => void) => Promise<void>;
   onTest?: (status: (message: string) => void, afterId?: string) => Promise<number | undefined>;
@@ -21,11 +22,10 @@ interface Props {
 }
 
 export function ModelSetup({
-  disabled, canBindCredential = false, phase = "NEW", savedDraft, onNew,
+  disabled, canBindCredential = false, phase = "NEW", draft, onDraftChange, onNew,
   onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0, catalog, onRequestHostAccess,
   candidatePreflight, candidateReady = false,
 }: Props) {
-  const [draft, setDraft] = useState<ProviderDraft>(() => savedDraft ?? newProviderDraft("deepseek"));
   const [status, setStatus] = useState("");
   const preset = modelSetupPresets.find((item) => item.id === draft.preset);
   const locked = disabled || phase !== "NEW";
@@ -38,7 +38,7 @@ export function ModelSetup({
       API 地址
       <input required disabled={locked} type="url" autoCapitalize="none" spellCheck={false}
         value={draft.baseUrl} placeholder="https://服务商提供的地址"
-        onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} />
+        onChange={(event) => onDraftChange({ ...draft, baseUrl: event.target.value })} />
     </label>
   );
   const submitLabels: Record<ModelSetupPhase, string> = {
@@ -64,7 +64,7 @@ export function ModelSetup({
         <label>
           服务商
           <select value={draft.preset} disabled={locked} onChange={(event) => {
-            setDraft(newProviderDraft(event.target.value));
+            onDraftChange(newProviderDraft(event.target.value));
             setStatus("");
           }}>
             {modelSetupPresets.map((item) => (
@@ -79,7 +79,7 @@ export function ModelSetup({
             服务商模型目录
             <select disabled={disabled} value={availableInCatalog ? modelId : ""}
               onChange={(event) => {
-                if (event.target.value) setDraft({ ...draft, modelId: event.target.value });
+                if (event.target.value) onDraftChange({ ...draft, modelId: event.target.value });
               }}>
               <option value="">请选择，或在下方手动填写</option>
               {catalog?.models.map((id) => <option key={id} value={id}>{id}</option>)}
@@ -90,13 +90,13 @@ export function ModelSetup({
           模型名称
           <input required disabled={disabled || (!choosing && phase !== "NEW")} autoCapitalize="none" spellCheck={false}
             value={draft.modelId} placeholder="填写服务商提供的 Model ID"
-            onChange={(event) => setDraft({ ...draft, modelId: event.target.value })} />
+            onChange={(event) => onDraftChange({ ...draft, modelId: event.target.value })} />
         </label>}
         {draft.preset === "deepseek" && (choosing || (!canBindCredential && phase === "NEW")) && (
           <div className="next-setup-credential">
             <button type="button" className="v3-button soft" disabled={disabled}
               aria-pressed={draft.modelId === "deepseek-flash"}
-              onClick={() => setDraft({ ...draft, modelId: "deepseek-flash" })}>
+              onClick={() => onDraftChange({ ...draft, modelId: "deepseek-flash" })}>
               使用 DeepSeek Flash
             </button>
           </div>
