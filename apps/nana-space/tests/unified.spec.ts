@@ -236,7 +236,7 @@ test("Chat keeps the composer and conversation usable in a short tablet viewport
   await expect(page.getByRole("button", {name:"搜索对话", exact:true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.setViewportSize({width:1194, height:834});
-  await expect(page.getByRole("button", {name:"当前模型", exact:true})).toBeVisible();
+  await expect(page.getByRole("button", {name:"回复用模", exact:true})).toBeVisible();
   await expect(composer).toHaveValue("SYNTHETIC tablet draft");
 });
 

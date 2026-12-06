@@ -251,13 +251,14 @@ export function ChatPane({
         </div>
         <button
           className="v3-button ghost"
-          onClick={() =>
-            notice(
-              "由服务器选择当前可用的对话模型。你可以在模型页查看和修改。",
-            )
-          }
+          onClick={() => {
+            const lastReply = [...turns].reverse().find(turn => turn.state === "VERIFIED" && turn.reply?.trim());
+            const model = lastReply?.restored ? undefined : lastReply?.model;
+            notice(model ? `最近一条回复使用 ${model}。下一条由服务器选择。`
+              : "最近一条回复的用模尚未核实。下一条由服务器选择。");
+          }}
         >
-          当前模型 <ChevronDown size={14} />
+          回复用模 <ChevronDown size={14} />
         </button>
       </div>
       <div className="next-chat-tools">{onStreaming && <button type="button" className="next-search-toggle" aria-pressed={streaming} disabled={busy} onClick={() => onStreaming(!streaming)}>逐字回复{streaming ? " · 开" : " · 关"}</button>}
@@ -344,7 +345,7 @@ export function ChatPane({
                 <div className="v3-reply-meta">
                   <span>
                     {t.state === "VERIFIED" && <Check size={12} />} {({WAITING_LOCAL: "待发送", LOCAL_EXPIRED: "未发送", VERIFIED: "已收到", REQUESTED: "等待回复", REJECTED: "这次未提交", UNKNOWN: "等待核验", SOURCE_WITHHELD:"正文已收起", REPLY_UNAVAILABLE:"已核验 · 无正文", ALREADY_REVIEWED:"已处理"} as Record<string, string>)[t.state] || t.state}
-                    {t.model ? ` · ${t.model}` : ""}
+                    {t.state === "VERIFIED" && t.reply && t.model ? ` · ${t.restored ? "历史记录模型" : "本条回复模型"}：${t.model}` : ""}
                   </span>
                   {t.state === "WAITING_LOCAL" && cancelQueued &&
                     <button aria-label="取消这条待发消息" onClick={() => cancelQueued(t.id)}>取消待发</button>}

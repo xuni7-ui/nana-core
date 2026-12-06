@@ -5,6 +5,12 @@ const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown> : null;
 
+function returnedReplyModel(result: Record<string, unknown>): string | undefined {
+  const model = record(result.route)?.returned_model_id;
+  if (result.render_state === "UNVERIFIED_MODEL_WORDING" && typeof model === "string" && model.trim() && model.length <= 128)
+    return model.trim();
+}
+
 /** A reviewed input is not assistant speech. Link replies only to the original
  * Core's bounded source IDs, even when independent receipts arrive reversed.
  */
@@ -29,9 +35,7 @@ export function messageReceiptTurns(id:string,value:unknown,turns:Turn[]):Turn[]
   let next=turns.map((turn):Turn=>{
     if(turn.id!==id)return turn;
     if(result.state==='BODY_WITHHELD_SOURCE_CHANGED')return {id,input:'',state:'SOURCE_WITHHELD'};
-    const route=record(result.route);
-    const model=typeof route?.returned_model_id==='string' && route.returned_model_id
-      ? route.returned_model_id:typeof route?.remote_model_id==='string'?route.remote_model_id:undefined;
+    const model=returnedReplyModel(result);
     const common={...turn,state:typeof data.state==='string'?data.state:'',provisional:undefined,phase:undefined,
       error:typeof data.error==='string'?data.error:undefined,remembered:data.state==='VERIFIED' && result.raw_body_persisted===true,
       exchangeId:typeof result.exchange_record_id==='string'?result.exchange_record_id:undefined,
@@ -98,12 +102,11 @@ export function sequenceReceiptTurns(id: string,value: unknown,turns: Turn[]): T
       || !r.respond_to_memory_ids.includes(r.message_memory_id)))))return pending("SEQUENCE_REPLY_BINDING_INVALID");
   const displayed=checked.map((row,index):Turn=>{
     const turn=members.find(t=>t.id===row.client_message_id) || {id:String(row.client_message_id),input:"",state:"UNKNOWN"};
-    const route=record(row.route),model=route?.returned_model_id || route?.remote_model_id;
     const common={...turn,receiptId:id,provisional:undefined,phase:undefined,error:undefined,
       remembered:row.raw_body_persisted===true,
       exchangeId:safeId(row.exchange_record_id)?String(row.exchange_record_id):undefined,
       provider:typeof row.provider_state==="string" && row.provider_state.length<=128?row.provider_state:undefined,
-      model:typeof model==="string" && model.length<=128?model:undefined};
+      model:returnedReplyModel(row)};
     if(typeof row.text==="string" && row.text.length)return {...common,state:"VERIFIED",reply:row.text,pendingReceipt:false};
     if(row.render_state==="DEFERRED_TO_CONTINUATION" && checked.slice(index+1).some(later=>
       typeof later.text==="string" && later.text.length>0 && (later.respond_to_memory_ids as unknown[]).includes(row.message_memory_id)))
