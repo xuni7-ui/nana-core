@@ -28,7 +28,7 @@ B 接手 Nana Space 软件精修，包括 Web、Android 和使用体验。A 继�
 
 - **同日 Core 便携后继**。A `32b7cc53` 双构建一致、全新离线安装、包内 11 项及 B `474990d2` Web 的四项配对与12次首屏通过。相对 `6115dd20`，BFF、Web、Android 和 v2 契约源码无差额。B 的 `2c041150` 维持其原配套制品与签发资格。 [便携后继](https://github.com/xuni7-ui/nana-core/actions/runs/47558116023/artifacts/15948616635) · [同源配对](https://github.com/xuni7-ui/nana-core/actions/runs/47559654925/artifacts/15949691082)
 
-- **2026-12-06 Core 复盘学习后继**。固定 `5120d075` 双构建、离线安装及包内12项通过，含同一主体重启后的独立方法迁移。相对已配对 `32b7cc53`，BFF、Web、Android 和 v2 契约无源码差额。客户端制品和签发继续按 B 原证据。 [固定候选](https://github.com/xuni7-ui/nana-core/actions/runs/47589729279/artifacts/15961818400)
+- **2026-12-06 Core 复盘学习后继**。固定 `4269ef86` 双构建、离线安装、包内12项通过，包含同一主体重启后的独立方法迁移。源码另验证已排期复盘在课程撤回后仍完成。相对已配对 `32b7cc53`，BFF、Web、Android 和 v2 契约无源码差额。客户端制品和签发继续按 B 原证据。 [固定候选](https://github.com/xuni7-ui/nana-core/actions/runs/47590609820/artifacts/15962193910)
 
 ## 历史工程记录
 
