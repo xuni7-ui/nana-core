@@ -41,3 +41,94 @@ def test_real_owned_outcome_original_c_candidate_projection_and_withdrawal(tmp_p
             app.forget(candidate['source_memory_ids'][0])
             assert app.shared.inbox(privacy=('PUBLIC','PROJECT'))['items']==[]
             assert app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items']==[]
+
+
+def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_path, monkeypatch):
+    import pytest
+
+    from nana_core.contracts import CoreError
+    from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.open_agency.delivery import DeliveryAdmission, DeliveryPolicy, RecipientState
+    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject.growth_life import availability
+    from nana_core.continuity.subject.opportunities import ConcernCue
+    from nana_core.presence.authority import VirtualClock
+    from nana_core.presence.contracts import SECOND
+    from nana_core.storage import digest
+
+    home = tmp_path / 'life'
+    initialize(home, quiet_start_local_hour=0, quiet_end_local_hour=0)
+    clock = VirtualClock()
+    resource = 'synthetic://recipient/project-user'
+    entity = 'project-user'
+    scope = 'project-work'
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        store = runtime.store
+        memory = MemoryService(store, runtime.authority)
+
+        def observe(key, text, predicate):
+            evidence = memory.capture(EvidenceInput(
+                provenance=Provenance(source_namespace='synthetic.shared-visibility',
+                                      source_reference=key, source_kind='DIRECT_OBSERVATION'),
+                text=text, privacy_class='PUBLIC', observed_time_us=clock.utc_now_us(),
+            ))
+            return memory.add(MemoryCandidate(entity_id=entity, scope=scope,
+                memory_type=MemoryType.EPISODIC, epistemic_kind='OBSERVATION',
+                source_evidence_id=evidence, text=text, predicate_key=predicate))
+
+        def recipient(key, address, state):
+            state = RecipientState(resource=address, entity_id=entity, availability=state,
+                observed_at_us=clock.utc_now_us(), expires_at_us=clock.utc_now_us()+60*SECOND)
+            return observe(key, state.model_dump_json(), 'recipient.'+digest(address)[:32])
+
+        ready = recipient('visible-available', resource, 'AVAILABLE')
+        cue = ConcernCue(cue_kind='DISCOVERY', topic_key='small-update', motivation_source='RELATIONSHIP',
+                         possible_behaviors=('SOCIALIZE',), availability='AVAILABLE')
+        mid = observe('public-wish', cue.model_dump_json(), 'concern.small-update')
+        cycle = runtime.subject.run(SubjectInput(domain='DEVELOPMENT_MATERIAL',
+            source_key='development.shared.public-wish', kind='WAKE', origin='SELF_WAKE',
+            entity_id=entity, scope=scope, privacy_class='PUBLIC', observed_at_us=clock.utc_now_us(),
+            source_memory_ids=(mid,)))
+        assert cycle.intention.behavior == 'SOCIALIZE'
+        gate = DeliveryAdmission(store, DeliveryPolicy(recipients=(resource,),
+            quiet_start_utc_hour=0, quiet_end_utc_hour=0), scopes=(scope,), privacy_classes=('PUBLIC',))
+        allowed = gate.assess(cycle, resource)
+        assert allowed['recipient_memory_id'] == ready and gate.require(allowed['record_id'], resource)
+        app.shared.reconcile()
+        app.pause(False)
+        expected = app.shared.notification_inbox(privacy=('PUBLIC',))['items']
+        assert len(expected) == 1
+
+        # An entity-wide readiness gate would lose this useful, independently
+        # available route when another route is busy.
+        recipient('other-route-busy', 'synthetic://recipient/other-route', 'BUSY')
+        assert availability(store, entity, scope=scope, privacy_classes=('PUBLIC',))[0] == 'UNKNOWN'
+        assert app.shared.notification_inbox(privacy=('PUBLIC',))['items'] == expected
+
+        clock.advance(SECOND)
+        hidden = app.presence('BUSY', privacy_classes=('PUBLIC','PROJECT'))['source_memory_id']
+        assert store.one('memories', hidden)['privacy_class'] == 'PROJECT'
+        withheld_artifact = store.one('memories', hidden)['payload_artifact_id']
+        read_artifact = store.artifact
+
+        def visible_artifact(artifact_id):
+            assert artifact_id != withheld_artifact
+            return read_artifact(artifact_id)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, 'artifact', visible_artifact)
+            projected = app.shared.notification_inbox(privacy=('PUBLIC',))
+            assert projected['items'] == []
+            assert projected['state'] == 'SILENT_UNAVAILABLE_BUSY_OR_QUIET'
+            with pytest.raises(CoreError, match='DELIVERY_ADMISSION_STALE'):
+                gate.require(allowed['record_id'], resource)
+            blocked = gate.assess(cycle, resource)
+            assert (blocked['result'], blocked['recipient_memory_id']) == ('UNKNOWN_AVAILABILITY', None)
+        clock.advance(SECOND)
+        app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
+        assert app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items'] == expected
+        assert app.shared.notification_inbox(privacy=('PUBLIC',))['items'] == []
+        assert app.shared.inbox(privacy=('PUBLIC',))['items'][0]['cycle_id'] == cycle.cycle_id
+        assert not store.all('actions') and not store.all('grants')

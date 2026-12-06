@@ -55,10 +55,16 @@ class DeliveryAdmission:
         self.store,self.policy=store,policy;self.scopes,self.privacy=tuple(scopes),tuple(privacy_classes);self.records=RecordService(store)
     def _recipient(self,resource,scope):
         predicate='recipient.'+digest(resource)[:32]
-        for row in self.store.db.execute("SELECT * FROM memories WHERE scope=? AND predicate_key IN (?,?) AND lifecycle='ACTIVE' AND assessment IN ('CURRENT','UNASSESSED') ORDER BY created_at_us DESC,rowid DESC LIMIT 16",(scope,predicate,predicate+'.presence')):
-            if row['privacy_class'] not in self.privacy:continue
+        for row in self.store.db.execute(
+            "SELECT memory_id, privacy_class FROM memories WHERE scope=? AND predicate_key IN (?,?) "
+            "AND lifecycle='ACTIVE' AND assessment IN ('CURRENT','UNASSESSED') AND authority='DIRECT' "
+            "ORDER BY created_at_us DESC,rowid DESC LIMIT 16",
+            (scope,predicate,predicate+'.presence'),
+        ):
+            # The same route has newer current evidence. An unreadable body
+            # cannot leave older availability usable or disclose what changed.
+            if row['privacy_class'] not in self.privacy:return None,None
             item=self.records.memory.read(row['memory_id'])
-            if item['authority']!='DIRECT':continue
             try:state=RecipientState.model_validate_json(item['text'])
             except ValueError:continue
             if state.resource==resource and state.entity_id==item['entity_id']:return row['memory_id'],state
