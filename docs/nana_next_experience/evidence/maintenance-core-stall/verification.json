@@ -1,0 +1,21 @@
+{
+  "core_runtime_commit": "af8c525c36f62f381b839d19066d8877beef04cc",
+  "maintenance_sha256": "bdba3e78f188181ce5684d5ed5c9838f4702b72160baca66ac9e124548df3734",
+  "independent_mtls_observation": {
+    "gateway": "REACHABLE",
+    "runtime": "LIVE_CONTROL_UNVERIFIED"
+  },
+  "process_stall": "ACTUAL_OWNED_CORE_SIGSTOP",
+  "authenticated_original_gateway_200_during_stall": true,
+  "gateway_recovery_disabled_in_view": true,
+  "stale_submit_refused": true,
+  "gateway_start_attempts": 0,
+  "unit_status": "READ_ONLY_FIXTURE_REPORTS_FAILED",
+  "original_restart_while_stalled": "UNKNOWN_NO_REPLAY",
+  "after_fixture_thaw": "SAME_OWNER_RESPONDED_NO_ADDITIONAL_HOST_OPERATION",
+  "earlier_restart_receipt": "STILL_UNKNOWN",
+  "same_subject_lineage_and_pending_schedule": true,
+  "original_authenticated_chat": "VERIFIED_OFFLINE_REPLY",
+  "model_calls": 0,
+  "browser_or_target_host": "NOT_RUN_THIS_SCOPE"
+}

@@ -476,7 +476,11 @@ def recent_incidents(args):
     return output[-12:]
 
 
-def recovery_panel(args, token, notice):
+def core_control_unverified(facts):
+    return facts["gateway"] == "REACHABLE" and facts["runtime"] == "LIVE_CONTROL_UNVERIFIED"
+
+
+def recovery_panel(args, token, notice, facts):
     try:
         receipt = saved_recovery(args)
         incidents = recent_incidents(args)
@@ -487,10 +491,11 @@ def recovery_panel(args, token, notice):
     message = RECOVERY_LABELS.get((notice or {}).get("state"), "")
     attempt = html.escape(receipt.get("attempt_id", ""))
     history = html.escape(json.dumps(incidents, ensure_ascii=False, indent=2))
+    disabled = " disabled" if core_control_unverified(facts) else ""
     return f"""<section aria-label="网关恢复"><h2>网关恢复</h2>
 <p role="status">{html.escape(message)}</p><p>{html.escape(status)}</p>
 <p id="recovery-receipt">{attempt}</p>
-<form method="post" action="/recover">{field}<button>提交一次网关恢复</button></form>
+<form method="post" action="/recover">{field}<button{disabled}>提交一次网关恢复</button></form>
 <form method="post" action="/verify-recovery">{field}<button>查询原恢复回执</button></form>
 <details><summary>最近事故记录</summary><pre>{history}</pre></details></section>"""
 
@@ -518,6 +523,11 @@ def page(facts, analysis=None, recovery=""):
         queue_summary = " · ".join(f"{title} {queue[key]}" for key, title in LEARNING_QUEUE_LABELS.items())
     elif queue.get("state") == "BOUND_EXCEEDED":
         queue_summary = "超出单次观测上限，当前数量待核实"
+    core_help = ""
+    if core_control_unverified(facts):
+        core_help = """<section aria-label="Core 控制待核实"><h2>Core 控制待核实</h2>
+<p>网关可达。请在原宿主核对 Core 进程、控制通道和已有回执。回执待核验时，先确认实际结果。</p>
+<p>控制恢复响应后，用一条测试消息核实。确认旧进程已退出后，由获准操作者通过原运行管理启动同一主体。</p></section>"""
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
 <style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui;overflow-wrap:anywhere}}
@@ -530,6 +540,7 @@ Core <strong>{label(facts['runtime'])}</strong></p>
 <p>磁盘 {disk} · 本地模型 {label(facts.get('model_runtime', 'UNKNOWN'))}</p>
 <p>最近采样 {esc(facts.get('observed_at', '等待采样'))}</p>
 <p>{'诊断记录暂时无法写入。' if facts.get('audit_available') is False else ''}</p>
+{core_help}
 {recovery}
 <p>各域显示有限的公开证据。证据缺失时，运行状况仍待核实。</p>
 <table aria-label="十域观测"><tr><th>域</th><th>观测</th></tr>{rows}</table>
@@ -639,8 +650,9 @@ def serve(args):
             return True
 
         def render(self):
-            panel = recovery_panel(args, confirmation, notice) if tls else ""
-            self.respond(page(observation, advisory, panel), "text/html")
+            current = observation
+            panel = recovery_panel(args, confirmation, notice, current) if tls else ""
+            self.respond(page(current, advisory, panel), "text/html")
 
         def do_GET(self):
             if not self.admitted():
