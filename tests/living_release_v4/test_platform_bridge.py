@@ -353,6 +353,54 @@ def test_group_attribution_uses_only_bound_recent_sources(tmp_path):
         assert not platform["sent"] and not app.runtime.store.all("actions")
 
 
+def test_group_quote_after_sourced_correction_stays_historical(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    old = "SYNTHETIC the MIRROR runner is ORCHID."
+    correction = "SYNTHETIC correction: the MIRROR runner is KESTREL."
+    question = "Which runner should we list now?"
+
+    def incoming(mid, sender, text, *, quote=None):
+        parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
+        return {"message_id": mid, "message_type": "group", "group_id": 77, "time": mid,
+                "sender": {"user_id": sender},
+                "message": [*parts, {"type": "text", "data": {"text": text}}]}
+
+    def meaning(request):
+        current = request["role_input"]["dialogue"]["text"]
+        return {"kind": "CORRECTION" if current == correction else "CHAT"}
+
+    with (counterpart() as (url, platform), relay(home, "CHAT", meaning_builder=meaning) as (router, calls),
+          LifeApplication(home, router=router) as app):
+        app.pause()
+        platform["messages"].update({1: incoming(1, 43, old), 2: incoming(2, 43, correction),
+                                      3: incoming(3, 44, question, quote=1)})
+        link = transport(url)
+        author = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="77")
+        other = QQIngress(app, link, "qq.platform", "44", target_kind="group", target_id="77")
+        original = author.receive(1)
+        revised = author.receive(2)
+        assert revised["mode"] == "CORRECTION"
+        quoted = other.receive(3)
+
+        assert len(calls) == 6
+        for request in calls[-2:]:
+            dialogue = request["role_input"]["dialogue"]
+            assert dialogue["text"] == question
+            historical, latest = dialogue["recent_turns"]
+            assert (historical["text"], latest["text"]) == (old, correction)
+            assert (historical["message_memory_id"], latest["message_memory_id"]) == (
+                original["message_memory_id"], revised["message_memory_id"])
+            frame = dialogue["group_message"]
+            assert frame["quoted_recent_message_ref"] == historical["group_message"]["message_ref"]
+            assert historical["group_message"]["author_ref"] == latest["group_message"]["author_ref"] != frame["author_ref"]
+        assert quoted["external_delivery"] is False
+        assert not platform["sent"] and not app.runtime.store.all("actions")
+        assert not app.runtime.store.all("world_beliefs")
+
+
 def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
     from tests.independent_life.test_dialogue import relay
 
