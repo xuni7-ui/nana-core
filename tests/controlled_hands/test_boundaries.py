@@ -186,6 +186,7 @@ def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, ch
                 else:
                     assert result.intention.behavior == choice
                     assert len(requests) == len(menus) == 1 and requests[0]['cognitive_role'] == 'SELF'
+                    assert requests[0]['role_input']['subject_cognition']['privacy_class'] == 'PROJECT'
                     assert {'REFLECT', 'REST', 'LEARN'} <= set(menus[0]['behavior_options'])
                     assert [option['learning_key'] for option in menus[0]['learning_programs']] == ['learn.owned-form']
                     assert len(r.store.all('cognitive_requests')) == 1 and not r.store.all('runtime_cognition_calls')
@@ -198,6 +199,7 @@ def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, ch
                 strategy = r.work.open_learning.strategy('owned-form', 'project-work')
                 lesson_id = r.store.db.execute('SELECT lesson_id FROM lessons WHERE record_id=?', (strategy[0],)).fetchone()[0]
                 assert strategy[1] == 'HANDS_NAMED' and app.work.goal_for(later.task_id) is None
+                assert RecordService(r.store).read(strategy[0])['privacy_class'] == 'PROJECT'
                 identity = r.identity_id
 
             with LifeApplication(home, router=router) as app:
