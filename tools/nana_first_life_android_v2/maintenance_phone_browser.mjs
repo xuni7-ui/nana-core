@@ -53,12 +53,21 @@ if (scenario === "relay") {
       assert.equal(response.status(), 200);
       const textReply = "这个话题先停在这里。";
       await page.getByText(textReply, { exact: true }).last().waitFor({ state: "visible" });
-      const body = await response.text();
-      assert.match(body, /VERIFIED/);
-      assert.ok(body.includes(textReply));
-      assert.ok(body.includes(fixture.subject));
+      const key = response.request().postDataJSON().client_request_id;
+      assert.match(key, /^[\w.:-]+$/);
+      const receipt = await page.evaluate(async (requestId) => {
+        const saved = await fetch("/api/nana-space/v2/receipts/" + encodeURIComponent(requestId));
+        if (!saved.ok) throw new Error("ORIGINAL_CHAT_RECEIPT_UNAVAILABLE");
+        return saved.json();
+      }, key);
+      assert.equal(receipt.subject_id, fixture.subject);
+      assert.equal(receipt.data.receipt_id, key);
+      assert.equal(receipt.data.state, "VERIFIED");
+      assert.equal(receipt.data.result.text, textReply);
+      assert.equal(receipt.data.result.external_delivery, false);
       assert.equal(posts, 1);
       console.log(JSON.stringify({ authenticLogin: true, renderedReply: true, exactlyOneMessage: true,
+        readOriginalReceipt: true,
         transport: new URL(response.url()).pathname.split("/").at(-1) }));
     } else {
       await page.goto(panel);
