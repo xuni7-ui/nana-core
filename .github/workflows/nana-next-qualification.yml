@@ -184,6 +184,9 @@ on:
 permissions:
   contents: read
 
+env:
+  NANA_RENEWAL_INSTALL_PROBE: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Qualify portable learning renewal') }}
+
 jobs:
   affected-components:
     runs-on: ubuntu-24.04
@@ -191,6 +194,7 @@ jobs:
       core: ${{ steps.paths.outputs.core }}
       client: ${{ steps.paths.outputs.client }}
       native_world: ${{ steps.paths.outputs.native_world }}
+      portable: ${{ steps.paths.outputs.portable }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -210,7 +214,8 @@ jobs:
           paths=subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines()
           workflow='.github/workflows/nana-next-qualification.yml'
           manual=os.environ['NANA_EVENT_NAME']=='workflow_dispatch'
-          portable_only=manual and os.environ['NANA_REQUESTED_QUALIFICATION']=='portable'
+          portable_only=(manual and os.environ['NANA_REQUESTED_QUALIFICATION']=='portable'
+                         or os.environ['NANA_RENEWAL_INSTALL_PROBE']=='true')
           explicit=manual or workflow in paths
           # Core test selection or push-path registration alone does not change
           # the client qualification. Shared classifier/global/client edits do.
@@ -231,11 +236,12 @@ jobs:
                   client_workflow_changed=client_workflow_contract(old)!=client_workflow_contract(current)
               except subprocess.CalledProcessError:
                   client_workflow_changed=True  # newly introduced/missing workflow
-          core=explicit or 'PROJECT_BRAIN/09_STATE.md' in paths or any(p.startswith(('src/nana_core/','tools/nana_','packaging/portable/','tests/','contracts/','requirements-core-dev.lock')) for p in paths)
+          core=portable_only or explicit or 'PROJECT_BRAIN/09_STATE.md' in paths or any(p.startswith(('src/nana_core/','tools/nana_','packaging/portable/','tests/','contracts/','requirements-core-dev.lock')) for p in paths)
           client=not portable_only and (manual or client_workflow_changed or any(p.startswith(('apps/nana-space/','contracts/nana-space-live-v2/','src/nana_core/life/live_api/','tools/nana_first_life_android_v2/schema.py')) for p in paths))
           native_world=not portable_only and (explicit or any(any(marker in p for marker in ('world_loop/cognition.py','world_loop/anthropic.py','world_loop/semantics.py','world_loop/perception.py','continuity/provider_routing.py','continuity/hands/','tests/controlled_hands/','tests/foundation_closure/test_experience_need.py','tests/provider_routing/','tests/world_loop/','tests/h2_perception/','tests/h1_semantics/','tests/h1_live_semantics/','life/bilibili_frames.py','test_bilibili_frames.py','test_bilibili_frame_unknown.py')) for p in paths))
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
-              out.write(f'core={str(core).lower()}\nclient={str(client).lower()}\nnative_world={str(native_world).lower()}\n')
+              out.write(f'core={str(core).lower()}\nclient={str(client).lower()}\n'
+                        f'native_world={str(native_world).lower()}\nportable={str(portable_only).lower()}\n')
           print('Affected components:',{'core':core,'client':client})
           PYPATHS
 
@@ -250,7 +256,7 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       NANA_FULL_QUALIFICATION: ${{ github.event_name == 'workflow_dispatch' && inputs.qualification == 'full' }}
-      NANA_PORTABLE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.qualification == 'portable' }}
+      NANA_PORTABLE_ONLY: ${{ needs.affected-components.outputs.portable }}
     steps:
       - name: Native codecs and original sandbox host for affected integration
         if: env.NANA_FULL_QUALIFICATION == 'true' || needs.affected-components.outputs.native_world == 'true'
@@ -483,15 +489,14 @@ jobs:
           # dependencies ahead of the package being qualified.
           test_site = next(pathlib.Path(sys.prefix).glob('lib/python*/site-packages'))
           smoke = """
-          import pathlib, sys
+          import os, pathlib, sys
           source = pathlib.Path(sys.argv[1]).resolve() / 'src'
           sys.path.insert(0, str(source))
           sys.path.extend((str(pathlib.Path.cwd()), sys.argv[2]))
           import aiohttp, pydantic, pytest, qrcode
           assert all(pathlib.Path(module.__file__).is_relative_to(sys.prefix) for module in (aiohttp, pydantic, qrcode))
           # The checkout's pytest settings otherwise prepend its own src.
-          result = pytest.main(['-q', '-o', 'pythonpath=', '--basetemp=/tmp/npi-smoke',
-              '--junitxml=qualification-installed.xml',
+          installed_tests = [
               'tests/person_self/test_compaction_durability.py',
               'tests/living_release_v4/test_conversation_history.py::test_history_window_is_taken_after_matching_bound_entity_and_exchange_kind',
               'tests/independent_life/test_retrieval_growth.py::test_restart_before_study_checkpoint_binds_each_lookup_to_its_own_proof',
@@ -503,7 +508,11 @@ jobs:
               # The standalone NanaLink sidecar remains a separate product.
               'tests/living_release_v4/test_platform_bridge.py::test_lost_ack_restart_remains_unknown_with_zero_resends_or_regeneration',
               'tests/nanalink/test_bilibili_notifications.py::test_c4_real_http_pages_then_original_c_reply_and_restart_no_repeat',
-              'tests/nanalink/test_login.py::test_qr_broker_expiry_identity_owner_rate_and_atomic_commit'])
+              'tests/nanalink/test_login.py::test_qr_broker_expiry_identity_owner_rate_and_atomic_commit']
+          if os.environ['NANA_RENEWAL_INSTALL_PROBE'] == 'true':
+              installed_tests = ['tests/open_life/test_learning_renewal.py::test_new_learning_intent_after_source_suppression_uses_a_new_job']
+          result = pytest.main(['-q', '-o', 'pythonpath=', '--basetemp=/tmp/npi-smoke',
+              '--junitxml=qualification-installed.xml', *installed_tests])
           modules = [pathlib.Path(module.__file__).resolve() for name, module in sys.modules.items()
                      if name.startswith('nana_core') and getattr(module, '__file__', None)]
           assert modules and all(path.is_relative_to(source) for path in modules)
