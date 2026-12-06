@@ -1,3 +1,9 @@
+## 下一次真实验收优先 私聊更正后再回答
+
+继承 `2e8cc35` 原 QQ 群来源归因与 `7a0d926` 私聊合并回执。本轮只读核对。Cloud 当前无模型或 QQ 凭据绑定，也没有可用的已授权隔离验收 owner；固定 `3a4c8bc` 的既有预检无主体。真实验证未运行。
+
+条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
+
 ## 当前 QQ 群在发言者更正后引用旧消息
 
 固定基线 `7a0d926`。已有群用例覆盖 Core 明确撤回后，另一作者引用旧消息时只保留未解析的引用标记。独立 OneBot 撤回通知仍按原回执 `RECALL_NOT_WITHDRAWN`，两者各有原证据。本轮仅补同群原作者更正后另一作者仍引用旧消息。原 QQ 回读、INTERPRET 与 SOCIAL 保留本轮问题、被引用的历史消息及最新更正为三条独立信息，引用只绑定原作者旧消息，原 C 接受更正模式且未写入世界事实。受控定向 1 通过，日志 SHA-256 `571224b4c9989e45e77f6090414706d799e33bd8e62b02fc07f880ab74b77724`。这是源归因及事实写入边界的证据，真实模型如何利用更正仍未验。运行源码、真实账号和外发均无变动。 [定向用例](../../tests/living_release_v4/test_platform_bridge.py)
