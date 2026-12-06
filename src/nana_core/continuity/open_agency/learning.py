@@ -530,6 +530,12 @@ class LearningService:
             method, strategy_record = select(
                 self.store, problem, scope=head["scope"], privacy=readable, candidate_allowed=candidate_allowed
             )
+            # If the strategy's review found a current counterexample for every
+            # candidate, falling through would simply nominate one of them again.
+            if method is None and all(checked_candidates.get(candidate) for candidate in problem.hypotheses):
+                counterexamples = tuple(dict.fromkeys(checked_candidates.values()))
+                return self._terminal(job, "BLOCKED", "LEARNING_NO_SUPPORTED_HYPOTHESIS",
+                                      counterexamples=counterexamples)
             parent = None
             if method is None:
                 method = self.proposer.propose_method(problem)
@@ -799,10 +805,20 @@ class LearningService:
         key = transfer_counterexample_key(LearningProblem.from_spec(spec), method, scope)
         return self._terminal(job, 'BLOCKED', reason, source_namespace=namespace, source_key=key + ':' + job['job_id'])
 
-    def _terminal(self, job, state, reason, *, source_namespace=None, source_key=None):
+    def _terminal(self, job, state, reason, *, source_namespace=None, source_key=None, counterexamples=()):
         with self.store.transaction("open.learning_parked", {"work_id": job["job_id"], "reason": reason},
                 source_namespace=source_namespace, source_key=source_key) as tx:
-            tx.update("jobs", job["job_id"], state=state, revision=job["revision"] + 1)
+            changes = {"state": state, "revision": job["revision"] + 1}
+            if counterexamples:
+                record_id = job["record_id"]
+                previous = self.records.read(record_id)
+                payload = {**previous["payload"], "reason": reason,
+                           "learning_strategy_counterexample_ids": counterexamples}
+                changes["record_id"] = self.records.create(
+                    tx, kind="OPEN_LEARNING", scope=previous["scope"], payload=payload,
+                    records=(record_id, *counterexamples), supersedes=record_id, target_id=previous["target_id"],
+                )
+            tx.update("jobs", job["job_id"], **changes)
         return {"work_id": job["job_id"], "reason": reason}
 
     def resume(self, work_id, *, expected_revision, cause_memory_id, authority):

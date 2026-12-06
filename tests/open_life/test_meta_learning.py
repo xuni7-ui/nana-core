@@ -617,6 +617,62 @@ def test_meta_strategy_inapplicable_on_new_transfer_is_a_known_learning_failure(
             privacy=('PUBLIC',)) is None
 
 
+def test_only_counterexampled_hypothesis_parks_without_reproposal(tmp_path):
+    from nana_core.presence.runtime import NanaRuntime
+
+    path = tmp_path / 'self.db'
+    training = number_learning()
+    failing = training.model_copy(update={
+        'learning_key': 'learn.mixed-receipt-first',
+        'transfer': (LearningCase(case_id='receipt-text', context='receipts',
+                                  data='3.25 + 2.5', expected=5.75),),
+    })
+    later = failing.model_copy(update={'learning_key': 'learn.mixed-receipt-next'})
+
+    with fresh(path, schema_target=13) as runtime:
+        runtime.work.configure_open_learning((training, failing))
+        start_learning(runtime, training, 'original-numeric-receipt')
+        method, = runtime.store.all('lessons')
+        strategy_id = propose(runtime.store, method['lesson_id'], authority=runtime.authority)
+        experience = ExperienceService(runtime.store, runtime.authority)
+        assert all(experience.test_lesson(strategy_id).values())
+        experience.activate(strategy_id, runtime.authority)
+        failure_source = start_learning(runtime, failing, 'different-receipt-format')
+        counterexample = recent_qualification_counterexample(
+            runtime.store, LearningProblem.from_spec(later), 'NUMERIC_SUM', scope='lab', privacy=('PERSONAL',)
+        )
+        assert counterexample
+        config, clock, identity = runtime.config, runtime.clock, runtime.identity_id
+
+    proposed = []
+
+    class ReceiptProposer:
+        def propose_method(self, problem):
+            proposed.append(problem.learning_key)
+            return 'NUMERIC_SUM'
+
+    with NanaRuntime(path, config, clock=clock) as runtime:
+        assert runtime.identity_id == identity
+        runtime.work.configure_open_learning((later,), proposer=ReceiptProposer())
+        start_learning(runtime, later, 'another-unqualified-receipt')
+        job = runtime.store.db.execute(
+            "SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        records = RecordService(runtime.store)
+        result = records.read(job['record_id'])['payload']
+        assert proposed == []
+        assert job['state'] == 'BLOCKED' and result['stage'] == 'HYPOTHESIZE'
+        assert result['reason'] == 'LEARNING_NO_SUPPORTED_HYPOTHESIS'
+        assert result['selected_method'] is None
+        assert result['learning_strategy_counterexample_ids'] == [counterexample]
+        assert runtime.store.one('lessons', strategy_id)['state'] == 'ACTIVE'
+        assert runtime.store.one('lessons', method['lesson_id']) == method
+        assert runtime.store.one('experiences', method['experience_id'])['outcome'] == 'SUCCESS'
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
+        MemoryService(runtime.store, runtime.authority).forget(failure_source, runtime.authority)
+        assert not records.current_support(job['record_id'])
+
+
 @pytest.mark.parametrize('hypothesis_policy', ['PROPOSER_ONLY', 'PRACTICE_COMPARE'])
 @pytest.mark.parametrize('failed_stage', ['TRANSFER', 'EVALUATE'])
 def test_reviewed_qualification_counterexample_redirects_matching_future_job_after_restart(tmp_path, hypothesis_policy, failed_stage):
