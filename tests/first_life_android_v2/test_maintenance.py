@@ -189,3 +189,23 @@ def test_ingress_observation_never_admits_a_gateway_start(maintenance, monkeypat
     assert (facts["gateway"], facts["ingress"]) == ("REACHABLE", "UNREACHABLE")
     assert maintenance.recover(args)["state"] == "START_NOT_ADMITTED"
     ctl.assert_called_once_with(args.gateway_unit, "state")
+
+
+@pytest.mark.parametrize(("stop", "runtime", "disk", "expected"), (
+    (True, "STOPPED_OR_CRASHED", False, "OPERATOR_STOP_ENABLED"),
+    (False, "READY", True, "DISK_PROTECTION"),
+    (False, "READY", None, "DISK_PROTECTION"),
+    (None, "READY", False, "CORE_NOT_VERIFIED"),
+    (False, "LIVE_CONTROL_UNVERIFIED", False, "CORE_NOT_VERIFIED"),
+))
+def test_phone_start_keeps_original_failed_unit_idle_when_safety_facts_block(
+        maintenance, monkeypatch, tmp_path, stop, runtime, disk, expected):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
+    manager = Mock(return_value="failed")
+    monkeypatch.setattr(maintenance, "systemctl", manager)
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+    monkeypatch.setattr(maintenance, "core", lambda _: {"runtime": runtime, "disk_low": disk})
+    monkeypatch.setattr(maintenance, "supervisor_observation", lambda _: ("UNKNOWN", stop))
+    assert maintenance.recover(args, admission=maintenance.phone_start_guard) == {"state": expected}
+    manager.assert_called_once_with(args.gateway_unit, "state")
+    assert not (tmp_path / "pending-gateway.json").exists()

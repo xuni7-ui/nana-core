@@ -1,26 +1,41 @@
-"""Independent loopback maintenance for a registered Nana installation."""
+"""Independent maintenance for a registered Nana installation."""
 
 import argparse
 from datetime import datetime, timezone
 import errno
 import fcntl
+import hashlib
 import html
+import ipaddress
 from http.client import HTTPConnection, HTTPSConnection, HTTPException
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import sqlite3
 import ssl
 import subprocess
 import sys
-from threading import Event, Lock, Thread
+from threading import BoundedSemaphore, Event, Lock, Thread
 import time
+from urllib.parse import parse_qs
 from uuid import uuid4
 
 GATEWAY_PATH = "/api/nana-space/v2/bootstrap"
 BODY_LIMIT = 64 * 1024
+PRIVATE_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+RECOVERY_LABELS = {
+    "NO_PENDING_ATTEMPT": "尚无恢复回执", "UNKNOWN": "恢复结果待核验",
+    "GATEWAY_START_VERIFIED": "原网关监听已核实，聊天仍需独立确认",
+    "VERIFY_ORIGINAL_ATTEMPT": "已有尝试，请查询同一回执", "RECOVERY_IN_PROGRESS": "已有请求正在处理",
+    "UNIT_STATE_UNVERIFIED": "原宿主单元状态待核实", "START_NOT_ADMITTED": "网关未满足启动条件",
+    "OPERATOR_STOP_ENABLED": "原宿主停机标记已设置", "DISK_PROTECTION": "磁盘空间不足或待核实",
+    "CORE_NOT_VERIFIED": "Core 或停机标记待核实", "RECOVERY_RECORD_UNAVAILABLE": "无法确认恢复记录",
+    "PENDING_RECEIPT_UNVERIFIED": "恢复回执无法核实", "RECOVERY_BINDING_UNVERIFIED": "恢复回执与原登记不符",
+    "GATEWAY_UNIT_NOT_CONFIGURED": "未登记网关恢复单元",
+}
 PROBE = """
 import json
 import runpy
@@ -315,7 +330,7 @@ def systemctl(unit, verb):
     return subprocess.run(command, check=True, capture_output=True, text=True, timeout=12).stdout.strip()
 
 
-def recover(args, verify=False):
+def recover(args, verify=False, *, admission=None):
     """Only start a failed, operator-registered Gateway user unit."""
     if not args.gateway_unit:
         return {"state": "GATEWAY_UNIT_NOT_CONFIGURED"}
@@ -324,30 +339,50 @@ def recover(args, verify=False):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return {"state": "RECOVERY_IN_PROGRESS"}
-        return recover_locked(args, verify)
+        return recover_locked(args, verify, admission)
 
 
-def recover_locked(args, verify):
+def recovery_binding(args):
+    return {"unit": args.gateway_unit, "port": args.gateway_port, "host": args.gateway_host,
+            "tls": args.gateway_tls is not None}
+
+
+def saved_recovery(args):
     pending = args.state / "pending-gateway.json"
     last = args.state / "last-gateway.json"
-    binding = {"unit": args.gateway_unit, "port": args.gateway_port, "host": args.gateway_host,
-               "tls": args.gateway_tls is not None}
-    if verify:
-        source = pending if pending.is_file() else last
-        if not source.is_file():
-            return {"state": "NO_PENDING_ATTEMPT"}
+    try:
+        with pending.open("rb") as stream:
+            raw = stream.read(4097)
+        state = "UNKNOWN"
+    except FileNotFoundError:
         try:
-            document = json.loads(source.read_text())
-            attempt_id = document["attempt_id"]
-            if not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
-                return {"state": "PENDING_RECEIPT_UNVERIFIED"}
-        except (OSError, ValueError, KeyError, TypeError):
+            with last.open("rb") as stream:
+                raw = stream.read(4097)
+        except FileNotFoundError:
+            return {"state": "NO_PENDING_ATTEMPT"}
+        state = "GATEWAY_START_VERIFIED"
+    try:
+        document = json.loads(raw) if len(raw) <= 4096 else None
+        attempt_id = document["attempt_id"]
+        if not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
             return {"state": "PENDING_RECEIPT_UNVERIFIED"}
-        if document.get("binding") != binding:
-            return {"state": "RECOVERY_BINDING_UNVERIFIED", "attempt_id": attempt_id}
-        receipt = {"attempt_id": attempt_id}
-        if source == last:
-            return {"state": "GATEWAY_START_VERIFIED", **receipt}
+    except (ValueError, KeyError, TypeError):
+        return {"state": "PENDING_RECEIPT_UNVERIFIED"}
+    if document.get("binding") != recovery_binding(args):
+        state = "RECOVERY_BINDING_UNVERIFIED"
+    return {"state": state, "attempt_id": attempt_id}
+
+
+def recover_locked(args, verify, admission=None):
+    pending = args.state / "pending-gateway.json"
+    last = args.state / "last-gateway.json"
+    if verify:
+        previous = saved_recovery(args)
+        if previous["state"] != "UNKNOWN":
+            return previous
+        receipt = {"attempt_id": previous["attempt_id"]}
+    elif pending.exists():
+        return {"state": "VERIFY_ORIGINAL_ATTEMPT"}
     try:
         state = systemctl(args.gateway_unit, "state")
     except (OSError, subprocess.SubprocessError):
@@ -360,14 +395,14 @@ def recover_locked(args, verify):
             record_observation(args, {"event": "GATEWAY_START_VERIFIED", **receipt, "gateway": transport})
             return {"state": "GATEWAY_START_VERIFIED", **receipt}
         return {"state": "UNKNOWN", **receipt}
-    if pending.exists():
-        return {"state": "VERIFY_ORIGINAL_ATTEMPT"}
     if state != "failed" or transport != "UNREACHABLE":
         return {"state": "START_NOT_ADMITTED", "unit": state, "gateway": transport}
+    if admission is not None and (blocked := admission(args)):
+        return {"state": blocked}
     receipt = {"attempt_id": uuid4().hex}
     try:
         with pending.open("x") as stream:
-            json.dump({**receipt, "binding": binding}, stream)
+            json.dump({**receipt, "binding": recovery_binding(args)}, stream)
             stream.flush()
             os.fsync(stream.fileno())
     except FileExistsError:
@@ -379,6 +414,18 @@ def recover_locked(args, verify):
     except (OSError, subprocess.SubprocessError):
         return {"state": "UNKNOWN", **receipt}
     return recover_locked(args, verify=True)
+
+
+def phone_start_guard(args):
+    _, stop = supervisor_observation(args)
+    if stop is True:
+        return "OPERATOR_STOP_ENABLED"
+    facts = core(args)
+    if facts.get("disk_low") is not False:
+        return "DISK_PROTECTION"
+    if stop is not False or facts.get("runtime") != "READY":
+        return "CORE_NOT_VERIFIED"
+    return None
 
 
 def sync_dir(path):
@@ -408,7 +455,47 @@ def record_observation(args, event):
     return True
 
 
-def page(facts, analysis=None):
+def recent_incidents(args):
+    output = []
+    for name in ("incidents.previous.jsonl", "incidents.jsonl"):
+        try:
+            with (args.state / name).open("rb") as stream:
+                rows = stream.read(256 * 1024).splitlines()
+        except FileNotFoundError:
+            continue
+        for raw in rows[-12:]:
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(row, dict) or not isinstance(row.get("at"), str):
+                continue
+            if row.get("event") in {"OBSERVATION_CHANGED", "GATEWAY_START_REQUESTED", "GATEWAY_START_VERIFIED"}:
+                keys = ("at", "event", "gateway", "ingress", "runtime", "stop_latch", "disk_low", "attempt_id")
+                output.append({key: row[key] for key in keys if key in row})
+    return output[-12:]
+
+
+def recovery_panel(args, token, notice):
+    try:
+        receipt = saved_recovery(args)
+        incidents = recent_incidents(args)
+    except OSError:
+        receipt, incidents = {"state": "RECOVERY_RECORD_UNAVAILABLE"}, []
+    field = f'<input type="hidden" name="confirmation" value="{token}">'
+    status = RECOVERY_LABELS.get(receipt["state"], "恢复结果待核验")
+    message = RECOVERY_LABELS.get((notice or {}).get("state"), "")
+    attempt = html.escape(receipt.get("attempt_id", ""))
+    history = html.escape(json.dumps(incidents, ensure_ascii=False, indent=2))
+    return f"""<section aria-label="网关恢复"><h2>网关恢复</h2>
+<p role="status">{html.escape(message)}</p><p>{html.escape(status)}</p>
+<p id="recovery-receipt">{attempt}</p>
+<form method="post" action="/recover">{field}<button>提交一次网关恢复</button></form>
+<form method="post" action="/verify-recovery">{field}<button>查询原恢复回执</button></form>
+<details><summary>最近事故记录</summary><pre>{history}</pre></details></section>"""
+
+
+def page(facts, analysis=None, recovery=""):
     esc = html.escape
     def label(code):
         return esc(DISPLAY.get(code, code))
@@ -433,8 +520,8 @@ def page(facts, analysis=None):
         queue_summary = "超出单次观测上限，当前数量待核实"
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
-<style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}}
-th,td{{text-align:left;padding:.3rem 1rem .3rem 0}}button{{font:inherit;padding:.4rem .8rem}}
+<style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui;overflow-wrap:anywhere}}
+th,td{{text-align:left;padding:.3rem 1rem .3rem 0}}button{{font:inherit;padding:.5rem .8rem;min-height:44px;margin:.25rem 0}}
 pre{{white-space:pre-wrap;overflow-wrap:anywhere}}</style>
 <h1>Nana 独立维护</h1><p><strong>{label(facts['gateway'])}</strong> ·
 Core <strong>{label(facts['runtime'])}</strong></p>
@@ -443,6 +530,7 @@ Core <strong>{label(facts['runtime'])}</strong></p>
 <p>磁盘 {disk} · 本地模型 {label(facts.get('model_runtime', 'UNKNOWN'))}</p>
 <p>最近采样 {esc(facts.get('observed_at', '等待采样'))}</p>
 <p>{'诊断记录暂时无法写入。' if facts.get('audit_available') is False else ''}</p>
+{recovery}
 <p>各域显示有限的公开证据。证据缺失时，运行状况仍待核实。</p>
 <table aria-label="十域观测"><tr><th>域</th><th>观测</th></tr>{rows}</table>
 <dl><dt>S5 最近公开认知请求</dt><dd>{esc(cognition)}</dd>
@@ -455,10 +543,46 @@ Core <strong>{label(facts['runtime'])}</strong></p>
 <p>模型的建议需要人工核验。</p><pre>{advisory}</pre></html>"""
 
 
+class MaintenanceHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, address, handler, tls):
+        self.tls = tls
+        self.slots = BoundedSemaphore(8)
+        super().__init__(address, handler)
+
+    def process_request(self, request, address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            if self.tls:
+                request.settimeout(4)
+                try:
+                    request = self.tls.wrap_socket(request, server_side=True)
+                except OSError:
+                    self.shutdown_request(request)
+                    return
+            super().process_request_thread(request, address)
+        finally:
+            self.slots.release()
+
+
 def serve(args):
-    origin = f"http://127.0.0.1:{args.port}"
+    tls = args.operator_tls
+    authority = args.operator_host if tls and args.port == 443 else f"{args.operator_host}:{args.port}"
+    origin = f"{'https' if tls else 'http'}://{authority}"
+    confirmation = secrets.token_urlsafe(32)
     stopped = Event()
     model_lock = Lock()
+    notice = None
     facts = {"gateway": "UNKNOWN", "ingress": "UNKNOWN", "runtime": "UNKNOWN", "disk_low": None,
              "domains": dict.fromkeys(DOMAINS, "UNKNOWN"), "model_configured": bool(args.model)}
     observation = facts
@@ -506,28 +630,66 @@ def serve(args):
             self.end_headers()
             self.wfile.write(raw)
 
+        def admitted(self):
+            if self.headers.get_all("Host") != [authority]:
+                return False
+            if tls:
+                cert = self.connection.getpeercert(binary_form=True)
+                return bool(cert and secrets.compare_digest(hashlib.sha256(cert).hexdigest(), args.operator_fingerprint))
+            return True
+
+        def render(self):
+            panel = recovery_panel(args, confirmation, notice) if tls else ""
+            self.respond(page(observation, advisory, panel), "text/html")
+
         def do_GET(self):
-            if self.headers.get_all("Host") != [origin.removeprefix("http://")]:
+            if not self.admitted():
                 return self.send_error(403)
             if self.path not in ("/", "/status"):
                 return self.send_error(404)
             if self.path == "/status":
                 return self.respond(json.dumps(observation), "application/json")
-            return self.respond(page(observation, advisory), "text/html")
+            return self.render()
+
+        def recover_gateway(self):
+            nonlocal notice
+            if not tls:
+                return self.send_error(404)
+            lengths = self.headers.get_all("Content-Length") or []
+            if (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,3}", lengths[0])
+                    or self.headers.get("Transfer-Encoding") is not None
+                    or self.headers.get("Content-Type") != "application/x-www-form-urlencoded"):
+                return self.send_error(400)
+            try:
+                form = parse_qs(self.rfile.read(int(lengths[0])).decode("ascii"), max_num_fields=1)
+            except (UnicodeError, ValueError):
+                return self.send_error(400)
+            if not secrets.compare_digest(form.get("confirmation", [""])[0].encode(), confirmation.encode()):
+                return self.send_error(403)
+            try:
+                notice = recover(args, verify=self.path == "/verify-recovery", admission=phone_start_guard)
+            except OSError:
+                notice = {"state": "RECOVERY_RECORD_UNAVAILABLE"}
+            self.send_response(303)
+            self.send_header("Location", "/")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_POST(self):
-            if (self.headers.get_all("Host") != [origin.removeprefix("http://")]
-                    or self.headers.get_all("Origin") != [origin]):
+            if not self.admitted() or self.headers.get_all("Origin") != [origin]:
                 return self.send_error(403)
+            if self.path in ("/recover", "/verify-recovery"):
+                return self.recover_gateway()
             if self.path != "/analyze":
                 return self.send_error(404)
             nonlocal advisory
             if args.model and model_lock.acquire(blocking=False):
                 advisory = {"state": "本地模型正在分析，稍后查看建议。"}
                 Thread(target=request_advice, daemon=True).start()
-            return self.respond(page(observation, advisory), "text/html")
+            return self.render()
 
-    with HTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with MaintenanceHTTPServer((args.listen, args.port), Handler, tls) as server:
         Thread(target=sample, daemon=True).start()
         try:
             server.serve_forever()
@@ -542,11 +704,45 @@ def port(value):
     return number
 
 
+def configure_operator(parser, args):
+    addr = args.listen
+    materials = (args.operator_host, args.operator_cert, args.operator_key, args.operator_ca, args.operator_fingerprint)
+    args.operator_tls = None
+    if any(materials):
+        if args.operation != "serve" or not all(materials):
+            parser.error("operator HTTPS requires serve, host, cert, key, client CA and client fingerprint")
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}", args.operator_host):
+            parser.error("invalid HTTPS host")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", args.operator_fingerprint):
+            parser.error("invalid operator certificate SHA-256 fingerprint")
+        if not (addr.is_loopback or any(addr in net for net in PRIVATE_NETWORKS)):
+            parser.error("operator HTTPS requires a loopback or private IPv4 bind")
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(args.operator_cert, args.operator_key)
+        context.load_verify_locations(cafile=str(args.operator_ca))
+        context.verify_mode = ssl.CERT_REQUIRED
+        args.operator_tls = context
+        args.operator_host = args.operator_host.lower()
+        args.operator_fingerprint = args.operator_fingerprint.lower()
+    else:
+        if addr != ipaddress.IPv4Address("127.0.0.1"):
+            parser.error("plain HTTP is limited to 127.0.0.1")
+        args.operator_host = "127.0.0.1"
+    args.listen = str(addr)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("serve", "status", "analyze", "start-gateway", "verify-gateway"))
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--port", type=port, default=18767)
+    parser.add_argument("--listen", type=ipaddress.IPv4Address, default="127.0.0.1")
+    parser.add_argument("--operator-host")
+    parser.add_argument("--operator-cert", type=Path)
+    parser.add_argument("--operator-key", type=Path)
+    parser.add_argument("--operator-ca", type=Path)
+    parser.add_argument("--operator-fingerprint")
     parser.add_argument("--gateway-port", type=port, default=18765)
     parser.add_argument("--gateway-host", default="127.0.0.1:18765")
     parser.add_argument("--gateway-ca", type=Path)
@@ -571,6 +767,7 @@ def main():
         parser.error("invalid registered systemd user unit")
     if args.model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}", args.model):
         parser.error("invalid local model name")
+    configure_operator(parser, args)
     os.umask(0o077)
     args.state = args.state.absolute()
     args.state.mkdir(mode=0o700, parents=True, exist_ok=True)
