@@ -302,12 +302,21 @@ class LearningService:
         # after a distinct, later checked failure and the old method's withdrawal;
         # otherwise one early lesson permanently prevents future growth.
         # A job from a different privacy class cannot stand in for this episode.
-        previous = self.store.db.execute(
+        previous_jobs = self.store.db.execute(
             "SELECT j.* FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
             "WHERE j.work_kind='LEARNING' AND r.target_id=? AND r.scope=? AND r.privacy_class=? "
-            "AND r.lifecycle='ACTIVE' ORDER BY j.rowid DESC LIMIT 1",
+            "AND r.lifecycle='ACTIVE' ORDER BY j.rowid DESC",
             (spec.learning_key, event.scope, privacy),
-        ).fetchone()
+        )
+        # Suppressed or corrected sources can leave a terminal record active.
+        # Keep unfinished work authoritative, especially a pending UNKNOWN,
+        # and reuse terminal work only while its original support is current.
+        previous = next(
+            (job for job in previous_jobs
+             if job["state"] not in {"DONE", "BLOCKED", "CANCELLED"}
+             or self.records.current_support(job["record_id"], read_payload=False)),
+            None,
+        )
         reconsider = previous is not None and self._new_verified_gap(previous, experience, spec, event.scope)
         if previous and not reconsider:
             b = self.records.read(previous["record_id"])["payload"]

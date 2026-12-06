@@ -37,6 +37,42 @@ def jobs(r):
     return r.store.db.execute("SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid").fetchall()
 
 
+def test_new_learning_intent_after_source_suppression_uses_a_new_job(tmp_path):
+    path = tmp_path / 'self.db'
+    spec = number_learning()
+    clock = VirtualClock()
+    with runtime(path, clock) as r:
+        r.work.configure_open_learning((spec,))
+        source = start_learning(r, spec, 'retired-learning-source')
+        original, = jobs(r)
+        assert original['state'] == 'DONE'
+        records = RecordService(r.store)
+        lesson = records.read(original['record_id'])['payload']['lesson_id']
+        MemoryService(r.store, r.authority).set_lifecycle(source, 'SUPPRESSED', r.authority)
+        assert r.store.one('continuity_records', original['record_id'])['lifecycle'] == 'ACTIVE'
+        assert not records.current_support(original['record_id'])
+        assert r.work.open_learning.strategy('numbers', 'lab') is None
+        config, identity = r.config, r.identity_id
+
+    with NanaRuntime(path, config, clock=clock) as r:
+        assert r.identity_id == identity
+        r.work.configure_open_learning((spec,))
+        fresh_source = start_learning(r, spec, 'independent-learning-source')
+        prior, fresh = jobs(r)
+        assert prior['job_id'] == original['job_id']
+        assert fresh['state'] == 'DONE'
+        records = RecordService(r.store)
+        fresh_body = records.read(fresh['record_id'])['payload']
+        assert fresh_body['results']['EVALUATE']['all_passed']
+        assert fresh_body['results']['TRANSFER']['all_passed']
+        assert fresh_body['lesson_id'] != lesson
+        assert fresh_source in records.support(fresh['record_id'])
+        assert source not in records.support(fresh['record_id'])
+        start_learning(r, spec, 'reuse-current-learning')
+        assert [row['job_id'] for row in jobs(r)] == [prior['job_id'], fresh['job_id']]
+        assert not r.store.all('cognitive_requests') and not r.store.all('actions')
+
+
 @pytest.mark.parametrize('revise_question',[False,True])
 def test_private_question_can_start_independent_learning_and_change_unseen_later_plan(tmp_path,monkeypatch,revise_question):
     from nana_core.continuity.autonomy import private_intent
