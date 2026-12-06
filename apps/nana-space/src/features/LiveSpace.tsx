@@ -123,6 +123,7 @@ const isTerminalReceipt = (state: unknown) =>
   ["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(state));
 const hostAttemptStorageKey = "nana-space.host-attempt.v1";
 const hostAttemptLimit = 8;
+const hostAttemptScope = (b: Envelope) => JSON.stringify([b.realm, b.subject_id, b.lineage_binding, b.session_generation]);
 function readRuntimeBudgetContext(raw: unknown): RuntimeBudgetContext | undefined {
   const {revision, ownerEpoch, run, providerId, profileRevision} = object(raw);
   if (typeof revision === "number" && Number.isSafeInteger(revision) && revision > 0 &&
@@ -471,7 +472,23 @@ export function LiveSpace() {
     setProviderRuntime(null);
     if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)){
       clearModelSetup();
-      clearHostAttempts();
+      if (!isNative() && current.current && (e.code === "SESSION_REVOKED" || e.code === "SESSION_REQUIRED")) {
+        const {scope, attempts} = hostAttempts.current;
+        const pending = attempts.filter(attempt => attempt.operation === "PROVIDER_CONFIGURATION");
+        hostAttempts.current = {scope, attempts: pending};
+        storeHostAttempts(scope, pending);
+        setHostRecovery(pending.map(attempt => ({...attempt, checking:false})));
+        sessionVersion.current++;
+        client.current.clear();
+        current.current = null;
+        previousRun.current = "";
+        writePending.current = false;
+        setBusy(false);
+        setBootstrap(null);
+        setBrowsing(false);
+        setNotice("");
+        setError(pending.length ? "会话已撤销或更新，请重新连接。已提交的模型配置可核验原回执。" : reasons.SESSION_REVOKED);
+      } else clearHostAttempts();
       setRuntimeRestart(undefined);
       runtimeBudgetAttempt.current=undefined;
     }
@@ -482,7 +499,7 @@ export function LiveSpace() {
     const roles = object(b.data).roles;
     if (Array.isArray(roles)) {
       if (roles.includes("HOST_ADMIN")) {
-        const scope = JSON.stringify([b.realm, b.subject_id, b.lineage_binding, b.session_generation]);
+        const scope = hostAttemptScope(b);
         if (hostAttempts.current.scope !== scope) {
           const attempts = readHostAttempts(scope);
           hostAttempts.current = {scope, attempts};
@@ -1239,7 +1256,7 @@ export function LiveSpace() {
       const response = await client.current.receipt(entry.id);
       const value=object(response.data);
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
-      if(value.receipt_id!==entry.id || value.operation!==entry.operation || typeof value.dispatch_happened!=="boolean")
+      if(scope!==hostAttemptScope(response) || value.receipt_id!==entry.id || value.operation!==entry.operation || typeof value.dispatch_happened!=="boolean")
         throw new V2Error("RESULT_UNVERIFIED");
       const reportedRelease = object(value.result).release_id;
       if (entry.releaseId && value.state === "VERIFIED" && reportedRelease !== undefined && reportedRelease !== entry.releaseId)
