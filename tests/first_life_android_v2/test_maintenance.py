@@ -44,7 +44,7 @@ def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maint
         "last_public_cognition": None, "local_unknown_actions": 0, "active_public_lessons_observed": 0}}
     view.sections.update(provider=(public_attempt,), learning=(public_lesson,), authority=(action,), unknown=(count,))
     projected = maintenance.project_inspector(view)
-    assert projected == {"sections": ["learning"], "domain_signals": {
+    assert projected == {"sections": ["learning", "provider"], "domain_signals": {
         "last_public_cognition": "FAILED", "local_unknown_actions": 2, "active_public_lessons_observed": 1}}
     assert "private-marker" not in str(projected)
 
@@ -63,7 +63,7 @@ def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance,
     assert request.call_args.args == (11435, "/api/generate")
 
 
-def test_learning_queue_reads_due_jobs_and_excludes_withdrawn_or_nonpublic_work(maintenance, tmp_path):
+def test_learning_queue_reads_due_jobs_and_excludes_withdrawn_or_nonpublic_work(maintenance, tmp_path, monkeypatch):
     from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
     from nana_core.continuity.memory import MemoryService
     from nana_core.continuity.records import RecordService
@@ -101,6 +101,11 @@ def test_learning_queue_reads_due_jobs_and_excludes_withdrawn_or_nonpublic_work(
         add("WAITING", now - 1, work_kind="MEMORY_REVIEW")
         expected = {"state":"OBSERVED", "due":1, "scheduled":1, "running":0, "paused":1, "blocked":0, "unknown":1}
         assert maintenance.learning_queue(home, scope) == expected
+        args = SimpleNamespace(model=None, gateway_state=None)
+        monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+        monkeypatch.setattr(maintenance, "core", lambda _: {"sections": [],
+                            "domain_signals":{"public_learning_queue":maintenance.learning_queue(home, scope)}})
+        assert maintenance.snapshot(args)["domains"]["S8"] == "PUBLIC_EVIDENCE_SEEN"
         app.forget(withdrawn)
         assert maintenance.learning_queue(home, scope) == {**expected, "due":0}
 

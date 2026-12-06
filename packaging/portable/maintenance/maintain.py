@@ -67,7 +67,7 @@ DOMAINS = {
     "S2": ("记忆与经历", ("experience", "provenance", "source_lifecycle")),
     "S3": ("关系与动机", ("needs", "affect", "relationship", "interests")),
     "S4": ("持续运行", ()),
-    "S5": ("世界感知", ("world",)),
+    "S5": ("世界感知", ("world", "provider")),
     "S6": ("判断与计划", ("decisions", "goals")),
     "S7": ("行动与核验", ("authority", "unknown")),
     "S8": ("学习", ("learning",)),
@@ -250,6 +250,9 @@ def snapshot(args):
     transport = gateway(args)
     observed = core(args)
     sections = observed.get("sections")
+    signals = observed.get("domain_signals", {})
+    learning = signals.get("public_learning_queue") or {}
+    learning_present = learning.get("state") == "OBSERVED" and any(learning[key] for key in LEARNING_QUEUE_LABELS)
     runtime = observed.get("runtime", "UNKNOWN")
     domains = {}
     for key, (_, related) in DOMAINS.items():
@@ -261,13 +264,15 @@ def snapshot(args):
             state = "UNKNOWN"
         elif key == "S1":
             state = "IDENTITY_READABLE"
+        elif key == "S8" and learning_present:
+            state = "PUBLIC_EVIDENCE_SEEN"
         elif any(section in sections for section in related):
             state = "PUBLIC_EVIDENCE_SEEN"
         else:
             state = "NO_PUBLIC_EVIDENCE"
         domains[key] = state
     return {"gateway": transport, "runtime": runtime, "disk_low": observed.get("disk_low"),
-            "domains": domains, "domain_signals": observed.get("domain_signals", {}),
+            "domains": domains, "domain_signals": signals,
             "model_configured": bool(args.model), "model_runtime": model_runtime(args)}
 
 
