@@ -489,14 +489,27 @@ def recovery_panel(args, token, notice, facts):
     field = f'<input type="hidden" name="confirmation" value="{token}">'
     status = RECOVERY_LABELS.get(receipt["state"], "恢复结果待核验")
     message = RECOVERY_LABELS.get((notice or {}).get("state"), "")
+    pending = receipt["state"] == "UNKNOWN"
+    settled = receipt["state"] in {"NO_PENDING_ATTEMPT", "GATEWAY_START_VERIFIED"}
+    core_ready = (facts["runtime"] == "READY" and facts.get("stop_latch") is False
+                  and facts["disk_low"] is False)
+    can_start = args.gateway_unit and settled and core_ready and facts["gateway"] == "UNREACHABLE"
+    can_chat = settled and core_ready and facts["gateway"] == facts.get("ingress") == "REACHABLE"
+    chat = ("可在原 Nana Space 试发一条消息。" if can_chat else
+            "先查原回执。" if pending else "请先核对网关、入口与 Core 的当前观测。")
+    receipt_title = "历史恢复回执" if receipt["state"] == "GATEWAY_START_VERIFIED" else "原恢复回执"
     attempt = html.escape(receipt.get("attempt_id", ""))
     history = html.escape(json.dumps(incidents, ensure_ascii=False, indent=2))
-    disabled = " disabled" if core_control_unverified(facts) else ""
+    disabled = "" if can_start else " disabled"
+    prominent = ' class="recovery-primary"' if pending else ""
+    start = f'<form method="post" action="/recover">{field}<button{disabled}>提交一次网关恢复</button></form>'
+    verify = f'<form method="post" action="/verify-recovery">{field}<button{prominent}>查询原恢复回执</button></form>'
     return f"""<section aria-label="网关恢复"><h2>网关恢复</h2>
-<p role="status">{html.escape(message)}</p><p>{html.escape(status)}</p>
+<p role="status">{html.escape(message) if message != status else ''}</p>
+<p><strong>{receipt_title}</strong> · <span>{html.escape(status)}</span></p>
 <p id="recovery-receipt">{attempt}</p>
-<form method="post" action="/recover">{field}<button{disabled}>提交一次网关恢复</button></form>
-<form method="post" action="/verify-recovery">{field}<button>查询原恢复回执</button></form>
+<p id="current-chat"><strong>当前试聊</strong> · {chat}</p>
+{verify + start if pending else start + verify}
 <details><summary>最近事故记录</summary><pre>{history}</pre></details></section>"""
 
 
@@ -532,6 +545,7 @@ def page(facts, analysis=None, recovery=""):
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
 <style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui;overflow-wrap:anywhere}}
 th,td{{text-align:left;padding:.3rem 1rem .3rem 0}}button{{font:inherit;padding:.5rem .8rem;min-height:44px;margin:.25rem 0}}
+button.recovery-primary{{color:#fff;background:#244c70;border:1px solid #244c70;border-radius:.3rem;font-weight:600}}
 pre{{white-space:pre-wrap;overflow-wrap:anywhere}}</style>
 <h1>Nana 独立维护</h1><p><strong>{label(facts['gateway'])}</strong> ·
 Core <strong>{label(facts['runtime'])}</strong></p>
@@ -593,22 +607,27 @@ def serve(args):
     confirmation = secrets.token_urlsafe(32)
     stopped = Event()
     model_lock = Lock()
+    sample_lock = Lock()
     notice = None
     facts = {"gateway": "UNKNOWN", "ingress": "UNKNOWN", "runtime": "UNKNOWN", "disk_low": None,
              "domains": dict.fromkeys(DOMAINS, "UNKNOWN"), "model_configured": bool(args.model)}
     observation = facts
     advisory = None
 
-    def sample():
+    def sample_once(*, audit):
         nonlocal facts, observation
-        while not stopped.is_set():
+        with sample_lock:
             latest = snapshot(args)
-            logged = True
-            if facts != latest:
+            logged = True if audit else observation.get("audit_available", True)
+            if audit and facts != latest:
                 logged = record_observation(args, {"event": "OBSERVATION_CHANGED", **latest})
                 if logged:
                     facts = latest
             observation = {**latest, "observed_at": datetime.now(timezone.utc).isoformat(), "audit_available": logged}
+
+    def sample():
+        while not stopped.is_set():
+            sample_once(audit=True)
             stopped.wait(15)
 
     def request_advice():
@@ -682,6 +701,8 @@ def serve(args):
                 notice = recover(args, verify=self.path == "/verify-recovery", admission=phone_start_guard)
             except OSError:
                 notice = {"state": "RECOVERY_RECORD_UNAVAILABLE"}
+            if self.path == "/verify-recovery":
+                sample_once(audit=False)
             self.send_response(303)
             self.send_header("Location", "/")
             self.send_header("Cache-Control", "no-store")

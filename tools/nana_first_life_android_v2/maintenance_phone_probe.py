@@ -249,7 +249,7 @@ def run(args):
         assert panel("POST", "/recover", origin="https://foreign.test", body="confirmation=bad")[0] == 403
         assert panel("POST", "/recover", origin=panel_origin, body="confirmation=bad")[0] == 403
         assert evidence()["ingress"] == "UNREACHABLE"
-        assert not browser("start", "网关未满足启动条件")["receipt"]
+        assert not browser("stale-start", "网关未满足启动条件")["receipt"]
         assert not dispatches.exists()
 
         original_gateway.kill()
@@ -258,12 +258,13 @@ def run(args):
         wait_for(evidence, lambda facts: facts.get("gateway") == "UNREACHABLE"
                  and facts.get("runtime") == "READY")
         (work / "fixture-low-space").touch()
-        assert not browser("start", "磁盘空间不足或待核实")["receipt"]
+        assert not browser("stale-start", "磁盘空间不足或待核实")["receipt"]
         (work / "fixture-low-space").unlink()
         assert not dispatches.exists()
+        wait_for(evidence, lambda facts: facts.get("disk_low") is False)
         receipt = browser("start", "恢复结果待核验")["receipt"]
         assert len(receipt) == 32
-        assert browser("start", "已有尝试，请查询同一回执")["receipt"] == receipt
+        assert browser("stale-start", "已有尝试，请查询同一回执")["receipt"] == receipt
         assert dispatches.read_text().splitlines() == ["start"]
         wait_for(lambda: helpers["listener_bindable"](gateway_port), bool, timeout=85)
 
@@ -289,7 +290,7 @@ def run(args):
         save_session()
         hostop("STOP")
         wait_for(evidence, lambda facts: facts.get("runtime") == "STOPPED_OR_CRASHED" and facts.get("stop_latch") is True)
-        assert browser("start", "网关未满足启动条件")["receipt"] == receipt
+        assert browser("stale-start", "网关未满足启动条件")["receipt"] == receipt
         assert dispatches.read_text().splitlines() == ["start"]
 
     return {"source_commit": source, "mobile_viewport": 390, "same_host_https_mtls": True,

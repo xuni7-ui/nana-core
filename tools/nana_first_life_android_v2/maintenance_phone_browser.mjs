@@ -75,6 +75,8 @@ if (scenario === "relay") {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       if (scenario === "start") {
         await page.getByRole("button", { name: "提交一次网关恢复" }).tap();
+      } else if (scenario === "stale-start") {
+        await page.locator('form[action="/recover"]').evaluate((form) => form.submit());
       } else if (scenario === "verify") {
         await page.getByRole("button", { name: "查询原恢复回执" }).tap();
       } else if (scenario === "history") {
