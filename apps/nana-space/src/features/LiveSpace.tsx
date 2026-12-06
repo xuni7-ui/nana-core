@@ -118,7 +118,18 @@ type RecoverableOperation = keyof typeof recoveryLabels;
 type RuntimeBudgetContext = {revision:number; ownerEpoch:number; run:string; providerId:string; profileRevision:number};
 type RuntimeBudgetAttempt = RuntimeBudgetContext & {id:string};
 type HostAttempt = {id: string; operation: RecoverableOperation; releaseId?: string; budget?: RuntimeBudgetContext};
-type HostRecovery = HostAttempt & {checking: boolean; error?: string};
+const hostProgressLabels = {
+  SUBMITTING: "正在提交，等待宿主回执。",
+  REQUESTED: "原回执：已登记。",
+  ADMITTED: "原回执：已受理。",
+  RUNNING: "原回执：正在执行。",
+  UNKNOWN: "结果未知，待核验。",
+};
+type HostProgress = keyof typeof hostProgressLabels;
+type HostRecovery = HostAttempt & {checking: boolean; error?: string; progress?: HostProgress; dispatched?: boolean};
+function hostReceiptProgress(state: unknown) {
+  if (state === "REQUESTED" || state === "ADMITTED" || state === "RUNNING" || state === "UNKNOWN") return state;
+}
 const isTerminalReceipt = (state: unknown) =>
   ["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(state));
 const isUnsettledLocalReceipt = (turn: Turn) =>
@@ -373,6 +384,7 @@ export function LiveSpace() {
   }, []);
   const [receipt, setReceipt] = useState<Record<string, unknown> | null>(null);
   const [hostRecovery, setHostRecovery] = useState<HostRecovery[]>([]);
+  const [hostConfirming, setHostConfirming] = useState(0);
   const hostAttempts = useRef<{scope: string; attempts: HostAttempt[]}>({scope: "", attempts: []});
   const clearHostAttempts = useCallback(() => {
     hostAttempts.current = {scope: "", attempts: []};
@@ -390,6 +402,9 @@ export function LiveSpace() {
     setHostRecovery(rows => attempts.map(attempt =>
       rows.find(row => row.id === attempt.id) ?? {...attempt, checking: false},
     ));
+  };
+  const markHostRecovery = (id: string, update: Partial<Pick<HostRecovery, "checking" | "error" | "progress" | "dispatched">>) => {
+    setHostRecovery(rows => rows.map(row => row.id === id ? {...row, ...update} : row));
   };
   const [notifications, setNotifications] =
     useState("未请求系统通知权限；后台推送未资格");
@@ -1256,13 +1271,15 @@ export function LiveSpace() {
         await refresh();
         return;
       }
+      setHostConfirming(count => count + 1);
       const confirmation = await client.current.confirm({
         operation,
         expected_revision: b.revision,
         ...release,
-      });
+      }).finally(() => setHostConfirming(count => count - 1));
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       updateHostAttempts(id, operation, releaseId);
+      markHostRecovery(id, {progress:"SUBMITTING"});
       submitted = true;
       const r = await client.current.write("host.operation", {
         ...writeBase(b, id),
@@ -1277,12 +1294,17 @@ export function LiveSpace() {
       if (releaseId && value.state === "VERIFIED" && object(value.result).release_id !== releaseId)
         throw new V2Error("UNKNOWN_VERIFY_ONLY");
       if (isTerminalReceipt(value.state)) updateHostAttempts(id);
-      else if (!["UNKNOWN", "REQUESTED", "ADMITTED", "RUNNING"].includes(String(value.state))) throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      else {
+        const progress = hostReceiptProgress(value.state);
+        if (!progress) throw new V2Error("UNKNOWN_VERIFY_ONLY");
+        markHostRecovery(id, {progress, dispatched:value.dispatch_happened});
+      }
       setReceipt(value);
       await refresh().catch(() => {});
     } catch (e) {
       if (version !== sessionVersion.current || (scope && scope !== hostAttempts.current.scope)) return;
       if(submitted && (!(e instanceof V2Error) || !/SESSION|IDENTITY|CONTRACT|SCOPE|STALE_RUN_NO_REPLAY/.test(e.code))){
+        markHostRecovery(id, {progress:"UNKNOWN", dispatched:undefined});
         setNotice("宿主操作的结果待确认，请核验原请求编号。");
       } else {
         if (submitted) updateHostAttempts(id);
@@ -1297,9 +1319,7 @@ export function LiveSpace() {
     if(entry.checking)return;
     const version=sessionVersion.current;
     const scope = hostAttempts.current.scope;
-    const mark = (checking: boolean, error?: string) => setHostRecovery(current => current.map(row =>
-      row.id===entry.id ? {...row,checking,error} : row));
-    mark(true);
+    markHostRecovery(entry.id, {checking:true, error:undefined});
     try {
       const response = await client.current.receipt(entry.id);
       const value=object(response.data);
@@ -1310,7 +1330,9 @@ export function LiveSpace() {
       if (entry.releaseId && value.state === "VERIFIED" && reportedRelease !== undefined && reportedRelease !== entry.releaseId)
         throw new V2Error("RESULT_UNVERIFIED");
       if(!isTerminalReceipt(value.state)){
-        mark(false,"宿主回执的结果仍待确认。");
+        const progress = hostReceiptProgress(value.state);
+        if (!progress) throw new V2Error("RESULT_UNVERIFIED");
+        markHostRecovery(entry.id, {checking:false, progress, dispatched:value.dispatch_happened});
         return;
       }
       updateHostAttempts(entry.id);
@@ -1324,7 +1346,7 @@ export function LiveSpace() {
     }catch(error){
       if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
       if(error instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(error.code))fail(error);
-      else mark(false,"暂时无法读取原回执，请稍后再次核验。");
+      else markHostRecovery(entry.id, {checking:false, error:"暂时无法读取原回执，请稍后再次核验。"});
     }
   };
   const bindProvider = async (providerId: string, revision: number) => {
@@ -3026,12 +3048,18 @@ export function LiveSpace() {
                 )}
               </div>
             )}
+            {admin && hostConfirming > 0 && page !== "chat" && (
+              <p role="status">等待宿主授权，尚未提交操作。</p>
+            )}
             {admin && pendingRecovery.length > 0 && page !== "chat" && (
               <section className="v3-card" aria-label="待核验宿主操作">
                 <h2>待核验宿主操作</h2>
                 {pendingRecovery.map(entry => (
                   <div key={entry.id}>
                     <dl className="v3-facts"><div><dt>{recoveryLabels[entry.operation]}{entry.releaseId && ` · ${entry.releaseId}`}</dt><dd>{entry.id}</dd></div></dl>
+                    <p role="status">{hostProgressLabels[entry.progress ?? "UNKNOWN"]}
+                      {entry.dispatched !== undefined && (entry.dispatched ? " 已派发。" : " 未派发。")}
+                    </p>
                     <button className="v3-button soft" disabled={!healthy || busy || priorityBusy || entry.checking}
                       onClick={() => void verifyHostRecovery(entry)}>
                       {entry.checking ? "正在核验…" : "核验宿主回执"}
