@@ -4,6 +4,8 @@ S8-C01/C06。固定基线 `e10e458`，同一主体重启后，原 C 放弃已暂
 
 本例基线失败，修订相关 5 通过。基线日志 SHA-256 `53301250b9287fc3245805a9170009023b5984cfe4dd43a45d75e37afd8c71f1`，定向 `7ca39436abefc4046ba9b0dc2fe414d2e671270bd24f898d960747dfefe9cd2b`。候选统一承接 rev513 的独立授课和 rev514–515 的自主停学。
 
+**匹配安装**　复用上次完成的固定 `55d243b00d8d6c3e1cc2a1e7b60d07ad2ef252bf` 候选。历史双建与本次离线重算一致，313 文件，SHA-256 `2ad9ebe52eecb125cf802bc1bb8f1fe86c431a10c214313bcec82f07293d8351`。上次原解包器、全新离线安装与预检通过，暂停再续、暂停后放弃及留出独立三项原包内回执均通过，142 个已加载 Core 模块来自安装目录。固定源码中的两处模块与安装内逐字节一致。包内 JUnit `0561ba776363f433fed65691d358d9e7392ee55bd47769e14d661a415be7775e`，依赖锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。本地候选 `/tmp/nana-rev515.fdB0Du/build-a/nana-first-life-portable-v1.tar.gz`。本次仅核验并继承原回执。 [源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47680339887)
+
 ## 当前 原 C 自主选择暂停、续学与放弃 revision514
 
 [选择性学习 V1.0 原文](task_inputs/SELECTIVE_LEARNING_AND_RECURSIVE_EVOLUTION_V1_2026_12_06.md)已继承。S8-C01/C06，固定基线 `67ac713`。已有学习进入 OBSERVE 后，原 C 暂停对应私人想法，旧版仍执行 VALUE。现原 G 在阶段前读取原想法的当前状态并保存游标。重启及仅恢复兴趣都不会继续作业；原 C 对同一想法再选 LEARN 后从 VALUE 续原作业。放弃时取消旧作业，另一独立想法仍可选择原课程。旧语境关闭暂停、普通观察、原动作与模型边界均由既有路径承担。 [单例](../../tests/person_self/test_private_learning_selection.py)
