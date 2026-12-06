@@ -63,6 +63,48 @@ def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance,
     assert request.call_args.args == (11435, "/api/generate")
 
 
+def test_learning_queue_reads_due_jobs_and_excludes_withdrawn_or_nonpublic_work(maintenance, tmp_path):
+    from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.records import RecordService
+    from nana_core.life.application import LifeApplication
+    from nana_core.storage import uid
+    from .test_supervisor import owned
+
+    home, _, _ = owned(tmp_path)
+    scope = "project-work"
+    with LifeApplication(home, bootstrap_grant=False) as app:
+        store = app.runtime.store
+        memory = MemoryService(store)
+        records = RecordService(store)
+        now = store.clock.utc_now_us()
+
+        def add(state, due_at, privacy="PUBLIC", work_kind="LEARNING"):
+            source = memory.capture(EvidenceInput(provenance=Provenance(
+                source_namespace="synthetic.maint-learning", source_reference=uid(),
+                source_kind="DIRECT_OBSERVATION"), text="TEST_ONLY_LEARNING_SOURCE", privacy_class=privacy,
+                observed_time_us=now))
+            mid = memory.add(MemoryCandidate(entity_id="project-user", scope=scope, memory_type=MemoryType.EPISODIC,
+                epistemic_kind="OBSERVATION", text="TEST_ONLY_LEARNING_SOURCE", source_evidence_id=source))
+            with store.transaction("test.maintenance_learning_header") as tx:
+                record = records.create(tx, kind="OPEN_LEARNING", scope=scope, payload={"test_only": True}, memories=(mid,))
+                tx.put("jobs", {"job_id":uid(), "occurrence_key":uid(), "due_at_us":due_at, "state":state,
+                    "body_json":"{}", "work_kind":work_kind, "record_id":record, "revision":1, "cursor":0,
+                    "owner_epoch":None, "updated_at_us":now})
+            return mid
+
+        withdrawn = add("WAITING", now - 1)
+        add("WAITING", now + 86_400_000_000)
+        add("PAUSED", now - 1)
+        add("UNKNOWN", now - 1)
+        add("RUNNING", now - 1, privacy="PROJECT")
+        add("WAITING", now - 1, work_kind="MEMORY_REVIEW")
+        expected = {"state":"OBSERVED", "due":1, "scheduled":1, "running":0, "paused":1, "blocked":0, "unknown":1}
+        assert maintenance.learning_queue(home, scope) == expected
+        app.forget(withdrawn)
+        assert maintenance.learning_queue(home, scope) == {**expected, "due":0}
+
+
 def test_gateway_start_requires_exact_failed_unit_and_refused_connection(maintenance, monkeypatch, tmp_path):
     args = SimpleNamespace(state=tmp_path, gateway_unit="nana-gateway.service")
     systemctl = Mock(return_value="inactive")

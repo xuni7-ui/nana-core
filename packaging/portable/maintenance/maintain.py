@@ -11,10 +11,12 @@ import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import ssl
 import subprocess
 import sys
 from threading import Event, Lock, Thread
+import time
 from uuid import uuid4
 
 GATEWAY_PATH = "/api/nana-space/v2/bootstrap"
@@ -52,7 +54,9 @@ if scope:
     try:
         from nana_core.life.inspector import inspect
         view = inspect(home, scope=scope, entity_id=entity, privacy=('PUBLIC',), limit=4)
-        out.update(runpy.run_path(maintenance)['project_inspector'](view))
+        projections = runpy.run_path(maintenance)
+        out.update(projections['project_inspector'](view))
+        out['domain_signals']['public_learning_queue'] = projections['learning_queue'](home, scope)
     except (OSError, ValueError, CoreError):
         pass
 print(json.dumps(out))
@@ -87,6 +91,10 @@ COGNITION_STATES = {
     "PREPARED": "已准备", "CALLING": "调用中", "PROPOSED": "已有提议",
     "FAILED": "已失败", "UNKNOWN": "结果待核验", "STALE": "已过期", "REJECTED": "已拒绝",
 }
+LEARNING_QUEUE_LABELS = {
+    "due": "已到期等待", "scheduled": "未到期", "running": "运行中",
+    "paused": "已暂停", "blocked": "受阻", "unknown": "结果待核验",
+}
 
 
 def project_inspector(view):
@@ -112,6 +120,55 @@ def project_inspector(view):
         "active_public_lessons_observed": sum(row.category == "METHOD_LESSON"
             and row.state == "ACTIVE" and bool(row.record_id) for row in view.sections.get("learning", ())),
     }}
+
+
+def learning_queue(home, scope):
+    """Read only the original PUBLIC job headers and their source metadata."""
+    from contextlib import closing
+    from nana_core.continuity.records import RecordService
+    from nana_core.contracts import CoreError
+    from nana_core.life.inspector import _ReadView, _regular
+
+    home = Path(home).absolute()
+    path = home / "subject/self.db"
+    try:
+        if home != home.resolve() or home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077:
+            return None
+        for suffix in ("", "-wal", "-shm", ".privacy.json"):
+            file = Path(str(path) + suffix)
+            if file.exists() or file.is_symlink():
+                _regular(file)
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.2)) as db:
+            db.row_factory = sqlite3.Row
+            deadline = time.monotonic() + 0.5
+            db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            view = _ReadView(db, path, scope, ("PUBLIC",))
+            records = RecordService(view)
+            jobs = db.execute(
+                "SELECT j.state,j.due_at_us,j.record_id FROM jobs j "
+                "JOIN continuity_records r ON r.record_id=j.record_id "
+                "WHERE r.scope=? AND r.privacy_class='PUBLIC' AND r.lifecycle='ACTIVE' "
+                "AND r.record_kind='OPEN_LEARNING' AND j.work_kind='LEARNING' "
+                "AND j.state IN ('WAITING','RUNNING','PAUSED','BLOCKED','UNKNOWN') LIMIT 33",
+                (scope,),
+            ).fetchall()
+            if len(jobs) > 32:
+                return {"state": "BOUND_EXCEEDED"}
+            counts = dict.fromkeys(LEARNING_QUEUE_LABELS, 0)
+            now = view.clock.utc_now_us()
+            for job in jobs:
+                if not records.current_support(job["record_id"], read_payload=False):
+                    continue
+                status = job["state"].lower()
+                if status == "waiting":
+                    status = "due" if job["due_at_us"] <= now else "scheduled"
+                counts[status] += 1
+            view.ensure_privacy_current()
+            return {"state": "OBSERVED", **counts}
+    except (CoreError, OSError, ValueError, sqlite3.Error, TypeError):
+        return None
 
 
 def request(port, path, *, host="127.0.0.1", context=None, body=None, timeout=2):
@@ -316,6 +373,12 @@ def page(facts, analysis=None):
     cognition = COGNITION_STATES.get(signals.get("last_public_cognition"), "当前范围未观测到")
     actions = signals.get("local_unknown_actions")
     lessons = signals.get("active_public_lessons_observed")
+    queue = signals.get("public_learning_queue") or {}
+    queue_summary = "待核实"
+    if queue.get("state") == "OBSERVED":
+        queue_summary = " · ".join(f"{title} {queue[key]}" for key, title in LEARNING_QUEUE_LABELS.items())
+    elif queue.get("state") == "BOUND_EXCEEDED":
+        queue_summary = "超出单次观测上限，当前数量待核实"
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
 <style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}}
@@ -330,7 +393,8 @@ Core <strong>{label(facts['runtime'])}</strong></p>
 <table aria-label="十域观测"><tr><th>域</th><th>观测</th></tr>{rows}</table>
 <dl><dt>S5 最近公开认知请求</dt><dd>{cognition}</dd>
 <dt>S7 本机行动待核验数</dt><dd>{esc(str(actions)) if actions is not None else '待核实'}</dd>
-<dt>S8 本次读到的有效公开学习记录数（窗口上限 4）</dt><dd>{esc(str(lessons)) if lessons is not None else '待核实'}</dd></dl>
+<dt>S8 本次读到的有效公开学习记录数（窗口上限 4）</dt><dd>{esc(str(lessons)) if lessons is not None else '待核实'}</dd>
+<dt>S8 公开学习队列</dt><dd>{esc(queue_summary)}</dd></dl>
 <p><a href="/">查看最新观测与模型建议</a></p>
 <form method="post" action="/analyze"><button {'disabled' if not facts['model_configured'] else ''}>
 请本地维护模型分析</button></form>
