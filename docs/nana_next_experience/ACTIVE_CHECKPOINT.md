@@ -1,3 +1,9 @@
+## 当前 同一主体的实际应用反馈影响另一类活动 revision516
+
+S8-C04/C07、S3/S6。复用原本地应用写入验收的同一受控真实效果、原 Kernel 验证和原 G 后续评估。原 D 提供该 Growth 机会，原 C 先观察或反思，之后遇到同一纸艺创作机会。同一主体和 Store 顺序消融时，只在首次原 C 考虑中去掉 Growth 投影，结果为 WATCH → REST；保留原 Growth 时为 REFLECT → CREATE。私人兴趣及创作构想均由原记录留存，能回指从真实效果派生的独立评估来源；没有新增外部动作、作业、授权或 Provider 请求。 [受控对照](../../tests/controlled_hands/test_application.py)
+
+复验节点 `tests/controlled_hands/test_application.py::test_successful_owned_write_only_credits_unseen_learning_input` 共 1 项通过，SHA-256 `c0bc7055f7d7257983c248e5aeeb1fbe5e38802c895d0672f49769ac142e35f4`。首轮夹具误用墙钟推进，后续校正为原 D 读取与真实评估的派生来源依赖。实际本地应用与受控认知决策分别记证，正式模型、真人和跨日仍待。运行源码未变，沿用下方 `55d243b` 匹配安装；本场景是定向源码证据。下一步核对原 S9/S10 已有候选和复验，再从经过实际复发的结构性缺口选择一个可独立评价的候选目标。
+
 ## 当前 停学后独立新想法仍可选择同一课程 revision515
 
 S8-C01/C06。固定基线 `e10e458`，同一主体重启后，原 C 放弃已暂停的想法。旧版因作业不再调度，后来一个独立想法选择同课程时仍收到旧作业。原 G 在新选择的同课程查询中关闭已失去私人来源的暂停作业，保留历史及游标，新想法获自己的授课作业。现有暂停、再选续学、直接放弃、语境关闭与 REST 都按原路径通过。 [受控用例](../../tests/person_self/test_private_learning_selection.py)

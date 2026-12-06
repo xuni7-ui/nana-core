@@ -55,9 +55,14 @@ def test_real_subject_outcome_learning_transfer_and_bounded_extension(tmp_path):
             assert len(reopened.runtime.store.all('actions'))==count
 
 
-def test_successful_owned_write_only_credits_unseen_learning_input(tmp_path):
+def test_successful_owned_write_only_credits_unseen_learning_input(tmp_path, monkeypatch):
+    from nana_core.continuity.autonomy.private_intent import candidates
+    from nana_core.continuity.cognition import AnalyticalFixturePort
     from nana_core.continuity.hands.service import specifications
-    from nana_core.continuity.subject.growth_life import project
+    from nana_core.continuity.project_work.service import capture
+    from nana_core.continuity.subject import SubjectInput, growth_life
+    from nana_core.continuity.subject.opportunities import ConcernCue
+    from nana_core.presence.contracts import SECOND
 
     document_spec = next(spec for spec in specifications() if spec.domain == 'owned-document')
     known = ApplicationTask.model_validate_json(json.dumps(document_spec.transfer[0].data['task']))
@@ -86,9 +91,90 @@ def test_successful_owned_write_only_credits_unseen_learning_input(tmp_path):
             cases = [records.read(row['record_id'])['payload']['episode']['case']['data']['task']['task_id']
                      for row in assessments]
             assert cases == [later.task_id]
-            assert project(runtime.store, assessments[0]['assessment_id'], scope='project-work',
-                           privacy_classes=('PROJECT',))
+            proof = assessments[0]
+            view = growth_life.project(runtime.store, proof['assessment_id'], scope='project-work',
+                                       privacy_classes=('PROJECT',))
+            assert view
             assert app.work.assess_later_use() is None
+            assert not runtime.store.all('cognitive_requests')
+
+            # The application just produced this proof through independent
+            # Verify and G. Reuse the original D offer and C context on the
+            # same Store. The first arm changes only the Growth projection.
+            episode = records.read(proof['record_id'])['payload']['episode']
+            effect = runtime.store.one('actions', episode['action_id'])
+            assert effect['state'] == 'SUCCEEDED' and effect['capability'] == 'world.publish'
+            assert episode['actual_effect_quality'] is True
+            (proof_input,), = runtime.store.db.execute(
+                "SELECT parent_id FROM record_dependencies WHERE record_id=? AND parent_kind='MEMORY'",
+                (proof['record_id'],),
+            )
+            assert runtime.store.db.execute(
+                "SELECT 1 FROM memory_dependencies WHERE memory_id=? AND parent_kind='MEMORY' AND parent_id=?",
+                (proof_input, episode['actual_effect_memory_id']),
+            ).fetchone()
+            available = runtime.subject.background_opportunities(entity_id='project-user', now_us=runtime.clock.utc_now_us(),
+                                                                 quiet_since_us=0, quiet_window_us=SECOND)
+            offered, = (entry for entry in available if entry.growth_assessment_id == proof['assessment_id'])
+            topic = 'own-paper-collage'
+            creative = ConcernCue(cue_kind='OPPORTUNITY', motivation_source='CREATIVE_INTEREST',
+                                  topic_key=topic, possible_behaviors=('REST', 'CREATE'))
+            creative_source = capture(runtime, 'same-creative-opportunity', creative.model_dump(mode='json'),
+                                      predicate='concern.same-creative-opportunity')
+            before = {table: len(runtime.store.all(table)) for table in ('jobs', 'actions', 'grants')}
+
+            class OwnReflection:
+                descriptor = 'synthetic-owned-result-to-interest'
+
+                def propose(self, request):
+                    context = json.loads(request.context_json)
+                    growth = [json.loads(block['data_json']) for block in context['blocks']
+                              if block['kind'] == 'GROWTH_CHANGE']
+                    value = json.loads(AnalyticalFixturePort().propose(request))
+                    value.update(preferred_behavior='REFLECT' if growth else 'WATCH', proposed_operations=['DRAFT'])
+                    if growth:
+                        assert [item['assessment_id'] for item in growth] == [proof['assessment_id']]
+                        assert growth[0]['method'] == 'HANDS_REPLACE'
+                        value['private_tendency'] = {'topic': topic,
+                            'tendency': 'SYNTHETIC I would like to make a paper collage for my own enjoyment.'}
+                    return json.dumps(value)
+
+            class CreativeChoice:
+                descriptor = 'synthetic-follow-up-creative-choice'
+
+                def propose(self, request):
+                    context = json.loads(request.context_json)
+                    assert not any(block['kind'] == 'GROWTH_CHANGE' for block in context['blocks'])
+                    has_interest = any(block['kind'] == 'PRIVATE_INTERNAL_STATE'
+                                       and json.loads(block['data_json']).get('topic') == topic
+                                       for block in context['blocks'])
+                    value = json.loads(AnalyticalFixturePort().propose(request))
+                    value.update(preferred_behavior='CREATE' if has_interest else 'REST', proposed_operations=['DRAFT'])
+                    return json.dumps(value)
+
+            def choose(key, model, *, growth_assessment_id=None, source_ids):
+                event = SubjectInput(source_key=f'synthetic.owned-to-life.{key}', kind='WAKE', origin='SELF_WAKE',
+                                     entity_id='project-user', scope='project-work', privacy_class='PERSONAL',
+                                     observed_at_us=runtime.clock.utc_now_us(), source_memory_ids=source_ids,
+                                     growth_assessment_id=growth_assessment_id)
+                cycle = runtime.subject.cognize(event, model=model, authority=runtime.authority, policy=app.policy)
+                runtime.work.after_cycle(cycle, event)
+                return cycle.intention.behavior
+
+            for enabled, expected in ((False, ('WATCH', 'REST')), (True, ('REFLECT', 'CREATE'))):
+                with monkeypatch.context() as control:
+                    if not enabled:
+                        control.setattr(growth_life, 'context_projection', lambda *args, **kwargs: None)
+                    reflect = choose(f'receipt-{enabled}', OwnReflection(), growth_assessment_id=offered.growth_assessment_id,
+                                     source_ids=offered.memory_ids)
+                    creative_choice = choose(f'creative-{enabled}', CreativeChoice(), source_ids=(creative_source,))
+                assert (reflect, creative_choice) == expected
+
+            own = [(rid, item.category) for rid, item in candidates(runtime.store, 'project-work', ('PROJECT', 'PERSONAL'))
+                   if item.topic == topic]
+            assert sorted(category for _, category in own) == ['CREATIVE_IDEA', 'PRIVATE_TENDENCY']
+            assert all(proof_input in records.support(rid) for rid, _ in own)
+            assert before == {table: len(runtime.store.all(table)) for table in before}
             assert not runtime.store.all('cognitive_requests')
 
 
