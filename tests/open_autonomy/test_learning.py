@@ -47,6 +47,26 @@ def test_project_qualification_rejects_a_heldout_copy_with_a_new_filename(tmp_pa
         assert json.loads(event[0])['data']['reason'] == 'LEARNING_INPUTS_OVERLAP'
 
 
+def test_owned_qualification_rejects_practice_as_hidden_input_under_a_new_task_id(tmp_path):
+    from nana_core.continuity.hands.service import independent_commands, specifications
+
+    spec = next(spec for spec in specifications() if spec.domain == 'owned-document')
+    practice = spec.practice[0].data
+    alias = {'task': {**practice['task'], 'task_id': 'renamed-practice', 'context': 'other-folder'}, 'revision': 2}
+    trial = spec.model_copy(update={'evaluation': (
+        LearningCase(case_id='apparent-heldout', context='other-folder', data=alias,
+                     expected=independent_commands(alias)),
+    )})
+    with fresh(tmp_path / 'subject.db', schema_target=13) as runtime:
+        runtime.work.configure_open_learning((trial,))
+        start_learning(runtime, trial, 'apparent-owned-hidden-input')
+        job, = (row for row in runtime.store.all('jobs') if row['work_kind'] == 'LEARNING')
+        assert (job['state'], job['cursor']) == ('CANCELLED', 0)
+        assert not runtime.store.all('lessons') and not runtime.store.all('actions')
+        event, = runtime.store.db.execute("SELECT data_json FROM events WHERE kind='open.learning_parked'").fetchall()
+        assert json.loads(event[0])['data']['reason'] == 'LEARNING_INPUTS_OVERLAP'
+
+
 @pytest.mark.parametrize('aliases', ['qualification', 'later'])
 def test_project_revalidation_needs_distinct_contents(tmp_path, aliases):
     from hashlib import sha256

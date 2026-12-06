@@ -515,7 +515,7 @@ class LearningService:
         stage = STAGES[job["cursor"]]
         # Validate new qualification work without rejecting historical specs
         # during startup. Pending legacy jobs also pass this before activation.
-        if (stage in {"OBSERVE", "CONSOLIDATE"} and spec.domain in PROJECT_SOURCE_DOMAINS
+        if (stage in {"OBSERVE", "CONSOLIDATE"} and spec.domain in (PROJECT_SOURCE_DOMAINS | OWNED_TASK_DOMAINS)
                 and not spec.evaluation_inputs_disjoint()):
             return self._terminal(job, "CANCELLED", "LEARNING_INPUTS_OVERLAP")
         new = json.loads(canonical(body))
