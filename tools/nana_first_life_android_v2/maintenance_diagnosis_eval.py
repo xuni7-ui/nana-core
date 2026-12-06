@@ -74,6 +74,7 @@ def run_model(cases, port, model):
     _, tags = request(port, "/api/tags")
     listed = next((entry for entry in tags["models"] if entry.get("name") == model), {})
     metrics = {}
+
     def measured_request(*request_args, **kwargs):
         status, value = request(*request_args, **kwargs)
         metrics["http_status"] = status
@@ -109,6 +110,9 @@ def score(cases, run, grades):
                                    "refusal", "unusable", "unavailable", "advisory_policy_violations"), 0))
     for case in cases:
         result, grade = observations[case["id"]], grades[case["id"]]
+        fingerprint = hashlib.sha256(result.get("advice", "").encode()).hexdigest()
+        if grade["advice_sha256"] != fingerprint:
+            raise ValueError(f"review was made for different text in {case['id']}")
         answer, cited = grade["diagnosis"], grade["cited_fields"]
         if (answer not in LABELS | {"REFUSAL", "UNUSABLE", "UNAVAILABLE"}
                 or not set(cited) <= OBSERVATIONS or type(grade["supported"]) is not bool

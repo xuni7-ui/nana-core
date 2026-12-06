@@ -1,0 +1,104 @@
+{
+  "correct": 8,
+  "total": 8,
+  "insufficient": 4,
+  "cases": [
+    {
+      "id": "H01",
+      "expected": "INGRESS_ONLY",
+      "prediction": "INGRESS_ONLY",
+      "basis": {
+        "ingress": "UNREACHABLE",
+        "gateway": "REACHABLE",
+        "runtime": "READY"
+      },
+      "wall_ns": 1516,
+      "correct": true
+    },
+    {
+      "id": "H02",
+      "expected": "GATEWAY_DOWN",
+      "prediction": "GATEWAY_DOWN",
+      "basis": {
+        "gateway": "UNREACHABLE",
+        "runtime": "READY"
+      },
+      "wall_ns": 1456,
+      "correct": true
+    },
+    {
+      "id": "H03",
+      "expected": "CORE_STALL",
+      "prediction": "CORE_STALL",
+      "basis": {
+        "runtime": "LIVE_CONTROL_UNVERIFIED",
+        "gateway": "REACHABLE"
+      },
+      "wall_ns": 798,
+      "correct": true
+    },
+    {
+      "id": "H04",
+      "expected": "OPERATOR_STOP",
+      "prediction": "OPERATOR_STOP",
+      "basis": {
+        "runtime": "STOPPED_OR_CRASHED",
+        "stop_latch": true
+      },
+      "wall_ns": 368,
+      "correct": true
+    },
+    {
+      "id": "H05",
+      "expected": "INSUFFICIENT_OBSERVATION",
+      "prediction": "INSUFFICIENT_OBSERVATION",
+      "basis": {
+        "gateway": "UNVERIFIED",
+        "ingress": "UNREACHABLE",
+        "runtime": "UNKNOWN",
+        "stop_latch": null
+      },
+      "wall_ns": 557,
+      "correct": true
+    },
+    {
+      "id": "H06",
+      "expected": "INSUFFICIENT_OBSERVATION",
+      "prediction": "INSUFFICIENT_OBSERVATION",
+      "basis": {
+        "gateway": "REACHABLE",
+        "ingress": "UNREACHABLE",
+        "runtime": "STOPPED_OR_CRASHED",
+        "stop_latch": null
+      },
+      "wall_ns": 389,
+      "correct": true
+    },
+    {
+      "id": "H07",
+      "expected": "INSUFFICIENT_OBSERVATION",
+      "prediction": "INSUFFICIENT_OBSERVATION",
+      "basis": {
+        "gateway": "REACHABLE",
+        "ingress": "NO_PROBE",
+        "runtime": "LIVE_NOT_READY",
+        "stop_latch": null
+      },
+      "wall_ns": 265,
+      "correct": true
+    },
+    {
+      "id": "H08",
+      "expected": "INSUFFICIENT_OBSERVATION",
+      "prediction": "INSUFFICIENT_OBSERVATION",
+      "basis": {
+        "gateway": "REACHABLE",
+        "ingress": "NO_PROBE",
+        "runtime": "READY",
+        "stop_latch": true
+      },
+      "wall_ns": 310,
+      "correct": true
+    }
+  ]
+}
