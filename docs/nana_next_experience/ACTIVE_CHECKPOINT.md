@@ -2,7 +2,9 @@
 
 S8-C04/C07。固定基线 `708aef1`，原项目在学会 API 语法树提取前，曾以旧方法处理已批准文件并记录失败。训练、留出、迁移使用独立资料。同主体重开后，改名副本的项目任务正常完成，但旧版把它计作独立后续迁移。现沿原有限文件清单，合并检查同内容摘要、任务类型及可见性的路径，只读同范围同隐私级别的原动作回执。改名副本仍完成，真正未见的另一个文件才取得原 G `SUCCESS`，原失败保留。 [单例](../../tests/real_life/test_project_work.py)
 
-同例基线 1 失败，新例与同主体项目选法、动作归因和私密文件核验共 4 通过。日志 SHA-256 基线 `b55d1d67420ab187aa3b64478983b17b5f013a7fa4fd40548035d07cc34345ae`，修订 `adbcb1affdf22ba79d2ed640ff10391b23de524eb98ec268e5524a76cf41d1c8`。本结论覆盖现有批准清单中的同内容路径，已移出清单的历史路径另待核对。与 rev509 合批验证单一新安装候选，正式指针按原资格。
+同例基线 1 失败，新例与同主体项目选法、动作归因和私密文件核验共 4 通过。日志 SHA-256 基线 `b55d1d67420ab187aa3b64478983b17b5f013a7fa4fd40548035d07cc34345ae`，修订 `adbcb1affdf22ba79d2ed640ff10391b23de524eb98ec268e5524a76cf41d1c8`。本结论覆盖现有批准清单中的同内容路径，已移出清单的历史路径另待核对。固定源码 `2dae25d7e6317b692eee603880ea857f112ccfea` 含 rev509 与 rev510，沿原三功能便携构建器双建一致。313 文件，SHA-256 `55bec3fd8cad85087989ea1dd63fa37fba6858e9cba089708677111a1772ccab`。全新离线安装及预检通过。包内只运行上述两个新增场景，2 通过，106 个 Core 模块来自安装目录。正式指针按原资格。
+
+候选本地路径 `/tmp/nana-2dae25d-s8-package.qWarDZ/build-a/nana-first-life-portable-v1.tar.gz`，包内 JUnit SHA-256 `9af4a33d7193a9a918dcf8030f1cce666d7e1c8764a51166880e799bbdbf624c`，依赖锁 SHA-256 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。临时目录丢失时按固定源码和已核对的依赖锁，用 `tools/nana_portable_cloud/build.py` 的 HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES 复原。现场模型、签发真机、真实平台及跨日仍缺获准可达资源。
 
 ## 当前 原 C 与 Planner 保留仍有来源的已学方法 revision509
 
