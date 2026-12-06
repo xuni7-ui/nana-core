@@ -100,3 +100,8 @@ B 的 PR #42 已交接联合候选 `474990d2`，其 A 基线固定 `7e22bcd8`，
 ## 固定 66397fbd 的便携安装
 
 固定 `66397fbd` 与修订后定向 194 项的 `fb3aed91` 运行源码一致。独立 Linux 执行器两次构建摘要一致，从同源归档全新离线安装，原预检通过，179 个 Core 模块来自安装目录。包内 14 项通过，含同域策略仍可用及同主体重启后采用独立反例。候选发布 ZIP 为 18,104,807 字节，GitHub SHA-256 `6cb372773c2778335db20780faffc1ceeeeea9c5d70e603318e58fda7f1127e8`。报告 ZIP 的 GitHub SHA-256 `b4fd2b0e4380c5fff81002e5182c152f26bb09f23977ae5cde6dd622ae63583b`。已核对原作业日志及 GitHub 制品元数据，当前 Cloud 断连且根盘耗尽，未另行本地解包。真实模型回执和实机仍待，正式指针仍 `266272a/409`。［实测／包内］ [安装作业](https://github.com/xuni7-ui/nana-core/actions/runs/47615102043/job/145973475713) [便携候选](https://github.com/xuni7-ui/nana-core/actions/runs/47615102043/artifacts/15973630202) [包内报告](https://github.com/xuni7-ui/nana-core/actions/runs/47615102043/artifacts/15973102608)
+
+
+## 失去来源的终结学习作业不阻塞后续意图
+
+S8-C01/C06 进阶，固定 `dd9e7863`。原 G 在选课时只复用当前有来源支持的终结作业。合成的同一主体在旧学习来源被停用、原方法不能使用后重启，接受新的独立学习意图，创建新作业并通过留出和迁移；新的作业未依赖旧来源，第三次当前意图复用新作业。未终结状态（含 UNKNOWN）仍按现有接续规则。Cloud 上首轮基线测试进程被内存上限终止，无基线运行结论。独立源码回归 237 通过，1 警告，覆盖旧恢复与撤回相关测试。该次源码回归的 GitHub ZIP SHA-256 为 `b6e3e7face737aba448bb24a046e99afc585429ed24176b551513fe6f0bb49c2`，新运行源码的包内验证待接续。［实测／受控］ [原作业](https://github.com/xuni7-ui/nana-core/actions/runs/47615432739/job/145974537479) [源码报告](https://github.com/xuni7-ui/nana-core/actions/runs/47615432739/artifacts/15973341009)
