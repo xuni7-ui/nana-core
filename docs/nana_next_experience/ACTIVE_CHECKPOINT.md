@@ -4,6 +4,10 @@ S8-C04/C05 受控，固定基线 `9b8bb7d58abdeb84ea3b120feb135414590bb969`。�
 
 复验节点 `tests/open_life/test_meta_learning.py::test_fallback_proposer_excludes_refuted_method_and_qualifies_supported_alternative`，同一节点基线 1 失败、修订 1 通过。日志 SHA-256 基线 `7ba785bb1937684666856d634f5395a5ac91ae37cb34f96c4cd83c6846903404`，修订 `b7b3aa92344a38bedb2ba74f765049f69319b8af87f14816cc3a4df38eeb870a`。本批仅保留此定向源码证据，自动推送回归待后续合批。接续先核对新场景是否确有不同的练习证据，再验证局部反证的作用范围。
 
+**包内复验**　以 `64817bf8f585df1444387830b41e61c74a7ca4fa` 构建同一候选，包含 `9b8bb7d` 及其后继。原便携构建器按锁复用依赖，双构建一致，313 文件，包 SHA-256 `e46a5cb3f699695ec8946d8e32014c686837c7d6dd91dfb98a96db7ae54fc1d3`。Linux 新槽离线安装与预检通过，包内学习模块与固定源码逐字节一致。仅跑本节同主体重启选备选单例，1 通过，85 个已加载 Core 模块均来自安装目录。旧方法有当前反证，备选通过新留出与迁移后完成。
+
+本地候选 `/tmp/nana-s8-64817bf-package.Imu8vC/build-a/nana-first-life-portable-v1.tar.gz`；同级验收目录中的 JUnit SHA-256 `a0b7faf3c66dcb84bdbe8a40a93b829f5c08d92a84af8f14fbb5dd5f12e13f29`，包内依赖锁 SHA-256 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。临时目录丢失时，用固定提交和匹配离线依赖，沿 `tools/nana_portable_cloud/build.py` 复原 HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES 三功能包。单候选暂停的资格沿用既有源码证据。正式指针仍按原资格。
+
 ## 当前 原 G 无可支持候选时停止重提
 
 S8-C05/C06 进阶，固定基线 `4b490d5378b6738f0d066a6a6a285faa8d825e02`。已有独立证据覆盖单次新格式反例停用。新受控场景中，编号相异的下次任务在同主体重启后面对相同有效反证。旧版回退提案器，再次提议唯一已被排除的方法。原 G 现于 `HYPOTHESIZE` 暂停，记录 `LEARNING_NO_SUPPORTED_HYPOTHESIS` 与反证来源，无提案、模型调用或动作。原成功经验、方法课和选法策略保留；撤回反证后暂停记录失去当前支持。 [单一反例](../../tests/open_life/test_meta_learning.py)
