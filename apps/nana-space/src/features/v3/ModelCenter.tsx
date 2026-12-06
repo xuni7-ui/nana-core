@@ -87,6 +87,7 @@ export function ModelCenter({
   const credentials = credentialProfiles(credentialStatus);
   const [providerId, setProviderId] = useState("");
   const [modelId, setModelId] = useState("");
+  const existingProvider = view.providers.find((provider) => provider.id === providerId);
   const [catalog, setCatalog] = useState<Record<string, ModelCatalog>>({});
   const [discovering, setDiscovering] = useState<string | null>(null);
   const discover = async (id: string, revision: number, afterId?: string) => {
@@ -256,7 +257,7 @@ export function ModelCenter({
           <div className="v3-card-heading">
             <div>
               <span className="v3-eyebrow">LOCAL DRAFT</span>
-              <h3>准备一个新的模型资源</h3>
+              <h3>{existingProvider ? "配置现有供应商的模型" : "准备一个新的模型资源"}</h3>
             </div>
             <button
               className="icon-button"
@@ -271,9 +272,10 @@ export function ModelCenter({
               <X size={19} />
             </button>
           </div>
-          <p className="v3-muted">
-            不接收 API Key。后续由可信宿主 SecretResolver
-            绑定；预设仅帮助填写协议意向。
+          <p id="provider-draft-credential-scope" className="v3-muted">
+            {existingProvider
+              ? "保存模型只更新模型配置，已有 API Key 会保留。更换地址请用模型向导新建供应商，再单独绑定凭据。"
+              : "先填写供应商和模型的配置。API Key 通过模型向导的安全窗口单独绑定。"}
           </p>
           <div className="v3-form-grid">
             <label>
@@ -282,7 +284,10 @@ export function ModelCenter({
                 aria-label="供应商配置 ID"
                 value={providerId}
                 placeholder="provider.example"
-                onChange={(e) => setProviderId(e.target.value)}
+                onChange={(e) => {
+                  setProviderId(e.target.value);
+                  setProposal("");
+                }}
               />
             </label>
             <label>
@@ -327,10 +332,12 @@ export function ModelCenter({
                     ? "本地适配，不配置 remote URL"
                     : "https://官方确认的API地址"
                 }
-                value={draft.baseUrl}
+                value={existingProvider ? existingProvider.baseUrl : draft.baseUrl}
                 maxLength={512}
                 onChange={(e) => change("baseUrl", e.target.value)}
-                disabled={draft.protocol === "LOCAL"}
+                readOnly={Boolean(existingProvider)}
+                disabled={!existingProvider && draft.protocol === "LOCAL"}
+                aria-describedby="provider-draft-credential-scope"
                 autoComplete="off"
               />
             </label>
@@ -450,7 +457,7 @@ export function ModelCenter({
                 busy ||
                 !providerId ||
                 view.revision === undefined ||
-                view.providers.some((p) => p.id === providerId)
+                Boolean(existingProvider)
               }
               onClick={() =>
                 void apply(() =>
@@ -466,9 +473,10 @@ export function ModelCenter({
                 !canConfigure ||
                 busy ||
                 !modelId ||
-                !view.providers.some((p) => p.id === providerId) ||
+                !existingProvider ||
                 view.revision === undefined
               }
+              aria-describedby="provider-draft-credential-scope"
               onClick={() =>
                 void apply(() =>
                   modelCommand(draft, providerId, modelId, view.revision!),
