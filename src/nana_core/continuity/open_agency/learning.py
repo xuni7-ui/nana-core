@@ -17,6 +17,7 @@ from .world import ComputeArgs, METHOD_INPUT_REJECTION_CODES, transform, bounded
 STAGES = ("OBSERVE", "VALUE", "HYPOTHESIZE", "BASELINE", "PRACTICE", "EVALUATE", "TRANSFER", "CONSOLIDATE", "MONITOR")
 PROJECT_SOURCE_DOMAINS = {"python-api", "markdown-outline"}
 OWNED_TASK_DOMAINS = {"owned-document", "owned-form"}
+PRIVATE_ORIGIN_CLOSED = "learning.private-origin-closed"
 
 
 def evaluation_input_key(domain, data):
@@ -316,8 +317,10 @@ class LearningService:
         previous_jobs = self.store.db.execute(
             "SELECT j.* FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
             "WHERE j.work_kind='LEARNING' AND r.target_id=? AND r.scope=? AND r.privacy_class=? "
-            "AND r.lifecycle='ACTIVE' ORDER BY j.rowid DESC",
-            (spec.learning_key, event.scope, privacy),
+            "AND r.lifecycle='ACTIVE' AND (j.state!='CANCELLED' OR NOT EXISTS "
+            "(SELECT 1 FROM events e WHERE e.source_namespace=? AND e.source_key=j.job_id)) "
+            "ORDER BY j.rowid DESC",
+            (spec.learning_key, event.scope, privacy, PRIVATE_ORIGIN_CLOSED),
         )
         # Suppressed or corrected sources can leave a terminal record active.
         # Keep unfinished work authoritative, especially a pending UNKNOWN,
@@ -331,14 +334,20 @@ class LearningService:
         reconsider = previous is not None and self._new_verified_gap(previous, experience, spec, event.scope)
         if previous and not reconsider:
             b = self.records.read(previous["record_id"])["payload"]
-            if previous["state"] == "BLOCKED" and b.get("context_paused"):
-                binding = b["context_binding"]
+            if previous["state"] == "BLOCKED" and (b.get("context_paused") or b.get("private_origin_paused")):
+                binding = b.get("context_binding")
                 from ..subject.context_fit import depth_boundary
 
-                closed, _, _ = depth_boundary(
+                closed = binding and depth_boundary(
                     self.store, binding["entity_id"], event.scope, binding["topic"], self.privacy, purpose="COGNITION"
-                )
+                )[0]
+                if b.get("private_origin_paused"):
+                    origin = self._private_origin(b, event.scope)
+                    ref = event.private_thought_ref
+                    closed = closed or not (cycle.intention.behavior == "LEARN" and origin and ref
+                                           and origin[0] == ref.record_id and origin[1].activity_state == "ACTIVE")
                 if not closed:
+                    resumed = {**b, **{flag: False for flag in ("context_paused", "private_origin_paused") if flag in b}}
                     with self.store.transaction(
                         "open.learning_context_reconsidered",
                         {"work_id": previous["job_id"], "cycle_id": cycle.cycle_id},
@@ -349,7 +358,7 @@ class LearningService:
                             tx,
                             kind="OPEN_LEARNING",
                             scope=event.scope,
-                            payload={**b, "context_paused": False},
+                            payload=resumed,
                             records=(previous["record_id"], cycle.record_id),
                             supersedes=previous["record_id"],
                             target_id=spec.learning_key,
@@ -443,7 +452,7 @@ class LearningService:
                 or head["lifecycle"] != "ACTIVE" or not self.records.current_support(head["record_id"])):
             return False
         body = self.records.read(previous["record_id"])["payload"]
-        if body.get("context_paused") or body["spec"]["domain"] != spec.domain:
+        if body.get("context_paused") or body.get("private_origin_paused") or body["spec"]["domain"] != spec.domain:
             return False
         # Another failure is not new learning material. Repeating unchanged
         # practice would reproduce the same suspended rule, qualify it on the
@@ -472,6 +481,25 @@ class LearningService:
             (*self.scopes, *self.privacy, self.store.clock.utc_now_us()),
         ).fetchone()
 
+    def _private_origin(self, body, scope):
+        from ..autonomy.private_intent import outcome_origin_target
+        from ..subject.opportunities import PrivateIntentRef
+
+        ref = PrivateIntentRef.model_validate(body["origin_private_thought_ref"])
+        topic = (body.get("context_binding") or {}).get("topic")
+        return outcome_origin_target(self.store, ref, scope=scope, privacy_classes=self.privacy, topic=topic)
+
+    def _pause_learning(self, job, head, body, *, flag, reason, event):
+        with self.store.transaction(event, {"work_id": job["job_id"]}) as tx:
+            if self.store.one("jobs", job["job_id"])["revision"] != job["revision"]:
+                raise CoreError("STALE_LEARNING_WORK")
+            rid = self.records.create(
+                tx, kind="OPEN_LEARNING", scope=head["scope"], payload={**body, flag: True},
+                records=(job["record_id"],), supersedes=job["record_id"], target_id=head["target_id"],
+            )
+            tx.update("jobs", job["job_id"], record_id=rid, state="BLOCKED", revision=job["revision"] + 1)
+        return {"work_id": job["job_id"], "reason": reason}
+
     def slice(self):
         job = self.next_job()
         if not job:
@@ -490,6 +518,14 @@ class LearningService:
                 return self._terminal(job, "BLOCKED", "LEARNING_STRATEGY_SUSPENDED")
         if spec.learning_key not in self.specs or self.specs[spec.learning_key] != spec:
             return self._terminal(job, "BLOCKED", "LEARNING_POLICY_CHANGED")
+        if body.get("origin_private_thought_ref"):
+            origin = self._private_origin(body, head["scope"])
+            if not origin:
+                return self._terminal(job, "CANCELLED", "LEARNING_PRIVATE_ORIGIN_CLOSED",
+                                      source_namespace=PRIVATE_ORIGIN_CLOSED, source_key=job["job_id"])
+            if origin[1].activity_state == "PAUSED":
+                return self._pause_learning(job, head, body, flag="private_origin_paused",
+                                            reason="LEARNING_PRIVATE_ORIGIN_PAUSED", event="open.learning_private_paused")
         binding = body.get("context_binding")
         if binding:
             from ..subject.context_fit import depth_boundary
@@ -498,20 +534,8 @@ class LearningService:
                 self.store, binding["entity_id"], head["scope"], binding["topic"], self.privacy, purpose="COGNITION"
             )
             if closed:
-                with self.store.transaction("open.learning_context_paused", {"work_id": job["job_id"]}) as tx:
-                    if self.store.one("jobs", job["job_id"])["revision"] != job["revision"]:
-                        raise CoreError("STALE_LEARNING_WORK")
-                    newrid = self.records.create(
-                        tx,
-                        kind="OPEN_LEARNING",
-                        scope=head["scope"],
-                        payload={**body, "context_paused": True},
-                        records=(rid,),
-                        supersedes=rid,
-                        target_id=spec.learning_key,
-                    )
-                    tx.update("jobs", job["job_id"], record_id=newrid, state="BLOCKED", revision=job["revision"] + 1)
-                return {"work_id": job["job_id"], "reason": "CONTEXT_TOPIC_CLOSED"}
+                return self._pause_learning(job, head, body, flag="context_paused",
+                                            reason="CONTEXT_TOPIC_CLOSED", event="open.learning_context_paused")
         stage = STAGES[job["cursor"]]
         # Validate new qualification work without rejecting historical specs
         # during startup. Pending legacy jobs also pass this before activation.

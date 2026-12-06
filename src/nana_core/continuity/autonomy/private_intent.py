@@ -305,8 +305,8 @@ def outcome_origin_target(store,reference,*,scope,privacy_classes,topic):
     if model is None:return None
     origin=model.model_validate_json(json.dumps(data))
     if (origin.owner_identity_id!=store.identity['identity_id'] or origin.intent_id!=reference.intent_id
-            or origin.revision!=reference.revision or origin.topic!=topic):return None
-    current=candidates(store,scope,privacy_classes,topic=topic,owner_identity_id=origin.owner_identity_id,
+            or origin.revision!=reference.revision or (topic is not None and origin.topic!=topic)):return None
+    current=candidates(store,scope,privacy_classes,topic=origin.topic,owner_identity_id=origin.owner_identity_id,
         intent_id=origin.intent_id,for_decision=True)
     if len(current)!=1:return None
     rid,item=current[0]

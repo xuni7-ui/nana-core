@@ -1,8 +1,14 @@
+## 当前 原 C 自主选择暂停、续学与放弃 revision514
+
+[选择性学习 V1.0 原文](task_inputs/SELECTIVE_LEARNING_AND_RECURSIVE_EVOLUTION_V1_2026_12_06.md)已继承。S8-C01/C06，固定基线 `67ac713`。已有学习进入 OBSERVE 后，原 C 暂停对应私人想法，旧版仍执行 VALUE。现原 G 在阶段前读取原想法的当前状态并保存游标。重启及仅恢复兴趣都不会继续作业；原 C 对同一想法再选 LEARN 后从 VALUE 续原作业。放弃时取消旧作业，另一独立想法仍可选择原课程。旧语境关闭暂停、普通观察、原动作与模型边界均由既有路径承担。 [单例](../../tests/person_self/test_private_learning_selection.py)
+
+受控基线 1 行为失败，修订 4 定向通过。基线日志 SHA-256 `0581d41279405476a252f91c461dcfb9e9cc4ca61ddba880678ace0d1dded45a`，定向 `bf509fc57255f67f5df4b75a2b4b125e94611765e3b1f1b5dcefc7ed6b66bd1b`。接续把 rev513 独立授课与 rev514 自主进退放入一个匹配包，随后推进独立学习方法跨任务取舍。L1–L5 分属原体系，S10-C05/C06 须由原谱系的独立候选实证。
+
 ## 当前 本地应用首次学习保持练习与留出独立 revision513
 
 S8-C03。固定基线 `2d9b7ce`，本地应用把已给提案器的练习内容只换任务号、版本与场合再作为留出，旧版完成九阶段并授予资格。原 G 在开始和合并前沿用项目文件既有的输入独立检查，也对本地文档与表单使用 rev511 的同一输入身份。新任务带重叠样本在 OBSERVE 以 `LEARNING_INPUTS_OVERLAP` 取消，无方法课或动作。 [单例](../../tests/open_autonomy/test_learning.py)
 
-基线 1 失败，修订与项目留出及本地应用复验 3 通过。基线日志 SHA-256 `3378b83c603a8c009533705697a225e3d1bb4f82a13d211187281fa9f4a224f2`，修订 `ee0a008709f8a80aecfa3f91058fc60aa69c529a65b603a54069f5a0d38f8d84`。固定 `46afe69` 另通过原本地应用文档正常授课、跨重启实际写入及无关课撤回单例，日志 SHA-256 `521940b44cf5f99fc13aaf1826a1cf36f6e90b77a587cb9a816f5661adb323f2`。最新源码受控证据，已装固定 `68a0823` 见下。 [同源 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47679308613)下一次先核 GitHub 在途与获准现场资源，独立推进同主体从本地应用的新经验到不同自然活动的原 C 选择，使用既有 Growth 和实际结果回执。
+基线 1 失败，修订与项目留出及本地应用复验 3 通过。基线日志 SHA-256 `3378b83c603a8c009533705697a225e3d1bb4f82a13d211187281fa9f4a224f2`，修订 `ee0a008709f8a80aecfa3f91058fc60aa69c529a65b603a54069f5a0d38f8d84`。固定 `46afe69` 另通过原本地应用文档正常授课、跨重启实际写入及无关课撤回单例，日志 SHA-256 `521940b44cf5f99fc13aaf1826a1cf36f6e90b77a587cb9a816f5661adb323f2`。最新源码受控证据，已装固定 `68a0823` 见下。 [同源 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47679308613) 下一次先核 GitHub 在途与获准现场资源，独立推进同主体从本地应用的新经验到不同自然活动的原 C 选择，使用既有 Growth 和实际结果回执。
 
 ## 当前 原 G 恢复复验按实际本地任务去重 revision512
 

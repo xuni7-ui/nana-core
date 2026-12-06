@@ -306,6 +306,91 @@ def test_private_g_uses_original_topic_pause_and_default_wire_remains_omitted(tm
         assert not r.store.all('lessons') and not r.store.all('actions') and not r.store.all('grants')
 
 
+@pytest.mark.parametrize('decision', ['PAUSED', 'ABANDONED'])
+def test_original_c_controls_its_own_learning_after_restart(tmp_path, decision):
+    from nana_core.continuity.cognition import AnalyticalFixturePort
+    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject.opportunities import PrivateIntentRef
+
+    home = tmp_path / 'home'
+    initialize(home)
+    clock = VirtualClock()
+
+    def decide(app, label, choice):
+        r = app.runtime
+        rid, thought = next((rid, item) for rid, item in candidates(r.store, 'project-work', ('PROJECT', 'PERSONAL'))
+                            if item.topic == 'python-api')
+
+        class Own:
+            descriptor = 'synthetic-own-learning-lifecycle'
+
+            def propose(self, request):
+                value = json.loads(AnalyticalFixturePort().propose(request))
+                value['proposed_operations'] = ['DRAFT']
+                if choice == 'LEARN':
+                    frame = next(json.loads(b['data_json']) for b in json.loads(request.context_json)['blocks']
+                                 if b['kind'] == 'SUBJECT_APPRAISAL')
+                    option = next(item for item in frame['learning_programs'] if item['learning_key'] == 'learn.python-api')
+                    value.update(preferred_behavior='LEARN', learning_program_ref={
+                        key: option[key] for key in ('learning_key', 'spec_digest')})
+                else:
+                    value['private_question'] = {'topic': thought.topic, 'question': thought.content_summary,
+                                                 'revises_record_id': rid, 'activity_state': choice}
+                return json.dumps(value)
+
+        event = SubjectInput(source_key='synthetic.own-course.' + label, kind='WAKE', origin='SELF_WAKE',
+                             entity_id='project-user', scope='project-work', privacy_class='PROJECT',
+                             topic=thought.topic, observed_at_us=clock.utc_now_us(),
+                             **({'private_thought_ref': PrivateIntentRef(record_id=rid, intent_id=thought.intent_id,
+                                                                        revision=thought.revision),
+                                 'source_memory_ids': r.subject.records.support(rid)} if choice == 'LEARN' else {}))
+        cycle = r.subject.cognize(event, model=Own(), authority=r.authority, policy=app.policy)
+        return cycle, r.work.after_cycle(cycle, event)
+
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        form(app, topic='python-api', kind='private_question')
+        r = app.runtime
+        identity = r.identity_id
+        _, result = decide(app, 'learn', 'LEARN')
+        work_id = result['learning_work_id']
+        assert r.work.open_learning.slice()['stage'] == 'OBSERVE'
+        decide(app, 'stop', decision)
+        assert candidates(r.store, 'project-work', ('PROJECT', 'PERSONAL'))[0][1].activity_state == decision
+        next_slice = r.work.open_learning.slice()
+        assert next_slice['reason'] == ('LEARNING_PRIVATE_ORIGIN_PAUSED' if decision == 'PAUSED' else
+                                        'LEARNING_PRIVATE_ORIGIN_CLOSED')
+        parked = r.store.one('jobs', work_id)
+        assert (parked['state'], parked['cursor']) == ('BLOCKED' if decision == 'PAUSED' else 'CANCELLED', 1)
+
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        r = app.runtime
+        g = r.work.open_learning
+        assert r.identity_id == identity
+        assert g.slice() is None
+        if decision == 'PAUSED':
+            decide(app, 'reactivate', 'ACTIVE')
+            assert g.slice() is None
+            assert r.store.one('jobs', work_id) == parked
+        else:
+            clock.advance(SECOND)
+            form(app, key='different-own-question', text='SYNTHETIC a separate question about Python interfaces.',
+                 topic='python-api', kind='private_question')
+        _, result = decide(app, 'learn-again', 'LEARN')
+        selected = result['learning_work_id']
+        if decision == 'PAUSED':
+            assert selected == work_id and g.slice()['stage'] == 'VALUE'
+        else:
+            assert selected != work_id and g.slice()['stage'] == 'OBSERVE'
+        for _ in range(12):
+            if g.slice() is None:
+                break
+        jobs = {row['job_id']: row['state'] for row in r.store.all('jobs') if row['work_kind'] == 'LEARNING'}
+        assert jobs == ({work_id: 'DONE'} if decision == 'PAUSED' else {work_id: 'CANCELLED', selected: 'DONE'})
+        assert not r.store.all('actions') and not r.store.all('cognitive_requests')
+
+
 def test_private_learning_does_not_open_arbitrary_project_private_ingress(tmp_path):
     from nana_core.contracts import CoreError
     from nana_core.continuity.contracts import EvidenceInput,Provenance

@@ -2,6 +2,8 @@
 
 ## CURRENT ENTRY CONTRACT — Master Framework Freeze V1（2026-10-20）
 
+**2026-12-06 选择性学习、人格驱动成长与递归自我进化 V1.0。** [用户原文](docs/nana_next_experience/task_inputs/SELECTIVE_LEARNING_AND_RECURSIVE_EVOLUTION_V1_2026_12_06.md)并入原十域任务。五层学习沿用原 C/D/G 与 S9/S10，按动机、后续收益和独立证据选择深度与时机。保持已有主体、学习和调度权威；S10-C05/C06继续按独立候选和评价、谱系及回退验收。
+
 **2026-12-06 十域纵深与既有机制收敛 V1.0。** [用户原文](docs/nana_next_experience/task_inputs/TEN_DOMAIN_DEPTH_CONSOLIDATION_AND_SELECTIVE_REUSE_V1_2026_12_06.md)归入现役 `NEXT_EXPERIENCE_AND_TEN_DOMAIN_REFINEMENT`。按真实调用链收敛重复机制，优先复用原生与已交付成果，以十域因果收益、证据和成本决定技术去留。A 沿 Core 及原 C/D/G 深化，Space 与多端仍由 B 负责。
 
 **2026-11-30 Nana Space 软件分工。** B 负责 Nana Space Web、Android 及软件体验精修。A 负责 Core 主线，并向 B 交接服务端契约、可复用制品、版本对应关系与验收记录。恢复工作时优先查阅 [当前 Space 交接](docs/nana_next_experience/CODEX_B_QUEUE.md)。
