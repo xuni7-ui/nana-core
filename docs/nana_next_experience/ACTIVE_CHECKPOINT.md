@@ -1,3 +1,11 @@
+## 当前 同主体学习接续实装与复核摘要 revision505
+
+固定 `c5366dee` 与 `dd9e7863` 运行源码一致。既有 GitHub 便携流程按主线明确提交启动，双构建摘要一致，独立 Linux 全新离线安装及原预检通过。只跑新增接续用例。它从安装目录装入 84 个 Core 模块，旧来源停用、同主体重启、新来源完成留出和迁移、再次复用均通过。沿用上一固定包已通过的其余 14 项证据。 [本次候选](https://github.com/xuni7-ui/nana-core/actions/runs/47634585207/artifacts/15981218223) [包内报告](https://github.com/xuni7-ui/nana-core/actions/runs/47634585207/artifacts/15981088553)
+
+后继 `5a1f3f91` 在原 S10 复核摘要中先核验当前支持、每个场景只计一次，再应用 64 条采样上限。独立源码 58 过、1 警告，验证 64 条同场景重放和较新停用记录之后仍呈现两条早期有效来源。下一窗口先核实同源作业，再补后继匹配包内验证。 [源码回归](https://github.com/xuni7-ui/nana-core/actions/runs/47634744673) [证据](evidence/project-method-fit-20261205/README.md)
+
+Cloud 本次观察到根盘可用 0，cgroup 约 8.58 GB / 8.59 GB，原 A 工作树在 `66397fbd` 有两份源码草稿，随后终端再次断连。下次先比对并保全，相关运行源码和测试已在 `dd9e7863`。复用现有测试租约，仍需已获准真实模型、签发实机、平台和真实跨日回执。正式指针 `266272a/409`。
+
 ## 当前 固定便携包与失去来源后的原学习接续 revision504
 
 固定 `66397fbd` 的独立双构建、全新离线安装、原预检及 14 项包内通过，含跨重启反例和同域策略。候选 ZIP 摘要已记录，原 B 客户端及网关契约可沿上一配对证据使用。 [便携候选](https://github.com/xuni7-ui/nana-core/actions/runs/47615102043/artifacts/15973630202) [证据](evidence/project-method-fit-20261205/README.md)
