@@ -662,3 +662,110 @@ def test_hourly_budget_recovery_only_enrolls_current_private_learning_choice(tmp
             assert len(runtime.store.all('cognitive_requests')) == 2
             assert not runtime.store.all('runtime_cognition_calls')
             assert not runtime.store.all('actions') and not runtime.store.all('grants')
+
+
+
+def test_current_private_choice_uses_unknown_learning_evidence_without_retry(tmp_path, monkeypatch):
+    from nana_core.continuity.cognition import AnalyticalFixturePort
+    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject.opportunities import PrivateIntentRef
+
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    initialize(home)
+    evaluations = []
+
+    class ChooseWithCurrentEvidence:
+        descriptor = 'synthetic-choice-from-original-g-evidence'
+
+        def __init__(self):
+            self.frame = None
+
+        def propose(self, request):
+            self.frame = next(json.loads(block['data_json']) for block in json.loads(request.context_json)['blocks']
+                              if block['kind'] == 'SUBJECT_APPRAISAL')
+            option, = self.frame['learning_programs']
+            proposal = json.loads(AnalyticalFixturePort().propose(request))
+            proposal.update(proposed_operations=['DRAFT'])
+            if option.get('unresolved_attempt', {}).get('state') == 'UNKNOWN':
+                proposal.update(preferred_behavior='REST')
+            else:
+                proposal.update(preferred_behavior='LEARN', learning_program_ref={
+                    field: option[field] for field in ('learning_key', 'spec_digest')})
+            return json.dumps(proposal)
+
+    def consideration(app, key, topic):
+        runtime = app.runtime
+        rid, item = next((rid, item) for rid, item in
+                         candidates(runtime.store, 'project-work', ('PROJECT',)) if item.topic == topic)
+        return SubjectInput(source_key='synthetic.learning-unknown.' + key, kind='WAKE', origin='SELF_WAKE',
+                            entity_id='project-user', scope='project-work', privacy_class='PROJECT',
+                            observed_at_us=clock.utc_now_us(), source_memory_ids=runtime.subject.records.support(rid),
+                            private_thought_ref=PrivateIntentRef(record_id=rid, intent_id=item.intent_id,
+                                                                revision=item.revision))
+
+    topic = 'python-api-curiosity'
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        form(app, text='SYNTHETIC How do I recognize public APIs in Python source?', topic=topic,
+             kind='private_question')
+        form(app, key='unrelated-questions', text='SYNTHETIC What Python naming suits a notebook?',
+             topic='notebook-curiosity', kind='private_question')
+        runtime = app.runtime
+        identity = runtime.identity_id
+        original = consideration(app, 'start', topic)
+        first = runtime.subject.cognize(original, model=ChooseWithCurrentEvidence(),
+                                        authority=runtime.authority, policy=app.policy)
+        assert first.intention.behavior == 'LEARN'
+        work_id = runtime.work.after_cycle(first, original)['learning_work_id']
+        learning = runtime.work.open_learning
+        spec = learning.specs['learn.python-api']
+        evaluate = learning.evaluator.evaluate
+
+        def timeout_on_held_out(method, cases):
+            if method in spec.hypotheses and cases == spec.evaluation:
+                evaluations.append('independent-evaluate')
+                raise TimeoutError()
+            return evaluate(method, cases)
+
+        monkeypatch.setattr(learning.evaluator, 'evaluate', timeout_on_held_out)
+        app.pause(False)
+        for _ in range(10):
+            activity = runtime.work.maintenance_slice()
+            if activity and activity.get('reason') == 'LEARNING_UNKNOWN_REVIEW_REQUIRED':
+                break
+        unknown = runtime.store.one('jobs', work_id)
+        parked = learning.records.read(unknown['record_id'])['payload']
+        assert unknown['state'] == 'UNKNOWN' and parked['stage'] == 'EVALUATE'
+        assert parked['results']['PRACTICE']['all_passed'] and 'EVALUATE' not in parked['results']
+        assert parked['lesson_id'] is None and not runtime.store.all('lessons')
+        assert evaluations == ['independent-evaluate']
+        app.pause()
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        assert runtime.identity_id == identity
+        unrelated = consideration(app, 'unrelated', 'notebook-curiosity')
+        unrelated_course, = runtime.subject.situation(unrelated, {'record_id': None}).learning_programs
+        assert unrelated_course.learning_key == 'learn.python-api'
+        assert unrelated_course.unresolved_attempt is None
+        review = consideration(app, 'review', topic)
+        port = ChooseWithCurrentEvidence()
+        choice = runtime.subject.cognize(review, model=port, authority=runtime.authority, policy=app.policy)
+        assert choice.intention.behavior == 'REST' and not choice.proposed_program_id
+        option, = port.frame['learning_programs']
+        assert option['unresolved_attempt'] == {
+            'state': 'UNKNOWN', 'stage': 'EVALUATE', 'record_id': unknown['record_id'],
+        }
+        assert unknown['record_id'] in port.frame['source_record_ids']
+        runtime.work.after_cycle(choice, review)
+        app.pause(False)
+        for _ in range(4):
+            clock.advance(2 * SECOND)
+            runtime.refresh_attention()
+            app.tick()
+        assert runtime.store.one('jobs', work_id) == unknown
+        assert [job['job_id'] for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING'] == [work_id]
+        assert runtime.work.open_learning.next_job() is None
+        assert not runtime.store.all('lessons') and not runtime.store.all('strategy_assessments')
+        assert not runtime.store.all('actions') and not runtime.store.all('cognitive_requests')

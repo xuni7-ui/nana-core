@@ -243,14 +243,14 @@ class LearningService:
         self.max_pending = max_pending
         self.ceiling = cost_ceiling_micro
 
-    def program_options(self,*,scope,privacy_classes):
+    def program_options(self,*,scope,privacy_classes,private_intent_id=None):
         """Read-only descriptors from this G; never practice or held-out data.
 
         Reuse the existing sixteen-spec policy bound and current source checks.
         """
         if scope not in self.scopes:
             return ()
-        from ..subject.opportunities import LearningProgramOption
+        from ..subject.opportunities import LearningProgramOption, UnresolvedLearningAttempt
 
         def current(mid):
             row=self.store.one('memories',mid)
@@ -263,8 +263,29 @@ class LearningService:
                 return False
             return True
 
+        unresolved = {}
+        permitted = tuple(p for p in self.privacy if p in privacy_classes)
+        if private_intent_id and permitted:
+            marks = ','.join('?' for _ in permitted)
+            # UNKNOWN still occupies original G's pending-work bound. Only
+            # project a current checkpoint tied to this same private intent.
+            for row in self.store.db.execute(
+                "SELECT r.record_id,r.target_id FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
+                "WHERE j.work_kind='LEARNING' AND j.state='UNKNOWN' AND r.record_kind='OPEN_LEARNING' "
+                "AND r.scope=? AND r.lifecycle='ACTIVE' "
+                f"AND r.privacy_class IN ({marks}) ORDER BY j.rowid DESC",
+                (scope, *permitted),
+            ):
+                key, rid = row['target_id'], row['record_id']
+                if key not in self.specs or key in unresolved or not self.records.current_support(rid, read_payload=False):
+                    continue
+                body = self.records.read(rid)['payload']
+                origin = body.get('origin_private_thought_ref') or {}
+                if origin.get('intent_id') == private_intent_id:
+                    unresolved[key] = UnresolvedLearningAttempt(record_id=rid, stage=body['stage'])
         eligible_sources = {mid for mid in self.source_memory_ids if current(mid)}
-        return tuple(LearningProgramOption(learning_key=s.learning_key,domain=s.domain,spec_digest=digest(s.model_dump(mode='json')))
+        return tuple(LearningProgramOption(learning_key=s.learning_key,domain=s.domain,spec_digest=digest(s.model_dump(mode='json')),
+            unresolved_attempt=unresolved.get(s.learning_key))
             for s in self.specs.values()
             if eligible_sources.issuperset(self.source_memory_ids_by_program.get(s.learning_key, self._shared_source_memory_ids)))
 

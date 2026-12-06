@@ -13,8 +13,9 @@ class LivingWork:
         from ..continuity.maintenance import MaintenanceService
         self.maintenance=MaintenanceService(runtime.store,scopes=runtime.config.scopes,entity_id=runtime.config.entity_id,
             privacy_classes=runtime.config.privacy_classes,slice_items=runtime.config.living.slice_items,interval_us=runtime.config.living.maintenance_interval_us,operational_guard=runtime.lease.assert_current)
-    def _learning_program_catalog(self,scope,privacy_classes):
-        return self.open_learning.program_options(scope=scope,privacy_classes=privacy_classes) if self.open_learning else ()
+    def _learning_program_catalog(self,scope,privacy_classes,*,private_intent_id=None):
+        return self.open_learning.program_options(scope=scope,privacy_classes=privacy_classes,
+            private_intent_id=private_intent_id) if self.open_learning else ()
     def configure_agency(self,policy,port):
         r=self.runtime
         self.agency=AgencyService(r.store,r.subject,r.authority,policy,port,step_interval_us=r.config.living.step_interval_us)

@@ -163,7 +163,10 @@ class SubjectLoop:
             # This is not a lifecycle review and does not pause the whole idea.
             if self.learning_program_catalog is not None:
                 private_privacy=tuple(p for p in self.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
-                learning_programs=self.learning_program_catalog(event.scope,private_privacy)
+                learning_programs=self.learning_program_catalog(
+                    event.scope,private_privacy,private_intent_id=continued[1].intent_id)
+                records.extend(option.unresolved_attempt.record_id for option in learning_programs
+                               if option.unresolved_attempt is not None)
             cue=ConcernCue(cue_kind='OPPORTUNITY',motivation_source='PRIVATE_INTEREST',topic_key=continued[1].topic,
                 possible_behaviors=('WATCH','REFLECT','REST','LEARN') if learning_programs else ('WATCH','REFLECT','REST'))
         if cue is not None and event.result_for_intention_id and event.novelty=='HIGH':

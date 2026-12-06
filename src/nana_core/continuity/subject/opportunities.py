@@ -21,8 +21,23 @@ class LearningProgramRef(DTO):
     spec_digest:str=Field(pattern=r'^[a-f0-9]{64}$')
 
 
+class UnresolvedLearningAttempt(DTO):
+    """Current G checkpoint for the selected interest. It certifies no method."""
+    record_id: str
+    stage: str
+    state: Literal['UNKNOWN'] = 'UNKNOWN'
+
+
 class LearningProgramOption(LearningProgramRef):
     domain:str=Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
+    unresolved_attempt: UnresolvedLearningAttempt | None = None
+
+    @model_serializer(mode='wrap')
+    def compatible_wire(self, handler):
+        value = handler(self)
+        if self.unresolved_attempt is None:
+            value.pop('unresolved_attempt', None)
+        return value
 
 
 class LearningValue(DTO):
