@@ -2,7 +2,11 @@
 
 S8 选择性学习。原 G 的并发上限正确拒绝另一项课程，当且仅当本例前一 UNKNOWN 仍有原来源时。旧源经原隐私撤回后，检查点已 DELETED，保留的 UNKNOWN 作业头仍占用唯一额度，重启后独立语言课程无法开始。现仅从原入场计数中排除底层记录已删除的作业，原 UNKNOWN 头及游标保持。未撤回前仍拒绝，撤回且同主体重启后，原 C 新选的另一领域课程由原 G 通过独立留出与迁移并激活唯一 Lesson。无模型调用或外部动作。 [定向用例](../../tests/open_autonomy/test_learning.py)
 
-固定基线 `ecfd4d7`，旧版 1 失败，日志 SHA-256 `c4cdbff899282d3d11096ce8d153c298b09bfaf09be8848509d019412dc0a3dd`；修订及三个相关回归 4 项通过，日志 SHA-256 `2aaf6d98b21188d8f0d6d9db4bc6e58c50031ba56ff7ad0d4804b257f5c5d425`。下方固定 0137c2c 为已装候选，本批新修订等待匹配候选。正式指针仍为原 266272a/409。
+固定基线 `ecfd4d7`，旧版 1 失败，日志 SHA-256 `c4cdbff899282d3d11096ce8d153c298b09bfaf09be8848509d019412dc0a3dd`；修订及三个相关回归 4 项通过，日志 SHA-256 `2aaf6d98b21188d8f0d6d9db4bc6e58c50031ba56ff7ad0d4804b257f5c5d425`。正式指针仍为原 266272a/409。
+
+**当前匹配安装**　固定 `3a4c8bc34cb6667130ee91091b69608ce85c3220` 复用同一锁和三功能包。双构建独立重算一致，313 文件，SHA-256 `07094fbde29e73128d43a95becb54cfaf111c26a478cef08130c26fd49a6d357`。全新离线安装与无主体预检通过。仅复验本节撤回释放用例，1 通过，84 个已载 Core 模块来自安装目录，JUnit SHA-256 `398974c0a8b71fc03b47be69bad8cc6fe8bbbe640a9736f4a41fbe21c7f14324`。本地包 `/tmp/nana-3a4c-installed.jgkuD0/build-a/nana-first-life-portable-v1.tar.gz`。 [同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47710296256)
+
+**停机顺序升退**　隔离合成库使用原包分别单写，`0137c2c → 3a4c8bc → 0137c2c → 3a4c8bc`。升级经原 C 选择并由原 G 验证一项独立课程，原擦除锚、UNKNOWN 作业及主体身份保持，回退及返回可读同一条已验证成果且无重复作业。四步均无模型和外部动作，SQLite 外键无误。回执 SHA-256 `fe0b77cc59fa5fd1631d8f414e2b1570624aa779827b641be5334bed23c245c1`，原始目录 `/tmp/nana-3a4c-installed.jgkuD0/upgrade.9dZEbg`。下一次优先取得获准真实模型、平台、真机及实际跨日资格；如资源仍缺，继承本批受控安装及升退，推进其他可独立验证的 S1–S10 缺口。
 
 ## 当前 原 G 未知评价回到同一私人问题的原 C 选择
 
