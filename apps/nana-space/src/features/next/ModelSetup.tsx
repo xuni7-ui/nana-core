@@ -1,11 +1,13 @@
-import { newProviderDraft, modelSetupPresets, type ProviderDraft } from "../../data/provider-center";
+import { newProviderDraft, modelSetupPresets, readProviderSettings, type ProviderDraft } from "../../data/provider-center";
 import type { ModelCatalogPage } from "../../data/model-catalog";
+import { currentProviderCredentialState, vaultMetadata } from "../../data/living";
 
 export type ModelSetupPhase = "NEW" | "CHOOSE_MODEL" | "REVIEW_MODEL" | "RESUME" | "VERIFY" | "SAVED" | "BINDING_UNKNOWN";
 
 interface Props {
   disabled: boolean;
   canBindCredential?: boolean;
+  savedCredentials?: {settings: unknown; status: unknown};
   phase?: ModelSetupPhase;
   draft: ProviderDraft;
   onDraftChange: (draft: ProviderDraft) => void;
@@ -22,11 +24,29 @@ interface Props {
   candidateReady?: boolean;
 }
 
+function SavedCredentialStatus({settings, status}: NonNullable<Props["savedCredentials"]>) {
+  const view = readProviderSettings(settings);
+  const providers = view.providers.filter(provider => provider.locality === "REMOTE");
+  const vault = vaultMetadata(status);
+  return <section className="next-setup-saved-keys" aria-label="已保存服务商的 API Key 状态" aria-live="polite">
+    <p>API Key 不回显。这里显示宿主当前的保存状态。下方表单用于新建配置。</p>
+    {view.state !== "CURRENT" ? <p>API Key 保存状态待核验。</p> : providers.length === 0 ? <p>暂无需要 API Key 的已保存服务商。</p> :
+      <ul>{providers.map(provider => {
+        const state = !vault?.configured || !vault.persistent || provider.revision === undefined || view.revision === undefined ? undefined
+          : currentProviderCredentialState(status, provider.id, provider.revision, view.revision);
+        const label = state === "AVAILABLE" ? "宿主已保存 API Key"
+          : state === "MISSING" || state === "UNCONFIGURED" ? "宿主未保存 API Key"
+          : "API Key 保存状态待核验";
+        return <li key={provider.id}>{provider.name} · {label}</li>;
+      })}</ul>}
+  </section>;
+}
+
 export function ModelSetup({
   disabled, canBindCredential = false, phase = "NEW", draft, onDraftChange, onNew,
   status, onStatusChange: setStatus,
   onSetup, onTest, catalogReadAfter = 0, catalogWaitSeconds = 0, catalog, onRequestHostAccess,
-  candidatePreflight, candidateReady = false,
+  candidatePreflight, candidateReady = false, savedCredentials,
 }: Props) {
   const preset = modelSetupPresets.find((item) => item.id === draft.preset);
   const locked = disabled || phase !== "NEW";
@@ -58,6 +78,7 @@ export function ModelSetup({
   return (
     <section className="next-setup v3-card" id="model-setup" tabIndex={-1} aria-label="模型配置向导">
       <h2>选择适合的认知模型</h2>
+      {phase === "NEW" && savedCredentials && <SavedCredentialStatus {...savedCredentials} />}
       <form onSubmit={(event) => {
         event.preventDefault();
         if (!disabled && phase !== "SAVED") void onSetup(draft, setStatus);
@@ -110,7 +131,7 @@ export function ModelSetup({
           </details>
         ) : <div className="next-setup-address">{address}</div>}
         <small className="next-setup-credential">
-          {choosing ? "目录用于核对连接与模型名称。手填目录外的模型时，当前默认模型保持不变。"
+          {choosing ? "宿主有已绑定的 API Key，安全窗口不会回显。目录用于核对连接与模型名称。手填目录外的模型时，当前默认模型保持不变。"
             : canBindCredential ? "手机安全窗口会打开，请在该窗口粘贴 API Key。"
             : "可先保存服务商和模型。API Key 需要在已授权手机上绑定，然后再选择默认模型。"}
         </small>

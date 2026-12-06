@@ -2355,6 +2355,8 @@ export function LiveSpace() {
                 catalogWaitSeconds={catalogWaitSeconds}
                 disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true}
                 canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true}
+                savedCredentials={admin && isNative() && bootstrap?.capabilities.durable_provider_binding === true
+                  ? {settings: data.provider_settings, status: credentialStatus} : undefined}
                 key={modelSetupGeneration} phase={modelSetupPhase} draft={modelSetupDraft}
                 onDraftChange={setModelSetupDraft}
                 status={modelSetupStatus} onStatusChange={setModelSetupStatus}

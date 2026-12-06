@@ -211,13 +211,21 @@ export function credentialProfiles(value: unknown) {
   });
 }
 
+function currentProviderCredential(value: unknown, providerId: string, profileRevision: number, configurationRevision: number) {
+  const data = record(value);
+  if (!data || data.configuration_revision !== configurationRevision || !Array.isArray(data.profiles) || data.profiles.length > 64) return;
+  const matches = data.profiles.map(record).filter(row => row?.provider_profile_id === providerId);
+  if (matches.length === 1 && matches[0]?.profile_revision === profileRevision) return matches[0];
+}
+
+export function currentProviderCredentialState(value: unknown, providerId: string, profileRevision: number, configurationRevision: number) {
+  return currentProviderCredential(value, providerId, profileRevision, configurationRevision)?.secret_state;
+}
+
 /** A current host projection can confirm availability, not which key was bound. */
 export function hasCurrentProviderCredential(value: unknown, providerId: string, profileRevision: number, configurationRevision: number): boolean {
-  const data = record(value);
-  if (!data || data.configuration_revision !== configurationRevision || !Array.isArray(data.profiles) || data.profiles.length > 64) return false;
-  const matches = data.profiles.map(record).filter(row => row?.provider_profile_id === providerId);
-  return matches.length === 1 && matches[0]?.profile_revision === profileRevision &&
-    matches[0]?.enabled === true && matches[0]?.secret_state === "AVAILABLE";
+  const profile = currentProviderCredential(value, providerId, profileRevision, configurationRevision);
+  return profile?.enabled === true && profile.secret_state === "AVAILABLE";
 }
 
 export function vaultMetadata(value: unknown) {
