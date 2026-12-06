@@ -235,6 +235,7 @@ def run(args):
         original_gateway = launch_gateway()
         save_session()
         start_receipt = hostop("START")
+        original_epoch = api("bootstrap")[1]["owner_epoch"]
         owner = json.loads((host / "supervisor.json").read_text())["owner"]
         maintenance = launch_panel()
         try:
@@ -272,7 +273,7 @@ def run(args):
         status, earlier, _ = api("receipts/" + start_receipt)
         assert status == 200 and earlier["data"]["state"] == "VERIFIED"
         assert (earlier["subject_id"], earlier["lineage_binding"], earlier["owner_epoch"]) == (
-            subject, lineage, owner["owner_epoch"])
+            subject, lineage, original_epoch)
         assert pending(home) == original_job
 
         spawn("space-proxy", [*browser_command, "relay", config_path])

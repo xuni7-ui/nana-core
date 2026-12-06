@@ -1,6 +1,6 @@
 # Nana 独立维护候选
 
-维护程序使用系统 Python 标准库，可单独复制 `maintain.py`。浏览器访问独立的回环端口。它不需要 Nana Space Web、网关或主体进程在线才可打开。默认启动不会访问外部模型、启动 Nana 或变更主体数据。
+维护程序使用系统 Python 标准库，可单独复制 `maintain.py`。默认入口只监听回环。独立手机入口使用双向 HTTPS，可经已有私网访问。无需 Nana Space Web、网关或主体进程在线才可打开。默认启动不会访问外部模型、启动 Nana 或变更主体数据。
 
 ## 同机启动
 
@@ -14,7 +14,23 @@ python3 -I /opt/nana-maintenance/maintain.py serve \
   --model your-local-model --model-port 11435
 ```
 
-参数换成目标机器的已登记路径和原有会话范围。维护页地址为 `http://127.0.0.1:18767/`，机器可达时也可以通过既有 SSH 本地转发访问。服务仅监听 IPv4 回环，校验 Host 及模型调用的 Origin。按本机操作员入口部署，公开暴露需另接认证通道。HTTPS 测试网关可显式传入可信 `--gateway-ca`，本地代理后的 HTTP 网关不需要该参数。
+参数换成目标机器的已登记路径和原有会话范围。上述本机入口为 `http://127.0.0.1:18767/`，仅监听 IPv4 回环，也可经已有 SSH 本地转发访问。服务校验 Host 及模型调用的 Origin。HTTPS 测试网关可显式传入可信 `--gateway-ca`，本地代理后的 HTTP 网关不需要该参数。
+
+## 手机求救入口
+
+在隔离或已批准的宿主上为维护入口准备独立服务器证书及用于签发操作者证书的 CA。将符合手机访问名称的服务器证书链安装在宿主，并通过现有可信渠道给获准操作者配置客户端证书。应通过可信渠道安装或验证手机所需的服务器 CA。以下参数追加到维护单元原 `serve` 命令，填入宿主的实际私网 IPv4 和证书 DNS 名称。
+
+```sh
+--listen 192.168.50.10 --operator-host rescue.example.org \
+--operator-cert /private/nana-maintenance/server.pem \
+--operator-key /private/nana-maintenance/server.key \
+--operator-ca /private/nana-maintenance/operator-ca.pem \
+--operator-fingerprint <操作者叶证书DER的64位SHA256>
+```
+
+手机经已授权私网路由访问 `https://rescue.example.org:18767/`。纯 HTTP 固定只监听 `127.0.0.1`，不得添加公网端口转发。HTTPS 端同时检查证书链及登记的叶证书指纹，接受指定 Host。网页动作校验 Origin 和本进程的表单确认值。轮换证书或撤销访问时更新登记指纹并重启维护单元。私钥及客户端证书包留在各自受信位置。
+
+给该实例同时配置原 `--bundle`、`--home`、`--gateway-state` 及已经获准的 `--gateway-unit`，才可用网页提交恢复。它只允许单次启动独立的已登记用户网关单元。提交时检查原监听已拒连、单元失败、Core 控制通道可用、原停机标记未设置且磁盘状态可用。已有待核验尝试会锁住启动。页面可查询同一尝试及最近脱敏事故。网关传输恢复后仍须在原 Nana Space 登录并实际聊天。对于现役只有 Docker 生命周期且无已登记用户网关单元的宿主，沿用原宿主控制路径，维护入口可提供观测。复现方式与实测范围见 [手机闭环验收](PHONE_RESCUE.md)。
 
 同机 Ollama 服务应单独启动，独立于 Nana 的网关、Core 和 Provider。下面的模型单元模板监听 11435，与常见的 Nana 本地模型端口 11434 分开。维护程序只连接回环端口，同意分析后才在本机推理。首次请求按 Ollama 配置加载权重，输出完成后卸载权重，Ollama 服务继续在线。模型建议留在当前维护进程内，事故日志仅记录脱敏观测和模型结果状态。即使模型在加载、故障或返回超时，状态页继续可读。
 
