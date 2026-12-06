@@ -1,5 +1,6 @@
 """Independent maintenance reuses probes and never grants model control."""
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -17,8 +18,14 @@ def maintenance():
     return module
 
 
+def options(**overrides):
+    return SimpleNamespace(**{"model": None, "gateway_state": None, "ingress_port": None,
+                              "ingress_tls": None, "gateway_port": 18765, "gateway_host":"space.test",
+                              "gateway_tls": None, **overrides})
+
+
 def test_unreachable_core_does_not_report_all_domains_down(maintenance, monkeypatch):
-    args = SimpleNamespace(model=None, gateway_state=None)
+    args = options()
     monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
     monkeypatch.setattr(maintenance, "core", lambda _: {"runtime": "STOPPED_OR_CRASHED", "sections": ["skills"]})
     value = maintenance.snapshot(args)
@@ -28,12 +35,28 @@ def test_unreachable_core_does_not_report_all_domains_down(maintenance, monkeypa
     assert value["domains"]["S10"] == "NO_PROBE"
 
 
+def test_stop_latch_and_release_record_do_not_claim_runtime_health(maintenance, monkeypatch, tmp_path):
+    args = options(gateway_state=tmp_path)
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+    monkeypatch.setattr(maintenance, "core", lambda _: {})
+    record = tmp_path / "supervisor.json"
+    record.write_text(json.dumps({"schema_version": 1, "active_release": "installed", "stop_latch": True}))
+    facts = maintenance.snapshot(args)
+    assert facts["stop_latch"] is True
+    assert facts["domains"]["S4"] == "UNKNOWN"
+    assert facts["domains"]["S10"] == "RELEASE_SELECTION_SEEN"
+    record.write_text(json.dumps({"schema_version": 2, "active_release": "installed", "stop_latch": False}))
+    facts = maintenance.snapshot(args)
+    assert facts["stop_latch"] is None
+    assert facts["domains"]["S10"] == "UNKNOWN"
+
+
 def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maintenance):
     from nana_core.life.inspector import InspectorItem
 
     placeholder = InspectorItem(category="COVERAGE", reference="none", state="UNKNOWN")
     public_attempt = InspectorItem(category="COGNITION_ATTEMPT", reference="private-marker-attempt-id",
-                                   state="FAILED", record_id="private-marker-record-id")
+                                   state="FAILED", record_id="private-marker-record-id", as_of_us=1_765_000_000_000_000)
     public_lesson = InspectorItem(category="METHOD_LESSON", reference="private-marker-lesson-id",
                                   state="ACTIVE", record_id="private-marker-lesson-record")
     action = InspectorItem(category="ACTION", reference="private-marker-action-id", state="UNKNOWN")
@@ -41,16 +64,18 @@ def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maint
     view = SimpleNamespace(sections={"world": (placeholder,), "skills": (placeholder,),
                                      "learning": (placeholder,), "unknown": (placeholder,)})
     assert maintenance.project_inspector(view) == {"sections": [], "domain_signals": {
-        "last_public_cognition": None, "local_unknown_actions": 0, "active_public_lessons_observed": 0}}
+        "last_public_cognition": None, "last_public_cognition_at_us": None,
+        "local_unknown_actions": 0, "active_public_lessons_observed": 0}}
     view.sections.update(provider=(public_attempt,), learning=(public_lesson,), authority=(action,), unknown=(count,))
     projected = maintenance.project_inspector(view)
     assert projected == {"sections": ["learning", "provider"], "domain_signals": {
-        "last_public_cognition": "FAILED", "local_unknown_actions": 2, "active_public_lessons_observed": 1}}
+        "last_public_cognition": "FAILED", "last_public_cognition_at_us": public_attempt.as_of_us,
+        "local_unknown_actions": 2, "active_public_lessons_observed": 1}}
     assert "private-marker" not in str(projected)
 
 
 def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance, monkeypatch):
-    args = SimpleNamespace(model="local-maintenance:latest", model_port=11435, gateway_state=None)
+    args = options(model="local-maintenance:latest", model_port=11435)
     monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
     monkeypatch.setattr(maintenance, "core", lambda _: {})
     request = Mock(side_effect=[(200, {"models": [{"name": args.model}]}),
@@ -101,7 +126,7 @@ def test_learning_queue_reads_due_jobs_and_excludes_withdrawn_or_nonpublic_work(
         add("WAITING", now - 1, work_kind="MEMORY_REVIEW")
         expected = {"state":"OBSERVED", "due":1, "scheduled":1, "running":0, "paused":1, "blocked":0, "unknown":1}
         assert maintenance.learning_queue(home, scope) == expected
-        args = SimpleNamespace(model=None, gateway_state=None)
+        args = options()
         monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
         monkeypatch.setattr(maintenance, "core", lambda _: {"sections": [],
                             "domain_signals":{"public_learning_queue":maintenance.learning_queue(home, scope)}})
@@ -111,7 +136,7 @@ def test_learning_queue_reads_due_jobs_and_excludes_withdrawn_or_nonpublic_work(
 
 
 def test_gateway_start_requires_exact_failed_unit_and_refused_connection(maintenance, monkeypatch, tmp_path):
-    args = SimpleNamespace(state=tmp_path, gateway_unit="nana-gateway.service")
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
     systemctl = Mock(return_value="inactive")
     monkeypatch.setattr(maintenance, "systemctl", systemctl)
     monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
@@ -125,7 +150,7 @@ def test_gateway_start_requires_exact_failed_unit_and_refused_connection(mainten
 
 
 def test_uncertain_gateway_start_is_verified_without_replay(maintenance, monkeypatch, tmp_path):
-    args = SimpleNamespace(state=tmp_path, gateway_unit="nana-gateway.service")
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
     data = {"unit": "failed", "gateway": "UNREACHABLE", "starts": 0}
 
     def systemctl(unit, verb):
@@ -141,7 +166,26 @@ def test_uncertain_gateway_start_is_verified_without_replay(maintenance, monkeyp
     assert result["state"] == "UNKNOWN"
     assert maintenance.recover(args) == {"state": "VERIFY_ORIGINAL_ATTEMPT"}
     data.update(unit="active", gateway="REACHABLE")
+    wrong_listener = options(state=tmp_path, gateway_unit=args.gateway_unit, gateway_port=19765)
+    assert maintenance.recover(wrong_listener, verify=True)["state"] == "RECOVERY_BINDING_UNVERIFIED"
+    assert maintenance.recover(args, verify=True) == {
+        "state": "GATEWAY_START_VERIFIED", "attempt_id": result["attempt_id"]
+    }
+    data.update(unit="inactive", gateway="UNREACHABLE")
     assert maintenance.recover(args, verify=True) == {
         "state": "GATEWAY_START_VERIFIED", "attempt_id": result["attempt_id"]
     }
     assert data["starts"] == 1
+
+
+def test_ingress_observation_never_admits_a_gateway_start(maintenance, monkeypatch, tmp_path):
+    args = options(ingress_port=18766, state=tmp_path, gateway_unit="nana-gateway.service")
+    probe = Mock(side_effect=lambda port, _host, _tls: "UNREACHABLE" if port == args.ingress_port else "REACHABLE")
+    ctl = Mock(return_value="active")
+    monkeypatch.setattr(maintenance, "probe_gateway_transport", probe)
+    monkeypatch.setattr(maintenance, "core", lambda _: {})
+    monkeypatch.setattr(maintenance, "systemctl", ctl)
+    facts = maintenance.snapshot(args)
+    assert (facts["gateway"], facts["ingress"]) == ("REACHABLE", "UNREACHABLE")
+    assert maintenance.recover(args)["state"] == "START_NOT_ADMITTED"
+    ctl.assert_called_once_with(args.gateway_unit, "state")

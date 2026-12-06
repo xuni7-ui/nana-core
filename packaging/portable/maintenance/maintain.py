@@ -107,7 +107,7 @@ def project_inspector(view):
                                                or (section == "source_lifecycle" and row.category == "MEMORY"))
                for row in rows):
             sections.append(section)
-    attempt = next((row.state for row in view.sections.get("provider", ())
+    attempt = next((row for row in view.sections.get("provider", ())
                     if row.category == "COGNITION_ATTEMPT" and row.record_id), None)
     unknown = view.sections.get("unknown", ())
     count = next((int(row.reference) for row in unknown if row.category == "ACTION_COUNT"
@@ -115,7 +115,8 @@ def project_inspector(view):
     if count is None and any(row.category == "COVERAGE" for row in unknown):
         count = 0
     return {"sections": sections, "domain_signals": {
-        "last_public_cognition": attempt if attempt in COGNITION_STATES else None,
+        "last_public_cognition": attempt.state if attempt and attempt.state in COGNITION_STATES else None,
+        "last_public_cognition_at_us": attempt.as_of_us if attempt else None,
         "local_unknown_actions": count,
         "active_public_lessons_observed": sum(row.category == "METHOD_LESSON"
             and row.state == "ACTIVE" and bool(row.record_id) for row in view.sections.get("learning", ())),
@@ -186,10 +187,9 @@ def request(port, path, *, host="127.0.0.1", context=None, body=None, timeout=2)
         connection.close()
 
 
-def gateway(args):
+def probe_gateway_transport(port, host, context):
     try:
-        status, data = request(args.gateway_port, GATEWAY_PATH, host=args.gateway_host,
-                               context=args.gateway_tls)
+        status, data = request(port, GATEWAY_PATH, host=host, context=context)
     except OSError as error:
         return "UNREACHABLE" if error.errno == errno.ECONNREFUSED else "UNVERIFIED"
     except (ValueError, HTTPException):
@@ -198,6 +198,16 @@ def gateway(args):
             and data.get("contract") == "nana-space-live/v2"):
         return "REACHABLE"
     return "RESPONDED_UNVERIFIED"
+
+
+def gateway(args):
+    return probe_gateway_transport(args.gateway_port, args.gateway_host, args.gateway_tls)
+
+
+def ingress(args):
+    if args.ingress_port is None:
+        return "NO_PROBE"
+    return probe_gateway_transport(args.ingress_port, args.gateway_host, args.ingress_tls)
 
 
 def core(args):
@@ -215,19 +225,21 @@ def core(args):
         return {}
 
 
-def release_selection(args):
+def supervisor_observation(args):
     if args.gateway_state is None:
-        return "NO_PROBE"
+        return "NO_PROBE", None
     try:
         with (args.gateway_state / "supervisor.json").open("rb") as stream:
             raw = stream.read(BODY_LIMIT + 1)
         value = json.loads(raw) if len(raw) <= BODY_LIMIT else None
-        release = value.get("active_release") if isinstance(value, dict) else None
-        if isinstance(release, str) and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", release):
-            return "RELEASE_SELECTION_SEEN"
+        if isinstance(value, dict) and value.get("schema_version") == 1:
+            release = value.get("active_release")
+            latch = value.get("stop_latch")
+            selected = isinstance(release, str) and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", release)
+            return "RELEASE_SELECTION_SEEN" if selected else "UNKNOWN", latch if type(latch) is bool else None
     except (OSError, ValueError):
         pass
-    return "UNKNOWN"
+    return "UNKNOWN", None
 
 
 def model_runtime(args):
@@ -254,12 +266,13 @@ def snapshot(args):
     learning = signals.get("public_learning_queue") or {}
     learning_present = learning.get("state") == "OBSERVED" and any(learning[key] for key in LEARNING_QUEUE_LABELS)
     runtime = observed.get("runtime", "UNKNOWN")
+    release, stop_latch = supervisor_observation(args)
     domains = {}
     for key, (_, related) in DOMAINS.items():
         if key == "S4":
             state = runtime
         elif key == "S10":
-            state = release_selection(args)
+            state = release
         elif sections is None:
             state = "UNKNOWN"
         elif key == "S1":
@@ -271,7 +284,8 @@ def snapshot(args):
         else:
             state = "NO_PUBLIC_EVIDENCE"
         domains[key] = state
-    return {"gateway": transport, "runtime": runtime, "disk_low": observed.get("disk_low"),
+    return {"gateway": transport, "ingress": ingress(args), "runtime": runtime, "stop_latch": stop_latch,
+            "disk_low": observed.get("disk_low"),
             "domains": domains, "domain_signals": signals,
             "model_configured": bool(args.model), "model_runtime": model_runtime(args)}
 
@@ -305,25 +319,45 @@ def recover(args, verify=False):
     """Only start a failed, operator-registered Gateway user unit."""
     if not args.gateway_unit:
         return {"state": "GATEWAY_UNIT_NOT_CONFIGURED"}
+    with (args.state / "gateway-recovery.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return {"state": "RECOVERY_IN_PROGRESS"}
+        return recover_locked(args, verify)
+
+
+def recover_locked(args, verify):
     pending = args.state / "pending-gateway.json"
+    last = args.state / "last-gateway.json"
+    binding = {"unit": args.gateway_unit, "port": args.gateway_port, "host": args.gateway_host,
+               "tls": args.gateway_tls is not None}
+    if verify:
+        source = pending if pending.is_file() else last
+        if not source.is_file():
+            return {"state": "NO_PENDING_ATTEMPT"}
+        try:
+            document = json.loads(source.read_text())
+            attempt_id = document["attempt_id"]
+            if not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
+                return {"state": "PENDING_RECEIPT_UNVERIFIED"}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"state": "PENDING_RECEIPT_UNVERIFIED"}
+        if document.get("binding") != binding:
+            return {"state": "RECOVERY_BINDING_UNVERIFIED", "attempt_id": attempt_id}
+        receipt = {"attempt_id": attempt_id}
+        if source == last:
+            return {"state": "GATEWAY_START_VERIFIED", **receipt}
     try:
         state = systemctl(args.gateway_unit, "state")
     except (OSError, subprocess.SubprocessError):
         return {"state": "UNIT_STATE_UNVERIFIED"}
     transport = gateway(args)
     if verify:
-        if not pending.is_file():
-            return {"state": "NO_PENDING_ATTEMPT"}
-        try:
-            attempt_id = json.loads(pending.read_text())["attempt_id"]
-            if not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
-                return {"state": "PENDING_RECEIPT_UNVERIFIED"}
-        except (OSError, ValueError, KeyError, TypeError):
-            return {"state": "PENDING_RECEIPT_UNVERIFIED"}
-        receipt = {"attempt_id": attempt_id}
         if state == "active" and transport == "REACHABLE":
-            record(args, {"event": "GATEWAY_START_VERIFIED", **receipt, "gateway": transport})
-            pending.unlink(missing_ok=True)
+            pending.replace(last)
+            sync_dir(args.state)
+            record_observation(args, {"event": "GATEWAY_START_VERIFIED", **receipt, "gateway": transport})
             return {"state": "GATEWAY_START_VERIFIED", **receipt}
         return {"state": "UNKNOWN", **receipt}
     if pending.exists():
@@ -333,17 +367,26 @@ def recover(args, verify=False):
     receipt = {"attempt_id": uuid4().hex}
     try:
         with pending.open("x") as stream:
-            json.dump(receipt, stream)
+            json.dump({**receipt, "binding": binding}, stream)
             stream.flush()
             os.fsync(stream.fileno())
     except FileExistsError:
         return {"state": "VERIFY_ORIGINAL_ATTEMPT"}
+    sync_dir(args.state)
     record(args, {"event": "GATEWAY_START_REQUESTED", **receipt})
     try:
         systemctl(args.gateway_unit, "start")
     except (OSError, subprocess.SubprocessError):
         return {"state": "UNKNOWN", **receipt}
-    return recover(args, verify=True)
+    return recover_locked(args, verify=True)
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def record(args, event):
@@ -374,8 +417,12 @@ def page(facts, analysis=None):
                    for key, (name, _) in DOMAINS.items())
     advisory = label((analysis or {}).get("advice", (analysis or {}).get("state", "")))
     disk = {True: "空间不足", False: "空间可用", None: "待核实"}[facts["disk_low"]]
+    stop_latch = {True: "已设置", False: "未设置", None: "待核实"}[facts.get("stop_latch")]
     signals = facts.get("domain_signals", {})
     cognition = COGNITION_STATES.get(signals.get("last_public_cognition"), "当前范围未观测到")
+    started_at = signals.get("last_public_cognition_at_us")
+    if type(started_at) is int and 0 < started_at < 253402300799000000:
+        cognition += " · 创建于 " + datetime.fromtimestamp(started_at / 1_000_000, timezone.utc).isoformat(timespec="seconds")
     actions = signals.get("local_unknown_actions")
     lessons = signals.get("active_public_lessons_observed")
     queue = signals.get("public_learning_queue") or {}
@@ -391,12 +438,14 @@ th,td{{text-align:left;padding:.3rem 1rem .3rem 0}}button{{font:inherit;padding:
 pre{{white-space:pre-wrap;overflow-wrap:anywhere}}</style>
 <h1>Nana 独立维护</h1><p><strong>{label(facts['gateway'])}</strong> ·
 Core <strong>{label(facts['runtime'])}</strong></p>
+<p>本机入口代理 {label(facts.get('ingress', 'UNKNOWN'))}</p>
+<p>S4 原宿主停机标记 {stop_latch}</p>
 <p>磁盘 {disk} · 本地模型 {label(facts.get('model_runtime', 'UNKNOWN'))}</p>
 <p>最近采样 {esc(facts.get('observed_at', '等待采样'))}</p>
 <p>{'诊断记录暂时无法写入。' if facts.get('audit_available') is False else ''}</p>
 <p>各域显示有限的公开证据。证据缺失时，运行状况仍待核实。</p>
 <table aria-label="十域观测"><tr><th>域</th><th>观测</th></tr>{rows}</table>
-<dl><dt>S5 最近公开认知请求</dt><dd>{cognition}</dd>
+<dl><dt>S5 最近公开认知请求</dt><dd>{esc(cognition)}</dd>
 <dt>S7 本机行动待核验数</dt><dd>{esc(str(actions)) if actions is not None else '待核实'}</dd>
 <dt>S8 本次读到的有效公开学习记录数（窗口上限 4）</dt><dd>{esc(str(lessons)) if lessons is not None else '待核实'}</dd>
 <dt>S8 公开学习队列</dt><dd>{esc(queue_summary)}</dd></dl>
@@ -410,7 +459,7 @@ def serve(args):
     origin = f"http://127.0.0.1:{args.port}"
     stopped = Event()
     model_lock = Lock()
-    facts = {"gateway": "UNKNOWN", "runtime": "UNKNOWN", "disk_low": None,
+    facts = {"gateway": "UNKNOWN", "ingress": "UNKNOWN", "runtime": "UNKNOWN", "disk_low": None,
              "domains": dict.fromkeys(DOMAINS, "UNKNOWN"), "model_configured": bool(args.model)}
     observation = facts
     advisory = None
@@ -501,6 +550,8 @@ def main():
     parser.add_argument("--gateway-port", type=port, default=18765)
     parser.add_argument("--gateway-host", default="127.0.0.1:18765")
     parser.add_argument("--gateway-ca", type=Path)
+    parser.add_argument("--ingress-port", type=port, help="Optional separate loopback ingress listener")
+    parser.add_argument("--ingress-ca", type=Path)
     parser.add_argument("--gateway-state", type=Path)
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--home", type=Path)
@@ -514,6 +565,8 @@ def main():
         parser.error("supply bundle/home and scope/entity as pairs")
     if not re.fullmatch(r"[A-Za-z0-9.-]+(?::[0-9]{1,5})?", args.gateway_host):
         parser.error("invalid gateway Host")
+    if args.ingress_port == args.gateway_port or (args.ingress_ca and args.ingress_port is None):
+        parser.error("supply a separate ingress listener")
     if args.gateway_unit and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}\.service", args.gateway_unit):
         parser.error("invalid registered systemd user unit")
     if args.model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}", args.model):
@@ -525,6 +578,7 @@ def main():
             or args.state.stat().st_mode & 0o077):
         parser.error("state must be an owned private directory")
     args.gateway_tls = ssl.create_default_context(cafile=str(args.gateway_ca)) if args.gateway_ca else None
+    args.ingress_tls = ssl.create_default_context(cafile=str(args.ingress_ca)) if args.ingress_ca else None
     if args.operation == "serve":
         try:
             serve(args)
