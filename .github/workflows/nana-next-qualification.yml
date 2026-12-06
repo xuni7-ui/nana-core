@@ -185,7 +185,10 @@ permissions:
   contents: read
 
 env:
-  NANA_RENEWAL_INSTALL_PROBE: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Qualify portable learning renewal') }}
+  NANA_INSTALLED_PROBE: >-
+    ${{ github.event_name == 'push' &&
+    (startsWith(github.event.head_commit.message, 'Qualify portable learning renewal') && 'renewal' ||
+    startsWith(github.event.head_commit.message, 'Qualify portable growth recovery') && 'growth-recovery') || '' }}
 
 jobs:
   affected-components:
@@ -215,7 +218,7 @@ jobs:
           workflow='.github/workflows/nana-next-qualification.yml'
           manual=os.environ['NANA_EVENT_NAME']=='workflow_dispatch'
           portable_only=(manual and os.environ['NANA_REQUESTED_QUALIFICATION']=='portable'
-                         or os.environ['NANA_RENEWAL_INSTALL_PROBE']=='true')
+                         or bool(os.environ['NANA_INSTALLED_PROBE']))
           explicit=manual or workflow in paths
           # Core test selection or push-path registration alone does not change
           # the client qualification. Shared classifier/global/client edits do.
@@ -509,8 +512,14 @@ jobs:
               'tests/living_release_v4/test_platform_bridge.py::test_lost_ack_restart_remains_unknown_with_zero_resends_or_regeneration',
               'tests/nanalink/test_bilibili_notifications.py::test_c4_real_http_pages_then_original_c_reply_and_restart_no_repeat',
               'tests/nanalink/test_login.py::test_qr_broker_expiry_identity_owner_rate_and_atomic_commit']
-          if os.environ['NANA_RENEWAL_INSTALL_PROBE'] == 'true':
+          probe = os.environ['NANA_INSTALLED_PROBE']
+          if probe == 'renewal':
               installed_tests = ['tests/open_life/test_learning_renewal.py::test_new_learning_intent_after_source_suppression_uses_a_new_job']
+          elif probe == 'growth-recovery':
+              installed_tests = [
+                  'tests/independent_life/test_retrieval_growth.py::test_restart_restores_supported_note_study_past_retired_checkpoints',
+                  'tests/world_loop/test_learning.py::test_review_summary_retains_older_supported_contexts_after_replays',
+              ]
           result = pytest.main(['-q', '-o', 'pythonpath=', '--basetemp=/tmp/npi-smoke',
               '--junitxml=qualification-installed.xml', *installed_tests])
           modules = [pathlib.Path(module.__file__).resolve() for name, module in sys.modules.items()

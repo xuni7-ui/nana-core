@@ -502,6 +502,54 @@ def test_unfinished_note_study_recovers_ahead_of_newer_eligible_checkpoints(tmp_
         assert not app.runtime.store.all('cognitive_requests')
 
 
+def test_restart_restores_supported_note_study_past_retired_checkpoints(tmp_path):
+    from nana_core.continuity.memory import MemoryService
+
+    home = tmp_path / 'home'
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        notes(app)
+        runtime = app.runtime
+        assert runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+        runtime.step()
+        store = runtime.store
+        records = RecordService(store)
+        job = store.db.execute("SELECT * FROM jobs WHERE work_kind='LEARNING'").fetchone()
+        assert job['state'] == 'WAITING'
+        key = records.read(job['record_id'])['target_id']
+        checkpoint = store.db.execute(
+            "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=?", (key,)
+        ).fetchone()[0]
+        body = records.read(checkpoint)['payload']
+        withdrawn = notes(app, ('ＲＥＴＩＲＥＤ',), prefix='retired-checkpoint')[0]
+        with store.transaction('fixture.retired_note_checkpoints') as tx:
+            stale = [records.create(tx, kind='RUNTIME_WORK', scope='project-work', target_id=key,
+                        records=(checkpoint,), memories=(withdrawn,), payload=body) for _ in range(16)]
+        MemoryService(store, runtime.authority).set_lifecycle(withdrawn, 'SUPPRESSED', runtime.authority)
+        assert records.current_support(checkpoint)
+        assert all(not records.current_support(record) for record in stale)
+        identity = runtime.identity_id
+
+    with LifeApplication(home, clock=clock) as app:
+        assert app.runtime.identity_id == identity
+        advance(app)
+        finished = app.runtime.store.one('jobs', job['job_id'])
+        assert finished['state'] == 'DONE'
+        assert selected(app)[1] == 'UNICODE_WORDS'
+        later = notes(app, ('ＡＬＴＡＩＲ',), prefix='after-checkpoint-recovery')[0]
+
+    with (
+        relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('ALTAIR',)) as (router, requests),
+        LifeApplication(home, clock=clock, router=router) as app,
+    ):
+        app.pause()
+        reply = app.chat('SYNTHETIC what did the later note say?', privacy='PROJECT', message_id='recovered.study')
+        assert app.runtime.identity_id == identity
+        assert [note['memory_id'] for note in supplied_notes(requests[-1])] == [later]
+        assert 'ＡＬＴＡＩＲ' in reply['text']
+
+
 def test_later_verified_reuse_settles_original_s3_need_and_counterexample_reopens_it(tmp_path):
     home = tmp_path / "home"
     initialize(home, active=0)

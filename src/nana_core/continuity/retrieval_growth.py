@@ -420,6 +420,7 @@ class NoteRetrievalGrowth:
         # OPEN_LEARNING remains G's authoritative job/trial state.
         # Restore unfinished jobs first, then proposals queued for C and
         # committed choices that are still waiting for G to create the job.
+        # Count only supported, usable courses toward the registry limit.
         rows = r.store.db.execute(
             "WITH pending_note_studies AS MATERIALIZED ("
             "SELECT e.scope, CASE WHEN json_valid(CAST(cue.payload AS TEXT)) "
@@ -451,22 +452,26 @@ class NoteRetrievalGrowth:
             "AND work.scope=r.scope AND work.target_id=r.target_id AND work.lifecycle='ACTIVE' "
             f"AND work.privacy_class IN ({privacy_slots})) DESC, "
             "EXISTS (SELECT 1 FROM pending_note_studies q WHERE q.scope=r.scope AND q.target_id=r.target_id) DESC, "
-            "r.rowid DESC LIMIT 16",
+            "r.rowid DESC",
             (*pending_args, *pending_args,
              *scopes, *privacy, r.config.entity_id, *QUALIFICATION_SCOPES, *privacy),
-        ).fetchall()
+        )
         from .open_agency.learning import LearningSpec
 
         records = RecordService(r.store)
         for row in rows:
-            if not records.current_support(row["record_id"]):
+            if row["target_id"] in self.restored_specs or not records.current_support(row["record_id"]):
                 continue
             body = records.read(row["record_id"])["payload"]
             if type(body.get("kind")) is not str or body["kind"] not in QUALIFICATION_SCOPES or body.get("entity_id") != r.config.entity_id:
                 continue
-            spec = LearningSpec.model_validate_json(canonical(body["spec"]))
+            try:
+                spec = LearningSpec.model_validate_json(canonical(body["spec"]))
+            except (KeyError, ValueError):
+                continue
             if (
-                spec.domain != DOMAIN
+                spec.learning_key != row["target_id"]
+                or spec.domain != DOMAIN
                 or spec.hypothesis_policy != "PRACTICE_COMPARE"
                 or spec.hypotheses != QUALIFICATION_METHODS[body['kind']][1:]
                 or any(type(case.data) is not dict or case.data.get('kind') != body['kind'] for case in (*spec.practice, *spec.evaluation, *spec.transfer))
@@ -483,6 +488,8 @@ class NoteRetrievalGrowth:
             if spec.learning_key in service.specs or len(service.specs) < 16:
                 service.specs[spec.learning_key] = spec
                 self.restored_specs[spec.learning_key] = row['record_id']
+                if len(self.restored_specs) == 16:
+                    break
 
     def resume_selected(self, scope):
         """Reconnect retained C choices to original G after a missing-spec host.
