@@ -530,21 +530,25 @@ class LearningService:
             method, strategy_record = select(
                 self.store, problem, scope=head["scope"], privacy=readable, candidate_allowed=candidate_allowed
             )
-            # If the strategy's review found a current counterexample for every
-            # candidate, falling through would simply nominate one of them again.
-            if method is None and all(checked_candidates.get(candidate) for candidate in problem.hypotheses):
-                counterexamples = tuple(dict.fromkeys(checked_candidates.values()))
-                return self._terminal(job, "BLOCKED", "LEARNING_NO_SUPPORTED_HYPOTHESIS",
-                                      counterexamples=counterexamples)
+            # A current counterexample limits this problem even when no
+            # automatic strategy is available to nominate the next method.
+            eligible_problem = problem
+            if method is None or spec.hypothesis_policy == "PRACTICE_COMPARE":
+                eligible = tuple(candidate for candidate in problem.hypotheses if candidate_allowed(candidate))
+                if not eligible:
+                    counterexamples = tuple(dict.fromkeys(checked_candidates.values()))
+                    return self._terminal(job, "BLOCKED", "LEARNING_NO_SUPPORTED_HYPOTHESIS",
+                                          counterexamples=counterexamples)
+                eligible_problem = problem.model_copy(update={"hypotheses": eligible})
             parent = None
             if method is None:
-                method = self.proposer.propose_method(problem)
+                method = self.proposer.propose_method(eligible_problem)
                 parent = getattr(self.proposer, "last_record_id", None)
             else:
                 # The verified strategy nominated this method. The proposer was
                 # not called and may still hold another job's proposal record.
                 new["learning_strategy_record_id"] = strategy_record
-            if method not in spec.hypotheses:
+            if method not in eligible_problem.hypotheses:
                 raise CoreError("LEARNING_HYPOTHESIS_REJECTED")
             nominated_method = method
             if spec.hypothesis_policy == "PRACTICE_COMPARE":
@@ -552,14 +556,8 @@ class LearningService:
                 # and transfer remain untouched application-owned holdouts.
                 from .practice import compare_practice
 
-                competition = problem
-                if strategy_record:
-                    # Practice competition cannot reunominate a method that the
-                    # same automatic strategy needs to exclude on this evidence.
-                    competition = problem.model_copy(update={
-                        "hypotheses": tuple(candidate for candidate in problem.hypotheses if candidate_allowed(candidate))
-                    })
-                method, trials = compare_practice(competition, preferred=method, evaluator=getattr(self.evaluator, "practice_evaluate", None))
+                method, trials = compare_practice(eligible_problem, preferred=method,
+                                                  evaluator=getattr(self.evaluator, "practice_evaluate", None))
                 new["practice_competition"] = {
                     "nominee": nominated_method,
                     "selected": method,

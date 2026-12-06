@@ -1,3 +1,9 @@
+## 当前 原 G 回退提案保留有证备选
+
+S8-C04/C05 受控，固定基线 `9b8bb7d58abdeb84ea3b120feb135414590bb969`。旧用例覆盖自动选法策略仍启用。新例在原独立反证仍有效时暂停自动策略并重开同一主体。旧版再次选 `CASEFOLD`，在新目录样本上停于 `BLOCKED`。修订后只向提案器与练习比较提供 `NFKC_CASEFOLD`。备选已有独立资格，当前作业仍在新留出与迁移样本各自通过后才到 `DONE`。旧方法与成功经验保留，新的选择依赖当前反证来源。 [单例](../../tests/open_life/test_meta_learning.py)
+
+复验节点 `tests/open_life/test_meta_learning.py::test_fallback_proposer_excludes_refuted_method_and_qualifies_supported_alternative`，同一节点基线 1 失败、修订 1 通过。日志 SHA-256 基线 `7ba785bb1937684666856d634f5395a5ac91ae37cb34f96c4cd83c6846903404`，修订 `b7b3aa92344a38bedb2ba74f765049f69319b8af87f14816cc3a4df38eeb870a`。本批仅保留此定向源码证据，自动推送回归待后续合批。接续先核对新场景是否确有不同的练习证据，再验证局部反证的作用范围。
+
 ## 当前 原 G 无可支持候选时停止重提
 
 S8-C05/C06 进阶，固定基线 `4b490d5378b6738f0d066a6a6a285faa8d825e02`。已有独立证据覆盖单次新格式反例停用。新受控场景中，编号相异的下次任务在同主体重启后面对相同有效反证。旧版回退提案器，再次提议唯一已被排除的方法。原 G 现于 `HYPOTHESIZE` 暂停，记录 `LEARNING_NO_SUPPORTED_HYPOTHESIS` 与反证来源，无提案、模型调用或动作。原成功经验、方法课和选法策略保留；撤回反证后暂停记录失去当前支持。 [单一反例](../../tests/open_life/test_meta_learning.py)

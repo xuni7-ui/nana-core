@@ -762,6 +762,89 @@ def test_reviewed_qualification_counterexample_redirects_matching_future_job_aft
               'matching_practice=NFKC_CASEFOLD, redirected=DONE, withdrawn=BLOCKED, proposer_calls=0, real_model_calls=0')
 
 
+def test_fallback_proposer_excludes_refuted_method_and_qualifies_supported_alternative(tmp_path):
+    from nana_core.continuity.open_agency.learning import FixtureLearningProposer, LearningSpec
+    from nana_core.presence.runtime import NanaRuntime
+
+    path = tmp_path / 'self.db'
+    old_method, alternative = 'CASEFOLD', 'NFKC_CASEFOLD'
+    training = LearningSpec(
+        learning_key='learn.catalog-basic', domain='catalog', baseline_method='IDENTITY',
+        hypotheses=(old_method, alternative),
+        practice=(LearningCase(case_id='basic-practice', context='labels', data='ALPHA', expected='alpha'),),
+        evaluation=(LearningCase(case_id='basic-heldout', context='labels', data='BETA', expected='beta'),),
+        transfer=(LearningCase(case_id='basic-transfer', context='archive', data='GAMMA', expected='gamma'),),
+    )
+    alternative_training = training.model_copy(update={
+        'learning_key': 'learn.catalog-independent', 'hypotheses': (alternative,),
+        'practice': (LearningCase(case_id='alt-practice', context='stock', data='ＲＥＤ', expected='red'),),
+        'evaluation': (LearningCase(case_id='alt-heldout', context='stock', data='ＢＬＵＥ', expected='blue'),),
+        'transfer': (LearningCase(case_id='alt-transfer', context='returns', data='ＧＯＬＤ', expected='gold'),),
+    })
+    failing = training.model_copy(update={
+        'learning_key': 'learn.supplier-catalog-first', 'hypothesis_policy': 'PRACTICE_COMPARE',
+        'practice': (LearningCase(case_id='supplier-practice', context='labels', data='APRICOT', expected='apricot'),),
+        'transfer': (LearningCase(case_id='supplier-old', context='supplier', data='ＬＩＭＥ', expected='lime'),),
+    })
+    later = failing.model_copy(update={
+        'learning_key': 'learn.supplier-catalog-next',
+        'evaluation': (LearningCase(case_id='supplier-heldout', context='labels', data='ＰＥＡＲ', expected='pear'),),
+        'transfer': (LearningCase(case_id='supplier-unseen', context='returns', data='ＰＬＵＭ', expected='plum'),),
+    })
+
+    with fresh(path, schema_target=13) as runtime:
+        runtime.work.configure_open_learning((training, alternative_training, failing))
+        start_learning(runtime, training, 'basic-catalog')
+        old_lesson, = runtime.store.all('lessons')
+        start_learning(runtime, alternative_training, 'independent-catalog')
+        _, alternative_lesson = runtime.store.all('lessons')
+        strategy_id = propose(runtime.store, old_lesson['lesson_id'], authority=runtime.authority)
+        experience = ExperienceService(runtime.store, runtime.authority)
+        assert all(experience.test_lesson(strategy_id).values())
+        experience.activate(strategy_id, runtime.authority)
+        start_learning(runtime, failing, 'first-mixed-catalog')
+        problem = LearningProblem.from_spec(later)
+        counterexample = recent_qualification_counterexample(runtime.store, problem, old_method,
+                                                             scope='lab', privacy=('PERSONAL',))
+        assert counterexample
+        assert recent_qualification_counterexample(runtime.store, problem, alternative,
+                                                    scope='lab', privacy=('PERSONAL',)) is None
+        experience.suspend(strategy_id, runtime.authority)
+        assert RecordService(runtime.store).current_support(counterexample)
+        config, clock, identity = runtime.config, runtime.clock, runtime.identity_id
+
+    offered = []
+
+    class RecordingProposer(FixtureLearningProposer):
+        def propose_method(self, problem):
+            offered.append(problem.hypotheses)
+            return super().propose_method(problem)
+
+    with NanaRuntime(path, config, clock=clock) as runtime:
+        assert runtime.identity_id == identity
+        records = RecordService(runtime.store)
+        assert runtime.store.one('lessons', old_lesson['lesson_id']) == old_lesson
+        assert runtime.store.one('lessons', alternative_lesson['lesson_id']) == alternative_lesson
+        assert records.current_support(alternative_lesson['record_id'])
+        runtime.work.configure_open_learning((later,), proposer=RecordingProposer())
+        start_learning(runtime, later, 'next-mixed-catalog')
+        job = runtime.store.db.execute(
+            "SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        body = records.read(job['record_id'])['payload']
+        assert (job['state'], body['selected_method']) == ('DONE', alternative)
+        assert offered == [(alternative,)]
+        assert [trial['method'] for trial in body['practice_competition']['trials']] == [alternative]
+        assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
+        assert body['learning_strategy_counterexample_ids'] == [counterexample]
+        assert counterexample in {edge[0] for edge in runtime.store.db.execute(
+            "SELECT parent_id FROM record_dependencies WHERE record_id=? AND parent_kind='RECORD'",
+            (job['record_id'],))}
+        assert runtime.store.one('lessons', old_lesson['lesson_id']) == old_lesson
+        assert runtime.store.one('lessons', strategy_id)['state'] == 'SUSPENDED'
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
+
+
 def test_inactive_qualification_sources_do_not_hide_current_counterexample_after_restart(tmp_path):
     from nana_core.continuity.open_agency.learning import LearningSpec
     from nana_core.presence.runtime import NanaRuntime
