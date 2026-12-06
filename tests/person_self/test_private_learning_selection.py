@@ -427,3 +427,103 @@ def test_growth_reconsideration_survives_unconfigured_resources_and_later_normal
 @pytest.mark.parametrize('revision',['rewrite','pause'])
 def test_independent_later_g_use_reaches_the_same_question_after_its_own_revision(tmp_path,revision):
     _run_private_g_episode(tmp_path,'LEARN',reverse_growth=True,revise_origin=revision)
+
+
+
+def test_coexisting_private_interests_choose_separate_original_courses_after_restart(tmp_path):
+    from nana_core.continuity.cognition import AnalyticalFixturePort
+    from nana_core.continuity.project_work.service import material_for
+    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject.opportunities import PrivateIntentRef
+    from tests.lived_growth.test_work import DOCS
+
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    initialize(home)
+    config = load_config(home)
+    update_config(home, config.model_copy(update={
+        'revision': config.revision + 1,
+        'document_learning': tuple(material_for(config.project_root, name) for name in DOCS),
+    }), expected_revision=config.revision)
+    interests = {
+        'source-curiosity': ('How can I recognize a public Python API in source?', 'learn.python-api'),
+        'reading-curiosity': ('How can I outline headings in long Markdown guides?', 'learn.markdown-outline'),
+    }
+    allowed_courses = {course for _, course in interests.values()}
+    calls = []
+
+    class ChooseFromInterest:
+        descriptor = 'synthetic-choice-from-current-private-interest'
+
+        def propose(self, request):
+            blocks = json.loads(request.context_json)['blocks']
+            topics = {json.loads(block['data_json'])['topic'] for block in blocks
+                      if block['kind'] == 'PRIVATE_INTERNAL_STATE'
+                      and json.loads(block['data_json'])['category'] == 'PRIVATE_QUESTION'}
+            current, = topics & interests.keys()
+            appraisal = next(json.loads(block['data_json']) for block in blocks
+                             if block['kind'] == 'SUBJECT_APPRAISAL')
+            options = {entry['learning_key']: entry for entry in appraisal['learning_programs']}
+            assert set(options) == allowed_courses
+            _, key = interests[current]
+            calls.append((current, key))
+            value = json.loads(AnalyticalFixturePort().propose(request))
+            value.update(preferred_behavior='LEARN', proposed_operations=['DRAFT'],
+                         learning_program_ref={
+                             'learning_key': key, 'spec_digest': options[key]['spec_digest'],
+                         })
+            return json.dumps(value)
+
+    def learn(app, topic):
+        runtime = app.runtime
+        learning = runtime.work.open_learning
+        questions = {item.topic: (rid, item) for rid, item in
+                     candidates(runtime.store, 'project-work', ('PROJECT',))
+                     if item.category == 'PRIVATE_QUESTION'}
+        assert set(questions) == set(interests)
+        rid, thought = questions[topic]
+        reference = PrivateIntentRef(record_id=rid, intent_id=thought.intent_id,
+                                     revision=thought.revision)
+        event = SubjectInput(source_key='synthetic.private-study.' + topic, kind='WAKE',
+                             origin='SELF_WAKE', entity_id='project-user', scope='project-work',
+                             privacy_class='PROJECT', observed_at_us=clock.utc_now_us(),
+                             source_memory_ids=runtime.subject.records.support(rid),
+                             private_thought_ref=reference)
+        cycle = runtime.subject.cognize(event, model=ChooseFromInterest(),
+                                       authority=runtime.authority, policy=app.policy)
+        key = interests[topic][1]
+        assert cycle.intention.behavior == 'LEARN' and cycle.proposed_program_id == key
+        runtime.work.after_cycle(cycle, event)
+        jobs = [job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING']
+        job, = [job for job in jobs if job['state'] == 'WAITING']
+        for _ in range(24):
+            learning.slice()
+            job = runtime.store.one('jobs', job['job_id'])
+            if job['state'] != 'WAITING':
+                break
+        assert job['state'] == 'DONE'
+        body = learning.records.read(job['record_id'])['payload']
+        assert body['spec']['learning_key'] == key
+        assert body['origin_private_thought_ref'] == reference.model_dump(mode='json')
+        assert body['context_binding'] == {'entity_id': 'project-user', 'topic': topic}
+        assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
+        return job['job_id']
+
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        for topic, (question, _) in interests.items():
+            form(app, key=topic, topic=topic, text=question, kind='private_question')
+        identity = app.runtime.identity_id
+        first = learn(app, 'source-curiosity')
+        assert len([job for job in app.runtime.store.all('jobs') if job['work_kind'] == 'LEARNING']) == 1
+
+    with LifeApplication(home, clock=clock) as app:
+        assert app.runtime.identity_id == identity
+        second = learn(app, 'reading-curiosity')
+        store = app.runtime.store
+        assert first != second
+        assert {job['job_id']: job['state'] for job in store.all('jobs')
+                if job['work_kind'] == 'LEARNING'} == {first: 'DONE', second: 'DONE'}
+        assert calls == [('source-curiosity', 'learn.python-api'),
+                         ('reading-curiosity', 'learn.markdown-outline')]
+        assert not store.all('cognitive_requests') and not store.all('actions') and not store.all('grants')
