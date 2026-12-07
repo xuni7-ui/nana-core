@@ -4793,3 +4793,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space 合批 Web。[实测] `406af6e3` 配原 `e47bab4b` Core/维护。一次锁定构建，原 HTTPS 网关实际提供与归档匹配的入口、JS 和 LiveSpace，合成消息原回执 VERIFIED。安装、回退和 Android 候选沿用。 [固定接续](../docs/nana_next_experience/evidence/space-web-406af6e3/README.md)
 
 - 2026-12-07 UTC｜B Space，S8 学习方法状态。成长页优先展示原授权投影中的学习方法，解决窄屏上技能先占满首批卡片、候选方法被写成已经学会的问题。390px Chromium 以本地合成 BFF 响应确认三种状态、原来源、过期隐藏及空数据，零写入。相邻技能检查和 TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space，S2 备注更正后的来源。旧搜索快照会遮住已读回的更正。原回执确认后回到最近记忆，沿原投影标记当前备注并展示来源。390px Chromium 用本地合成 BFF 响应确认旧卡消失、权限范围外无正文、无重复提交，TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)

@@ -1559,6 +1559,52 @@ test("SYNTHETIC memory view: an unavailable or stale projection requires a fresh
   await noHorizontalOverflow(page);
 });
 
+test("Memory correction from older search returns to the source of the current note", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {memory_search: true, memory_notes: true};
+  const oldText = "SYNTHETIC 项目约定周三";
+  const newText = "SYNTHETIC 改为周五";
+  const original = {
+    memory_id: "original-note", text: oldText, memory_type: "SEMANTIC", epistemic_kind: "STATEMENT",
+    assessment: "CURRENT", privacy_class: "PROJECT", source_evidence_id: "older-note-source",
+    created_at_us: 1792940400000000, user_provided_note: true,
+  };
+  state.noteRows = [];
+  state.memorySearchRows = [original];
+  await open(page, "memories");
+  await page.getByLabel("搜索记忆", {exact: true}).fill("项目约定");
+  await page.getByRole("button", {name: "查找更早记忆", exact: true}).click();
+  const cards = page.locator(".v3-memory-card");
+  await cards.filter({hasText: oldText}).click();
+  const detail = page.getByRole("region", {name: "记忆详情", exact: true});
+  await expect(detail).toContainText("older-note-source");
+
+  await page.getByRole("button", {name: "更新这条备注", exact: true}).click();
+  await page.getByLabel("记忆草稿内容").fill(newText);
+  await page.getByLabel("同意将这条用户备注保存到云端记忆").check();
+  state.memorySearchRows = [];
+  await page.getByRole("button", {name: "保存备注", exact: true}).click();
+  await expect(page.getByLabel("用户提供的记忆草稿")).toHaveCount(0);
+  expect(state.noteRows?.map(row => row.text)).toEqual([newText]);
+  await expect(cards.filter({hasText: oldText})).toHaveCount(0, {timeout: 3000});
+  const current = cards.filter({hasText: newText});
+  await expect(current).toContainText("当前备注");
+  await current.click();
+  await expect(detail).toContainText("fixture-note-source");
+  await expect(detail).not.toContainText("older-note-source");
+
+  const outOfScopeText = "SYNTHETIC 当前会话不可读的备注";
+  state.noteRows = [{...state.noteRows![0], text: outOfScopeText, privacy_class: "PERSONAL"}];
+  await page.getByRole("button", {name: "刷新真实状态", exact: true}).click();
+  await expect(cards).toHaveCount(0);
+  await expect(detail).toHaveCount(0);
+  await expect(page.getByText("当前授权范围没有可展示的记忆", {exact: false})).toBeVisible();
+  await expect(page.getByText(outOfScopeText, {exact: true})).toHaveCount(0);
+  const requests = state.requests.filter(request => request.method === "POST");
+  expect(requests).toEqual([{method: "POST", path: "memories/search"}, {method: "POST", path: "memories/notes"}]);
+  await noHorizontalOverflow(page);
+});
+
 test("SYNTHETIC note retention: explicit consent, verified save and current-note correction",async({page})=>{
   const state=await installMock(page);state.capabilities={memory_notes:true};state.noteRows=[];
   await open(page,"memories");

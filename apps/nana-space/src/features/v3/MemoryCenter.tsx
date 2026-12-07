@@ -74,6 +74,13 @@ export function MemoryCenter({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const searchVersion = useRef(0);
+  function changeSearch(nextQuery: string) {
+    searchVersion.current++;
+    setRemote(null);
+    setSearching(false);
+    setSearchError("");
+    setQuery(nextQuery);
+  }
   const remoteActive = remote?.query===query;
   const cards = useMemo(
     () => memoryCards(available ? (remoteActive ? remote!.rows : memories) : [], privacyScope, remoteActive?"SEARCH":"RECENT"),
@@ -118,13 +125,23 @@ export function MemoryCenter({
   const noteConsent = notePrivacy !== undefined && consentedPrivacy === notePrivacy;
   const noteLocked = noteSaving || noteReceipt?.state === "UNKNOWN";
   const canSaveNote = !busy && !noteLocked && noteConsent && Boolean(draft.trim());
+  function finishSavedNote() {
+    if (draftMode === "CORRECTION") {
+      // The archive query predates the confirmed change. Use the refreshed view.
+      changeSearch("");
+      setSelectedId(null);
+    }
+    setDraft("");
+    setDraftMode(null);
+    setConsentedPrivacy(undefined);
+  }
   const saveNote=async()=>{
     if (!onSaveNote || !notePrivacy || !canSaveNote) return;
     setNoteSaving(true);
     try {
       const receipt=await onSaveNote(draft,notePrivacy,draftMode==="CORRECTION"?selected?.id:undefined);
       setNoteReceipt(receipt);
-      if(receipt.state==="VERIFIED"){setDraft("");setDraftMode(null);setConsentedPrivacy(undefined);}
+      if (receipt.state === "VERIFIED") finishSavedNote();
     } catch {onNotice("保存未完成；请查看最近操作的原回执，不要重复发送。");}
     finally{setNoteSaving(false);}
   };
@@ -132,7 +149,7 @@ export function MemoryCenter({
     if(!onVerifyNote || !noteReceipt || noteSaving)return;
     setNoteSaving(true);
     try{const receipt=await onVerifyNote(noteReceipt.id);setNoteReceipt(receipt);
-      if(receipt.state==="VERIFIED"){setDraft("");setDraftMode(null);setConsentedPrivacy(undefined);}
+      if (receipt.state === "VERIFIED") finishSavedNote();
     }catch{onNotice("暂时无法核验，原请求不会重发。");}finally{setNoteSaving(false);}
   };
   const [preview, setPreview] = useState<ImportDraft[]>([]);
@@ -278,13 +295,7 @@ export function MemoryCenter({
             disabled={!available}
             value={query}
             maxLength={256}
-            onChange={(e) => {
-              searchVersion.current++;
-              setSearching(false);
-              setRemote(null);
-              setSearchError("");
-              setQuery(e.target.value);
-            }}
+            onChange={(e) => changeSearch(e.target.value)}
             placeholder="找找某个片刻、主题或来源…"
           />
         </label>
@@ -403,6 +414,9 @@ export function MemoryCenter({
                 >
                   <div className="v3-card-meta">
                     <span className="v3-chip">{label(card.type)}</span>
+                    {card.userProvidedNote && card.assessment === "CURRENT" && (
+                      <span className="v3-chip">当前备注</span>
+                    )}
                     <span>{label(card.privacy)}</span>
                     <ChevronRight size={15} />
                   </div>
