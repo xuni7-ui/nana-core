@@ -1,0 +1,30 @@
+{
+  "web_source": "bd44acdcf7e1bd9e31e1c97c2baf6ea6fffd8de9",
+  "web_tree": "a89f4ea34a0e53ebcfc821965da9934930be2fc6",
+  "core_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "core_archive_sha256": "89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67",
+  "only_loopback": true,
+  "original_https_bff": true,
+  "web_runtime": "locked Vite live",
+  "browser": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "same_subject_lineage_and_owner": true,
+    "only_public_after_reconnect": true,
+    "original_memory_read_timed_out": true,
+    "recovered_projection": "CURRENT",
+    "recovered_public_records": 1,
+    "out_of_scope_record_hidden": true,
+    "no_false_empty": true,
+    "authentication_posts": 1,
+    "recovery_writes": 0
+  },
+  "core": {
+    "subject_records_unchanged": true,
+    "host_operation_ledger_unchanged": true,
+    "model_calls": 0,
+    "external_operations": 0
+  }
+}
