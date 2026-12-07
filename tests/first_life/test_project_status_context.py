@@ -169,18 +169,24 @@ def test_neutral_receipt_does_not_allow_raw_message_ingress(tmp_path):
    MemoryService(app.runtime.store).capture(EvidenceInput(provenance=Provenance(domain='LOCAL_INTERACTION_METADATA',source_namespace='recorded.local.message',source_reference='test.raw',source_kind='DIRECT_OBSERVATION'),text='This is an arbitrary raw user message, not receipt metadata.',privacy_class='PROJECT',observed_time_us=clock.utc_now_us()))
 
 
-def test_project_status_through_actual_surface_retains_only_closed_metadata(tmp_path):
+def test_project_status_through_actual_surface_retains_only_closed_metadata(tmp_path,monkeypatch):
  from nana_core.life.surfaces import SurfaceObservation,SurfaceBinding
  from nana_core.life.config import load_config,update_config
  clock=VirtualClock();home,path=initialize(tmp_path,clock)
  cfg=load_config(home)
  update_config(home,cfg.model_copy(update={'revision':cfg.revision+1,'surface_bindings':(SurfaceBinding(binding_id='cloud.cli',platform='cloud.cli',surface='chat.direct',adapter='shadow.local'),)}),expected_revision=cfg.revision)
  text='这个工程现在进展怎样？' # synthetic project query; not the human opener
+ parsed=[];interpret=LiteralSpanInterpreter.interpret
+ def measured(self,value):
+  if value==text:parsed.append(value)
+  return interpret(self,value)
+ monkeypatch.setattr(LiteralSpanInterpreter,'interpret',measured)
  with relay(home,'UNCLEAR') as (router,requests),LifeApplication(home,clock=clock,router=router) as app:
   app.pause();before={t:len(app.runtime.store.all(t)) for t in ('actions','goals','grants')}
   result=app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli',event_id='synthetic-status-surface',topic='first-life',privacy_class='PROJECT',text=text))
   assert result['mode']=='PROJECT_STATUS' and result['render_state']=='UNVERIFIED_MODEL_WORDING'
   assert len(requests)==2 and not result['delivered'] and not result['execution_authority']
+  assert len(parsed)==1, f'Local interpretation count for one Surface message: {len(parsed)}'
   assert before=={t:len(app.runtime.store.all(t)) for t in before}
   record=app.runtime.store.db.execute('SELECT record_id FROM subject_events WHERE source_key=?',(result['source_key'],)).fetchone()[0]
   from nana_core.continuity.records import RecordService
@@ -188,7 +194,7 @@ def test_project_status_through_actual_surface_retains_only_closed_metadata(tmp_
   assert payload['text']=='Local input reviewed meaning: PROJECT_STATUS'
   assert text not in str(app.runtime.store.snapshot())
   again=app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli',event_id='synthetic-status-surface',topic='first-life',privacy_class='PROJECT',text=text))
-  assert again['state']=='ALREADY_REVIEWED_NO_REPLAY' and len(requests)==2
+  assert again['state']=='ALREADY_REVIEWED_NO_REPLAY' and len(requests)==2 and len(parsed)==1
   # The separate KEEP admission path uses the same finite vocabulary.
   from nana_core.continuity.contracts import EvidenceInput,Provenance
   from nana_core.continuity.memory import MemoryService
@@ -217,3 +223,13 @@ def test_project_status_through_actual_surface_retains_only_closed_metadata(tmp_
   with pytest.raises(CoreError,match='UNSUPPORTED_CITATIONS'):
    render_existing(app,result['source_key'],text,str(uuid4()))
   assert len(requests)==4 and counts=={t:len(app.runtime.store.all(t)) for t in counts}
+  session.transport.exchange=original
+  assert len(parsed)==3  # One per Surface input or explicit rendering verification.
+  source(path,clock,revision=2)
+  new=app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli',event_id='fresh-status-surface',
+      thread_id='other-thread',topic='first-life',privacy_class='PROJECT',text=text))
+  assert new['mode']=='PROJECT_STATUS' and len(requests)==6 and len(parsed)==4
+  for call in requests[4:]:
+   dialogue=call['role_input']['dialogue']
+   assert dialogue['recipient_context']['conversation_id']=='other-thread' and not dialogue['recent_turns']
+   assert 'LATEST_STAGE_MARKER_2' in call['context_json'] and 'LATEST_STAGE_MARKER_1' not in call['context_json']
