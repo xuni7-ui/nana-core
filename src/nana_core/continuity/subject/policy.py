@@ -369,6 +369,15 @@ def decide(event, situation, appraisal, motives):
             redundant=share.novelty=='REPEATED' and share.recent_delivery_frequency=='HIGH' and share.urgency!='HIGH'
             if share.user_preference=='DECLINED' or redundant or (low and not interested_social):
                 return ('BACKGROUND_WATCH',Judgment(stance='WATCH',reason='A real wish to share can remain private: limited relevance, declined topic or repeated interruption does not warrant expression',source_ids=sources),Intention(kind='NO_ACTION',purpose='Keep the sourced experience without manufacturing a notification',slot_key='quiet',source_ids=sources,self_generated=self_generated,behavior='STAY_SILENT'))
+            # The cue was queued from the experience. The Subject's need for
+            # quiet is projected at review, after the existing refusal check.
+            appetite=situation.social_appetite
+            if (self_generated and not considered_choice and 'STAY_SILENT' in options
+                    and cue.urgency!='HIGH' and share.urgency!='HIGH'
+                    and appetite and appetite.sources_for('RECOVERING','QUIET','SATURATED')
+                    and not appetite.sources_for('SEEKING')):
+                return ('DEFER',Judgment(stance='DEFER',reason='A current supported need for quiet outweighs this optional update',source_ids=sources),
+                    Intention(kind='NO_ACTION',purpose='Keep the shared experience while choosing quiet',slot_key='quiet',source_ids=sources,self_generated=self_generated,behavior='STAY_SILENT'))
         if behavior=='SOCIALIZE' and cue.availability!='AVAILABLE' and not situation.separate_delivery:
             return ('DEFER',Judgment(stance='DEFER',reason='Availability is unknown/busy; prefer silence over interruption',source_ids=sources),
                 Intention(kind='NO_ACTION',purpose='Wait for a receptive context',slot_key='quiet',source_ids=sources,self_generated=self_generated,behavior='STAY_SILENT'))

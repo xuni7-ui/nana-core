@@ -13,6 +13,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S3→S6 排队分享按原 C 审阅时的恢复需求取舍
+
+[实测] 固定基线 `1a68801`。原 D 先把一件有共同经历支持的普通分享排入队列，原 Store 随后收到两条独立的恢复需求。审阅已有 `SOCIAL_QUIET` 动机，旧版仍作出 `SOCIALIZE`。新版由原 C 用审阅时同作用域的有效恢复依据选择 `NO_ACTION / STAY_SILENT`，不生成分享候选。撤回一条恢复依据后，后续同类经历再次可形成待审分享候选；原目标拒绝仍阻止其指定事项，仅有边界或撤回共同经历也不足以促成分享。改动限于非紧急且提供安静选项的默认主动分享，保留当下明确选择及独立社交动机，未新增自动重试。基线该断言失败，改后 52 项相关通过，零模型请求、零外发。基线与最终日志 SHA-256 分别为 `29c1c74462c530a495340e63027689d29cbcb2300cc695275b84ebbebcefc014`、`e9933b77a7759c0cfa566f842c2d361004163cf10d0b1b6e63aa4973debf3ec0`。源码受控证据，继承 `df99615` 的安装回执，留待后续有实质增量时合批。 [用例](../../tests/living_release_v4/test_shared_projection.py#L10)
+
 ## 当前 A 本地迁移、群聊转引与学习取舍同源安装
 
 [实测] 固定 `ddc7cc96235a30eb8419598df5dae9688b7b3f76`，远端同源源码验证通过，未生成便携包。用 `7c30587` 已核对离线 wheelhouse，经原便携工具一次构建 HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES 候选，共 313 文件。包 SHA-256 `c229f8542d2e89760089812b0df0ca74c9ab0728fbe1a76fec8cdabea9ab1d5d`，依赖锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。校验解包、全新离线槽和无主体预检通过。121 个 Core 模块预先从安装槽加载，四个改动文件逐字匹配，三项完成后全部 158 个 Core 模块仍来自安装槽。改名任务在同主体重启后实际完成，原 G 不重复计证；群聊转引保留准确交接对象；已解决的旧失败保留复盘，独立复发仍完成学习。三个 Store 合计 15 次获准本地应用动作、5 次本机合成回环，零真实模型调用及外发。JUnit SHA-256 `3498583de67d97a91bb6902131d4f99aff51a0b240cb8fab139e112b83895f61`，验收日志 `cccc6253d5fa52adc46ecded0edada64b2dba653c3263aa782c9d8a61533d116`。本地候选和回执 `/tmp/ndd.PgKl2j`。继承既有停机回退证据。当前 Cloud 无凭据绑定，获准真实模型私聊、平台、签发真机、跨日及正式 C05/C06 分别待验。 [同源源码作业](https://github.com/xuni7-ui/nana-core/actions/runs/47841061727) [本地应用用例](../../tests/controlled_hands/test_application.py#L282) [群聊用例](../../tests/living_release_v4/test_platform_bridge.py#L617) [学习取舍用例](../../tests/open_life/test_learning_renewal.py#L365)

@@ -11,7 +11,7 @@ def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sh
     from nana_core.continuity.autonomy.contracts import RelationshipDetails
     from nana_core.continuity.learning import ExperienceInput, ExperienceService
     from nana_core.continuity.project_work.service import capture
-    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject import PreferenceSignal, SubjectInput
     from nana_core.continuity.subject.context_fit import InteractionSignal
     from nana_core.presence.authority import VirtualClock
     from nana_core.presence.contracts import SECOND
@@ -36,10 +36,12 @@ def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sh
                 context_memory_ids=(source,), decision='Check the outline', result_memory_id=result,
                 verification_memory_id=check))
 
-        def next_choice(key):
+        def next_choice(key, *, before_review=None):
             eid = record_result(key)
             offer = app.shared.opportunity()
             assert offer['shared_experience_opportunity'] == eid
+            if before_review:
+                before_review()
             for _ in range(8):
                 runtime.step()
                 queue = store.one('runtime_queue', offer['queue_id'])
@@ -66,10 +68,32 @@ def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sh
         item, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert item['cycle_id'] == chosen.cycle_id and item['delivery'] == 'NONE'
 
+        recovery_memories = []
+
+        def observe_recovery_need():
+            for n in range(2):
+                cycle = runtime.subject.run(SubjectInput(source_key=f'synthetic.share-recovery.{n}',
+                    kind='PLAY', origin='ENVIRONMENT', entity_id=entity, scope=scope, privacy_class='PROJECT',
+                    observed_at_us=clock.utc_now_us(), text=f'SYNTHETIC needed quiet after activity {n}',
+                    preference_signal=PreferenceSignal(topic='social_recovery_needed', direction='SUPPORT',
+                        interpretation='SYNTHETIC ongoing need for social recovery')))
+                recovery_memories.append(store.one('subject_events', cycle.event_id)['memory_id'])
+
+        resting = next_choice('queued-before-recovery-need', before_review=observe_recovery_need)
+        assert any(m.source == 'SOCIAL_QUIET' and m.source_ids for m in resting.motivations)
+        assert (resting.intention.kind, resting.intention.behavior) == ('NO_ACTION', 'STAY_SILENT')
+        assert app.shared.reconcile() is None
+
         eid = record_result('declined')
         feedback('decline', "I don't want an update about this result.",
                  signal=InteractionSignal(kind='DECLINE_DELIVERY', topic_key='experience.'+digest(eid)[:24], basis='EXPLICIT'))
         assert app.shared.opportunity() is None
+
+        app.forget(recovery_memories[0])
+        ready = next_choice('recovery-support-withdrawn')
+        assert ready.intention.behavior == 'SOCIALIZE' and history in ready.intention.source_ids
+        assert not any(m.source == 'SOCIAL_QUIET' for m in ready.motivations)
+        assert app.shared.reconcile()['not_delivered']
 
         app.forget(history)
         assert next_choice('withdrawn-history').intention.behavior == 'STAY_SILENT'
