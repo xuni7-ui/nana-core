@@ -154,7 +154,8 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         assert (proof['verdict'], lesson['record_id']) == ('SUCCESS', lessons['MD_OUTLINE_3'])
 
 
-def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path):
+@pytest.mark.parametrize('replace_manifest', [False, True], ids=['same-manifest', 'replaced-manifest'])
+def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path, replace_manifest):
     from nana_core.continuity.project_work.service import capture, post
     from nana_core.continuity.subject.opportunities import ConcernCue
 
@@ -184,7 +185,8 @@ def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path
     assert original.sha256 == renamed.sha256 and original.material_id != renamed.material_id
     materials = (original, renamed, unseen)
     with open_project_runtime(state, clock) as runtime:
-        work = ProjectWork(runtime, repo, materials, reports, spec, grant=True)
+        initial = (original,) if replace_manifest else materials
+        work = ProjectWork(runtime, repo, initial, reports, spec, grant=True)
         identity = runtime.identity_id
         assert finish(work, original) == 'FAILED'
         failure, = runtime.store.all('experiences')
@@ -197,8 +199,11 @@ def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path
         work.run_until(lambda: runtime.work.open_learning.strategy(spec.domain, 'project-work') is not None)
 
     with open_project_runtime(state, clock) as runtime:
-        work = ProjectWork(runtime, repo, materials, reports, spec)
+        current = (renamed, unseen) if replace_manifest else materials
+        work = ProjectWork(runtime, repo, current, reports, spec, grant=replace_manifest)
         assert runtime.identity_id == identity
+        if replace_manifest:
+            assert original.material_id not in work.port.materials
         assert finish(work, renamed) == 'COMPLETED'
         assert finish(work, unseen) == 'COMPLETED'
         proof = work.assess_later_use()

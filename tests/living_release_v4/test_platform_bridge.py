@@ -495,6 +495,86 @@ def test_quoted_group_question_keeps_the_original_authors_correction_in_a_full_w
         assert not platform["sent"] and not app.runtime.store.all("actions") and not app.runtime.store.all("world_beliefs")
 
 
+
+def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, provider_calls_per_day=24, surface_bindings=(binding(),))
+    old = "My MIRROR handoff is with ORCHID."
+    revised = "Correction: my MIRROR handoff is with KESTREL."
+    latest = "Correction: my MIRROR handoff is with WREN."
+    foreign = "Correction: the other speaker's MIRROR handoff is with SWIFT."
+    question = "What is the quoted speaker's latest MIRROR handoff?"
+
+    def incoming(mid, sender, text, quote=None):
+        parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
+        return {"message_id": mid, "message_type": "group", "group_id": 77, "time": mid,
+                "sender": {"user_id": sender, "nickname": "MIRROR"},
+                "message": [*parts, {"type": "text", "data": {"text": text}}]}
+
+    def meaning(call):
+        text = call["role_input"]["dialogue"]["text"]
+        return {"kind": "CORRECTION" if text.startswith("Correction:") else "CHAT"}
+
+    def render(call):
+        dialogue = call["role_input"]["dialogue"]
+        if dialogue["text"] != question:
+            return "SYNTHETIC"
+        quote = dialogue["group_message"].get("quoted_recent_message_ref")
+        origin = next(turn for turn in dialogue["recent_turns"] if turn["group_message"]["message_ref"] == quote)
+        answer = "SYNTHETIC no attributable update"
+        author = origin["group_message"]["author_ref"]
+        reachable = {quote}
+        for turn in dialogue["recent_turns"]:
+            group = turn["group_message"]
+            if group["author_ref"] == author and group.get("quoted_recent_message_ref") in reachable:
+                reachable.add(group["message_ref"])
+                answer = turn["text"]
+        return answer
+
+    with (counterpart() as (url, platform), relay(home, "CHAT", meaning_builder=meaning, renderer=render) as (router, calls),
+          LifeApplication(home, router=router) as app):
+        app.pause()
+        link = transport(url, request_limit=64)
+        author = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="77")
+        other = QQIngress(app, link, "qq.platform", "44", target_kind="group", target_id="77")
+        platform["messages"].update({
+            1: incoming(1, 43, old),
+            2: incoming(2, 43, revised, quote=1),
+            3: incoming(3, 43, latest, quote=2),
+            4: incoming(4, 44, foreign, quote=3),
+            12: incoming(12, 44, question, quote=1),
+            13: incoming(13, 44, question, quote=1),
+        })
+        author.receive(1)
+        intermediate = author.receive(2)["message_memory_id"]
+        assert author.receive(3)["mode"] == "CORRECTION"
+        other.receive(4)
+        for mid in range(5, 12):
+            platform["messages"][mid] = incoming(mid, 44, "收到。")
+            assert other.receive(mid)["render_state"] == "C_CHOSE_SILENCE"
+
+        answer = other.receive(12)
+        assert answer["text"] == latest
+        for call in calls[-2:]:
+            dialogue = call["role_input"]["dialogue"]
+            assert dialogue["recent_history_truncated"]
+            linked = [turn["group_message"] for turn in dialogue["recent_turns"]
+                      if turn["text"] in {old, revised, latest}]
+            assert len(linked) == 3
+            assert linked[1]["quoted_recent_message_ref"] == linked[0]["message_ref"]
+            assert linked[2]["quoted_recent_message_ref"] == linked[1]["message_ref"]
+
+        app.forget(intermediate)
+        answer = other.receive(13)
+        assert answer["text"] == "SYNTHETIC no attributable update" and answer["external_delivery"] is False
+        for call in calls[-2:]:
+            assert intermediate not in call["source_context_refs"]
+            assert revised not in json.dumps(call)
+        assert not platform["sent"] and not app.runtime.store.all("actions")
+
+
 def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
     from tests.independent_life.test_dialogue import relay
 

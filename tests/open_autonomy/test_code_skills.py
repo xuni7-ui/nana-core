@@ -43,3 +43,61 @@ def test_copied_active_skill_record_does_not_recreate_local_execution_authority(
         sha=RecordService(r.store).read(tested)['payload']['source_digest'];active=svc.review(tested,authority=r.authority,expected_digest=sha)
         other=CodeSkillService(r.store,r.authority)
         with pytest.raises(CoreError,match='CURRENT_REALM_REVIEW_REQUIRED'):other.invoke(active,[1,2])
+
+
+def test_skill_monitor_replay_keeps_binding_and_only_fresh_evidence_changes_it(tmp_path):
+    from nana_core.continuity.open_agency.world import transform
+
+    state = tmp_path / 'subject' / 'self.db'
+
+    def case(case_id, text):
+        return LearningCase(case_id=case_id, context='local-labels', data=text,
+                            expected=transform('UNICODE_WORDS', text))
+
+    with fresh(state, schema_target=13) as r:
+        identity = r.identity_id
+        need, cycle = skill_need(r)
+        svc = CodeSkillService(r.store, r.authority)
+        spec = CodeSpec(name='bound-tokenizer', revision=1, purpose='Tokenize labels with an independent built-in comparison',
+                        task='UNICODE_TOKENS')
+        original = case('qualification', 'one two')
+        generated = svc.propose(cycle, spec, FixtureCodeProposer())
+        tested = svc.test(generated, (original,))
+        receipt = svc.records.read(tested)['payload']
+        active = svc.review(tested, authority=r.authority, expected_digest=receipt['source_digest'])
+        need_before = svc.records.memory.read(need)
+        replay = original.model_copy(update={'case_id': 'qualification-renamed', 'context': 'different-place'})
+        assert svc.monitor(active, (replay,), authority=r.authority) == active
+        assert svc.invoke(active, original.data) == original.expected
+
+        first = case('new-labels', 'three four')
+        second = case('later-labels', 'five six')
+        first_review = svc.monitor(active, (first,), authority=r.authority)
+        assert first_review != active
+        second_review = svc.monitor(first_review, (second,), authority=r.authority)
+        assert second_review != first_review
+        assert svc.monitor(second_review, (first,), authority=r.authority) == second_review
+        assert svc.invoke(second_review, second.data) == second.expected
+        assert len(r.store.db.execute("SELECT 1 FROM events WHERE kind='open.code_skill_monitored'").fetchall()) == 2
+
+        counterexample = case('width-sensitive-labels', 'Ａ\u3000Ｂ')
+        assert svc.invoke(second_review, counterexample.data) != counterexample.expected
+        suspended = svc.monitor(second_review, (replay, counterexample), authority=r.authority)
+        checked = svc.records.read(suspended)['payload']
+        assert checked['state'] == 'SUSPENDED'
+        assert [(result['case_id'], result['passed']) for result in checked['later_counterexamples']] == [
+            ('width-sensitive-labels', False),
+        ]
+        with pytest.raises(CoreError):
+            svc.invoke(second_review, counterexample.data)
+        assert transform('UNICODE_WORDS', counterexample.data) == ['A', 'B']
+        assert svc.records.memory.read(need) == need_before
+        assert not r.store.all('grants') and not r.store.all('actions')
+
+    with fresh(state, schema_target=13) as r:
+        assert r.identity_id == identity
+        svc = CodeSkillService(r.store, r.authority)
+        assert svc.records.memory.read(need) == need_before
+        with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE'):
+            svc.revalidate(suspended, (original,), authority=r.authority)
+        assert svc.records.read(suspended)['payload']['tests'] == receipt['tests']

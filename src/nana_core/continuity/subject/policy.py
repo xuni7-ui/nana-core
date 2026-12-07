@@ -144,11 +144,15 @@ def motivate(event, situation, appraisal):
             motives.append(Motivation(source=situation.cue.motivation_source,strength='RELEVANT',source_ids=situation.memory_ids))
         if situation.cue.cognitive_load=='HIGH' and situation.cue.motivation_source!='REST':
             motives.append(Motivation(source='REST',strength='RELEVANT',source_ids=situation.memory_ids))
-    if (situation.cue and 'SOCIALIZE' in directions(situation.cue) and situation.social_appetite
-            and situation.social_appetite.sources_for('RECOVERING','QUIET','SATURATED')):
-        # A social quiet tendency is neither global fatigue nor an instruction
-        # to avoid all company. Preserve it as a sourced competing motive.
-        motives.append(Motivation(source='SOCIAL_QUIET',strength='RELEVANT',source_ids=situation.social_appetite.sources_for('RECOVERING','QUIET','SATURATED')))
+    request = situation.relational_request
+    social_invitation = (request and request.behavior_domain in {'COMPANIONSHIP', 'SOCIAL_NEW_CONTACTS'}
+                         and request.operation in {'DO', 'ASK_FOR_TIME', 'ASK_FOR_ATTENTION'})
+    if situation.social_appetite and (social_invitation or (situation.cue and 'SOCIALIZE' in directions(situation.cue))):
+        # A request for company can offer the same choice as a self-initiated
+        # opportunity. Quiet is a competing motive, not an instruction.
+        quiet_sources = situation.social_appetite.sources_for('RECOVERING', 'QUIET', 'SATURATED')
+        if quiet_sources:
+            motives.append(Motivation(source='SOCIAL_QUIET', strength='RELEVANT', source_ids=quiet_sources))
     if situation.problem_frame and situation.problem_frame.state=='REFRAME':
         motives.append(Motivation(source='UNRESOLVED_QUESTION',strength='RELEVANT',source_ids=situation.problem_frame.source_memory_ids))
     if situation.memory_review_id:

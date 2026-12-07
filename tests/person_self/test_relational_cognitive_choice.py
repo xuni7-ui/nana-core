@@ -148,6 +148,68 @@ def test_sourced_wish_can_change_relational_choice_across_restart_without_erasin
         assert not r.store.all('actions') and not r.store.all('grants') and not r.store.all('commitments')
 
 
+def test_sourced_social_recovery_can_defer_a_direct_invitation_until_support_is_retired(tmp_path):
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.records import RecordService
+
+    path = tmp_path / 'subject' / 'self.db'
+    seen = []
+
+    class ConsiderCompanionship:
+        descriptor = 'synthetic-current-companionship-choice'
+
+        def propose(self, envelope):
+            frame = next(json.loads(block['data_json']) for block in json.loads(envelope.context_json)['blocks']
+                         if block['kind'] == 'SUBJECT_APPRAISAL')
+            quiet = tuple(source for motive in frame['motivations'] if motive['source'] == 'SOCIAL_QUIET'
+                          for source in motive['source_ids'])
+            seen.append(quiet)
+            reply = json.loads(AnalyticalFixturePort().propose(envelope))
+            if quiet:
+                assert 'REST' in frame['behavior_options']
+                reply['preferred_behavior'] = 'REST'
+            return json.dumps(reply)
+
+    def invite(runtime, occurrence):
+        event = request(runtime, occurrence).model_copy(update={
+            'text': 'SYNTHETIC Could you spend a little time keeping me company?',
+            'relational_request': RelationalRequest(request_id=occurrence, requesting_entity='observer',
+                operation='ASK_FOR_TIME', behavior_domain='COMPANIONSHIP', duration_us=3_600_000_000),
+        })
+        return runtime.subject.cognize(event, model=ConsiderCompanionship(), authority=runtime.authority, policy=policy())
+
+    with fresh(path) as r:
+        identity, config, clock = r.identity_id, r.config, r.clock.source
+        before = invite(r, 'before-recovery')
+        assert before.relational_decision.response.decision == 'ACCEPT' and not seen[-1]
+        for n in range(2):
+            r.subject.run(SubjectInput(source_key=f'synthetic.quiet-after-social-time.{n}', kind='OUTCOME',
+                origin='ENVIRONMENT', entity_id='observer', scope='world', privacy_class='PERSONAL',
+                observed_at_us=r.clock.utc_now_us(), text=f'SYNTHETIC independent social experience {n} needed a quiet interval',
+                preference_signal=PreferenceSignal(topic='social_recovery_needed', direction='SUPPORT',
+                    interpretation='SYNTHETIC a recurring wish for recovery after social time')))
+        appetite = social_appetite(r.store, scope='world', privacy_classes=('PERSONAL',))
+        assert appetite.state == 'RECOVERING'
+        roots = tuple(RecordService(r.store).support(record_id)[0] for record_id in appetite.source_record_ids)
+        assert len(set(roots)) == 2
+
+    clock.advance(49 * 3_600_000_000)
+    with NanaRuntime(path, config, clock=clock) as r:
+        assert r.identity_id == identity
+        rested = invite(r, 'while-recovering')
+        assert rested.intention.kind == 'NO_ACTION' and rested.intention.behavior == 'REST'
+        assert rested.relational_decision.accepted_duration_us is None
+        assert seen[-1] == appetite.sources_for('RECOVERING')
+
+        memory = MemoryService(r.store, r.authority)
+        memory.set_lifecycle(roots[0], 'SUPPRESSED', r.authority)
+        after = invite(r, 'after-source-invalidated')
+        assert after.relational_decision.response.decision == 'ACCEPT' and not seen[-1]
+        assert len(seen) == 3 and memory.metadata(roots[1])['lifecycle'] == 'ACTIVE'
+        assert not r.store.all('commitments') and not r.store.all('actions') and not r.store.all('grants')
+        assert not r.store.all('cognitive_requests')
+
+
 class Specify:
     descriptor='synthetic-current-relational-choice'
     def __init__(self,*operations):self.operations=operations;self.frames=[]
