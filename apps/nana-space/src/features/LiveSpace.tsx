@@ -346,6 +346,12 @@ export function LiveSpace() {
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
   const modelSetupPending = useRef<number | null>(null);
   const [modelSetupDraft, setModelSetupDraft] = useState(() => newProviderDraft("deepseek"));
+  const editedModelSetupDraft = useRef<ProviderDraft | null>(null);
+  const expiredModelSetupDraft = useRef<{draft: ProviderDraft; binding: Envelope; watermark: string} | null>(null);
+  const editModelSetupDraft = (draft: ProviderDraft) => {
+    editedModelSetupDraft.current = draft;
+    setModelSetupDraft(draft);
+  };
   const [modelSetupStatus, setModelSetupStatus] = useState("");
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
   const [modelSetupCandidateReady,setModelSetupCandidateReady] = useState(false);
@@ -371,7 +377,9 @@ export function LiveSpace() {
     setCatalogClock(now);
     setCatalogReadAfter(previous => Math.max(previous, now + delay));
   };
-  const clearModelSetup = useCallback(() => {
+  const clearModelSetup = useCallback((keepExpiredDraft = false) => {
+    if (!keepExpiredDraft) expiredModelSetupDraft.current = null;
+    editedModelSetupDraft.current = null;
     modelSetupProgress.current=null;setModelSetupPhase("NEW");
     setModelSetupDraft(newProviderDraft("deepseek"));
     setModelSetupStatus("");
@@ -471,6 +479,13 @@ export function LiveSpace() {
     return () => { document.title = previous; };
   }, [productName]);
   const fail = useCallback((e: unknown, keepUnsentDraft = false) => {
+    const binding = current.current;
+    const reconnectWeb = !isNative() && binding !== null && e instanceof V2Error &&
+      (e.code === "SESSION_REVOKED" || e.code === "SESSION_REQUIRED");
+    // Keep only a never-submitted draft, in this mounted tab. Existing writes use their original receipts.
+    if (reconnectWeb && !modelSetupProgress.current && editedModelSetupDraft.current && privacy.current) {
+      expiredModelSetupDraft.current = {draft: editedModelSetupDraft.current, binding, watermark: privacy.current};
+    }
     setError(explain(e));
     setSnapshot(null);
     setPairOffer("");
@@ -496,8 +511,8 @@ export function LiveSpace() {
     setCredentialStatus(null);
     setProviderRuntime(null);
     if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)){
-      clearModelSetup();
-      if (!isNative() && current.current && (e.code === "SESSION_REVOKED" || e.code === "SESSION_REQUIRED")) {
+      clearModelSetup(reconnectWeb);
+      if (reconnectWeb) {
         const {scope, attempts} = hostAttempts.current;
         const pending = attempts.filter(attempt => attempt.operation === "PROVIDER_CONFIGURATION");
         hostAttempts.current = {scope, attempts: pending};
@@ -512,7 +527,9 @@ export function LiveSpace() {
         setBootstrap(null);
         setBrowsing(false);
         setNotice("");
-        setError(pending.length ? "会话已撤销或更新，请重新连接。已提交的模型配置可核验原回执。" : reasons.SESSION_REVOKED);
+        setError(pending.length ? "会话已撤销或更新，请重新连接。已提交的模型配置可核验原回执。"
+          : expiredModelSetupDraft.current ? "会话已过期。请用原连接重新登录，再继续本页未提交的模型草稿。"
+          : reasons.SESSION_REVOKED);
       } else clearHostAttempts();
       setRuntimeRestart(undefined);
       runtimeBudgetAttempt.current=undefined;
@@ -674,6 +691,18 @@ export function LiveSpace() {
         setLatency(Math.round(performance.now() - started));
         setError("");
         return;
+      }
+      const expiredDraft = expiredModelSetupDraft.current;
+      if (expiredDraft) {
+        expiredModelSetupDraft.current = null;
+        if (view.coverage === "CURRENT" && sameChatReceiptBinding(expiredDraft.binding, view) &&
+            viewData.privacy_watermark === expiredDraft.watermark &&
+            Array.isArray(roles) && roles.includes("HOST_ADMIN") &&
+            b.capabilities.provider_configuration_write === true) {
+          editedModelSetupDraft.current = expiredDraft.draft;
+          setModelSetupDraft(expiredDraft.draft);
+          setModelSetupStatus("已恢复本页未提交的模型草稿。请检查后手动保存。");
+        }
       }
       current.current = view;
       setSnapshot(view);
@@ -895,7 +924,7 @@ export function LiveSpace() {
       setError("请输入宿主提供的完整会话口令（至少 12 个字符）。");
       return;
     }
-    clearModelSetup();
+    clearModelSetup(!isNative());
     setBusy(true);
     const version = sessionVersion.current;
     try {
@@ -2477,11 +2506,11 @@ export function LiveSpace() {
                 savedCredentials={admin && isNative() && bootstrap?.capabilities.durable_provider_binding === true
                   ? {settings: data.provider_settings, status: credentialStatus} : undefined}
                 key={modelSetupGeneration} phase={modelSetupPhase} draft={modelSetupDraft}
-                onDraftChange={setModelSetupDraft}
+                onDraftChange={editModelSetupDraft}
                 status={modelSetupStatus} onStatusChange={setModelSetupStatus}
                 candidatePreflight={bootstrap?.capabilities.provider_candidate_readiness}
                 candidateReady={modelSetupCandidateReady}
-                onNew={clearModelSetup} onSetup={setupModel}
+                onNew={() => clearModelSetup()} onSetup={setupModel}
                 onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}
                 onRequestHostAccess={canRequestSetupAccess && setupProviderId ? () => {
                   setRuntimeSetupTarget(previous=>({id:setupProviderId,visit:(previous?.visit ?? 0)+1}));
