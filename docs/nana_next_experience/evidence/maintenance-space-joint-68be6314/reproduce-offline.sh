@@ -3,16 +3,28 @@ set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 source_commit=6694b50314db7dd1332a4666074a3b9c22a4671c
+checksums="$here/SHA256SUMS"
 
 usage() {
-    printf 'Usage: %s NEW_OUTPUT_DIRECTORY\n       %s --verify EXISTING_DELIVERY_DIRECTORY\n' "$0" "$0"
+    printf 'Usage: %s [--pair SOURCE_SHA CHECKSUM_FILE] NEW_OUTPUT_DIRECTORY\n' "$0"
+    printf '       %s [--pair SOURCE_SHA CHECKSUM_FILE] --verify EXISTING_DELIVERY_DIRECTORY\n' "$0"
 }
 
 verify_delivery() (
     cd -- "$1"
-    sha256sum --check --strict "$here/SHA256SUMS"
-    cmp SHA256SUMS "$here/SHA256SUMS"
+    sha256sum --check --strict "$checksums"
+    cmp SHA256SUMS "$checksums"
 )
+
+if [[ ${1:-} == --pair ]]; then
+    if [[ $# -lt 4 || ! $2 =~ ^[0-9a-f]{40}$ ]]; then
+        usage >&2
+        exit 2
+    fi
+    source_commit=$2
+    checksums=$(realpath -e -- "$3")
+    shift 3
+fi
 
 if [[ ${1:-} == --help ]]; then
     usage
@@ -39,7 +51,7 @@ cd -- "$repo"
 git diff --exit-code "$source_commit" -- tools/nana_portable_cloud
 epoch=$(git show -s --format=%ct "$source_commit")
 umask 077
-scratch=$(mktemp -d -- "$(dirname -- "$out")/.nana-6694b503.XXXXXXXX")
+scratch=$(mktemp -d -- "$(dirname -- "$out")/.nana-${source_commit:0:8}.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 
 python3.12 -m pip --isolated --disable-pip-version-check download --require-hashes --no-deps --only-binary=:all: \
@@ -62,7 +74,7 @@ mv -- "$scratch/apps/nana-space/dist" "$scratch/nana-space-web"
 LC_ALL=C tar --sort=name --mtime="@$epoch" --format=ustar --owner=0 --group=0 \
     --numeric-owner --mode='u+rwX,go=' -C "$scratch" -cf - nana-space-web \
     | gzip -n > "$scratch/delivery/web.tar.gz"
-cp -- "$here/SHA256SUMS" "$scratch/delivery/SHA256SUMS"
+cp -- "$checksums" "$scratch/delivery/SHA256SUMS"
 verify_delivery "$scratch/delivery"
 mv -T -- "$scratch/delivery" "$out"
 printf 'Verified delivery: %s\n' "$out"

@@ -1,0 +1,87 @@
+{
+  "source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "tree": "65e7f35e763592408c18be3f532b23924a1c1124",
+  "inputs": {
+    "A": "7af568dafb32083789dff97c5858ca49233fda7c",
+    "A_install_receipt": "bcffd9cff40a86334119bdcb8c270b531f741c63",
+    "B_maintenance": "5764e1681ad14c7c80453c25e576472755a3e622",
+    "B_maintenance_prior_integration": "bd96c1cf1043eb6103fbddeeb6a8ea7a14f80819",
+    "B_Space": "d297b9caa19ebea19c50992280f7f30e004ef7e0"
+  },
+  "archives": [
+    {
+      "file": "core.tar.gz",
+      "sha256": "89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67",
+      "bytes": 18124673
+    },
+    {
+      "file": "web.tar.gz",
+      "sha256": "e230fb4952255914c6a5b332e506b87ac9278077ea25d0a5593ef14fe75785bd",
+      "bytes": 672401
+    },
+    {
+      "file": "nana-unpack.py",
+      "sha256": "43cae88c58ea6db1e5e5226807ae00f6ab06281f0a801ef4a0832e1b2428cdf7",
+      "bytes": 2579
+    }
+  ],
+  "checksum_manifest_sha256": "bcd0aca3c62a82a0c2fcf560fc9a6753fc1a40e28ae6a7c5f5106deeb3205be9",
+  "dependency_lock_sha256": "57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0",
+  "packed_core": {
+    "source_commit": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+    "runtime_source_blob_matches": 264,
+    "portable_tracking_blob_matches": 33,
+    "maintenance_blob_matches": 7,
+    "all_inner_checksums_verified": 319,
+    "features": [
+      "HOST_VAULT",
+      "NANALINK",
+      "PUBLIC_VIDEO_FRAMES"
+    ]
+  },
+  "web_files_match_build": 45,
+  "runtime": {
+    "network": "loopback-only",
+    "original_core_and_gateway_imported_from_unpacked_archive": true,
+    "web_served_from_unpacked_archive": true,
+    "browser": {
+      "source_commit": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+      "served_index_matches_archive": true,
+      "web_entry": "/assets/index-BcEfmubu.js",
+      "served_entry_sha256": "d1d01cba88fcce4d46676ad94824712b7c362ac73ac5469b230998d92d3b9658",
+      "invalid_base_url_writes": 0,
+      "original_expiry_http": 401,
+      "draft_restored_without_writes": true,
+      "manual_configuration_operations": [
+        "UPSERT_PROVIDER",
+        "UPSERT_MODEL"
+      ],
+      "original_default_model_retained": true,
+      "chat_draft_survived_navigation": true,
+      "edit_viewport": "390x480",
+      "message_posts": 1,
+      "original_message_receipt": "VERIFIED",
+      "displayed_reply_model": "fixture-route-old",
+      "separate_session_replaced_shared_cookie": true,
+      "old_draft_absent_after_relogin": true,
+      "additional_message_posts": 0
+    },
+    "loopback_model_usage": [
+      {
+        "model": "fixture-route-old",
+        "role": "INTERPRET"
+      },
+      {
+        "model": "fixture-route-old",
+        "role": "SOCIAL"
+      }
+    ]
+  },
+  "qualification": {
+    "new_candidate_full_offline_install": "not_repeated",
+    "maintenance_install_and_rollback": "inherited_for_unchanged_components",
+    "external_provider_calls": 0,
+    "android_rebuilt": false,
+    "authorized_formal_host_or_physical_device": "not_verified"
+  }
+}
