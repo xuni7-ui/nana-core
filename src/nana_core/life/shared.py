@@ -53,6 +53,7 @@ class SharedPresence:
                 event=s.one('subject_events',raw['subject_event_id'])
                 if not event or event['entity_id']!=entity_id:continue
                 state = body['state']
+                topic = body.get('topic')
                 if _include_reception:
                     classification = row['privacy_class']
                     if classification not in states:
@@ -60,16 +61,20 @@ class SharedPresence:
                         if binding:
                             readable = tuple(p for p in privacy if p in allowed and p in binding.permitted_privacy)
                             admission = self._admission(entity_id, scope, readable)
-                            states[classification] = admission._reception(
+                            reception = admission._reception(
                                 'synthetic://recipient/'+entity_id, scope, classification, s.clock.utc_now_us()
                             )[0]
                         else:
+                            readable = ()
                             available, _ = availability(s, entity_id, scope=scope, privacy_classes=tuple(allowed))
-                            states[classification] = {'BUSY':'DEFER_BUSY',
+                            reception = {'BUSY':'DEFER_BUSY',
                                 'UNKNOWN':'SAVE_FOR_LATER_UNKNOWN_AVAILABILITY'}.get(available, 'SAVE_FOR_LATER_NO_SURFACE')
-                    state = states[classification]
+                        states[classification] = reception, readable
+                    state, readable = states[classification]
+                    if state=='ELIGIBLE' and topic and depth_boundary(s,entity_id,scope,topic,readable)[0]:
+                        state = 'DEFER_TOPIC_BOUNDARY'
                 out.append({'candidate_record_id':row['record_id'],'cycle_id':body['cycle_id'],
-                    'topic':body.get('topic'),'state':state,'delivery':'NONE',
+                    'topic':topic,'state':state,'delivery':'NONE',
                     'source_record_ids':[raw['record_id']],
                     'source_memory_ids':list(records.support(row['record_id']))})
             except CoreError:continue

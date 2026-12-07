@@ -47,9 +47,18 @@ class DeliveryPolicy(DTO):
         return self
 
 class DeliveryAdmission:
+    def _topic_closed(self, entity_id, scope, topic):
+        from ..subject.context_fit import depth_boundary
+        return bool(topic and depth_boundary(self.store,entity_id,scope,topic,self.privacy)[0])
+
     def _recipient_resting(self, entity_id, scope):
-        from ..subject.context_fit import REST_DELIVERY_TOPIC, depth_boundary
-        return depth_boundary(self.store,entity_id,scope,REST_DELIVERY_TOPIC,self.privacy)[0]
+        from ..subject.context_fit import REST_DELIVERY_TOPIC
+        return self._topic_closed(entity_id,scope,REST_DELIVERY_TOPIC)
+
+    def _sharing_topic_closed(self, cycle_payload, entity_id, scope):
+        fit = cycle_payload.get('context_fit')
+        return (cycle_payload['intention']['kind'] == 'SOCIAL_INTERACTION' and fit is not None
+                and fit['entity_id'] == entity_id and self._topic_closed(entity_id,scope,fit['topic_key']))
 
     def __init__(self,store,policy,*,scopes,privacy_classes):
         self.store,self.policy=store,policy;self.scopes,self.privacy=tuple(scopes),tuple(privacy_classes);self.records=RecordService(store)
@@ -138,6 +147,8 @@ class DeliveryAdmission:
         classification=max((parent['privacy_class'],*(self.records.memory.read(m)['privacy_class'] for m in source_memory_ids)),key=PRIVACY_RANK.get)
         now=self.store.clock.utc_now_us()
         code,mid,state=self._reception(resource,scope,classification,now)
+        if code=='ELIGIBLE' and self._sharing_topic_closed(parent['payload'],state.entity_id,scope):
+            code='DEFER_TOPIC_BOUNDARY'
         key=digest([cycle.cycle_id,resource,mid,code,digest(payload)])
         old=self.store.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='DELIVERY_DECISION' AND target_id=?",(key,)).fetchone()
         if old:return {'record_id':old[0],**self.records.read(old[0])['payload']}
@@ -157,6 +168,15 @@ class DeliveryAdmission:
             mid,state=self._recipient(resource,record['scope'])
             if body['result']!='ELIGIBLE' or body['resource']!=resource or body['expires_at_us']<=now or self._quiet() or mid!=body['recipient_memory_id'] or not state or state.availability!='AVAILABLE' or state.expires_at_us<=now:raise CoreError('DELIVERY_ADMISSION_STALE')
             if self._recipient_resting(state.entity_id,record['scope']):raise CoreError('DELIVERY_ADMISSION_STALE')
+            # Read the original scope-bound C decision, including for older
+            # receipts that already exist when the topic is declined.
+            parent=self.store.db.execute(
+                "SELECT r.record_id FROM record_dependencies d JOIN continuity_records r ON r.record_id=d.parent_id "
+                "WHERE d.record_id=? AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT' "
+                "AND r.record_kind='SUBJECT_CYCLE' AND r.lifecycle='ACTIVE'", (rid,),
+            ).fetchone()
+            if not parent or self._sharing_topic_closed(self.records.read(parent['record_id'])['payload'],state.entity_id,record['scope']):
+                raise CoreError('DELIVERY_ADMISSION_STALE')
         if invocation is not None:
             action=self.store.one('actions',invocation.action_id);intention=self.store.one('subject_intentions',body['intention_id'])
             if not action or action['effect_slot']!='subject:'+body['intention_id'] or not intention or intention['revision']!=body['intention_revision'] or intention['state']!='PENDING' or digest(invocation.args.get('data'))!=body['payload_digest']:raise CoreError('DELIVERY_INTENTION_OR_PAYLOAD_MISMATCH')

@@ -140,6 +140,8 @@ def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sh
 def test_same_private_experience_cannot_gain_a_group_review_or_duplicate_hint(tmp_path):
     from nana_core.contracts import CoreError
     from nana_core.continuity.open_agency.delivery import DeliveryAdmission, DeliveryPolicy
+    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject.context_fit import InteractionSignal
     from nana_core.life.control import dispatch
     from nana_core.life.platform_runtime import QQChannelBinding
 
@@ -228,6 +230,35 @@ def test_same_private_experience_cannot_gain_a_group_review_or_duplicate_hint(tm
             assert runtime.store.db.execute(
                 "SELECT count(*) FROM continuity_records WHERE target_id LIKE 'shared-candidate:%'"
             ).fetchone()[0] == 1
+            gate = app.shared._admission(entity, scope, privacy)
+            assert gate.require(initial['decision']['record_id'], route)
+
+            def decline(topic, key):
+                runtime.subject.run(SubjectInput(source_key=f'synthetic.share-admission.{key}',
+                    kind='INTERACTION', origin='USER', entity_id=entity, scope=scope, privacy_class='PROJECT',
+                    observed_at_us=runtime.clock.utc_now_us(), text="Please don't share this topic.",
+                    interaction_signal=InteractionSignal(kind='DECLINE_DELIVERY', topic_key=topic)))
+
+            decline('unrelated-topic', 'unrelated')
+            assert hints(app) == expected
+            assert gate.require(initial['decision']['record_id'], route)
+            assert review(app, direct)['decision']['result'] == 'ELIGIBLE'
+
+            decline(candidate['topic'], 'current')
+            assert hints(app) == []
+            item, = app.shared.inbox(privacy=privacy)['items']
+            decision = review(app, alternate)['decision']
+            try:
+                gate.require(initial['decision']['record_id'], route)
+            except CoreError as error:
+                receipt_status = str(error)
+            else:
+                receipt_status = 'ELIGIBLE'
+            assert (item['state'], decision['result'], receipt_status) == (
+                'DEFER_TOPIC_BOUNDARY', 'DEFER_TOPIC_BOUNDARY', 'DELIVERY_ADMISSION_STALE',
+            )
+            assert item['cycle_id'] == cycle_id and item['delivery'] == 'NONE'
+            assert not decision['authority_granted']
             assert not runtime.store.db.execute("SELECT 1 FROM actions WHERE capability='world.contact'").fetchone()
             app.forget(experience['source_memory_ids'][0])
             assert hints(app) == []
