@@ -362,6 +362,86 @@ def test_c_declining_learning_does_not_start_background_practice(tmp_path, load,
         assert not r.store.all('lessons') and not r.store.all('cognitive_requests')
 
 
+def test_settled_delayed_review_does_not_enroll_but_independent_recurrence_can(tmp_path):
+    from nana_core.continuity.learning import ExperienceInput, ExperienceService
+    from nana_core.continuity.subject.context_fit import InteractionSignal
+    from nana_core.presence.contracts import Cause, RuntimeEvent
+    from nana_core.storage import digest
+
+    clock = VirtualClock()
+    first = number_learning()
+    next_course = first.model_copy(update={'learning_key': 'learn.shop-totals',
+        'practice': (LearningCase(case_id='shop-practice', context='shop', data=[2.25, 4], expected=6.25),)})
+    with runtime(tmp_path / 'self.db', clock) as r:
+        r.work.configure_open_learning((first,))
+        start_learning(r, first)
+        original, = jobs(r)
+        records = RecordService(r.store)
+        lesson_id = body(r, original)['lesson_id']
+        experience = ExperienceService(r.store, r.authority)
+        description = 'SYNTHETIC the total dropped the fractional amount.'
+
+        def record_failure(key, actual, expected):
+            source = capture(r, key + '-request', description)
+            result = capture(r, key + '-result', json.dumps({'data': actual}), derived=(source,))
+            proof = experience.verify_structured_result(result, digest(expected), r.authority)
+            eid = experience.record(ExperienceInput(scope='lab', task_class='numbers', decision=description,
+                context_memory_ids=(source,), result_memory_id=result, verification_memory_id=proof))
+            assert r.store.one('experiences', eid)['outcome'] == 'FAILURE'
+            return eid, result
+
+        def review(key, eid):
+            failure = r.store.one('experiences', eid)
+            event = SubjectInput(source_key='synthetic.delayed-review.' + key, kind='WAKE', origin='SELF_WAKE',
+                entity_id='synthetic-person', scope='lab', privacy_class='PERSONAL', task_class='numbers',
+                observed_at_us=clock.utc_now_us(), reflection_experience_id=eid,
+                source_memory_ids=records.support(failure['record_id']))
+            queue_id = r.submit(RuntimeEvent(event_type='REFLECTION_EVENT', trigger='REFLECTION_TRIGGER', input=event,
+                due_at_us=clock.utc_now_us(), causes=(Cause(kind='EXPERIENCE', reference_id=eid),)))
+            results = r.drain(24)
+            return next(result for result in results if result['queue_id'] == queue_id)
+
+        old_gap, old_result = record_failure('earlier-total', 4, 4.75)
+        later = LearningCase(case_id='approved-later-use', context='actual-receipt', data=[1.25, 3.5], expected=4.75)
+        text = json.dumps({'strategy_episode': {'episode_key': 'settled-earlier-total', 'lesson_id': lesson_id,
+                                                'case': later.model_dump(mode='json')}})
+        memory = MemoryService(r.store)
+        source = memory.capture(EvidenceInput(provenance=Provenance(source_namespace='synthetic.settled-transfer',
+            source_reference='checked-receipt', source_kind='SYSTEM_VERIFICATION'),
+            text=text, privacy_class='PERSONAL', observed_time_us=clock.utc_now_us()))
+        reuse = memory.add(MemoryCandidate(entity_id='synthetic-person', scope='lab', memory_type=MemoryType.EPISODIC,
+            epistemic_kind='OBSERVATION', source_evidence_id=source, text=text, derived_from=(old_result,)))
+        review_service = EpisodeLearning(r.store, r.authority, scopes=('lab',), privacy_classes=('PERSONAL',))
+        assessment = review_service.assess(lesson_id, reuse, authority=r.authority)
+        assert r.store.one('strategy_assessments', assessment)['verdict'] == 'SUCCESS'
+        assert project_need(r.store, 'numbers', scope='lab', privacy_classes=('PERSONAL',),
+                            source_memory_ids=(old_result,)).state == 'SETTLED'
+
+        r.work.configure_open_learning((next_course,))
+        ordinary_event = SubjectInput(source_key='synthetic.relating-past-total', kind='INTERACTION', origin='USER',
+            entity_id='synthetic-person', scope='lab', privacy_class='PERSONAL', observed_at_us=clock.utc_now_us(),
+            text=description, interaction_signal=InteractionSignal(kind='VENT', topic_key='old-receipt', basis='EXPLICIT'))
+        ordinary = r.subject.run(ordinary_event)
+        assert ordinary.intention.kind == 'SOCIAL_INTERACTION' and ordinary.context_fit.mode == 'VENT'
+        assert r.work.after_cycle(ordinary, ordinary_event) is None
+        delayed = review('already-solved', old_gap)
+        assert delayed['cycle'].intention.behavior == 'REFLECT'
+        assert [dict(job) for job in jobs(r)] == [dict(original)]
+        assert delayed['cycle'].experience_need.state == 'SETTLED'
+
+        clock.advance(SECOND)
+        new_gap, _ = record_failure('independent-budget-total', 8, 8.875)
+        recurrence = review('new-failure', new_gap)
+        assert recurrence['cycle'].experience_need.state == 'OPEN'
+        old_work, new_work = jobs(r)
+        assert old_work == original and new_work['state'] == 'DONE'
+        learned = body(r, new_work)
+        assert learned['spec']['learning_key'] == next_course.learning_key
+        assert learned['results']['EVALUATE']['all_passed'] and learned['results']['TRANSFER']['all_passed']
+        assert r.store.one('experiences', old_gap)['outcome'] == r.store.one('experiences', new_gap)['outcome'] == 'FAILURE'
+        assert not r.store.all('cognitive_requests') and not r.store.all('actions')
+
+
 def test_renewed_failure_relearns_once_then_transfers_after_restart(tmp_path, record_property):
     path = tmp_path/'subject.db'
     clock = VirtualClock()

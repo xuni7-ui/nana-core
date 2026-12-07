@@ -296,9 +296,17 @@ class SubjectLoop:
         if context_fit:
             records.extend(context_fit.source_record_ids);memories.extend(context_fit.source_memory_ids)
         need=None
-        if self.store.schema_target>=13 and event.task_class and cue and cue.motivation_source=='CAPABILITY_GAP':
+        failure_review = bool(experience and experience['outcome']=='FAILURE'
+                              and event.origin=='SELF_WAKE' and experience['task_class']==event.task_class)
+        if (self.store.schema_target>=13 and event.task_class
+                and (failure_review or (cue and cue.motivation_source=='CAPABILITY_GAP'))):
             from .experience_need import project_need
-            need=project_need(self.store,event.task_class,scope=event.scope,privacy_classes=self.privacy_classes,source_memory_ids=event.source_memory_ids)
+            # D supplies an exact experience even when there was no prior cue.
+            # A proof for this failure must not settle a separate recurrence.
+            need_sources = (experience['result_memory_id'],) if failure_review else event.source_memory_ids
+            need_privacy = lesson_privacy if failure_review else self.privacy_classes
+            need = project_need(self.store, event.task_class, scope=event.scope,
+                                privacy_classes=need_privacy, source_memory_ids=need_sources)
             records.extend(need.source_record_ids)
             for rid in need.source_record_ids:memories.extend(self.records.support(rid))
         frame=None

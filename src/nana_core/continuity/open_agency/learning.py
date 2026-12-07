@@ -302,9 +302,11 @@ class LearningService:
         experience = (self.store.one("experiences", event.reflection_experience_id)
                       if event.reflection_experience_id else None)
         if (spec is None and experience and experience["outcome"] == "FAILURE"
-                and cycle.intention.kind == "REFLECTION" and cycle.deliberation is None):
+                and cycle.intention.kind == "REFLECTION" and cycle.deliberation is None
+                and (not cycle.experience_need or cycle.experience_need.state != "SETTLED")):
             # Keep the existing unambiguous offline path. An explicit reflection
-            # or several possible courses cannot adopt one by registration order.
+            # or several possible courses cannot adopt one by registration order,
+            # and an already settled failure does not need automatic practice.
             privacy = tuple(p for p in self.privacy if PRIVACY_RANK[p] <= PRIVACY_RANK[event.privacy_class])
             matching = [self.specs[option.learning_key]
                         for option in self.program_options(scope=event.scope, privacy_classes=privacy)
