@@ -19,3 +19,14 @@ unshare --user --map-current-user --net --keep-caps /bin/sh -c '
   exec "$1/.venv/bin/python" -B -I "$2/joint_probe.py" "$1" "$2/joint_browser.mjs"
 ' sh "$repo" "$evidence"
 ```
+
+## 苹果主屏幕入口对应的 HTTPS 静态资源
+
+同一 Web 构建不重建，使用原 HTTPS 网关实际取回入口、清单与 PNG 图标。启动路由保持 `/index.html?source=live#home`，清单 MIME 为 `application/manifest+json`，模式为 standalone，180/192/512 三个图标的真实尺寸通过。历史 Demo 入口仍返回 403，验证期间 Core 保持停机。此证据覆盖交付给 Safari 的服务端静态入口，系统安装、主屏幕会话和原生签发需 iPhone/iPad 真机确认。 [结果](home-screen.json)
+
+```sh
+unshare --user --map-current-user --net --keep-caps /bin/sh -c '
+  ip link set lo up &&
+  exec "$1/.venv/bin/python" -B -I "$2/home_screen_probe.py" "$1"
+' sh "$repo" "$evidence"
+```

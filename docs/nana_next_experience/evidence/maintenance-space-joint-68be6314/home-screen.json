@@ -1,0 +1,17 @@
+{
+  "originalHttpsStaticHandler": true,
+  "samePairedBuild": true,
+  "manifestMime": "application/manifest+json",
+  "startupRoute": "/index.html?source=live#home",
+  "standalone": true,
+  "validatedIconSizes": [
+    180,
+    192,
+    512
+  ],
+  "demoEntryBlocked": true,
+  "coreStarted": false,
+  "realIosDevice": false,
+  "pairedSource": "6694b50314db7dd1332a4666074a3b9c22a4671c",
+  "webIndexSHA256": "c2e4828607fb5753240b169feea6d4fcec8de240ea48dcfa9bd4351527dc377e"
+}
