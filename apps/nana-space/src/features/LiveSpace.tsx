@@ -1559,14 +1559,22 @@ export function LiveSpace() {
       existing.modelSelected=true;
       existing.activateAfterSave=existing.catalog?.models.includes(selected.modelId)===true;
     }
-    modelSetupPending.current=version;writePending.current=true;setBusy(true);
     if(!modelSetupProgress.current){
       const suffix=crypto.randomUUID().replaceAll("-", "").slice(0,16);
-      modelSetupProgress.current={draft:{...draft},suffix,pid:"provider.next-"+suffix,
-        mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false,
-        nativeSetup:isNative() && bootstrap?.capabilities.native_secret_binding===true,
+      const pid="provider.next-"+suffix,mid="model.next-"+suffix;
+      const nativeSetup=isNative() && bootstrap?.capabilities.native_secret_binding===true;
+      try {
+        providerCommand(draft,pid,0);
+        if(!nativeSetup)modelCommand(draft,pid,mid,0);
+      } catch(error) {
+        setStatus(error instanceof Error ? error.message : explain(error));
+        return;
+      }
+      modelSetupProgress.current={draft:{...draft},suffix,pid,mid,step:0,
+        credentialBound:false,bindingUncertain:false,nativeSetup,
         checkBeforeActivation:typeof bootstrap?.capabilities.provider_candidate_readiness === "boolean"};
     }
+    modelSetupPending.current=version;writePending.current=true;setBusy(true);
     const progress=modelSetupProgress.current;
     const currentStep=()=>{
       if(version!==sessionVersion.current || modelSetupProgress.current!==progress)
