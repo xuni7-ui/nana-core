@@ -13,6 +13,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S3→S5→S6 共同经历影响原 C 的分享选择
+
+[实测] 固定基线 `08dbc23`。同一主体收到同类已核验成果，只有「请别邀请我参加深夜通话」边界时，旧版会把关系来源的存在当成分享依据，原 C 从 `STAY_SILENT` 误选为 `SOCIALIZE`。现沿原关系投影取共同经历或当前共同事项作为相关线索。无共同经历或仅有边界时保持安静。新增有源的共同经历后，原 C 改选 `SOCIALIZE`，形成带来源的本地候选。明确拒绝具体成果更新时不排该机会，撤回共同经历后原候选消失，同类新成果再选择安静。指定接收入口原有路径保留。基线 1 失败，定向 2 通过，日志 SHA-256 `60069f9802d4302c2b36345922197210a2416465ba6387d3cf48b126cca06b70`、`5e9a436fe9388fcc1459912036b5f1479c520aba1d82f9d8895bef477145a72e`。受控同一 Store、原 D/C，无模型和真实外发。`08dbc23` 与本批待后续合包，页首现场资格仍待。 [用例](../../tests/living_release_v4/test_shared_projection.py#L10)
+
 ## 当前 S4→S6 未完话题只交给原 C 一次
 
 [实测] 固定基线 `acd61e6`。共同生活入口已把未完话题交给原 C 后，原 D 的静默扫描仍以同一线索再排一次，受控环境记录到两个认知周期。现在 D 核对同作用域、同对象和同线索的原机会，只排尚未由该入口接管的线索。旧版已持久化的通用排期经同主体重启后仍有回执，处理前记为 `UNFINISHED_TOPIC_ALREADY_OFFERED`，保留首轮 C 周期且不产生第二轮。忙碌和拒绝路径及其他 concern 来源通过相关回归。S4-C01/C03、S6 受控增量，基线 2 失败、定向 23 通过。日志 SHA-256 为 `aae5520dc00c2b665a04e77fe16a28f0e55e4b98292f44cf2aba41ff324e11ed`、`e4c01c9df121355bd0b178fca7d3bbe1ced545e89f7ec540173722c639b9b36a`。该源码对照的外发及模型请求均为零。 [用例](../../tests/person_self/test_initiative.py)

@@ -177,12 +177,17 @@ class SharedPresence:
             from ..continuity.memory import PRIVACY_RANK
             visible=tuple(p for p in r.config.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[c['privacy_class']])
             influence=relationship_influence(s,r.config.entity_id,scope=c['scope'],privacy_classes=visible)
-            relationship_sources=tuple(m for rid in influence.source_record_ids for m in RecordService(s).support(rid))
+            # A boundary or conflict is relationship evidence, but on its own
+            # it cannot make this otherwise routine outcome worth sharing.
+            shared_refs=tuple(dict.fromkeys((*influence.familiarity.support_refs,
+                                             *influence.shared_commitment_relevance.support_refs)))
+            records=RecordService(s)
+            relationship_sources=tuple(m for rid in shared_refs for m in records.support(rid))
             # Temporary recipient readiness is checked separately for delivery.
             support=tuple(dict.fromkeys((*c['source_memory_ids'],*relationship_sources)))
             if len(support)>32:continue
             designated=self._private_binding(c['scope'], r.config.entity_id, 'PROJECT') is not None
-            share=ShareAssessment(relational_relevance='RELEVANT' if influence.source_record_ids or designated else 'LOW',affect_relevance='RELEVANT' if c['outcome']=='FAILURE' else 'LOW')
+            share=ShareAssessment(relational_relevance='RELEVANT' if shared_refs or designated else 'LOW',affect_relevance='RELEVANT' if c['outcome']=='FAILURE' else 'LOW')
             cue=cue.model_copy(update={'share_assessment':share})
             mid=capture(r,ref,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',
                 parents=support,predicate='concern.'+c['topic'])

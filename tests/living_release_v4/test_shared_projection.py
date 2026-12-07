@@ -7,6 +7,76 @@ from nana_core.continuity.hands.contracts import ApplicationTask
 from tests.cloud_life.conftest import initialize, until
 
 
+def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sharing(tmp_path):
+    from nana_core.continuity.autonomy.contracts import RelationshipDetails
+    from nana_core.continuity.learning import ExperienceInput, ExperienceService
+    from nana_core.continuity.project_work.service import capture
+    from nana_core.continuity.subject import SubjectInput
+    from nana_core.continuity.subject.context_fit import InteractionSignal
+    from nana_core.presence.authority import VirtualClock
+    from nana_core.presence.contracts import SECOND
+    from nana_core.storage import digest
+
+    home = tmp_path / 'life'
+    initialize(home, max_autonomous_materials=0, surface_bindings=())
+    clock = VirtualClock()
+    scope, entity = 'project-work', 'project-user'
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        store = runtime.store
+        experience = ExperienceService(store, runtime.authority)
+
+        def record_result(key):
+            clock.advance(6 * SECOND)
+            source = capture(runtime, 'context-'+key, {'activity': 'review the same type of outline'})
+            result = capture(runtime, 'result-'+key, {'data': 'outline checked', 'origin': 'LOCAL_PROJECT_ACTION'},
+                             kind='SYSTEM_VERIFICATION', parents=(source,))
+            check = experience.verify_structured_result(result, digest('outline checked'), runtime.authority)
+            return experience.record(ExperienceInput(scope=scope, task_class='markdown-outline',
+                context_memory_ids=(source,), decision='Check the outline', result_memory_id=result,
+                verification_memory_id=check))
+
+        def next_choice(key):
+            eid = record_result(key)
+            offer = app.shared.opportunity()
+            assert offer['shared_experience_opportunity'] == eid
+            for _ in range(8):
+                runtime.step()
+                queue = store.one('runtime_queue', offer['queue_id'])
+                if queue['state'] == 'DONE':
+                    return runtime.subject.result(store.one('subject_cycles', queue['cycle_id']))
+            pytest.fail('Original C did not process the shared opportunity')
+
+        def feedback(key, text, *, relationship_kind=None, signal=None):
+            return runtime.subject.run(SubjectInput(source_key='synthetic.share-feedback.'+key,
+                kind='INTERACTION', origin='USER', entity_id=entity, scope=scope, privacy_class='PROJECT',
+                observed_at_us=clock.utc_now_us(), text=text, relationship_kind=relationship_kind,
+                relationship_details=RelationshipDetails(domain='interaction') if relationship_kind else None,
+                interaction_signal=signal))
+
+        assert next_choice('no-feedback').intention.behavior == 'STAY_SILENT'
+        feedback('boundary', "Please don't invite me to late calls.", relationship_kind='BOUNDARY')
+        assert next_choice('only-boundary').intention.behavior == 'STAY_SILENT'
+
+        shared = feedback('history', 'We checked outlines together today.', relationship_kind='SHARED_HISTORY')
+        history = store.one('subject_events', shared.event_id)['memory_id']
+        chosen = next_choice('shared-history')
+        assert chosen.intention.behavior == 'SOCIALIZE' and history in chosen.intention.source_ids
+        app.shared.reconcile()
+        item, = app.shared.inbox(privacy=('PROJECT',))['items']
+        assert item['cycle_id'] == chosen.cycle_id and item['delivery'] == 'NONE'
+
+        eid = record_result('declined')
+        feedback('decline', "I don't want an update about this result.",
+                 signal=InteractionSignal(kind='DECLINE_DELIVERY', topic_key='experience.'+digest(eid)[:24], basis='EXPLICIT'))
+        assert app.shared.opportunity() is None
+
+        app.forget(history)
+        assert next_choice('withdrawn-history').intention.behavior == 'STAY_SILENT'
+        assert app.shared.inbox(privacy=('PROJECT',))['items'] == []
+        assert not store.all('actions') and not store.all('grants') and not store.all('cognitive_requests')
+
+
 def test_same_private_experience_cannot_gain_a_group_review_or_duplicate_hint(tmp_path):
     from nana_core.contracts import CoreError
     from nana_core.continuity.open_agency.delivery import DeliveryAdmission, DeliveryPolicy
