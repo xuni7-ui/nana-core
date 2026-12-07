@@ -30,3 +30,7 @@ unshare --user --map-current-user --net --keep-caps /bin/sh -c '
   exec "$1/.venv/bin/python" -B -I "$2/home_screen_probe.py" "$1"
 ' sh "$repo" "$evidence"
 ```
+
+## 同源离线安装
+
+固定联合源码的 Core 离线包与配套 Web 已通过安装及一致性核对。 [摘要、步骤和回执](OFFLINE_INSTALL.md)

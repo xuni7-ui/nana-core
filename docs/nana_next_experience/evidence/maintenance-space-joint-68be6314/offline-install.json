@@ -1,0 +1,68 @@
+{
+  "source": "6694b50314db7dd1332a4666074a3b9c22a4671c",
+  "tree": "86ddd9abcce580e8dfdec83ce68338753bb65ee8",
+  "coreBuild": {
+    "files": 320,
+    "features": [
+      "HOST_VAULT",
+      "NANALINK",
+      "PUBLIC_VIDEO_FRAMES"
+    ]
+  },
+  "archiveDigests": [
+    {
+      "file": "core.tar.gz",
+      "sha256": "d43f3b85351dd4d24bef5841004ab7c5d15b76d3f30714d797880d18943258bd"
+    },
+    {
+      "file": "web.tar.gz",
+      "sha256": "d7f9f4cfa1d08b2a8f3f2e704a0cd229af65e9cf4e3e843d383f4b5fafb45e63"
+    },
+    {
+      "file": "nana-unpack.py",
+      "sha256": "43cae88c58ea6db1e5e5226807ae00f6ab06281f0a801ef4a0832e1b2428cdf7"
+    }
+  ],
+  "packageChecksumFilesVerified": 319,
+  "installation": {
+    "originalUnpacker": true,
+    "originalInstallScript": true,
+    "freshDirectory": true,
+    "network": "loopback-only",
+    "preflight": "PREFLIGHT_PASS",
+    "sqlite": "3.53.1"
+  },
+  "pairing": {
+    "fixedSource": "6694b50314db7dd1332a4666074a3b9c22a4671c",
+    "payloadSourceFilesMatched": 264,
+    "maintenanceEntrypointMatched": true,
+    "installedCoreImports": true,
+    "readOnlyHostCheck": "READ_ONLY_BINDING_CHECKED",
+    "httpsStatic": {
+      "indexHttp": 200,
+      "webEntryHttp": 200,
+      "webIndexSha256": "c2e4828607fb5753240b169feea6d4fcec8de240ea48dcfa9bd4351527dc377e",
+      "webFiles": 45
+    },
+    "originalAuthAndBootstrap": {
+      "loginHttp": 200,
+      "bootstrapHttp": 200,
+      "subjectAndLineageMatched": true
+    },
+    "independentMaintenance": {
+      "gateway": "REACHABLE",
+      "runtime": "READY",
+      "S1": "IDENTITY_READABLE",
+      "S4": "READY"
+    },
+    "originalSupervisorExitVerified": true,
+    "messagePosts": 0,
+    "recoveryPosts": 0,
+    "modelInferenceCalls": 0,
+    "productionOrRealDevice": false
+  },
+  "inheritedEvidence": {
+    "jointScenario": "2cd0db89e6615981cd55704327122fe0c60cbdca",
+    "appleAssets": "18ee3fb612a6f81d25c5f0108dc4cfacbfdf5554"
+  }
+}
