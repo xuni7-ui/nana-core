@@ -131,15 +131,6 @@ class SubjectLoop:
                 if self.records.current_support(record_id):
                     lesson_ids.append(lesson_id)
                     lesson_record_ids.append(record_id)
-            if self.store.schema_target>=12 and event.goal_step is None:
-                from ..open_agency.learning import method_strategies
-                selected = next(method_strategies(
-                    self.records, event.task_class, event.scope, lesson_privacy, allowed_methods=methods
-                ), None)
-                if selected is not None:
-                    lesson_id, record_id, selected_method = selected
-                    lesson_ids.append(lesson_id)
-                    lesson_record_ids.append(record_id)
             records.extend(lesson_record_ids)
             for record_id in lesson_record_ids:
                 memories.extend(self.records.support(record_id))
@@ -196,6 +187,23 @@ class SubjectLoop:
             cue=cue.model_copy(update={'possible_behaviors':('WATCH',)})
         if cue is not None and len(pending)>=6 and not due and continued is None and method is None and growth_change is None:
             cue=cue.model_copy(update={'cognitive_load':'HIGH'})
+        # A standalone named course checks its own material. An automatically
+        # selected execution method from the same domain is not its source.
+        standalone_course = (event.origin == 'SELF_WAKE' and cue and cue.program_id
+                             and directions(cue) == ('LEARN',)
+                             and not (event.goal_review or event.reflection_experience_id))
+        if (self.store.schema_target >= 12 and event.task_class is not None and lesson_privacy
+                and event.goal_step is None and not standalone_course):
+            from ..open_agency.learning import method_strategies
+            selected = next(method_strategies(
+                self.records, event.task_class, event.scope, lesson_privacy, allowed_methods=methods
+            ), None)
+            if selected is not None:
+                lesson_id, record_id, selected_method = selected
+                lesson_ids.append(lesson_id)
+                lesson_record_ids.append(record_id)
+                records.append(record_id)
+                memories.extend(self.records.support(record_id))
         private_interests=()
         if self.store.schema_target>=13 and event.retention!='DO_NOT_REMEMBER':
             from ..autonomy.private_intent import decision_support

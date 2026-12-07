@@ -49,7 +49,8 @@ def test_real_two_source_use_original_learning_kernel_and_reopen(tmp_path):
         assert not r.store.db.execute("SELECT 1 FROM runtime_queue WHERE state='PROCESSING'").fetchone()
 
 
-def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_path):
+@pytest.mark.parametrize('depths', [(3, 2), (2, 3)], ids=['deeper-first', 'shallower-first'])
+def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_path, depths):
     from nana_core.continuity.memory import MemoryService
     from nana_core.continuity.project_work.documents import document_learning_spec, expected_outline
     from nana_core.continuity.project_work.service import capture, post
@@ -67,7 +68,7 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
     after_withdrawal = case('unseen-after-withdrawal', 3)
     materials = (*targets, after_withdrawal)
     specs = []
-    for depth in (3, 2):
+    for depth in depths:
         spec = document_learning_spec(*(read_material(repo, case(f'{split}-{depth}', depth))
                                         for split in ('practice', 'heldout', 'transfer')))
         specs.append(spec.model_copy(update={'learning_key': f'learn.outline-depth-{depth}'}))
@@ -79,7 +80,7 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         work = ProjectWork(runtime, repo, materials, reports, specs, grant=True)
         identity = runtime.identity_id
         lessons = {}
-        for depth, spec in zip((3, 2), specs, strict=True):
+        for depth, spec in zip(depths, specs, strict=True):
             cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP',
                              topic_key=f'depth-{depth}', program_id=spec.learning_key,
                              possible_behaviors=('LEARN',))
@@ -94,7 +95,7 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
     with open_project_runtime(state, clock) as runtime:
         work = ProjectWork(runtime, repo, materials, reports, specs)
         assert runtime.identity_id == identity
-        for target, method in zip(targets, ('MD_OUTLINE_3', 'MD_OUTLINE_2'), strict=True):
+        for target, method in zip(targets, ('MD_OUTLINE_3', f'MD_OUTLINE_{depths[-1]}'), strict=True):
             work.request(target.material_id)
             work.run_until(lambda: (goal := work.goal_for(target.material_id))
                            and goal['state'] in {'COMPLETED', 'FAILED', 'BLOCKED'})
@@ -121,30 +122,32 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         assert not runtime.store.all('cognitive_requests')
 
         memory = MemoryService(runtime.store, runtime.authority)
-        evidence_key = 'dataset:' + digest(specs[1].practice[0].data)
+        shallow_spec = specs[depths.index(2)]
+        deep_spec = specs[depths.index(3)]
+        evidence_key = 'dataset:' + digest(shallow_spec.practice[0].data)
         shallow_source, = runtime.store.db.execute(
             "SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
             "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=? AND m.lifecycle='ACTIVE'",
             (evidence_key,),
         ).fetchone()
         memory.forget(shallow_source, runtime.authority)
-        assert runtime.work.open_learning.strategy('markdown-outline', 'project-work') == (
-            lessons['MD_OUTLINE_3'], 'MD_OUTLINE_3'
+        assert tuple(runtime.work.open_learning.strategies('markdown-outline', 'project-work')) == (
+            (lessons['MD_OUTLINE_3'], 'MD_OUTLINE_3'),
         )
         assert [option.learning_key for option in runtime.work.open_learning.program_options(
             scope='project-work', privacy_classes=('PROJECT',)
-        )] == [specs[0].learning_key]
+        )] == [deep_spec.learning_key]
 
     with open_project_runtime(state, clock) as runtime:
         work = ProjectWork(runtime, repo, materials, reports, specs)
         assert runtime.identity_id == identity
-        assert runtime.work.open_learning.strategy('markdown-outline', 'project-work') == (
-            lessons['MD_OUTLINE_3'], 'MD_OUTLINE_3'
+        assert tuple(runtime.work.open_learning.strategies('markdown-outline', 'project-work')) == (
+            (lessons['MD_OUTLINE_3'], 'MD_OUTLINE_3'),
         )
         assert runtime.store.one('memories', shallow_source)['lifecycle'] == 'DELETED'
         assert [option.learning_key for option in runtime.work.open_learning.program_options(
             scope='project-work', privacy_classes=('PROJECT',)
-        )] == [specs[0].learning_key]
+        )] == [deep_spec.learning_key]
         work.request(after_withdrawal.material_id)
         work.run_until(lambda: (goal := work.goal_for(after_withdrawal.material_id))
                        and goal['state'] in {'COMPLETED', 'FAILED', 'BLOCKED'})
