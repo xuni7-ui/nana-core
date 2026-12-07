@@ -1016,6 +1016,19 @@ export function LiveSpace() {
           if(performance.now()>=item.expiresAt){
             setTurns(xs=>xs.map(t=>t.id===id?{id,input:"",state:"LOCAL_EXPIRED"}:t));continue;
           }
+          if (object(b.data.host).process_ready === false) {
+            const currentRoles = b.data.roles;
+            if (!Array.isArray(currentRoles) || !currentRoles.includes("CONVERSATION"))
+              throw new V2Error("SCOPE_DENIED");
+            if (item.draftVersion === draftVersion.current) {
+              setDraft(input);
+              setPersonalDraft(privacyClass === "PERSONAL");
+              setRememberDraft(retain);
+            }
+            clearQueuedInputs(true);
+            setTurns(xs => xs.filter(turn => turn.id !== id));
+            break;
+          }
           if(b.capabilities.conversation_sequence===true && !retain){
             while(chatInputs.current.length && inFlight.length<4){
               const next=chatInputs.current[0];
