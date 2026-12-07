@@ -215,28 +215,51 @@ class ProjectWork:
         return None
 
     def _has_prior_method_exposure(self, action, material, method):
-        """A repaired or previously analyzed input is still the same occurrence."""
-        kernel=self.runtime.work.agency.realization.kernel
+        """A renamed input stays observed when its earlier receipt still has support."""
+        agency = self.runtime.work.agency
+        kernel = agency.realization.kernel
         segment = 'private-inventory' if material.private_analysis else 'inventory'
-        # The approved manifest is bounded. A renamed copy is the same input
-        # when the task type, content and visibility match an approved sibling.
-        resources = tuple(f'project://{candidate.material_id}/{segment}'
-                          for candidate in self.port.materials.values()
-                          if (candidate.sha256, candidate.task_type, candidate.private_analysis)
-                          == (material.sha256, material.task_type, material.private_analysis))
-        marks = ','.join('?' for _ in resources)
         privacy = 'PERSONAL' if material.private_analysis else 'PROJECT'
-        previous=self.runtime.store.db.execute(
-            "SELECT a.* FROM actions a JOIN continuity_records r "
-            "ON r.record_id=json_extract(a.result_json,'$.action_payload_record') "
-            f"WHERE a.resource IN ({marks}) AND a.capability IN ('world.compute','world.skill') "
-            "AND a.state='SUCCEEDED' AND r.scope='project-work' AND r.privacy_class=? AND r.lifecycle='ACTIVE' "
-            "AND a.rowid<(SELECT rowid FROM actions WHERE action_id=?)",
-            (*resources,privacy,action['action_id']))
+        namespace = PRIVATE_PROJECT_ACTION if material.private_analysis else 'recorded.project.local-action'
+        domain = 'python-api' if material.task_type == 'PYTHON_API' else 'markdown-outline'
+        previous = self.runtime.store.db.execute(
+            "SELECT a.*,x.record_id AS exposure_record_id FROM experiences x "
+            "JOIN continuity_records h ON h.record_id=x.record_id "
+            "JOIN memories m ON m.memory_id=x.result_memory_id "
+            "JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+            "JOIN actions a ON a.action_id=e.source_reference "
+            "JOIN continuity_records r ON r.record_id=json_extract(a.result_json,'$.action_payload_record') "
+            "JOIN artifacts p ON p.artifact_id=r.payload_artifact_id "
+            "WHERE x.task_class=? AND e.source_namespace=? AND e.state='AVAILABLE' "
+            "AND m.scope='project-work' AND m.privacy_class=? AND m.lifecycle='ACTIVE' "
+            "AND h.scope=m.scope AND h.privacy_class=m.privacy_class AND h.lifecycle='ACTIVE' "
+            "AND m.assessment IN ('CURRENT','UNASSESSED') AND r.scope=m.scope "
+            "AND r.privacy_class=m.privacy_class AND r.lifecycle='ACTIVE' "
+            "AND a.state='SUCCEEDED' AND a.capability IN ('world.compute','world.skill') "
+            "AND a.resource GLOB ? AND a.rowid<(SELECT rowid FROM actions WHERE action_id=?) "
+            "AND CASE WHEN json_valid(CAST(p.payload AS TEXT)) THEN "
+            "coalesce(json_extract(CAST(p.payload AS TEXT),'$.source_digest'),?)=? END",
+            (domain, namespace, privacy, f'project://*/{segment}', action['action_id'], material.sha256, material.sha256))
         for earlier in previous:
-            try:result=json.loads(kernel.payload(earlier,'result_json'))
-            except CoreError:continue
-            if result.get('source_digest') in (None,material.sha256) and result.get('method')!=method:return True
+            if not agency.records.current_support(earlier['exposure_record_id'], read_payload=False):
+                continue
+            try:
+                result = json.loads(kernel.payload(earlier, 'result_json'))
+            except CoreError:
+                continue
+            if result.get('method') == method:
+                continue
+            if result.get('source_digest') == material.sha256:
+                return True
+            # A legacy receipt without an input digest can only match a path in
+            # the current exact manifest, never an out-of-manifest history item.
+            if result.get('source_digest') is None and any(
+                earlier['resource'] == f'project://{candidate.material_id}/{segment}'
+                and (candidate.sha256, candidate.task_type, candidate.private_analysis)
+                    == (material.sha256, material.task_type, material.private_analysis)
+                for candidate in self.port.materials.values()
+            ):
+                return True
         return False
 
     def _unseen_material(self, trial_record_id, source):
