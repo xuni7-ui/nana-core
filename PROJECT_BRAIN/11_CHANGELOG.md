@@ -4801,3 +4801,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space，S5 聊天模型拒绝后的设置入口。原发送确认未派发且拒绝原因属于模型准备时，聊天现可直达原模型页。解决旧 bootstrap 仍显示就绪时入口缺失。390px Chromium 用原 BFF 格式合成响应确认草稿和会话保留、零配置写入、手动恢复只提交一次，TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
 
 - 2026-12-07 UTC｜B Space，S5 回复用量未知提示。在原「回复用模」提示明确本条缺少用量和费用回执。390px Chromium 用合成 BFF 响应区分保存默认、检查备用、实际返回模型及无按条计量。单次发送，查看无新增取数，TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space，S5 聊天模型回执合批。固定 Web `a64543d3` 配原 `e47bab4b`，用实际隔离网关补齐合成响应之外的证据。390px 下原路由拒绝未派发，查看设置回到同一草稿，用户手动再次发送只派发一次，原回执给出模型且用量和费用未知。 [脱敏回执与复验](../docs/nana_next_experience/evidence/space-web-a64543d3/README.md)

@@ -1,0 +1,37 @@
+{
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "served_sha256": {
+    "index.html": "a802030768c7a96bf672e5d01b3d8e88cb04a3f36dc2a250d13583a0652f6595",
+    "assets/LiveSpace-e8YP8QEM.js": "063664701a1ff010d86edc45abbd964c5ba0aff623898a3b530f194ab7c4e025"
+  },
+  "original_gateway_responses": true,
+  "prior_bootstrap_readiness": "READY_LOCAL_GATES",
+  "original_rejected_receipt": {
+    "state": "REJECTED",
+    "reason": "PROFILE_DISABLED",
+    "dispatched": false
+  },
+  "same_subject_session_and_thread": true,
+  "original_draft_retained": true,
+  "automatic_resends": 0,
+  "browser_provider_writes": 0,
+  "user_message_posts": 2,
+  "newly_dispatched_messages": 1,
+  "original_followup_receipt": {
+    "state": "VERIFIED",
+    "returned_model_id": "same-text-model",
+    "usage_or_actual_fee_available": false
+  },
+  "reply_model_and_unknown_usage_visible": true,
+  "core_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "core_and_gateway_loaded_from_packaged_source": true,
+  "controlled_loopback_roles": [
+    "INTERPRET",
+    "SOCIAL"
+  ],
+  "original_core_surface_events": 1,
+  "external_model_calls": 0
+}
