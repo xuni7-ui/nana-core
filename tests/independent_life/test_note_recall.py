@@ -98,6 +98,70 @@ def test_saved_note_recall_changes_original_c_before_render_and_after_withdrawal
         assert not app.runtime.store.all("actions") and not app.runtime.store.all("subject_goal_candidates")
 
 
+def test_cross_private_surface_note_correction_distinguishes_namesake_matters(tmp_path):
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.records import RecordService
+    from nana_core.life.control import dispatch
+
+    home = tmp_path / 'home'
+    writer = SurfaceBinding(binding_id='test.private.writer', platform='cloud.local',
+                            surface='chat.direct', adapter='shadow.local')
+    reader = SurfaceBinding(binding_id='test.private.reader', platform='nana.space',
+                            surface='chat.direct', adapter='shadow.local')
+    config = initialize(home, active=0)
+    update_config(home, config.model_copy(update={'revision': config.revision + 1,
+        'surface_bindings': (writer, reader), 'provider_context_tokens': 32768}), expected_revision=config.revision)
+
+    def meaning(call):
+        text = call['role_input']['dialogue']['text']
+        return {'recall_saved_note': True,
+                'recall_query_terms': [word for word in ('MIRROR', 'ALPHA', 'BRAVO') if word in text]}
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=meaning,
+               context_limit=32768) as (router, calls), LifeApplication(home, clock=VirtualClock(), router=router) as app:
+        app.pause()
+        store = app.runtime.store
+        identity = app.runtime.identity_id
+        records = RecordService(store)
+
+        def note(binding, key, text, target=None):
+            return dispatch(app, {'operation': 'memory-note', 'request_id': key, 'text': text,
+                'privacy': 'PROJECT', 'target_id': target, 'surface_binding_id': binding.binding_id,
+                'request_digest': None})['memory_id']
+
+        def ask(key, thread, question):
+            return app.surfaces.receive(SurfaceObservation(binding_id=reader.binding_id, event_id=key,
+                thread_id=thread, topic=thread, text=question, privacy_class='PROJECT'))
+
+        obsolete = 'ORCHID-OBSOLETE-RUNNER'
+        old = note(writer, 'alpha.initial', 'SYNTHETIC ALPHA MIRROR runner is '+obsolete)
+        other = note(reader, 'bravo.initial', 'SYNTHETIC BRAVO MIRROR runner is FINCH-OTHER-RUNNER')
+        first = ask('alpha.quote', 'alpha-thread', 'What did I save about the ALPHA runner?')
+        assert first['judgment'] == 'WATCH' and obsolete in first['text']
+        assert old in records.support(first['cycle_record_id'])
+
+        corrected = note(writer, 'alpha.corrected', 'SYNTHETIC ALPHA MIRROR runner is WREN-CURRENT-RUNNER', old)
+        assert MemoryService(store).read(corrected)['correction_of'] == old
+        assert store.one('memories', old)['assessment'] == 'SUPERSEDED'
+        assert MemoryService(store).read(other)['assessment'] == 'CURRENT'
+
+        after = ask('alpha.follow-up', 'alpha-thread', 'What did I save about MIRROR for ALPHA?')
+        assert [call['cognitive_role'] for call in calls[-2:]] == ['INTERPRET', 'SOCIAL']
+        assert all(obsolete not in json.dumps(call) for call in calls[-2:])
+        assert after['judgment'] == 'WATCH' and 'WREN-CURRENT-RUNNER' in after['text']
+        assert [row['memory_id'] for row in supplied_notes(calls[-1])] == [corrected]
+        assert corrected in records.support(after['cycle_record_id'])
+
+        separate = ask('bravo.follow-up', 'bravo-thread', 'What did I save about MIRROR for BRAVO?')
+        assert separate['judgment'] == 'WATCH' and 'FINCH-OTHER-RUNNER' in separate['text']
+        assert [row['memory_id'] for row in supplied_notes(calls[-1])] == [other]
+        assert not any('WREN-CURRENT-RUNNER' in frame['context_json'] for frame in calls[-2:])
+        assert ask('which-mirror', 'unqualified-thread', 'What did I save about MIRROR?')['judgment'] == 'ASK'
+        assert ask('both-mirrors', 'compare-thread', 'What did I save about MIRROR for ALPHA and BRAVO?')['judgment'] == 'ASK'
+        assert app.runtime.identity_id == identity and len(calls) == 10
+        assert not store.all('actions') and not store.all('grants')
+
+
 def test_private_sequence_person_correction_survives_withdrawal_of_quoted_note(tmp_path):
     from nana_core.life.control import request
     from tests.first_life_android_v2.test_continuous_inputs import running_owner

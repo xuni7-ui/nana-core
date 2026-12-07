@@ -479,7 +479,7 @@ class MemoryService:
         return [self.read(r[0], include_inactive=include_conflicts) for r in rows]
 
     def literal_notes(self, *, entity_ids, scopes, privacy_classes, terms, limit=4, timeout_ms=100,
-                      event_window_us=None):
+                      event_window_us=None, require_all_terms=False):
         """Bounded original-Store literal lookup, not semantic truth or a cache.
 
         Materialize authorized headers before inspecting text. Only the existing
@@ -497,6 +497,7 @@ class MemoryService:
             or not 1 <= limit <= 4
             or type(timeout_ms) is not int
             or not 1 <= timeout_ms <= 1000
+            or type(require_all_terms) is not bool
         ):
             raise CoreError("INVALID_NOTE_RECALL_QUERY")
         where, args = self._query_filter(entity_ids, scopes, privacy_classes, False, ("SEMANTIC",))
@@ -531,7 +532,8 @@ class MemoryService:
             raise CoreError('NOTE_RECALL_INDEX_DEFINITION_MISMATCH')
         coverage_hint=' INDEXED BY memory_note_gram_coverage' if coverage else hint
         use_cold_bodies = bool(terms and isinstance(self.store, ContinuityStore) and self.store.has_cold_bodies())
-        match = ' OR '.join('instr(lower(CAST(a.payload AS TEXT)),lower(?))>0' for _ in terms) or '1'
+        connector = ' AND ' if require_all_terms else ' OR '
+        match = connector.join('instr(lower(CAST(a.payload AS TEXT)),lower(?))>0' for _ in terms) or '1'
         cold_error = None
 
         def cold_body(artifact_id):
@@ -546,7 +548,7 @@ class MemoryService:
 
         if use_cold_bodies:
             db.create_function('nana_cold_body', 1, cold_body)
-            match = ' OR '.join(
+            match = connector.join(
                 'instr(lower(CAST(coalesce(a.payload,nana_cold_body(a.artifact_id)) AS TEXT)),lower(?))>0'
                 for _ in terms
             )

@@ -239,15 +239,21 @@ def self_frame(store, authority, *, entity_id, scopes, privacy_classes, capabili
     return frame
 
 
-def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, event_window_us=None):
+def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, event_window_us=None,
+                       prefer_joint_terms=False):
     if not terms and event_window_us is None:
         return [], (), None
     if event_window_us == (0, 0):
         return [], (), 'NOTE_RECALL_INVALID_RECORDING_DATE'
     try:
-        notes = MemoryService(store).literal_notes(entity_ids=(entity_id,), scopes=scopes,
-                                                   privacy_classes=privacy, terms=terms,
-                                                   event_window_us=event_window_us)
+        memory = MemoryService(store)
+        lookup = dict(entity_ids=(entity_id,), scopes=scopes, privacy_classes=privacy,
+                      terms=terms, event_window_us=event_window_us)
+        notes = memory.literal_notes(**lookup)
+        if prefer_joint_terms and len(notes) > 1:
+            # Search the full authorized range so the newest four partial
+            # matches cannot hide an older match for all stated terms.
+            notes = memory.literal_notes(**lookup, require_all_terms=True) or notes
         if not notes and terms and 'PROJECT' in privacy:
             from .retrieval_growth import recall_with_qualified_method
             notes, lesson_refs = recall_with_qualified_method(

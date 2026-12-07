@@ -472,8 +472,14 @@ class LifeApplication:
                     revision=note_recording_window(text,self.config.timezone,observed_at_us=observed_at_us,continuation=True)
                     if revision is not None:
                         window=revision
+            # Joint literal evidence can distinguish namesakes when the user
+            # actually stated those terms. Inferred hints keep their old path.
+            literal_terms={term.casefold() for term in recall_query_terms}
+            current_text=text.casefold()
+            prefer_joint_terms=len(literal_terms)>1 and all(term in current_text for term in literal_terms)
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
-                (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=window)
+                (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=window,
+                prefer_joint_terms=prefer_joint_terms)
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
             text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,

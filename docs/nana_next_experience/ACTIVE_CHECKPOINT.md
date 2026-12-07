@@ -13,6 +13,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S2→S5 跨私有入口更正后的同名事项消歧
+
+[实测] 固定基线 `6df5b17`。同一主体在一个获准私有入口用原笔记修订更正 ALPHA 的 MIRROR 负责人，不擦除旧版本。另一私有入口同一会话的旧笔记和旧回答回音均已退出，但旧版把当前问句的 MIRROR 与 ALPHA 当作任选条件，原 C 因另一会话的 BRAVO 同名笔记而误进澄清。现在只在原召回有多个结果且检索词均来自本轮字面时，有界优先查同一笔记同时满足这些词的证据。无共同命中时沿用原结果。原 C 在两条私有会话各自取得唯一正确来源，BRAVO 笔记未被修订，只有同名词或明确同时问两件事时依然澄清。额外开销为歧义时至多一次原范围本地查询，无额外模型往返。隔离回环 5 轮各 1 次 INTERPRET 和 SOCIAL，零真实模型及外发。基线 1 失败，定向 3 通过（含原隐私范围和短字面读取边界）。日志 SHA-256 `e060b7c64a94257189dfa32e99c3b779b9dfe4cc8dfc897df26872982beb75d2`、`1b6d3346f812f2757e9e8ba53e8bd56cad5e4689db53ac087a1ffd18e15361b6`。与 `08dbc23`、`6df5b17` 后续合批，现场验收沿页首。 [用例](../../tests/independent_life/test_note_recall.py#L101)
+
 ## 当前 S3→S5→S6 共同经历影响原 C 的分享选择
 
 [实测] 固定基线 `08dbc23`。同一主体收到同类已核验成果，只有「请别邀请我参加深夜通话」边界时，旧版会把关系来源的存在当成分享依据，原 C 从 `STAY_SILENT` 误选为 `SOCIALIZE`。现沿原关系投影取共同经历或当前共同事项作为相关线索。无共同经历或仅有边界时保持安静。新增有源的共同经历后，原 C 改选 `SOCIALIZE`，形成带来源的本地候选。明确拒绝具体成果更新时不排该机会，撤回共同经历后原候选消失，同类新成果再选择安静。指定接收入口原有路径保留。基线 1 失败，定向 2 通过，日志 SHA-256 `60069f9802d4302c2b36345922197210a2416465ba6387d3cf48b126cca06b70`、`5e9a436fe9388fcc1459912036b5f1479c520aba1d82f9d8895bef477145a72e`。受控同一 Store、原 D/C，无模型和真实外发。`08dbc23` 与本批待后续合包，页首现场资格仍待。 [用例](../../tests/living_release_v4/test_shared_projection.py#L10)
