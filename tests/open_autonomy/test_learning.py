@@ -410,6 +410,82 @@ def test_erased_unknown_learning_does_not_block_independent_course_after_restart
         assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
 
 
+@pytest.mark.parametrize('reuse_course', [False, True], ids=['different-course', 'same-course'])
+def test_corrected_unknown_source_cannot_block_a_new_learning_choice(tmp_path, reuse_course):
+    from nana_core.continuity.open_agency.learning import IndependentEvaluator
+
+    numbers, words = number_learning(), language_learning()
+
+    class FirstEvaluationTimesOut(IndependentEvaluator):
+        def __init__(self):
+            self.attempts = 0
+
+        def evaluate(self, method, cases):
+            if method == 'NUMERIC_SUM' and cases == numbers.evaluation:
+                self.attempts += 1
+                if self.attempts == 1:
+                    raise TimeoutError()
+            return super().evaluate(method, cases)
+
+    evaluator = FirstEvaluationTimesOut()
+    path = tmp_path / 'subject' / 'self.db'
+
+    def note(runtime, key, text, correction_of=None):
+        memory = MemoryService(runtime.store)
+        now = runtime.clock.utc_now_us()
+        evidence = memory.capture(EvidenceInput(provenance=Provenance(source_namespace='synthetic.project-note',
+            source_reference=key, source_kind='USER_STATEMENT'), text=text, privacy_class='PERSONAL',
+            observed_time_us=now, event_time_us=now))
+        return memory.add(MemoryCandidate(entity_id='synthetic-person', scope='lab', memory_type=MemoryType.SEMANTIC,
+            epistemic_kind='STATEMENT', source_evidence_id=evidence, text=text,
+            predicate_key='synthetic.learning-basis', correction_of=correction_of))
+
+    def learning_jobs(runtime):
+        return [job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING']
+
+    with fresh(path, schema_target=13) as r:
+        identity, clock = r.identity_id, r.clock.source
+        r.work.configure_open_learning((numbers, words), max_pending=1, evaluator=evaluator)
+        source = note(r, 'old-note', 'SYNTHETIC the total needs a fractional calculation.')
+        cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP', topic_key='fractional-total',
+                         program_id=numbers.learning_key, possible_behaviors=('LEARN',))
+        concern = capture(r, 'initial-fractional-study', cue.model_dump_json(),
+                          predicate='concern.fractional-total', derived=(source,))
+        send(r, 'select-fractional-study', (concern,))
+        r.drain(24)
+        unknown, = learning_jobs(r)
+        assert unknown['state'] == 'UNKNOWN' and evaluator.attempts == 1
+        assert RecordService(r.store).read(unknown['record_id'])['payload']['stage'] == 'EVALUATE'
+
+        start_learning(r, words, 'blocked-by-current-unknown')
+        assert learning_jobs(r) == [unknown]
+        clock.advance(SECOND)
+        revised = note(r, 'corrected-note', 'SYNTHETIC the total was already checked.', correction_of=source)
+        assert r.store.one('memories', source)['assessment'] == 'SUPERSEDED'
+        assert r.store.one('continuity_records', unknown['record_id'])['lifecycle'] == 'ACTIVE'
+        assert not RecordService(r.store).current_support(unknown['record_id'], read_payload=False)
+        r.drain(12)
+        assert learning_jobs(r) == [unknown] and evaluator.attempts == 1
+
+    with fresh(path, clock, schema_target=13) as r:
+        assert r.identity_id == identity
+        assert MemoryService(r.store).read(revised)['correction_of'] == source
+        r.work.configure_open_learning((numbers, words), max_pending=1, evaluator=evaluator)
+        spec = numbers if reuse_course else words
+        independent = start_learning(r, spec, 'independent-current-question')
+        assert r.store.one('jobs', unknown['job_id']) == unknown
+        new, = (job for job in learning_jobs(r) if job['job_id'] != unknown['job_id'])
+        assert new['state'] == 'DONE'
+        records = RecordService(r.store)
+        body = records.read(new['record_id'])['payload']
+        assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
+        assert independent in records.support(new['record_id']) and source not in records.support(new['record_id'])
+        lesson, = r.store.all('lessons')
+        assert lesson['task_class'] == spec.domain and lesson['state'] == 'ACTIVE'
+        assert evaluator.attempts == (2 if reuse_course else 1)
+        assert not r.store.all('cognitive_requests') and not r.store.all('actions')
+
+
 def test_verified_failure_selects_learning_then_runtime_replans_same_goal(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:
         obj=objective(method='NAIVE_SUM');p=configure(r,tmp_path/'w'/'world.fixture.json',(obj,))

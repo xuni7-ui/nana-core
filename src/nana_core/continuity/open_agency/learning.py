@@ -343,14 +343,12 @@ class LearningService:
             "ORDER BY j.rowid DESC",
             (spec.learning_key, event.scope, privacy, PRIVATE_ORIGIN_CLOSED),
         )
-        # Suppressed or corrected sources can leave a terminal record active.
-        # Keep unfinished work authoritative, especially a pending UNKNOWN,
-        # and reuse terminal work only while its original support is current.
+        # Non-destructive correction leaves historical records in place.
+        # UNKNOWN still prevents retry while its original support is current.
         previous = None
         closed_origins = []
         for job in previous_jobs:
-            if job["state"] in {"DONE", "BLOCKED", "CANCELLED"} and not self.records.current_support(
-                    job["record_id"], read_payload=False):
+            if not self.records.current_support(job["record_id"], read_payload=False):
                 continue
             if job["state"] == "BLOCKED":
                 body = self.records.read(job["record_id"])["payload"]
@@ -409,17 +407,18 @@ class LearningService:
                 with self.store.transaction("open.learning_already_selected", {"work_id": previous["job_id"]}) as tx:
                     tx.update("subject_intentions", i["intention_id"], state="COMPLETED", revision=i["revision"] + 1)
             return previous["job_id"]
-        # Erasure leaves the old job header for history. A deleted checkpoint
-        # cannot run or be resumed and no longer occupies an admission slot.
-        if (
-            self.store.db.execute(
-                "SELECT count(*) FROM jobs j WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
-                "AND NOT EXISTS (SELECT 1 FROM continuity_records r "
-                "WHERE r.record_id=j.record_id AND r.lifecycle='DELETED')"
-            ).fetchone()[0]
-            >= self.max_pending
+        # The admission count describes runnable or recoverable work. Keep
+        # inactive history without charging it to a current choice.
+        occupied = 0
+        for (record_id,) in self.store.db.execute(
+            "SELECT r.record_id FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
+            "WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
+            "AND r.lifecycle='ACTIVE'"
         ):
-            return None
+            if self.records.current_support(record_id, read_payload=False):
+                occupied += 1
+                if occupied >= self.max_pending:
+                    return None
         now = self.store.clock.utc_now_us()
         wid = uid()
         with self.store.transaction("open.learning_selected", {"work_id": wid, "cycle_id": cycle.cycle_id}) as tx:
