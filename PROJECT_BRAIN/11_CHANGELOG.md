@@ -4787,3 +4787,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-06 UTC｜B PR #45。[实测/替身] 待核验时突出原回执，历史结果与当前试聊分开，手动查询后只读刷新观测。390px 三枝通过：正常核验、旧 VERIFIED 与低磁盘、新观测失效。无网关启动，沿用权限、停机和磁盘守卫。真机与实装资格沿用原口径。
 
 - 2026-12-07 UTC｜B PR #45 重连回执。[实测] 旧页把正在处理的原尝试也显示待核验。现只读原处理锁区分仍在处理、结果未知、原监听已确认。390px 隔离 mTLS 断开回包，使用同一原编号复核，受控宿主启动只分派一次。正式宿主和真机仍待验。 [回执](../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/verification.json)
+
+- 2026-12-07 UTC｜B PR #45 现场接续。[文档] 宿主核对入口指向 `4147563f`，明确原监听回执、Android mTLS 选证和原 Space 实际回复各自的成功判据。沿用已有隔离回执。 [宿主接续](../packaging/portable/maintenance/HOST_REHEARSAL.md#获准宿主只读核对)

@@ -33,7 +33,9 @@ curl --fail --silent --show-error --cacert "$nana_maintenance_ca" \
   --cert "$nana_operator_cert" --key "$nana_operator_key" "$nana_maintenance_origin/status"
 ```
 
-PR #45 已有隔离 mTLS、真 Core 和原回执保持、维护服务重启后的观测分界，以及 S5 缺失与空窗口证据。现场需补实际宿主的上述四项、原单元开机与已登记恢复回执、Android 选证与私网可达。仅在原获准拓扑执行后文的变更步骤。
+PR #45 的最新有效源码参照为 `4147563f`。原隔离 mTLS、Core 连续性和回执证据继续适用。该提交增加断线重连的处理状态对照，受控单元只分派一次。现场仍需核对上述四项，完成获准 systemd 用户单元和 Android 真机的复测。 [重连回执](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/verification.json)
+
+现场记录分三步。获准的原维护账户在已登记用户网关单元上恢复后，核对 `active`、原监听，以及同一尝试编号的 `GATEWAY_START_VERIFIED` 与 `last-gateway.json`。Android 操作者用获准设备和登记证书，从受信私网 HTTPS 打开原维护页，选证后读到同一编号。页面提示「当前可试聊」时，再用原 Space 的已授权会话发一条测试消息，核对可见回复和同一消息编号的原 `VERIFIED` 回执。验实际模型时再核对回执的 `result.route.returned_model_id`。缺少实际回复或返回模型证据时，分别保留相应待验项。 [手机求救](PHONE_RESCUE.md) · [Android 选证和撤权](ANDROID_OPERATOR_CERT.md#宿主签发与最低复测)
 
 ## 获准的隔离 Linux 宿主
 
