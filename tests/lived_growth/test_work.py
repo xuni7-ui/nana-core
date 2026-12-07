@@ -117,11 +117,9 @@ def test_retired_document_skill_does_not_block_the_independently_verified_method
         assert len(list((home / 'reports').glob('*.md'))) == 4
 
 
-def test_unseen_document_counterexample_retires_bad_transfer_before_another_use(tmp_path):
-    # Synthetic depth-three counterexample; useful work proof above uses real
-    # repository documents. Independent oracle, not an injected verdict.
+def test_unseen_document_uses_builtin_when_learned_outline_is_too_shallow(tmp_path):
+    # The established depth-two method cannot cover this approved depth-three file.
     import shutil
-    from nana_core.continuity.project_work.port import read_material
     repo=tmp_path/'approved';repo.mkdir()
     for name in (*SOURCES[:3],*TRAIN,*DOCS):
         dest=repo/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(REPO/name,dest)
@@ -131,12 +129,25 @@ def test_unseen_document_counterexample_retires_bad_transfer_before_another_use(
     write_config(home,config)
     with LifeApplication(home,clock=VirtualClock(),bootstrap_grant=True) as app:
         advance(app,240)
-        lesson=app.runtime.store.db.execute("SELECT * FROM lessons WHERE task_class='markdown-outline'").fetchone()
-        assert lesson['state']=='SUSPENDED'
-        assert app.runtime.work.open_learning.strategy('markdown-outline','project-work') is None
-        assert app.runtime.store.db.execute("SELECT 1 FROM strategy_assessments WHERE lesson_id=? AND verdict='COUNTEREXAMPLE'",(lesson['lesson_id'],)).fetchone()
-        assert app.work.goal_for(config.materials[-1].material_id)['state']=='FAILED'
-        assert len(list((home/'reports').glob('*.md')))==3
+        store = app.runtime.store
+        target = config.materials[-1]
+        goal = app.work.goal_for(target.material_id)
+        assert goal['state'] == 'COMPLETED'
+        plan = RecordService(store).read(json.loads(goal['body_json'])['plan_record_id'])['payload']
+        compute = next(step for step in plan['steps'] if step['capability'] == 'world.compute')
+        assert compute['args']['method'] == 'MD_OUTLINE_3'
+        assert not plan['strategy_ids']
+        cycle = store.db.execute(
+            'SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id '
+            'WHERE e.source_key=?', ('development.project.request.' + app.work.objects[target.material_id].objective_id,)
+        ).fetchone()
+        judgment = app.runtime.subject.result(cycle).judgment
+        assert judgment.selected_method is None and not judgment.lesson_ids
+        lesson = store.db.execute("SELECT * FROM lessons WHERE task_class='markdown-outline'").fetchone()
+        assert lesson['state'] == 'ACTIVE'
+        assert app.runtime.work.open_learning.strategy('markdown-outline','project-work')[1] == 'MD_OUTLINE_2'
+        assert not store.db.execute('SELECT 1 FROM strategy_assessments WHERE lesson_id=?', (lesson['lesson_id'],)).fetchone()
+        assert len(list((home/'reports').glob('*.md')))==4
         before=len(app.runtime.store.all('actions'));advance(app,20)
         assert len(app.runtime.store.all('actions'))==before
 

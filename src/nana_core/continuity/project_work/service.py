@@ -281,8 +281,7 @@ class ProjectWork:
         constraints = ()
         allowed = self.port.preferred_methods_for(f'project://{material_id}/inventory')
         learning = r.work.open_learning
-        if allowed and learning and learning.strategy(obj.task_domain, obj.scope, max_privacy_class='PROJECT',
-                                                     allowed_methods=allowed):
+        if allowed and learning and learning.strategy(obj.task_domain, obj.scope, max_privacy_class='PROJECT'):
             constraints = (capture(r, 'method-fit:'+obj.objective_id, {'allowed_methods': allowed},
                                    kind='MODEL_DERIVATION', parents=(root,)),)
         post(r,'request.'+obj.objective_id,(mid,),task_class=obj.task_domain,private=material.private_analysis,

@@ -91,6 +91,7 @@ class ProjectMaterialPort:
                 )
 
     def preferred_methods_for(self, resource):
+        """Return fitting built-ins in preference order, or empty if fit is unknown."""
         return self.outline_methods.get(resource, ())
 
     def skill_for(self, method):

@@ -71,11 +71,12 @@ class OpenAgencyService(AgencyService):
                 domain = op.task_domain or obj.task_domain
                 strategy = self.learning.strategy(domain, obj.scope, max_privacy_class=privacy,
                                                   allowed_methods=allowed)
-                if strategy is None and allowed:
-                    # Unknown fit keeps the normal verified path, including
-                    # its counterexamples when no applicable lesson exists.
-                    strategy = self.learning.strategy(domain, obj.scope, max_privacy_class=privacy)
                 if strategy is None:
+                    if (allowed and op.args.get('method') not in allowed
+                            and self.learning.strategy(domain, obj.scope, max_privacy_class=privacy)):
+                        # Known source requirements rule out the learned method.
+                        # Use a fitting built-in without attaching lesson credit.
+                        op = op.model_copy(update={'args': {**op.args, 'method': allowed[0]}})
                     operators.append(op);continue
                 op=op.model_copy(update={'args':{**op.args,'method':strategy[1]}})
                 strategy_ids.append(strategy[0])

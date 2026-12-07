@@ -4,6 +4,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S8 已知不适用的方法回退
+
+[实测] 固定基线 `d026b0c`。复用原 ProjectWork 实际文件、C、Planner、Kernel 和 G。独立验证过的二级提纲课程面对要求三级的批准资料时，旧版仍选二级并使目标失败，新版原 C 排除旧课，原规划选已有的三级内建方法并经独立核验发布本地报告。原二级课保持有效，本次无课程归因或迁移评价。原可用的已学备选与实际执行失败回流通过相关回归，共 4 项。基线失败及最终定向日志 SHA-256 分别为 `9b6694bb397f0aa91470f5cdaa94647a78d123807d8ec6d0b0d915f351040f0c`、`818ace9e3cd90f4cd8d177beb4a7324d1762631cf73e4afd198eb27c6831d946`。仅受控源码，沿用原包证据范围。恢复后先核对页顶真实验收门槛。 [用例](../../tests/lived_growth/test_work.py#L120)
+
 ## 当前 QQ 群在发言者更正后引用旧消息
 
 固定基线 `7a0d926`。已有群用例覆盖 Core 明确撤回后，另一作者引用旧消息时只保留未解析的引用标记。独立 OneBot 撤回通知仍按原回执 `RECALL_NOT_WITHDRAWN`，两者各有原证据。本轮仅补同群原作者更正后另一作者仍引用旧消息。原 QQ 回读、INTERPRET 与 SOCIAL 保留本轮问题、被引用的历史消息及最新更正为三条独立信息，引用只绑定原作者旧消息，原 C 接受更正模式且未写入世界事实。受控定向 1 通过，日志 SHA-256 `571224b4c9989e45e77f6090414706d799e33bd8e62b02fc07f880ab74b77724`。这是源归因及事实写入边界的证据，真实模型如何利用更正仍未验。运行源码、真实账号和外发均无变动。 [定向用例](../../tests/living_release_v4/test_platform_bridge.py)
