@@ -1,0 +1,23 @@
+{
+  "core_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "maintenance_sha256": "ec5234ee3a97d15391ede88e9a28d75cd699396b786ba89377aaf8cfa2765ce4",
+  "loopback_only": true,
+  "registered_https_page_and_status": 200,
+  "trusted_but_unregistered_cert": 403,
+  "receipt_source": "prior_isolated_verified_fixture",
+  "same_receipt_bytes": true,
+  "history_unreadable_reported": true,
+  "current_core_and_gateway_before_and_after": [
+    "READY",
+    "REACHABLE"
+  ],
+  "same_subject_and_owner_epoch": true,
+  "recovery_posts": 0,
+  "model_calls": 0,
+  "maintenance_source": "c733c28f63c4ff0e9db1a511c693d54e86c29544",
+  "core_archive_sha256": "89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67",
+  "unpacker_sha256": "43cae88c58ea6db1e5e5226807ae00f6ab06281f0a801ef4a0832e1b2428cdf7",
+  "new_offline_install": true,
+  "verified_package_members": 319,
+  "preflight": "PREFLIGHT_PASS"
+}

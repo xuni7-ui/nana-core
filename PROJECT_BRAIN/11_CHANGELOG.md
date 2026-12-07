@@ -4802,3 +4802,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 
 - 2026-12-07｜B 独立维护 S4/S7。固定 `c158314a` 配已安装 Core `c2681000`，在仅回环的隔离环境延迟原 Core 控制套接字开放。网关与原转发器可达且 PID 存活时，原 bootstrap 的 process_ready 为 false，独立 mTLS 页显示 LIVE_NOT_READY 并提示核对当前观测。释放后同 PID、同代际，原只读控制请求成功且原 bootstrap 就绪，维护页在新采样后才显示 READY 和可试聊。零恢复提交、零模型调用。沿用原就绪探针。
 - 同轮只修事故账本的读取边界。原模式下轮转日志不可读会隐藏独立可读取的历史恢复回执。现分开读取，显示同一回执、当前采样和历史确认时间缺失，并保留原操作门槛。授权隔离 mTLS GET 用原格式合成回执及不可读归档前后对照，回执文件逐字一致，恢复提交与模型调用均为零。定向 `test_recovery_receipt_remains_visible_if_audit_history_cannot_be_read` 通过。正式宿主与真机仍沿原资格。
+
+- 2026-12-07｜B 独立维护便携配套。固定 `c733c28f` 的维护程序按原单文件方式从 Git 提取，配 `e47bab4b` 原 Core 归档在仅回环的新目录离线安装。319 项内包摘要通过，预检为 PREFLIGHT_PASS。登记 mTLS GET 返回 200，未登记同 CA 证书返回 403。轮转日志不可读后，原隔离演练旧回执保持同编号与同字节，当前 Core 就绪、网关可达，页面提示历史确认时间待核实。同主体与 owner epoch 保持，零恢复提交及零模型调用。 [复建与现场入口](../packaging/portable/maintenance/HOST_REHEARSAL.md#固定便携配套) · [脱敏结果](../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json)

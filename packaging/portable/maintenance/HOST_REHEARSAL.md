@@ -2,8 +2,32 @@
 
 ## 换账号接续
 
-- **可交付候选。** 从 `dev/b-pr45-maintenance-handoff` 独立检出。固定续办点 `d0ff03d6` 的维护程序与 `959440b0` 一致，补齐了配已安装 Core `c2681000` 的真实隔离进程停机、重启与新观测证据。程序、配置示例、脱敏回执和复验入口均在仓库。更早的联合离线包按其固定源码复用。 [固定维护源码](https://github.com/xuni7-ui/nana-core/tree/d0ff03d6cf43b51b96945fe3561608ca1ba0a041/packaging/portable/maintenance) · [停机与重启回执](../../../docs/nana_next_experience/evidence/maintenance-s8-stop/verification.json) · [原联合包复建](https://github.com/xuni7-ui/nana-core/blob/8d5bb9fb0ff87325f9d244b8d342cf0c2ee08e32/docs/nana_next_experience/evidence/maintenance-space-joint-7af568d/README.md)
+- **可交付候选。** 从 `dev/b-pr45-maintenance-handoff` 独立检出。固定维护源码为 `c733c28f`，本轮配 `e47bab4b` 在全新目录离线实装。两项均有固定摘要，维护程序按原独立部署方式单独放置。较早的 `d0ff03d6` 配 `c2681000` 的隔离停机与重启证据继续适用。 [固定维护源码](https://github.com/xuni7-ui/nana-core/tree/c733c28f63c4ff0e9db1a511c693d54e86c29544/packaging/portable/maintenance) · [新目录只读实装](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json) · [停机与重启回执](../../../docs/nana_next_experience/evidence/maintenance-s8-stop/verification.json)
 - **现场门槛。** 取得原宿主的明确授权和维护账户后，按下文只读核对实际 systemd 或 Docker、可信私网 HTTPS 入口和原主体绑定。Android 验收还需获准设备与已登记操作者证书，现场凭据从原授权通道取得。Space 安装和原应用签名有自己的验收入口。 [Space 续办](https://github.com/xuni7-ui/nana-core/blob/dev/b-pr42-space-handoff/apps/nana-space/docs/HANDOFF.md#恢复开发)
+
+## 固定便携配套
+
+复用固定 `e47bab4b` 的 Core 归档和原解包器。若没有旧归档，在原固定检出按[联合包工艺](https://github.com/xuni7-ui/nana-core/blob/8d5bb9fb0ff87325f9d244b8d342cf0c2ee08e32/docs/nana_next_experience/evidence/maintenance-space-joint-7af568d/README.md#配套与复建)准备原 19 个锁定轮子，仅执行 Core 步骤 `python3.12 -B tools/nana_portable_cloud/build.py --revision e47bab4b5c2fb0850e450ca6bfed37ce12b12f24 --wheels "$wheels" --output "$output" --feature HOST_VAULT --feature NANALINK --feature PUBLIC_VIDEO_FRAMES`。Web 和 APK 沿用已有候选。
+
+在仅有回环网络的隔离环境，从 B 维护分支的仓库根目录执行。本次使用 `unshare --user --map-current-user --net --keep-caps bash` 建立隔离 shell，再用 `ip link set lo up` 启用回环。准备 Linux x86_64、符合原包要求的 CPython 3.12 和 OpenSSL。以下 `core_tar` 与 `unpacker` 分别指原归档与原解包器的绝对路径。
+
+```bash
+set -euo pipefail
+umask 077
+py=$(command -v python3.12)
+work=$(mktemp -d)
+printf '%s  %s\n' 43cae88c58ea6db1e5e5226807ae00f6ab06281f0a801ef4a0832e1b2428cdf7 "$unpacker" | sha256sum -c -
+"$py" -I -B "$unpacker" "$core_tar" --destination "$work/core" \
+  --sha256 89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67
+(cd "$work/core" && sha256sum -c SHA256SUMS && ./install.sh "$py" && ./nana preflight)
+mkdir "$work/maintenance"
+git show c733c28f63c4ff0e9db1a511c693d54e86c29544:packaging/portable/maintenance/maintain.py > "$work/maintenance/maintain.py"
+printf '%s  %s\n' ec5234ee3a97d15391ede88e9a28d75cd699396b786ba89377aaf8cfa2765ce4 "$work/maintenance/maintain.py" | sha256sum -c -
+"$work/core/.venv/bin/python" -B -I tools/nana_first_life_android_v2/maintenance_portable_history_probe.py \
+  --bundle "$work/core" --maintenance "$work/maintenance/maintain.py"
+```
+
+该探针在新建 DEV 主体上启动原 Core、原网关和独立维护 HTTPS，只读核对原出口。先取正常页面，再隔离模拟轮转日志无法读取。可传 `--receipt` 指向上一轮同绑定的隔离演练回执。本次实测以该既有回执作逐字对照，缺原文件时，复验默认使用同格式合成旧回执。现场只执行后面的获准宿主核对。 [脱敏结果](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json)
 
 ## 复现实验
 
@@ -28,7 +52,7 @@ work=$(mktemp -d /tmp/nmt.XXXXXX)
 1. **独立入口。** 从实际运行的维护单元核对 `MainPID` 和 `ExecStart`。若单元配置已修改，核对原账户可读的该 PID 启动参数。按实际 `--listen`、`--port`、`--operator-host` 核对入口。手机 mTLS 用已登记私网 HTTPS 地址和信任材料，只读打开 `/` 与 `/status`。固定明文回环地址仅适用于实际配置为明文的单元。
 2. **身份。** 在可信本机以 `openssl x509 -in operator.pem -outform DER | sha256sum` 核对登记的操作者叶证书。用原网关配置中的 `binding.subject_id`、`binding.lineage_binding` 与同一主体的原认证状态比对，并核对维护 `--home` 指向该配置的 `home`。网关暂不可用时，可在原网关的账户与命名空间使用原网关程序和原 `--config` 加 `--check-only`，核对 `READ_ONLY_BINDING_CHECKED`。省略凭据及实时模型、平台授权参数。S1 显示身份记录可读时，另核对这组绑定。只在本地比对，记录脱敏结果。
 3. **现役目标。** 对照原配置的 `host_state`、维护 `--gateway-state` 和实际网关监听，Docker 拓扑核对宿主发布端口。由该状态目录的 `supervisor.json.active_release` 查原登记 `releases` 的 `root` 与 `source_commit`，和维护 `--bundle` 的实际解析路径、对应发布目录的 `runtime.json` 对照。同时以原认证 bootstrap/status 核对当前 Core 的 `process_ready`、`owner_managed` 和 `owner_epoch`。S10 读取到版本选择记录只表示登记可读。当前 owner 无法核实时，现场记录待核实。
-4. **原账本。** 从维护进程实际 `--state` 核对 `incidents.jsonl`、轮转的 `incidents.previous.jsonl`、待核验 `pending-gateway.json` 和最近已核验 `last-gateway.json`。原网关业务回执由网关 `host_state/operations.json` 持有。只读预检用 GET 页面与 `/status`，核对同一尝试编号、历史确认记录时间和本次采样。「查询原恢复回执」是可能结转待核验账本的 POST，留给获准的现场核验环节。
+4. **原账本。** 从维护进程实际 `--state` 核对 `incidents.jsonl`、轮转的 `incidents.previous.jsonl`、待核验 `pending-gateway.json` 和最近已核验 `last-gateway.json`。原网关业务回执由网关 `host_state/operations.json` 持有。只读预检用 GET 页面与 `/status`，核对同一尝试编号、历史确认记录时间和本次采样。若现场已出现事故账本无法读取，记录历史确认时间缺失与仍可读取的回执和当前观测。保留原始文件，现场勿注入账本故障。「查询原恢复回执」是可能结转待核验账本的 POST，留给获准的现场核验环节。
 
 mTLS 的只读示例。以下变量分别填入实际维护单元、登记 HTTPS 地址、信任 CA 和获准的客户端证书。客户端私钥文件留在本机。
 
