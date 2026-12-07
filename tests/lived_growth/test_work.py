@@ -180,6 +180,81 @@ def test_unseen_document_uses_builtin_when_learned_outline_is_too_shallow(tmp_pa
         assert len(app.runtime.store.all('actions'))==before
 
 
+def test_learned_outline_only_transfers_to_fitting_approved_private_documents(tmp_path):
+    from nana_core.continuity.project_work.port import read_material
+    from nana_core.continuity.project_work.service import capture, post
+    from nana_core.continuity.subject.growth_life import project
+    from nana_core.continuity.subject.opportunities import ConcernCue
+
+    home = tmp_path / 'life'
+    private_guide = 'docs/nana_living_v4_daily_use/IMPLEMENTATION.md'
+    public_fit = material_for(REPO, SOURCES[2])
+    private_fit = material_for(REPO, SOURCES[3]).model_copy(update={'private_analysis': True})
+    private_deep = material_for(REPO, private_guide).model_copy(update={'private_analysis': True})
+    materials = (public_fit, private_fit, private_deep)
+    write_config(home, LifeConfig(project_root=str(REPO), materials=materials,
+        practice=material_for(REPO, TRAIN[0]), heldout=material_for(REPO, TRAIN[1]),
+        transfer=material_for(REPO, TRAIN[2]), document_learning=tuple(material_for(REPO, name) for name in DOCS),
+        max_autonomous_materials=0, allow_local_skills=False))
+    expected = {material.material_id: expected_outline(read_material(REPO, material)) for material in materials}
+    assert [max(row['level'] for row in expected[m.material_id]) for m in materials] == [2, 2, 3]
+
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock, bootstrap_grant=True) as app:
+        runtime = app.runtime
+        identity = runtime.identity_id
+        cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP',
+            topic_key='learn-document-navigation', program_id='learn.markdown-outline', possible_behaviors=('LEARN',))
+        source = capture(runtime, 'select-document-navigation', cue.model_dump(mode='json'),
+                         predicate='concern.select-document-navigation')
+        post(runtime, 'select-document-navigation', (source,), task_class='markdown-outline')
+        app.work.run_until(lambda: runtime.work.open_learning.strategy('markdown-outline', 'project-work') is not None)
+        learned, method = runtime.work.open_learning.strategy('markdown-outline', 'project-work')
+        assert method == 'MD_OUTLINE_2'
+        original_lesson, = runtime.store.all('lessons')
+        grants = runtime.store.all('grants')
+
+    with LifeApplication(home, clock=clock) as app:
+        runtime = app.runtime
+        records = RecordService(runtime.store)
+        assert runtime.identity_id == identity
+        assert runtime.store.all('grants') == grants
+        for material, selected in zip(materials, ('MD_OUTLINE_2', 'MD_OUTLINE_2', 'MD_OUTLINE_3'), strict=True):
+            app.work.request(material.material_id)
+            app.work.run_until(lambda: (goal := app.work.goal_for(material.material_id))
+                               and goal['state'] in {'COMPLETED', 'FAILED', 'BLOCKED'})
+            goal = app.work.goal_for(material.material_id)
+            assert goal['state'] == 'COMPLETED', (material.relative_path, goal['state'])
+            plan = records.read(json.loads(goal['body_json'])['plan_record_id'])
+            assert plan['privacy_class'] == ('PERSONAL' if material.private_analysis else 'PROJECT')
+            assert plan['payload']['strategy_ids'] == ([learned] if material != private_deep else [])
+            compute, = runtime.store.db.execute("SELECT * FROM actions WHERE goal_id=? AND capability='world.compute'",
+                                                 (goal['goal_id'],))
+            kernel = runtime.work.agency.realization.kernel
+            assert compute['state'] == 'SUCCEEDED'
+            result = json.loads(kernel.payload(compute, 'result_json'))
+            assert (result['method'], result['data']) == (selected, expected[material.material_id])
+            assert result['source_digest'] == material.sha256
+            proof = app.work.assess_later_use()
+            if material == private_deep:
+                assert proof is None
+                continue
+            assessment = runtime.store.one('strategy_assessments', proof['later_use_assessment_id'])
+            assert assessment['verdict'] == 'SUCCESS' and assessment['lesson_id'] == original_lesson['lesson_id']
+            assert records.read(assessment['record_id'])['payload']['episode']['action_id'] == compute['action_id']
+            if material.private_analysis:
+                assert project(runtime.store, assessment['assessment_id'], scope='project-work',
+                               privacy_classes=('PROJECT', 'PERSONAL')) is not None
+                assert project(runtime.store, assessment['assessment_id'], scope='project-work',
+                               privacy_classes=('PROJECT',)) is None
+
+        reports = [(json.loads(path.read_text())['source_path']) for path in (home / 'reports').glob('*.json')]
+        assert reports == [public_fit.relative_path]
+        assert len(runtime.store.all('strategy_assessments')) == 2
+        assert runtime.store.one('lessons', original_lesson['lesson_id']) == original_lesson
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('runtime_cognition_calls')
+
+
 @pytest.mark.parametrize('compiled', [True, False])
 def test_verified_runtime_failure_is_separate_from_the_method_and_changes_future_use(tmp_path, monkeypatch, compiled):
     import shutil

@@ -84,9 +84,10 @@ class ProjectMaterialPort:
         from .documents import outline
         for material in self.materials.values():
             source = read_material(self.root, material)
-            if material.task_type == 'MARKDOWN_OUTLINE' and not material.private_analysis:
+            if material.task_type == 'MARKDOWN_OUTLINE':
                 depth = max((row['level'] for row in outline('MD_OUTLINE_6', source)), default=1)
-                self.outline_methods[f'project://{material.material_id}/inventory'] = tuple(
+                inventory = 'private-inventory' if material.private_analysis else 'inventory'
+                self.outline_methods[f'project://{material.material_id}/{inventory}'] = tuple(
                     f'MD_OUTLINE_{level}' for level in range(depth, 7)
                 )
 
