@@ -1,0 +1,46 @@
+{
+  "web_source": "1e172153db0b7463fc92a7c0efd55196a615cb6d",
+  "web_tree": "a89f4ea34a0e53ebcfc821965da9934930be2fc6",
+  "web_archive_sha256": "d255e87f5e2a5ac0c343c1f5c4d03b5c8a3205adc51382b64c4be27f4b2546c1",
+  "product_source": "bd44acdcf7e1bd9e31e1c97c2baf6ea6fffd8de9",
+  "core_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "core_archive_sha256": "89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67",
+  "dependency_lock_blob": "e8ccbd70651a9f717b57d1905c743fe0d89267d7",
+  "tools": {
+    "node": "24.22.1",
+    "npm": "11.9.0"
+  },
+  "clean_archive_extraction": true,
+  "core_member_checksums": 319,
+  "original_https_bff": true,
+  "network": "loopback-only",
+  "browser": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "served_archive_sha256": {
+      "index.html": "9d4084cf935ae07a45d7409d78087ffcf19567c409cc782c4fa9604f79504a49",
+      "assets/LiveSpace-Dgjmt4mY.js": "9fe8c5b2f3071cbd257ae3b273feffd2566ebebd5fea588c7952b54919fa076d"
+    },
+    "same_subject_lineage_and_owner": true,
+    "only_public_after_reconnect": true,
+    "original_memory_read_timed_out": true,
+    "recovered_projection": "CURRENT",
+    "recovered_public_records": 1,
+    "out_of_scope_record_hidden": true,
+    "no_false_empty": true,
+    "authentication_posts": 1,
+    "recovery_writes": 0
+  },
+  "core": {
+    "subject_records_unchanged": true,
+    "host_operation_ledger_unchanged": true,
+    "model_calls": 0,
+    "external_operations": 0
+  },
+  "previously_verified": {
+    "narrow_return": "f31974a6",
+    "model_route_receipt": "11a77f86"
+  }
+}
