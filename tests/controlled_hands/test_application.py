@@ -279,6 +279,56 @@ def test_overlapping_task_names_keep_opportunity_source_bound_to_exact_task(tmp_
             assert not app.runtime.store.all('actions')
 
 
+def test_renamed_owned_transfer_completes_without_new_learning_credit(tmp_path):
+    first = ApplicationTask(task_id='first-transfer', kind='DOCUMENT', initial='Draft: ',
+                            wanted='Checked archive note', context='archive')
+    copied = first.model_copy(update={'task_id': 'renamed-transfer', 'context': 'other-folder'})
+    distinct = first.model_copy(update={'task_id': 'distinct-transfer', 'wanted': 'Different archive note'})
+    base = first.model_copy(update={'task_id': 'base', 'wanted': 'Initial replacement'})
+
+    with OwnedApplication(tmp_path / 'target', tasks=(base, first, copied, distinct)) as host:
+        home = tmp_path / 'life'
+        initialize(home, host.profile, skills=False)
+        with LifeApplication(home, bootstrap_grant=True) as app:
+            runtime = app.runtime
+            app.work.reserved_task_ids = (copied.task_id, distinct.task_id)
+            until(app, lambda: bool(runtime.store.all('strategy_assessments')))
+            original, = runtime.store.all('strategy_assessments')
+            assert original['verdict'] == 'SUCCESS'
+            assert app.work.goal_for(first.task_id)['state'] == 'COMPLETED'
+            lesson = runtime.store.one('lessons', original['lesson_id'])
+            assert lesson['state'] == 'ACTIVE'
+            assert runtime.work.open_learning.strategy('owned-document', 'project-work')[1] == 'HANDS_REPLACE'
+            identity = runtime.identity_id
+
+        with LifeApplication(home) as app:
+            runtime = app.runtime
+            app.work.reserved_task_ids = (distinct.task_id,)
+            assert runtime.identity_id == identity
+            assert app.work.objects[copied.task_id].operators[1].args['method'] == 'HANDS_APPEND'
+            until(app, lambda: (goal := app.work.goal_for(copied.task_id)) and goal['state'] == 'COMPLETED')
+            assert (Path(host.target.workspace) / (copied.task_id + '.txt')).read_text() == copied.wanted
+            records = RecordService(runtime.store)
+            goal = app.work.goal_for(copied.task_id)
+            plan = records.read(json.loads(goal['body_json'])['plan_record_id'])['payload']
+            prepare, = (step for step in plan['steps'] if step['operator_id'] == 'prepare')
+            assert prepare['args']['method'] == 'HANDS_REPLACE'
+
+            assert app.work.assess_later_use() is None
+            assert runtime.store.all('strategy_assessments') == [original]
+            view, = opportunities(runtime.store, scope='project-work', privacy_classes=('PROJECT',))
+            assert view.assessment_id == original['assessment_id']
+
+            app.work.reserved_task_ids = ()
+            until(app, lambda: len(runtime.store.all('strategy_assessments')) > 1)
+            original_after, novel = runtime.store.all('strategy_assessments')
+            assert original_after == original and novel['verdict'] == 'SUCCESS'
+            episode = records.read(novel['record_id'])['payload']['episode']
+            assert episode['case']['data']['task']['task_id'] == distinct.task_id
+            assert novel['lesson_id'] == original['lesson_id']
+            assert not runtime.store.all('cognitive_requests')
+
+
 def test_failed_owned_effect_does_not_credit_a_successful_method_replay(tmp_path, monkeypatch):
     from nana_core.continuity.hands import port
 

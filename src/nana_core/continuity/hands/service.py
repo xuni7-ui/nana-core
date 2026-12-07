@@ -175,6 +175,10 @@ class HandsWork:
                 if any(evaluation_input_key(spec.domain, example.data) == current
                        for example in (*spec.practice, *spec.evaluation, *spec.transfer)):
                     continue
+                # A verified effect can still be a replay of a later transfer.
+                # Only suppress a repeat success, leaving new disproof visible.
+                if applied_data == case.expected and self._has_current_transfer(records, lesson, current):
+                    continue
             episode = {'episode_key':key,'lesson_id':lesson['lesson_id'],'case':case.model_dump(mode='json'),
                        'actual_effect_memory_id':effect['memory_id'],'actual_effect_quality':effect['quality'],
                        'action_id':effect['action_id'],'attribution':'REAL_EXTERNAL_TASK_WITH_INDEPENDENT_VERIFY_PLUS_PREPARATION_TRIAL'}
@@ -182,6 +186,22 @@ class HandsWork:
             aid = review.assess(lesson['lesson_id'], observed, authority=r.authority)
             return {'strategy_assessment_id':aid,'actual_external_task':task.task_id}
         return None
+
+    def _has_current_transfer(self, records, lesson, input_key):
+        rows = records.store.db.execute(
+            "SELECT a.record_id FROM strategy_assessments a JOIN continuity_records h ON h.record_id=a.record_id "
+            "WHERE a.lesson_id=? AND a.episode_key GLOB 'owned-*' AND a.verdict='SUCCESS' AND h.lifecycle='ACTIVE' "
+            "AND h.scope='project-work' AND h.privacy_class='PROJECT' ORDER BY a.rowid DESC",
+            (lesson['lesson_id'],),
+        )
+        for row in rows:
+            record_id = row['record_id']
+            if not records.current_support(record_id, read_payload=False):
+                continue
+            episode = records.read(record_id)['payload']['episode']
+            if evaluation_input_key(lesson['task_class'], episode['case']['data']) == input_key:
+                return True
+        return False
 
     def _failure_review_pending(self, domain):
         r = self.runtime
