@@ -196,6 +196,7 @@ const reasons: Record<string, string> = {
   INVALID_IDENTITY: "主体或谱系不匹配，已清除当前视图。",
   SESSION_REQUIRED: "请先登录。",
   SESSION_REVOKED: "会话已撤销或更新，请重新连接。",
+  SESSION_REPLACED: "此标签页的登录已被另一会话替换，原草稿已清除。请重新登录。",
   SESSION_DENIED: "登录未通过。",
   SCOPE_DENIED: "此会话没有这项权限。",
   ORIGIN_DENIED: "来源不匹配，连接已拒绝。",
@@ -480,10 +481,11 @@ export function LiveSpace() {
   }, [productName]);
   const fail = useCallback((e: unknown, keepUnsentDraft = false) => {
     const binding = current.current;
-    const reconnectWeb = !isNative() && binding !== null && e instanceof V2Error &&
-      (e.code === "SESSION_REVOKED" || e.code === "SESSION_REQUIRED");
+    const webSessionError = !isNative() && binding !== null && e instanceof V2Error ? e.code : undefined;
+    const expiredWeb = webSessionError === "SESSION_REVOKED" || webSessionError === "SESSION_REQUIRED";
+    const replacedWeb = webSessionError === "SESSION_REPLACED";
     // Keep only a never-submitted draft, in this mounted tab. Existing writes use their original receipts.
-    if (reconnectWeb && !modelSetupProgress.current && editedModelSetupDraft.current && privacy.current) {
+    if (binding && expiredWeb && !modelSetupProgress.current && editedModelSetupDraft.current && privacy.current) {
       expiredModelSetupDraft.current = {draft: editedModelSetupDraft.current, binding, watermark: privacy.current};
     }
     setError(explain(e));
@@ -511,12 +513,12 @@ export function LiveSpace() {
     setCredentialStatus(null);
     setProviderRuntime(null);
     if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)){
-      clearModelSetup(reconnectWeb);
-      if (reconnectWeb) {
+      clearModelSetup(expiredWeb);
+      if (expiredWeb || replacedWeb) {
         const {scope, attempts} = hostAttempts.current;
-        const pending = attempts.filter(attempt => attempt.operation === "PROVIDER_CONFIGURATION");
-        hostAttempts.current = {scope, attempts: pending};
-        storeHostAttempts(scope, pending);
+        const pending = expiredWeb ? attempts.filter(attempt => attempt.operation === "PROVIDER_CONFIGURATION") : [];
+        hostAttempts.current = {scope: expiredWeb ? scope : "", attempts: pending};
+        storeHostAttempts(hostAttempts.current.scope, pending);
         setHostRecovery(pending.map(attempt => ({...attempt, checking:false})));
         sessionVersion.current++;
         client.current.clear();
@@ -527,7 +529,8 @@ export function LiveSpace() {
         setBootstrap(null);
         setBrowsing(false);
         setNotice("");
-        setError(pending.length ? "会话已撤销或更新，请重新连接。已提交的模型配置可核验原回执。"
+        setError(replacedWeb ? reasons.SESSION_REPLACED
+          : pending.length ? "会话已撤销或更新，请重新连接。已提交的模型配置可核验原回执。"
           : expiredModelSetupDraft.current ? "会话已过期。请用原连接重新登录，再继续本页未提交的模型草稿。"
           : reasons.SESSION_REVOKED);
       } else clearHostAttempts();
