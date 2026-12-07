@@ -1063,6 +1063,56 @@ test("SYNTHETIC host receipt recovery is scoped to the current authorized sessio
   expect(state.requests.filter(request => request.path.startsWith("receipts/") || request.path === "host/operations")).toHaveLength(0);
 });
 
+test("Growth brings current learning methods above other records and distinguishes missing data", async ({page}) => {
+  const state = await installMock(page);
+  const relatedRecords = Array.from({length: 12}, (_, index) => ({
+    section: "skills", category: "CODE_SKILL", state: "ACTIVE", reference: `skill-${index}`,
+  }));
+  const learning = [
+    {section: "learning", category: "METHOD_LESSON", state: "CANDIDATE", reference: "new-candidate"},
+    {section: "learning", category: "METHOD_LESSON", state: "TESTED", reference: "tested-method"},
+    {section: "learning", category: "METHOD_LESSON", state: "ACTIVE", reference: "enabled-method"},
+  ];
+  let coverage = "CURRENT";
+  let items = [...relatedRecords, ...learning];
+  await page.route(`**${API}views/growth`, route => route.fulfill({status: 200, json: {
+    ...envelope(state, {...viewData(state, "growth"), items}), coverage,
+  }}));
+  await open(page, "growth");
+
+  const methods = page.locator("section.v3-card").filter({
+    has: page.getByRole("heading", {name: "近期学习方法", exact: true}),
+  });
+  await expect(methods).toBeVisible({timeout: 3000});
+  const rows = methods.getByRole("article");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("候选 · 待验证");
+  await expect(rows.nth(1)).toContainText("测试通过 · 待启用");
+  await expect(rows.nth(2)).toContainText("已启用");
+  await rows.nth(0).getByText("查看来源").click();
+  await expect(rows.nth(0).getByText("new-candidate", {exact: true})).toBeVisible();
+  await noHorizontalOverflow(page);
+
+  const refresh = page.getByRole("button", {name: "刷新真实状态", exact: true});
+  coverage = "STALE";
+  await refresh.click();
+  await expect(methods).toContainText("学习记录有待刷新");
+  await expect(page.getByText("new-candidate", {exact: true})).toHaveCount(0);
+
+  coverage = "CURRENT";
+  items = relatedRecords;
+  await refresh.click();
+  await expect(methods).toContainText("当前可见范围暂无学习方法记录");
+  await expect(page.getByText("已有的能力").first()).toBeVisible();
+
+  coverage = "NO_DATA";
+  items = [];
+  await refresh.click();
+  await expect(methods).toContainText("当前可见范围暂无学习方法记录");
+  await expect(page.getByText("已有的能力")).toHaveCount(0);
+  expect(state.requests.filter(request => request.method !== "GET")).toHaveLength(0);
+});
+
 test("Growth distinguishes skill review from verified execution outcomes", async ({page}) => {
   const state = await installMock(page);
   let unavailable = false;

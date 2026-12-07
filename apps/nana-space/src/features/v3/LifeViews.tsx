@@ -19,6 +19,7 @@ import { Avatar } from "../../avatar/Avatar";
 import type { Destination } from "./navigation";
 import type { SharedCandidate } from "../../data/living";
 import { object } from "../../data/v2";
+import type { Envelope } from "../../data/v2.generated";
 
 export function label(value: unknown, fallback = "尚未提供") {
   return typeof value === "string"
@@ -63,9 +64,17 @@ const sectionNames: Record<string, string> = {
 const categoryNames: Record<string, string> = {
   OPEN_CONCERN:"心里惦记着的事", WORLD_CONCERN:"心里惦记着的事", CONCERN:"当前关注",
   EXPERIENCE_NEED:"从经历中发现的需要", SOCIAL_APPETITE:"这会儿想怎样相处",
-  VERIFIED_OUTCOME:"已经核验的经历", METHOD_LESSON:"从经历中学会的方法",
+  VERIFIED_OUTCOME:"已经核验的经历", METHOD_LESSON:"从经历中提炼的方法",
   WORLD_BELIEF:"对事情的理解", GOAL:"想推进的事", JUDGMENT:"这一次的判断",
   CODE_SKILL:"已有的能力", MEMORY:"记忆来源", COGNITION_ATTEMPT:"一次思考",
+};
+const learningMethodStates: Readonly<Partial<Record<string, string>>> = {
+  CANDIDATE: "候选 · 待验证",
+  TESTED: "测试通过 · 待启用",
+  ACTIVE: "已启用",
+  SUSPENDED: "已暂停",
+  RETIRED: "已退役",
+  REJECTED: "验证未通过",
 };
 export const statusLabel = (x: unknown) => statusNames[label(x)] || label(x);
 export function V3Card({
@@ -136,7 +145,11 @@ export function RecordCards({
             <div>
               <div className="v3-record-head">
                 <span>{sectionNames[label(r.section)] || "近况记录"}</span>
-                <span className="v3-chip">{statusLabel(r.state)}</span>
+                <span className="v3-chip">
+                  {r.section === "learning" && r.category === "METHOD_LESSON"
+                    ? learningMethodStates[label(r.state)] ?? "状态待核验"
+                    : statusLabel(r.state)}
+                </span>
               </div>
               <h3>{categoryNames[label(r.category)] || "近况记录"}</h3>
               <details>
@@ -165,6 +178,27 @@ export function RecordCards({
         </button>
       )}
     </>
+  );
+}
+export function LearningMethods({
+  items,
+  coverage,
+}: {
+  items: Record<string, unknown>[];
+  coverage?: Envelope["coverage"];
+}) {
+  const methods = coverage === "CURRENT"
+    ? items.filter(item => item.section === "learning" && item.category === "METHOD_LESSON")
+    : [];
+  const message = coverage === undefined ? "正在读取学习记录"
+    : coverage === "BLOCKED_SCOPE" ? "当前会话没有读取学习记录的权限"
+    : coverage === "STALE" ? "学习记录有待刷新"
+    : coverage === "CURRENT" || coverage === "NO_DATA" ? "当前可见范围暂无学习方法记录"
+    : "暂时无法确认学习记录";
+  return (
+    <V3Card title="近期学习方法">
+      {methods.length ? <RecordCards items={methods} /> : <p role="status">{message}</p>}
+    </V3Card>
   );
 }
 export function HomeView({

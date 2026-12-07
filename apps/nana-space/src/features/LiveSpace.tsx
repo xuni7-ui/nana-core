@@ -61,6 +61,7 @@ import {
   V3Card,
   Blank,
   RecordCards,
+  LearningMethods,
   BackupView,
   ConnectionView,
   describeRuntime,
@@ -1987,6 +1988,9 @@ export function LiveSpace() {
   const items = Array.isArray(data.items) ? data.items.map(object) : [];
   const skillVersions = page === "growth" && !["UNKNOWN", "UNAVAILABLE", "STALE", "BLOCKED_SCOPE"].includes(snapshot?.coverage ?? "UNKNOWN") &&
     Array.isArray(data.skill_versions) ? data.skill_versions : undefined;
+  const otherGrowthRecords = page === "growth"
+    ? items.filter(item => item.section !== "learning" && (!skillVersions || item.section !== "skills"))
+    : [];
   const memories = Array.isArray(data.memories)
     ? data.memories.map(object)
     : [];
@@ -2616,24 +2620,23 @@ export function LiveSpace() {
               page,
             ) && (
               <div className="v3-stack">
-                <V3Card
-                  title={
-                    page === "growth"
-                        ? "一步一步，真正学会"
-                        : page === "world"
-                          ? "正在留意的世界"
-                          : page === "goals"
-                            ? "有自己的方向，也可以暂缓"
-                            : "发生过，才写下来"
-                  }
-                  eyebrow={
-                    page === "growth"
-                      ? "LEARNING & QUALIFIED SKILLS"
-                      : "SOURCED CORE PROJECTION"
-                  }
-                >
-                  <RecordCards key={page} items={skillVersions ? items.filter(item => item.section !== "skills") : items} />
-                </V3Card>
+                {page === "growth" ? (
+                  <>
+                    <LearningMethods items={items} coverage={error ? "UNKNOWN" : snapshot?.coverage} />
+                    {otherGrowthRecords.length > 0 && (
+                      <V3Card title="技能与经历"><RecordCards key="growth" items={otherGrowthRecords} /></V3Card>
+                    )}
+                  </>
+                ) : (
+                  <V3Card
+                    title={page === "world" ? "正在留意的世界"
+                      : page === "goals" ? "有自己的方向，也可以暂缓"
+                      : "发生过，才写下来"}
+                    eyebrow="SOURCED CORE PROJECTION"
+                  >
+                    <RecordCards key={page} items={items} />
+                  </V3Card>
+                )}
                 {skillVersions && <SkillVersions versions={skillVersions} />}
                 {page === "growth" && (
                   <div className="v3-notice">
