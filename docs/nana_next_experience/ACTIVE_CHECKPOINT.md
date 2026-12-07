@@ -21,7 +21,11 @@
 
 复验可先核对现有包摘要并用 `tools/nana_portable_cloud/unpack.py` 解到新槽，再运行包内 `install.sh` 和 `preflight.sh --home <空目录>`。如制品已丢失，才从固定 SHA 以 `tools/nana_portable_cloud/build.py --revision <SHA> --wheels <已验 wheelhouse> --output <新构建目录>` 和上述三个 `--feature` 重建。以槽内 `.venv/bin/python -I -B` 复用本地 `probe.py`，或按所链三例在固定源码上重建探针。测试根只提供夹具，pytest 的 `pythonpath` 指向槽内 `src`，收集前逐字核对三处源码，测试结束后再查全部 `nana_core` 模块路径。
 
-同 SHA 的远端源码作业在 `Affected source integration checks` 失败，日志下载 403，具体原因未知。后续取得该步原始失败回执再定向核对，当前包内通过仅覆盖上述三例。历史停机与回退证据按各自源码继承。真实模型、真实平台、签发真机、跨日及正式 C05/C06 仍按原入口分别待验。 [远端源码作业](https://github.com/xuni7-ui/nana-core/actions/runs/47853060023) [分享用例](../../tests/living_release_v4/test_shared_projection.py#L10) [笔记用例](../../tests/independent_life/test_note_recall.py#L101) [学习用例](../../tests/open_life/test_learning_renewal.py#L445)
+同 SHA 的远端源码作业 `Affected source integration checks` 为 766 通过、1 失败，失败的到期复审夹具见下节。当前包内通过仅覆盖上述三例。历史停机与回退证据按各自源码继承。真实模型、真实平台、签发真机、跨日及正式 C05/C06 仍按原入口分别待验。 [原失败作业](https://github.com/xuni7-ui/nana-core/actions/runs/47853060023/job/146746957226) [分享用例](../../tests/living_release_v4/test_shared_projection.py#L10) [笔记用例](../../tests/independent_life/test_note_recall.py#L101) [学习用例](../../tests/open_life/test_learning_renewal.py#L445)
+
+## 到期复审夹具按原步进顺序提交
+
+[实测] Python 3.12.14、UTC，复用虚拟时钟在同一小时复审及原约定到期点对照 `1a68801` 与 `b97ae9f`。两版均以 `STALE_VOLUNTARY_REVIEW` 失败。两个隔离 Store 均先记录原 D 的 `GOAL_EVENT` 结束决定，随后在同一虚拟时刻由记忆审阅 `SELF_EVENT` 写入更新的结束决定。夹具的急切 `drain(16)` 已运行两步却仍取第一条，原最新回执校验正确拒绝旧决定。仅修改夹具，逐步取原 D 到期或容量复审并立即提交，到期取消后再排空剩余事件确认无重复复审。6 项相关定向通过，含撤回新证据后仍拒绝旧回执的反例。运行源码与便携锁维持已验版本。只等待该测试提交的例行定向 CI。 [原失败作业](https://github.com/xuni7-ui/nana-core/actions/runs/47853060023/job/146746957226) [定向用例](../../tests/person_self/test_relational_cognitive_choice.py#L464)
 
 ## 当前 S3→S6 排队分享按原 C 审阅时的恢复需求取舍
 

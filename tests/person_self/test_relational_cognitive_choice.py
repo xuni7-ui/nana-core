@@ -527,11 +527,24 @@ def test_load_deferral_reoffers_a_review_at_capacity_or_expiry(tmp_path,next_rev
         service = VoluntaryAccommodationService(r.store,r.authority)
         if automatic:
             r.refresh_attention()
-            later = next((step['cycle'] for step in r.drain(16) if step and step['cycle'] and step['cycle'].relational_decision), None)
-            assert later, 'D did not offer the deferred review at its next condition'
+            later = None
+            # Materialize the offered decision before another wake can
+            # reconsider the same commitment at this virtual instant.
+            for _ in range(16):
+                step = r.step()
+                if step is None:
+                    break
+                cycle = step['cycle']
+                if cycle and cycle.relational_decision:
+                    assert r.store.one('runtime_queue',step['queue_id'])['event_type']=='GOAL_EVENT'
+                    later = cycle
+                    break
+            assert later is not None, 'D did not offer the deferred review at its next condition'
         else:
             later = r.subject.run(wake.model_copy(update={'source_key':'synthetic.ordinary-wake-after-load'}))
         assert later.relational_decision.review_choice==('END' if next_review=='expiry' else 'CONTINUE')
         assert service.materialize(later.cycle_id,r.authority)==cid
         assert r.store.one('commitments',cid)['state']==('CANCELLED' if next_review=='expiry' else 'ACTIVE')
+        if next_review=='expiry':
+            assert not any(step['cycle'] and step['cycle'].relational_decision for step in r.drain(16))
         assert not r.store.all('actions') and not r.store.all('cognitive_requests')
