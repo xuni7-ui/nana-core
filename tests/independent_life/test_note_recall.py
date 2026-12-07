@@ -158,7 +158,14 @@ def test_cross_private_surface_note_correction_distinguishes_namesake_matters(tm
         assert not any('WREN-CURRENT-RUNNER' in frame['context_json'] for frame in calls[-2:])
         assert ask('which-mirror', 'unqualified-thread', 'What did I save about MIRROR?')['judgment'] == 'ASK'
         assert ask('both-mirrors', 'compare-thread', 'What did I save about MIRROR for ALPHA and BRAVO?')['judgment'] == 'ASK'
-        assert app.runtime.identity_id == identity and len(calls) == 10
+
+        app.forget(corrected)
+        missing = ask('alpha.after-withdrawal', 'alpha-thread', 'What did I save about MIRROR for ALPHA?')
+        assert missing['judgment'] == 'ASK'
+        assert supplied_notes(calls[-1]) == []
+        assert other not in records.support(missing['cycle_record_id'])
+        assert MemoryService(store).read(other)['assessment'] == 'CURRENT'
+        assert app.runtime.identity_id == identity and len(calls) == 12
         assert not store.all('actions') and not store.all('grants')
 
 

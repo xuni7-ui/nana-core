@@ -250,6 +250,12 @@ def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, e
         lookup = dict(entity_ids=(entity_id,), scopes=scopes, privacy_classes=privacy,
                       terms=terms, event_window_us=event_window_us)
         notes = memory.literal_notes(**lookup)
+        if prefer_joint_terms and len(notes) == 1:
+            # A retired match can leave an unrelated namesake as the only hit.
+            # That remaining note still needs to support the stated qualifier.
+            text = notes[0]['text'].casefold()
+            if any(term.casefold() not in text for term in terms):
+                return [], (), None
         if prefer_joint_terms and len(notes) > 1:
             # Search the full authorized range so the newest four partial
             # matches cannot hide an older match for all stated terms.
