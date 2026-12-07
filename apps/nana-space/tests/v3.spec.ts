@@ -2312,60 +2312,117 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
   await noHorizontalOverflow(page);
 });
 
-test("Saved model can be preflighted after reload and needs a fresh check before activation",async({page})=>{
-  const state=await installMock(page);
-  state.capabilities={provider_configuration_write:true,provider_candidate_readiness:true};
-  const saved=structuredClone(providerSettings);
-  const candidate={...saved.models[0],model_profile_id:"model.saved",remote_model_id:"fixture-saved"};
-  const fallback={...candidate,model_profile_id:"model.fallback",remote_model_id:"fixture-fallback"};
-  saved.models.push(candidate,fallback);
-  saved.routes[0].fallback_model_profile_ids=[fallback.model_profile_id];
-  let reads=0,allowReady=true;
-  const writes:Record<string,unknown>[]=[];
-  await page.route(`**${API}views/settings`,route=>route.fulfill({status:200,json:envelope(state,
-    {...viewData(state,"settings"),provider_settings:saved})}));
-  await page.route(`**${API}providers/candidate-readiness?*`,route=>{
+test("Saved model activation keeps a failed recheck visible beside the candidate", async ({page}) => {
+  const state = await installMock(page);
+  state.loggedIn = false;
+  state.capabilities = {provider_configuration_write: true, provider_candidate_readiness: true};
+  const saved = structuredClone(providerSettings);
+  const fallback = {...saved.models[0], model_profile_id: "model.fallback", remote_model_id: "fixture-fallback"};
+  saved.models.push(fallback);
+  saved.routes[0].fallback_model_profile_ids = [fallback.model_profile_id];
+  const currentModel = () => saved.models.find(model => model.model_profile_id === saved.routes[0].primary_model_profile_id)!;
+  const refreshProviderStatus = () => {
+    state.providerStatus = {readiness: {state: "READY_LOCAL_GATES", route: {
+      operation: "COGNITION", model_profile_id: currentModel().model_profile_id, remote_model_id: currentModel().remote_model_id,
+    }}};
+  };
+  refreshProviderStatus();
+  let reads = 0, allowReady = true, chatPosts = 0;
+  const writes: Record<string, unknown>[] = [];
+  const candidate = () => saved.models.find(model => model.remote_model_id === "fixture-saved")!;
+  await page.route(`**${API}session`, route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    state.loggedIn = true;
+    return route.fulfill({status: 200, json: envelope(state, {csrf: "TEST_ONLY_NOT_SECRET_CSRF_BOUNDARY_00000000"})});
+  });
+  await page.route(`**${API}views/settings`, route => route.fulfill({status: 200, json: envelope(state,
+    {...viewData(state, "settings"), provider_settings: saved})}));
+  await page.route(`**${API}providers/candidate-readiness?*`, route => {
     reads++;
-    const query=new URL(route.request().url()).searchParams;
-    const bound={provider_profile_id:candidate.provider_profile_id,model_profile_id:candidate.model_profile_id,
-      configuration_revision:saved.revision};
-    expect(query.get("provider_profile_id")).toBe(bound.provider_profile_id);
-    expect(query.get("model_profile_id")).toBe(bound.model_profile_id);
-    expect(query.get("configuration_revision")).toBe(String(saved.revision));
-    return route.fulfill({status:200,json:envelope(state,{candidate:bound,configuration_revision:saved.revision,
-      network_calls:0,dispatch_happened:false,state:allowReady?"READY_LOCAL_GATES":"PROVIDER_DAILY_BUDGET",
-      ...(allowReady?{route:{...bound,config_revision:saved.revision,selection:"EXACT_MODEL"}}:{})})});
+    const query = new URL(route.request().url()).searchParams;
+    const bound = {provider_profile_id: candidate().provider_profile_id, model_profile_id: candidate().model_profile_id,
+      configuration_revision: saved.revision};
+    expect(Object.fromEntries(query)).toEqual({...bound, configuration_revision: String(saved.revision)});
+    return route.fulfill({status: 200, json: envelope(state, {candidate: bound, configuration_revision: saved.revision,
+      network_calls: 0, dispatch_happened: false, state: allowReady ? "READY_LOCAL_GATES" : "PROVIDER_DAILY_BUDGET",
+      ...(allowReady ? {route: {...bound, config_revision: saved.revision, selection: "EXACT_MODEL"}} : {})})});
   });
-  await page.route(`**${API}providers/commands`,route=>{
-    const body=route.request().postDataJSON();
-    writes.push(body.command);
-    saved.routes[0].primary_model_profile_id=body.command.route.primary_model_profile_id;
-    saved.revision++;state.revision++;
-    return route.fulfill({status:200,json:envelope(state,{receipt_id:body.client_request_id,state:"VERIFIED",
-      dispatch_happened:true,result:{configuration_revision:saved.revision}})});
+  await page.route(`**${API}providers/commands`, route => {
+    const body = route.request().postDataJSON();
+    const command = body.command;
+    writes.push(command);
+    expect(command.expected_revision).toBe(saved.revision);
+    if (command.provider) saved.providers.push({...command.provider, revision: 1, secret_state: "MISSING"});
+    if (command.model) saved.models.push(command.model);
+    if (command.route) saved.routes[0].primary_model_profile_id = command.route.primary_model_profile_id;
+    saved.revision++;
+    state.revision++;
+    refreshProviderStatus();
+    return route.fulfill({status: 200, json: envelope(state, {receipt_id: body.client_request_id, state: "VERIFIED",
+      dispatch_happened: true, result: {configuration_revision: saved.revision}})});
   });
-  const card=page.locator(".v3-provider-list > section").filter({has:page.getByRole("heading",{name:"fixture-saved",exact:true})});
-  const activate=card.getByRole("button",{name:"设为默认对话模型",exact:true});
-  const openLibrary=()=>page.getByRole("button",{name:"模型库",exact:true}).click();
-  const preflight=()=>card.getByRole("button",{name:"预检为默认对话模型",exact:true}).click();
-  await open(page,"models");await openLibrary();
-  await preflight();await expect(activate).toBeVisible();
-  expect(writes).toHaveLength(0);
-  await page.reload();await openLibrary();
+  await page.route(`**${API}messages`, route => {
+    chatPosts++;
+    const body = route.request().postDataJSON();
+    return route.fulfill({status: 200, json: envelope(state, {receipt_id: body.client_request_id, state: "VERIFIED",
+      dispatch_happened: true, result: {text: "SYNTHETIC 模型切换后的回复", render_state: "UNVERIFIED_MODEL_WORDING",
+        route: {returned_model_id: currentModel().remote_model_id}}})});
+  });
+
+  await page.goto("/index.html?source=live#models");
+  await page.getByLabel("Subject ID", {exact: true}).fill(SUBJECT);
+  await page.getByLabel("会话口令", {exact: true}).fill("synthetic-login-password");
+  await page.getByRole("button", {name: "安全连接", exact: true}).click();
+  const wizard = page.getByRole("region", {name: "模型配置向导"});
+  await wizard.getByRole("combobox", {name: "服务商", exact: true}).selectOption("anthropic");
+  await wizard.getByLabel("模型名称", {exact: true}).fill("fixture-saved");
+  await wizard.getByRole("button", {name: "保存模型配置", exact: true}).click();
+  await expect(wizard.getByRole("status")).toContainText("供应商与模型已保存");
+  expect(writes.map(command => command.operation)).toEqual(["UPSERT_PROVIDER", "UPSERT_MODEL"]);
+  const status = page.getByRole("region", {name: "对话模型运行状态"});
+  await expect(status).toContainText("已保存的默认模型：fixture-text");
+
+  const card = page.locator(".v3-provider-list > section").filter({has: page.getByRole("heading", {name: "fixture-saved", exact: true})});
+  const activate = card.getByRole("button", {name: "设为默认对话模型", exact: true});
+  const openLibrary = () => page.getByRole("button", {name: "模型库", exact: true}).click();
+  const preflight = () => card.getByRole("button", {name: "预检为默认对话模型", exact: true}).click();
+  await openLibrary();
+  await preflight();
+  await expect(activate).toBeVisible();
+  await page.reload();
+  await openLibrary();
   await expect(activate).toHaveCount(0);
-  await preflight();await expect(activate).toBeVisible();
-  allowReady=false;await activate.click();
-  await expect(page.getByText("今日调用额度已用完",{exact:true})).toBeVisible();
-  expect(writes).toHaveLength(0);
-  expect(saved.routes[0].primary_model_profile_id).toBe("a-text");
-  allowReady=true;
-  await preflight();await expect(activate).toBeVisible();
+  await preflight();
+  await expect(activate).toBeVisible();
+
+  allowReady = false;
   await activate.click();
-  await expect(card.getByText("已保存为默认对话模型",{exact:true})).toBeVisible();
-  expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({operation:"SET_CAPABILITY_ROUTE",route:{
-    primary_model_profile_id:candidate.model_profile_id,fallback_model_profile_ids:[fallback.model_profile_id]}});
+  await expect(page.getByText("今日调用额度已用完", {exact: true})).toBeVisible();
+  await expect(card.getByRole("status")).toContainText("今日调用额度已用完", {timeout: 2000});
+  await expect(card.getByRole("status")).toContainText("本次未提交切换");
+  await expect(activate).toHaveCount(0);
+  expect(writes).toHaveLength(2);
+  expect(saved.routes[0].primary_model_profile_id).toBe("a-text");
+  await expect(status).toContainText("Core 检查的模型：fixture-text");
+
+  allowReady = true;
+  await card.getByRole("button", {name: "重新预检", exact: true}).click();
+  await expect(activate).toBeVisible();
+  await activate.click();
+  await expect(card.getByText("已保存为默认对话模型", {exact: true})).toBeVisible();
+  expect(writes).toHaveLength(3);
+  expect(writes[2]).toMatchObject({operation: "SET_CAPABILITY_ROUTE", route: {
+    primary_model_profile_id: candidate().model_profile_id, fallback_model_profile_ids: [fallback.model_profile_id],
+  }});
   expect(reads).toBe(5);
+  await expect(status).toContainText("Core 检查的模型：fixture-saved");
+  await go(page, "chat");
+  await page.getByRole("textbox", {name: "输入消息", exact: true}).fill("SYNTHETIC 查看回复用模");
+  await page.getByRole("button", {name: "发送", exact: true}).click();
+  await expect(page.getByRole("log", {name: "当前会话"})).toContainText("SYNTHETIC 模型切换后的回复");
+  await page.getByRole("button", {name: "回复用模", exact: true}).click();
+  await expect(page.getByText("最近一条回复使用 fixture-saved。下一条由服务器选择。", {exact: true})).toBeVisible();
+  expect(chatPosts).toBe(1);
 });
 
 test("Model status distinguishes saved default, Core fallback, and local readiness",async({page})=>{

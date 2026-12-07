@@ -42,7 +42,7 @@ interface Props {
   onNotice: (text: string) => void;
   canConfigure?: boolean;
   busy?: boolean;
-  onApply?: (command: ProviderCommand, checkedProviderId?: string) => Promise<void>;
+  onApply?: (command: ProviderCommand, checkedProviderId?: string) => Promise<void | {blockedReason: string}>;
   onCheckCandidate?: (providerId: string, modelId: string, revision: number) => Promise<string>;
   onBindCredential?: (providerId: string, revision: number) => Promise<void>;
   onRevokeCredential?: (providerId: string, revision: number) => Promise<void>;
@@ -104,8 +104,9 @@ export function ModelCenter({
   const apply = async (make: () => ProviderCommand, checkedProviderId?: string) => {
     if (!canConfigure || busy || !onApply) return;
     try {
-      await onApply(make(), checkedProviderId);
+      const outcome = await onApply(make(), checkedProviderId);
       setValidation([]);
+      return outcome;
     } catch (error) {
       setValidation([
         error instanceof Error ? error.message : "配置未确认，请查看回执。",
@@ -113,7 +114,9 @@ export function ModelCenter({
     }
   };
   const [validation, setValidation] = useState<string[]>([]);
-  const [candidateReview, setCandidateReview] = useState<{id:string; revision:number; state:string; error?:string}>();
+  const [candidateReview, setCandidateReview] = useState<{
+    id: string; revision: number; state: string; error?: string; blockedReason?: string;
+  }>();
   const [candidatePending, setCandidatePending] = useState(false);
   const currentChatRoute=view.routes.find(route=>route.operation==="COGNITION");
   const chatCandidates=new Set(eligibleModels(view,"COGNITION").map(model=>model.id));
@@ -932,7 +935,12 @@ export function ModelCenter({
                         onClick={() => {
                           setCandidateReview(undefined);
                           void apply(() => routeCommand("COGNITION",model.id,
-                            currentChatRoute?.fallbacks.filter(id=>id!==model.id) ?? [],revision,currentChatRoute),model.providerId);
+                            currentChatRoute?.fallbacks.filter(id=>id!==model.id) ?? [],revision,currentChatRoute),model.providerId)
+                            .then(outcome => {
+                              if (outcome) setCandidateReview({
+                                id: model.id, revision, state: "UNKNOWN", blockedReason: outcome.blockedReason,
+                              });
+                            });
                         }}>
                         设为默认对话模型
                       </button>
@@ -940,6 +948,7 @@ export function ModelCenter({
                     {review && <p className="v3-muted" role="status">
                       {review.revision!==revision ? "宿主配置已更新，请重新预检。"
                         : ready ? "本地授权与预算已核对，真实生成仍待确认。"
+                        : review.blockedReason ? `候选已保存。${review.blockedReason}。本次未提交切换，请重新预检。`
                         : (review.error ?? readinessLabel(review.state))+"。当前默认模型保持不变。"}
                     </p>}
                   </div>

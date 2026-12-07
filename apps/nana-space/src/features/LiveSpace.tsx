@@ -1521,7 +1521,12 @@ export function LiveSpace() {
       await refresh();
     } catch (e) {
       if (version === sessionVersion.current) {
-        if(!sent){setNotice(blockedReason ?? explain(e));throw e;}
+        if (!sent) {
+          const reason = blockedReason ?? explain(e);
+          setNotice(reason);
+          if (checkedProviderId !== undefined) return {blockedReason: reason};
+          throw e;
+        }
         const code = e instanceof V2Error ? e.code : "UNKNOWN_VERIFY_ONLY";
         if (code === "UNKNOWN_VERIFY_ONLY")
           setReceipt({

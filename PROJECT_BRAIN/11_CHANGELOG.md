@@ -4785,3 +4785,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space 聊天草稿与会话隔离。[实测] 窄屏往返模型可继续编辑，只发一次并读回原回执。修复共享 Cookie 换会话后原草稿串用，重登无旧草稿或额外发送。独立会话及另一隔离主体边界通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
 
 - 2026-12-07 UTC｜B Space Android 同源开发候选。[实测] 旧 409 无固定 `e47bab4b` Web。用原离线 .dev 构建一次，45 个 Web 文件与联合验收一致，439 个非 Web 文件与原 409 一致。保留旧包，签发和原地安装待验。 [包内回执](../docs/nana_next_experience/evidence/space-android-e47bab4b/README.md)
+
+- 2026-12-07 UTC｜B Space，S5 Provider 启用复查。[实测] 确认启用被原预检拒绝时，候选卡片保留原因与重试入口。390px 本地 BFF 替身核对预设保存、失败零切换、恢复后一笔路由写入及聊天回复用模。沿用原开发 APK。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
