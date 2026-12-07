@@ -4819,3 +4819,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07｜B Space 固定 Web 配套。用原锁及归档工艺一次离线构建 `7a6ad541`，复用 `e47bab4b` Core。新目录解包后核对原 HTTPS BFF 提供的 HTML 与 LiveSpace 摘要，390px 验证模型保存第二步丢包后只查一次原回执、无重复写入、默认路由保持，模型调用为零。共同生活和写入前的草稿恢复继承既有证据。 [复建与回执](../docs/nana_next_experience/evidence/space-web-7a6ad541/README.md)
 
 - 2026-12-07｜B Space 默认模型切换后的原回执入口。基线 `8fd0116c` 在已发起切换且响应丢失时向手机用户显示 `UNKNOWN_VERIFY_ONLY`。现明确提示结果待确认并指向已有的「待核验宿主操作」。390px Chromium 与受控本地 BFF 响应验证一笔切换 POST，手动查询同编号回执一次，收到 REJECTED 未派发后旧默认保持，零重复写入。定向用例 `Saved model route with a lost response guides the user to its original receipt` 在 Vite live 模式和隔离回环中通过，TypeScript 通过。本轮为源码增量，封存 Web 仍对应 `7a6ad541`。
+
+- 2026-12-07｜B Space S1/S2 记忆重连。基线 `11a77f86` 在认证 bootstrap 恢复、记忆 GET 单独中断时仍显示连接已断。沿原认证和投影状态，在同一主体已核对后显示记忆尚未核实与原重读入口。390px 隔离 Chromium 用既有受控 BFF 契约对照断线、同主体新运行代际与缩小授权后记忆读取失败，再读到 NO_DATA。旧 PROJECT 内容未重现，只有确认空投影才显示 0 条可见记忆，全程只有 GET。定向用例 `Memory reconnect separates a failed projection from confirmed empty records` 和 TypeScript 检查通过。本轮为源码候选。

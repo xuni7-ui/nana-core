@@ -3529,3 +3529,53 @@ test("Saved model route with a lost response guides the user to its original rec
   expect(writes).toBe(1);
   expect(queries).toBe(1);
 });
+
+test("Memory reconnect separates a failed projection from confirmed empty records", async ({page}) => {
+  const state = await installMock(page);
+  let phase: "initial" | "offline" | "degraded" | "empty" = "initial";
+  let failedMemoryReads = 0;
+  await page.route(`**${API}bootstrap`, route => phase === "offline" ? route.abort("failed") : route.fallback());
+  await page.route(`**${API}views/memories`, route => {
+    if (phase === "degraded") {
+      failedMemoryReads++;
+      return route.abort("failed");
+    }
+    if (phase === "empty") {
+      return route.fulfill({status: 200, json: {
+        ...envelope(state, {...viewData(state, "memories"), items: [], memories: []}), coverage: "NO_DATA",
+      }});
+    }
+    return route.fallback();
+  });
+  const reconnect = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+  const memoryStatus = page.getByRole("region", {name: "记忆读取状态", exact: true});
+  const empty = page.getByText(/当前授权范围没有可展示的记忆/);
+  await open(page, "memories");
+  await expect(page.getByText(MEMORY_A, {exact: true})).toBeVisible();
+
+  phase = "offline";
+  await reconnect();
+  const alert = page.locator(".v3-error");
+  await expect(alert).toContainText("连接已断开");
+  await expect(page.getByText(MEMORY_A, {exact: true})).toHaveCount(0);
+
+  phase = "degraded";
+  state.privacyScope = ["PUBLIC"];
+  state.run = "c".repeat(32);
+  await reconnect();
+  await expect.poll(() => failedMemoryReads).toBeGreaterThan(0);
+  await expect(page.locator("main")).toHaveAttribute("data-subject-id", SUBJECT);
+  await expect(memoryStatus.getByRole("status")).toHaveText("已核对同一主体的连接，当前记忆尚未核实。请重新读取记忆。");
+  await expect(alert).toHaveCount(0);
+  await expect(empty).toHaveCount(0);
+  await expect(page.getByText(MEMORY_A, {exact: true})).toHaveCount(0);
+  await expect(page.getByRole("button", {name: "写一条备注", exact: true})).toHaveCount(0);
+
+  phase = "empty";
+  await memoryStatus.getByRole("button", {name: "重新读取记忆", exact: true}).tap();
+  await expect(memoryStatus).toHaveCount(0);
+  await expect(empty).toBeVisible();
+  await expect(page.getByText("0 条可见记忆", {exact: true})).toBeVisible();
+  await expect(page.getByText(MEMORY_A, {exact: true})).toHaveCount(0);
+  expect(state.requests.filter(({method}) => method !== "GET")).toEqual([]);
+});

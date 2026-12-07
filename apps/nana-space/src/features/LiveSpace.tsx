@@ -301,6 +301,7 @@ export function LiveSpace() {
   const [page, setPage] = useState<Destination>(route);
   const [bootstrap, setBootstrap] = useState<Envelope | null>(null);
   const [snapshot, setSnapshot] = useState<Envelope | null>(null);
+  const [unverifiedMemoryBinding, setUnverifiedMemoryBinding] = useState<Envelope>();
   const [identity, setIdentity] = useState("");
   const [password, setPassword] = useState("");
   const [base, setBase] = useState("");
@@ -609,6 +610,7 @@ export function LiveSpace() {
     const pageVersion = routeVersion.current;
     const requestedPage = pageName.current;
     const started = performance.now();
+    let memoryViewBinding: Envelope | undefined;
     try {
       const b = await client.current.bootstrap();
       if (
@@ -618,7 +620,9 @@ export function LiveSpace() {
       )
         return;
       accept(b);
+      if (requestedPage === "memories") memoryViewBinding = b;
       const view = await client.current.view(sourcePage(requestedPage));
+      memoryViewBinding = undefined;
       if (
         version !== sessionVersion.current ||
         seq !== readVersion.current ||
@@ -721,6 +725,12 @@ export function LiveSpace() {
         seq === readVersion.current &&
         pageVersion === routeVersion.current
       ) {
+        if (memoryViewBinding && isConnectionReadFailure(e)) {
+          setSnapshot(null);
+          setUnverifiedMemoryBinding(memoryViewBinding);
+          setError("");
+          return;
+        }
         fail(e, isConnectionReadFailure(e));
         throw e;
       }
@@ -2007,8 +2017,10 @@ export function LiveSpace() {
     ? data.memories.map(object)
     : [];
   const healthy = Boolean(snapshot) && !error;
-  const memoryProjectionIssue = page === "memories" && snapshot
-    ? memoryProjectionIssues[snapshot.coverage] : undefined;
+  const missingMemoryView = page === "memories" && !snapshot && !error && bootstrap === unverifiedMemoryBinding;
+  const memoryProjectionIssue = missingMemoryView
+    ? "已核对同一主体的连接，当前记忆尚未核实。请重新读取记忆。"
+    : page === "memories" && snapshot ? memoryProjectionIssues[snapshot.coverage] : undefined;
   const memoryAvailable = healthy && !memoryProjectionIssue;
   const hostNotReady = observedHost?.process_ready === false;
   const hasConversationRole = roles.includes("CONVERSATION");
@@ -2253,7 +2265,7 @@ export function LiveSpace() {
             )}
           </div>
         )}
-        {connected && !snapshot && !error && (page !== "chat" || !chatConnectionWait) && (
+        {connected && !snapshot && !error && !missingMemoryView && (page !== "chat" || !chatConnectionWait) && (
           <div
             className="v3-skeleton"
             role="status"
