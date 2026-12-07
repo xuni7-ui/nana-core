@@ -739,6 +739,7 @@ export function LiveSpace() {
         setCredentialStatus(null);
         setProviderRuntime(null);
         setPairOffer("");
+        setNotice("");
       }
     };
     window.addEventListener("hashchange", hash);

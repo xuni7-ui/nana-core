@@ -788,6 +788,43 @@ test("SYNTHETIC browser-only: 120 percent type, route history and native-back ev
   expect(state.requests.filter((x) => x.method !== "GET")).toEqual([]);
 });
 
+test("Mobile history Back keeps the chat draft and clears the models page notice", async ({page}) => {
+  const state = await installMock(page);
+  await page.setViewportSize({width: 390, height: 480});
+  await open(page, "chat");
+  const draft = "SYNTHETIC 聊天里还没有发的草稿";
+  const composer = page.getByLabel("输入消息", {exact: true});
+  await composer.fill(draft);
+
+  await page.getByRole("button", {name: "打开导航", exact: true}).click();
+  await page.getByRole("button", {name: "模型中心", exact: true}).click();
+  await page.getByRole("button", {name: "添加供应商草稿", exact: true}).click();
+  await page.getByRole("combobox", {name: "供应商预设", exact: true}).selectOption("deepseek");
+  await page.getByLabel("已确认的 Base URL", {exact: true}).fill("https://fixture-provider.example/v1");
+  await page.getByLabel("远端 Model ID", {exact: true}).fill("fixture-model");
+  await page.getByLabel("模型别名（本地草稿）", {exact: true}).fill("SYNTHETIC alias");
+  await page.getByRole("button", {name: "整理配置草稿", exact: true}).click();
+  const modelNotice = page.getByRole("status").filter({hasText: "配置草稿已整理"});
+  await expect(modelNotice).toBeVisible();
+
+  // Exercise Web history traversal, independent of Android's native dispatch.
+  await page.goBack();
+  await expect(page).toHaveURL(/#chat$/);
+  await expect(page.locator("main")).toHaveAttribute("data-subject-id", SUBJECT);
+  await expect(composer).toHaveValue(draft);
+  const composerCovered = await composer.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return Boolean(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest(".v3-toast"));
+  });
+  expect(composerCovered, "the previous page notice covers the composer").toBe(false);
+  await expect(modelNotice).toHaveCount(0, {timeout: 1200});
+  await composer.click();
+  await composer.press("End");
+  await page.keyboard.insertText("，可以继续编辑");
+  await expect(composer).toHaveValue(draft + "，可以继续编辑");
+  expect(state.requests.filter(({method}) => method !== "GET")).toHaveLength(0);
+});
+
 test("SYNTHETIC living recovery: retained exchanges reopen and only original body-free pending receipts can be verified", async ({page}) => {
   const state = await installMock(page);
   state.capabilities = {conversation_history: true};
