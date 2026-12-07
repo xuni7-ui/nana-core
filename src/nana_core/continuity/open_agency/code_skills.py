@@ -475,18 +475,39 @@ class CodeSkillService:
         row = self.records.read(rid)
         if not 1 <= len(cases) <= 8:
             raise CoreError("SKILL_TEST_BOUND")
+        seen_inputs = {case["input_digest"] for case in body["tests"]["cases"]}
+        history = self.store.db.execute(
+            "SELECT r.record_id FROM continuity_records r JOIN events e ON e.event_id=r.event_id "
+            "WHERE r.record_kind='CODE_SKILL' AND r.target_id=? AND r.scope=? AND r.privacy_class=? "
+            "AND r.lifecycle IN ('ACTIVE','SUPERSEDED') AND e.kind='open.code_skill_monitored'",
+            (row["target_id"], row["scope"], row["privacy_class"]),
+        )
+        for (previous_id,) in history:
+            previous = self.records.read(previous_id, include_history=True)["payload"]
+            seen_inputs.update(case["input_digest"] for case in previous["later_counterexamples"])
+
         results = []
         for case in cases:
-            actual = self.runner.run(body["source"], case.data)
+            input_digest = digest(case.data)
+            actual_digest = digest(self.runner.run(body["source"], case.data))
+            expected_digest = digest(case.expected)
+            passed = actual_digest == expected_digest
+            # Rechecking old input may reveal a failure, but success on it
+            # does not provide new evidence or replace the live revision.
+            if passed and input_digest in seen_inputs:
+                continue
+            seen_inputs.add(input_digest)
             results.append(
                 {
                     "case_id": case.case_id,
-                    "input_digest": digest(case.data),
-                    "actual_digest": digest(actual),
-                    "expected_digest": digest(case.expected),
-                    "passed": digest(actual) == digest(case.expected),
+                    "input_digest": input_digest,
+                    "actual_digest": actual_digest,
+                    "expected_digest": expected_digest,
+                    "passed": passed,
                 }
             )
+        if not results:
+            return rid
         state = "ACTIVE" if all(x["passed"] for x in results) else "SUSPENDED"
         with self.store.transaction("open.code_skill_monitored", {"record_id": rid, "state": state}) as tx:
             checked = self.records.create(
