@@ -108,7 +108,7 @@ COGNITION_STATES = {
     "FAILED": "已失败", "UNKNOWN": "结果待核验", "STALE": "已过期", "REJECTED": "已拒绝",
 }
 LEARNING_QUEUE_LABELS = {
-    "due": "已到期等待", "scheduled": "未到期", "running": "运行中",
+    "due": "已到期等待", "scheduled": "未到期", "running": "记录标为运行中",
     "paused": "已暂停", "blocked": "受阻", "unknown": "结果待核验",
 }
 
@@ -567,9 +567,13 @@ def page(facts, analysis=None, recovery=""):
     actions = signals.get("local_unknown_actions")
     lessons = signals.get("active_public_lessons_observed")
     queue = signals.get("public_learning_queue") or {}
-    queue_summary = "待核实"
+    queue_summary = "学习队列探针未返回数据，当前无法核实"
     if queue.get("state") == "OBSERVED":
         queue_summary = " · ".join(f"{title} {queue[key]}" for key, title in LEARNING_QUEUE_LABELS.items())
+        if facts["runtime"] == "STOPPED_OR_CRASHED":
+            queue_summary = "Core 已停，以下为保留的队列记录 · " + queue_summary
+        elif facts["runtime"] != "READY":
+            queue_summary = "Core 运行待核实，以下为队列记录 · " + queue_summary
     elif queue.get("state") == "BOUND_EXCEEDED":
         queue_summary = "超出单次观测上限，当前数量待核实"
     core_help = ""

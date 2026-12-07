@@ -99,6 +99,54 @@ def test_s5_page_distinguishes_missing_empty_and_historical_request_state(
     assert "连接被拒绝" in result
 
 
+def test_stopped_core_distinguishes_stored_learning_queue_from_live_work(maintenance, monkeypatch, tmp_path):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
+    receipt = {"attempt_id": "a" * 32, "binding": maintenance.recovery_binding(args)}
+    saved = tmp_path / "last-gateway.json"
+    saved.write_text(json.dumps(receipt))
+    original_receipt = saved.read_bytes()
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "REACHABLE")
+    systemctl = Mock(side_effect=AssertionError("read-only status must not dispatch recovery"))
+    model_request = Mock(side_effect=AssertionError("the page requires no model request"))
+    monkeypatch.setattr(maintenance, "request", model_request)
+    monkeypatch.setattr(maintenance, "systemctl", systemctl)
+
+    queue = {**dict.fromkeys(maintenance.LEARNING_QUEUE_LABELS, 0), "state": "OBSERVED", "running": 1}
+    observed = {"runtime": "STOPPED_OR_CRASHED", "disk_low": False, "sections": [],
+                "domain_signals": {"public_learning_queue": queue}}
+    monkeypatch.setattr(maintenance, "core", lambda _: observed)
+
+    def render():
+        facts = maintenance.snapshot(args)
+        panel = maintenance.recovery_panel(args, "fixture-confirmation", None, facts)
+        return facts, maintenance.page(facts, recovery=panel)
+
+    facts, page = render()
+    assert facts["domain_signals"]["public_learning_queue"] == queue
+    assert facts["domains"]["S8"] == "PUBLIC_EVIDENCE_SEEN"
+    assert facts["domains"]["S10"] == "NO_PROBE"
+    assert "历史恢复回执" in page and receipt["attempt_id"] in page
+    assert "进程已停，原因待核实" in page
+    assert "可在原 Nana Space 试发一条消息" not in page
+    assert "Core 已停，以下为保留的队列记录" in page
+    assert "记录标为运行中 1" in page
+
+    observed["runtime"] = "UNKNOWN"
+    _, page = render()
+    assert "Core 运行待核实，以下为队列记录" in page
+    assert "记录标为运行中 1" in page
+
+    observed.clear()
+    facts, page = render()
+    assert facts["domains"]["S8"] == "UNKNOWN"
+    assert "学习队列探针未返回数据，当前无法核实" in page
+    assert "记录标为运行中" not in page
+    assert saved.read_bytes() == original_receipt
+    assert not (tmp_path / "pending-gateway.json").exists()
+    systemctl.assert_not_called()
+    model_request.assert_not_called()
+
+
 def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance, monkeypatch):
     args = options(model="local-maintenance:latest", model_port=11435)
     monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
