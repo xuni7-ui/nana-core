@@ -1,0 +1,43 @@
+{
+  "maintenance_source": "959440b0fec731f8cbf3cde101cb9ddff469d3bc",
+  "installed_core": "c2681000e5f8ec6c6b5fa5aa878f5fa67761587d",
+  "viewport_width": 390,
+  "access": "authorized mTLS GET",
+  "initial": {
+    "http": 200,
+    "queue": "已到期等待 0 · 未到期 0 · 记录标为运行中 1 · 已暂停 0 · 受阻 0 · 结果待核验 0",
+    "s10": "未配置探针",
+    "stopped": false,
+    "ready": true,
+    "sample": "2026-12-07T15:06:08.426038+00:00"
+  },
+  "stopped": {
+    "http": 200,
+    "queue": "Core 已停，以下为保留的队列记录 · 已到期等待 0 · 未到期 0 · 记录标为运行中 1 · 已暂停 0 · 受阻 0 · 结果待核验 0",
+    "s10": "未配置探针",
+    "stopped": true,
+    "ready": false,
+    "sample": "2026-12-07T15:06:24.409834+00:00"
+  },
+  "after_relaunch_before_probe": {
+    "http": 200,
+    "queue": "Core 已停，以下为保留的队列记录 · 已到期等待 0 · 未到期 0 · 记录标为运行中 1 · 已暂停 0 · 受阻 0 · 结果待核验 0",
+    "s10": "未配置探针",
+    "stopped": true,
+    "ready": false,
+    "sample": "2026-12-07T15:06:24.409834+00:00"
+  },
+  "after_fresh_probe": {
+    "http": 200,
+    "queue": "已到期等待 0 · 未到期 0 · 记录标为运行中 1 · 已暂停 0 · 受阻 0 · 结果待核验 0",
+    "s10": "未配置探针",
+    "stopped": false,
+    "ready": true,
+    "sample": "2026-12-07T15:06:40.577031+00:00"
+  },
+  "same_core_identity": true,
+  "same_persisted_queue_row": true,
+  "same_maintenance_service_and_open_tab": true,
+  "recovery_actions": 0,
+  "model_calls": 0
+}

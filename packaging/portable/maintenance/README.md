@@ -59,3 +59,17 @@ Core 的恢复仍遵守原 Supervisor、停机标记及待核验回执。网关�
 ```sh
 python -m pytest -q tests/first_life_android_v2/test_maintenance.py -k stopped_core_distinguishes_stored_learning_queue
 ```
+
+### S8 实际进程停机与新观测
+
+固定维护 `959440b0` 配已验安装 Core `c2681000`。在一次性 DEV 主体用原 Store 持久化一条合成 PUBLIC 队列记录，原 Core 进程由夹具主动停机和重启。390px Chromium 始终保留同一独立维护标签页，四次授权 mTLS GET 均为 200。停机时同一记录显示为保留的队列记录。原进程重新就绪后，页面在下一次采样前继续显示原停机观测和原采样时间，随后才依据新采样更新就绪。只读核对显示队列行、主体和谱系保持一致，S10 始终显示未配置探针。整轮零恢复调用、零模型调用。 [脱敏回执](../../../docs/nana_next_experience/evidence/maintenance-s8-stop/verification.json)
+
+使用已校验的 `c2681000` 安装目录，以及原 Space 锁定依赖中的 Playwright。以下命令从本仓库根目录执行，变量均为绝对路径，`playwright` 指向 `node_modules/playwright/index.mjs`。
+
+```sh
+unshare --user --map-current-user --net --keep-caps sh -c '
+  ip link set lo up &&
+  test "$(ip -o link show | wc -l)" -eq 1 &&
+  exec "$1/.venv/bin/python" -B -I "$2" --bundle "$1" --playwright "$3"
+' sh "$bundle" "$PWD/tools/nana_first_life_android_v2/maintenance_s8_stop_probe.py" "$playwright"
+```
