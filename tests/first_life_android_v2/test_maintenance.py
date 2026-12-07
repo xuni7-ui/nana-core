@@ -156,6 +156,26 @@ def test_stopped_core_distinguishes_stored_learning_queue_from_live_work(mainten
     model_request.assert_not_called()
 
 
+
+def test_recovery_receipt_remains_visible_if_audit_history_cannot_be_read(maintenance, tmp_path):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
+    receipt_id = "a" * 32
+    saved = tmp_path / "last-gateway.json"
+    original = json.dumps({"attempt_id": receipt_id, "binding": maintenance.recovery_binding(args)})
+    saved.write_text(original)
+    (tmp_path / "incidents.previous.jsonl").mkdir()
+    facts = {"gateway": "REACHABLE", "ingress": "REACHABLE", "runtime": "READY", "stop_latch": False, "disk_low": False}
+
+    page = maintenance.recovery_panel(args, "test-confirmation", None, facts)
+
+    assert "历史恢复回执" in page and receipt_id in page
+    assert "近期事故记录暂时无法读取，历史确认时间待核实。" in page
+    assert "可在原 Nana Space 试发一条消息" not in page
+    facts["gateway"] = "UNREACHABLE"
+    assert '<button disabled>提交一次网关恢复</button>' in maintenance.recovery_panel(args, "test-confirmation", None, facts)
+    assert saved.read_text() == original
+
+
 def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance, monkeypatch):
     args = options(model="local-maintenance:latest", model_port=11435)
     monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")

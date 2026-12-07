@@ -496,9 +496,12 @@ def recovery_in_progress(args):
 def recovery_panel(args, token, notice, facts):
     try:
         receipt = saved_recovery(args)
+    except OSError:
+        receipt = {"state": "RECOVERY_RECORD_UNAVAILABLE"}
+    try:
         incidents = recent_incidents(args)
     except OSError:
-        receipt, incidents = {"state": "RECOVERY_RECORD_UNAVAILABLE"}, []
+        incidents = None
     field = f'<input type="hidden" name="confirmation" value="{token}">'
     notice_state = (notice or {}).get("state")
     pending = receipt["state"] == "UNKNOWN"
@@ -507,7 +510,7 @@ def recovery_panel(args, token, notice, facts):
     status = RECOVERY_LABELS.get(display_state, "恢复结果待核验")
     message = ("" if notice_state == "RECOVERY_IN_PROGRESS" and not processing
                else RECOVERY_LABELS.get(notice_state, ""))
-    settled = receipt["state"] in {"NO_PENDING_ATTEMPT", "GATEWAY_START_VERIFIED"}
+    settled = incidents is not None and receipt["state"] in {"NO_PENDING_ATTEMPT", "GATEWAY_START_VERIFIED"}
     core_ready = (facts["runtime"] == "READY" and facts.get("stop_latch") is False
                   and facts["disk_low"] is False)
     can_start = args.gateway_unit and settled and core_ready and facts["gateway"] == "UNREACHABLE"
@@ -517,15 +520,20 @@ def recovery_panel(args, token, notice, facts):
             "先查原回执。" if pending else "请先核对网关、入口与 Core 的当前观测。")
     receipt_title = "历史恢复回执" if receipt["state"] == "GATEWAY_START_VERIFIED" else "原恢复回执"
     attempt = html.escape(receipt.get("attempt_id", ""))
-    history = html.escape(json.dumps(incidents, ensure_ascii=False, indent=2))
-    confirmed_at = next((row["at"] for row in reversed(incidents)
+    history = ""
+    if incidents is not None:
+        contents = html.escape(json.dumps(incidents, ensure_ascii=False, indent=2))
+        history = f"<details><summary>最近事故记录</summary><pre>{contents}</pre></details>"
+    confirmed_at = next((row["at"] for row in reversed(incidents or [])
                          if row["event"] == "OBSERVATION_CHANGED"
                          and row.get("gateway") in ("REACHABLE", "UNREACHABLE")
                          and row.get("runtime") in ("READY", "STOPPED_OR_CRASHED", "LIVE_NOT_READY")), None)
-    confirmation_history = (
-        f"最近一次网关与 Core 均有明确观测的历史记录 · {html.escape(confirmed_at)}。仅对应当时状态。"
-        if confirmed_at else "近期记录中没有同时确认网关与 Core 状态的时间。"
-    )
+    if incidents is None:
+        confirmation_history = "近期事故记录暂时无法读取，历史确认时间待核实。"
+    elif confirmed_at:
+        confirmation_history = f"最近一次网关与 Core 均有明确观测的历史记录 · {html.escape(confirmed_at)}。仅对应当时状态。"
+    else:
+        confirmation_history = "近期记录中没有同时确认网关与 Core 状态的时间。"
     disabled = "" if can_start else " disabled"
     prominent = ' class="recovery-primary"' if pending else ""
     start = f'<form method="post" action="/recover">{field}<button{disabled}>提交一次网关恢复</button></form>'
@@ -537,7 +545,7 @@ def recovery_panel(args, token, notice, facts):
 <p id="current-chat"><strong>当前试聊</strong> · {chat}</p>
 <p id="last-confirmed-observation">{confirmation_history}</p>
 {verify + start if pending else start + verify}
-<details><summary>最近事故记录</summary><pre>{history}</pre></details></section>"""
+{history}</section>"""
 
 
 def page(facts, analysis=None, recovery=""):
