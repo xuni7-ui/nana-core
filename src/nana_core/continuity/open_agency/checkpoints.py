@@ -3,6 +3,7 @@
 import json
 from ...contracts import CoreError
 from ...storage import digest
+from .state import observation_state
 
 
 def checked_prefix(service, work, old_plan, objective):
@@ -40,11 +41,18 @@ def checked_prefix(service, work, old_plan, objective):
     for old in selected:
         oid = old["operator_id"]
         op = current[oid]
+        description = op.model_dump(mode="json")
         if any(
-            old.get(key) != op.model_dump(mode="json").get(key)
+            old.get(key) != description.get(key)
             for key in ("capability", "resource", "requires", "produces", "consumes", "expected_digest")
         ):
             raise CoreError("CHECKPOINT_DESCRIPTION_CHANGED")
+        guard = op.input_guard
+        if guard is not None and description.get("input_guard") != old.get("input_guard"):
+            # A matching old output cannot establish a newly required input.
+            observation = next((item for item in reused if item["operator_id"] == guard.observation_operator_id), None)
+            if observation is None or observation_state(service, observation, guard).freshness != "CURRENT":
+                raise CoreError("CHECKPOINT_INPUT_REVIEW_REQUIRED")
         output = outputs[oid]
         memory = service.records.memory.read(output["memory_id"])
         action = service.store.one("actions", output["action_id"])
