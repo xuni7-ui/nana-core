@@ -4789,3 +4789,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space，S5 Provider 启用复查。[实测] 确认启用被原预检拒绝时，候选卡片保留原因与重试入口。390px 本地 BFF 替身核对预设保存、失败零切换、恢复后一笔路由写入及聊天回复用模。沿用原开发 APK。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
 
 - 2026-12-07 UTC｜B Space 窄屏阅读位置。[实测] 修复用户轻微上滚后流式回复抢回尾部。390×480、31 轮合成历史下，两段更新造成的 135 像素位移降为零。回到底部重新跟随，草稿焦点保留，原消息只发一次。 [回执](../docs/nana_next_experience/evidence/space-stream-scroll-20261207/receipt.json)
+
+- 2026-12-07 UTC｜B Space 合批 Web。[实测] `406af6e3` 配原 `e47bab4b` Core/维护。一次锁定构建，原 HTTPS 网关实际提供与归档匹配的入口、JS 和 LiveSpace，合成消息原回执 VERIFIED。安装、回退和 Android 候选沿用。 [固定接续](../docs/nana_next_experience/evidence/space-web-406af6e3/README.md)

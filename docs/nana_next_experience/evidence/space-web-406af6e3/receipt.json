@@ -1,0 +1,62 @@
+{
+  "web_source": "406af6e3e5e9c15a349a63ffe7f3192c87ba0fe1",
+  "web_source_tree": "c67d6d504fc639cef01a10739ee4b70a1a389627",
+  "ui_changes": [
+    "e014d2986e77eec4f6c8d250c806330a8363cc90",
+    "406af6e3e5e9c15a349a63ffe7f3192c87ba0fe1"
+  ],
+  "core_and_maintenance_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "core_and_maintenance_receipt": "8d5bb9fb0ff87325f9d244b8d342cf0c2ee08e32",
+  "reused_core_archive_sha256": "89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67",
+  "web_archive": {
+    "file": "web.tar.gz",
+    "sha256": "91ccac3be07f78dedad16f23ae38fa20f73a142978f60bce7c8507ff3647682c",
+    "bytes": 669591,
+    "files_match_dist": 45
+  },
+  "build": {
+    "node": "24.22.1",
+    "npm": "11.9.0",
+    "command": "npm run build",
+    "npm_lock_sha256": "43315eaab2e1b37928822f17878f2da3a09bf0a9dfa05c6729a5071d7ba6093b",
+    "network": "loopback-only",
+    "core_rebuilt": false,
+    "second_web_build_performed": false
+  },
+  "browser_serving_proof": {
+    "core_release": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "browser_index_matches_archive_sha256": "3686e0a5dd743a05a76ee78f677b822d67759142d11d4bc33f4c3fed5e1a777e",
+    "browser_module_matches_archive_sha256": {
+      "/assets/index-o83uGcJ4.js": "0db49e7505933a6b1738eeb5309d1043e87dd388db7be80ec126282f8579f81f",
+      "/assets/LiveSpace-Ddoq-dl9.js": "6e2c421e7164864c4bf189bf15a977a976f4efd4be1e923aa7d3cf7aa3b4a230"
+    },
+    "model_recheck_and_chat_scroll_code_present": true,
+    "original_login": 200,
+    "original_bootstrap": 200,
+    "controlled_message_posts": 1,
+    "original_receipt_get": 200,
+    "original_receipt_state": "VERIFIED",
+    "original_subject_and_session_unchanged": true
+  },
+  "synthetic_loopback_models": [
+    {
+      "model": "fixture-route-old",
+      "role": "INTERPRET"
+    },
+    {
+      "model": "fixture-route-old",
+      "role": "SOCIAL"
+    }
+  ],
+  "scope": {
+    "prior_feature_behavior_receipts_inherited": true,
+    "prior_install_and_rollback_receipts_inherited": true,
+    "prior_fault_scenarios_repeated": false,
+    "real_accounts_models_devices_or_production": false,
+    "android_rebuilt": false
+  }
+}
