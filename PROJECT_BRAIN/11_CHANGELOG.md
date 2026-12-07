@@ -4779,3 +4779,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space，S5 Provider 向导。[实测] 修复把请求路径当 Base URL 提交后锁住输入框。390px 隔离原网关验证错误地址零写入，原地纠正后单次绑定与模型保存，回读模型。受控手机桥，未触及 APK、真机和正式宿主。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
 
 - 2026-12-07 UTC｜B Space，S5 Provider 草稿续接。[实测] Web 原会话到期丢未提交的模型草稿。仅在同一标签页和匹配授权范围恢复，按原确认写入。390px 原 HTTPS 网关验过 401、独立会话隔离、重登零写入、手动单次保存及旧默认保持。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space，S5 Provider 切换恢复。[实测] 预检后会话到期，原网关 401 且零路由写入。原页重登保持旧路由，重新预检并显式确认后只写一次。后续合成回复 VERIFIED，回复用模与环回记录均为新模型。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
