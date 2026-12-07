@@ -45,6 +45,8 @@
 }
 <!-- /CORE_PROJECT_CURRENT_STATE_V1 -->
 
+**A 主线接办入口。** 账号到期前的远端固定提交、验证分层和后续顺序集中于 [ACTIVE_CHECKPOINT](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#a-主线仓库交接账号到期前)。本次只更新接办说明。
+
 A revision480 验证证据指纹锚：`bca6a290047bbf45ce360990e3c3197a88c25c010e9a1f096c27c8cd045500ca`。
 
 A revision479 验证证据指纹锚：`8b272a200c49897858979d42cf8542f818042fcadef4ba3cd1ccbb960e260f65`。
