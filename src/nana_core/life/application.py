@@ -296,7 +296,7 @@ class LifeApplication:
                 return False
 
         quote_path=()
-        quote_parent_id=None
+        quote_parent_ids=set()
         if group_message is not None and (quote:=group_message.quote_candidate_ref) is not None:
             target=next(((index,turn) for index,turn in reversed(candidates)
                          if turn.group_message.message_ref==quote and current_turn(turn)),None)
@@ -314,13 +314,22 @@ class LifeApplication:
                         continue
                     quote_path=(*parent,turn)
                     paths[message.message_ref]=quote_path
-                # An ordinary reply such as "I can cover that" may only make
-                # sense with its own exact parent. Give that turn space ahead
-                # of interjections, after the direct quote and its corrections.
-                parent_ref=quoted.group_message.quote_candidate_ref
-                if parent_ref and len(quote_path)<_OPTIONAL_DIALOGUE_WINDOW:
-                    quote_parent_id=next((turn.message_memory_id for index,turn in reversed(candidates)
-                                          if index<quoted_index and turn.group_message.message_ref==parent_ref),None)
+                # Keep an ordinary reply's direct parent. For a correction,
+                # make room for the earlier same-author chain in the same window.
+                child_index,child=quoted_index,quoted
+                while len(quote_path)+len(quote_parent_ids)<_OPTIONAL_DIALOGUE_WINDOW:
+                    parent_ref=child.group_message.quote_candidate_ref
+                    if not parent_ref:break
+                    parent=next(((index,turn) for index,turn in reversed(candidates)
+                                 if index<child_index and turn.group_message.message_ref==parent_ref
+                                 and current_turn(turn)),None)
+                    if parent is None:break
+                    index,turn=parent
+                    quote_parent_ids.add(turn.message_memory_id)
+                    if (not child.group_message.is_correction
+                            or turn.group_message.author_ref!=child.group_message.author_ref):
+                        break
+                    child_index,child=index,turn
         quote_sources={turn.message_memory_id for turn in quote_path}
 
         def pinned(turn):
@@ -328,7 +337,7 @@ class LifeApplication:
 
         picked=[];history_sources=set();truncated=False
         for index,turn in sorted(candidates,key=lambda item:(not pinned(item[1]),
-                item[1].message_memory_id!=quote_parent_id,-item[0])):
+                item[1].message_memory_id not in quote_parent_ids,-item[0])):
             if len(picked)>=_OPTIONAL_DIALOGUE_WINDOW:
                 truncated=True
                 break
@@ -369,20 +378,25 @@ class LifeApplication:
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget)
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
         required=[turn for turn in recent if pinned(turn)]
-        try:
-            request=prepare(recent, require_recall_note=focused_recall and len(required)<len(recent))
-        except CoreError as exc:
-            if (group_message is None and not focused_recall) or exc.code not in {
-                'INSUFFICIENT_CONTEXT_BUDGET','PERSON_SELF_CONTEXT_BUDGET',
-                'COGNITION_SOURCE_OUTSIDE_CONTEXT_BUDGET','MODEL_REQUEST_TOKEN_BUDGET',
-                'DIALOGUE_RECALL_SOURCE_OUTSIDE_CONTEXT_BUDGET',
-            }:
-                raise
-            # Fit the same budget by releasing optional turns. Preserve the
-            # current reply sources and the checked correction path.
-            if len(required)==len(recent):
-                raise
-            request=prepare(required)
+        windows=[recent]
+        # Shed interjections before giving up a resolvable history. The
+        # original required-only fallback still applies if the chain is large.
+        if quote_parent_ids:
+            linked=[turn for turn in recent if pinned(turn) or turn.message_memory_id in quote_parent_ids]
+            if len(required)<len(linked)<len(recent):windows.append(linked)
+        if len(required)<len(recent):windows.append(required)
+        for index,turns in enumerate(windows):
+            try:
+                request=prepare(turns, require_recall_note=focused_recall and index==0 and len(windows)>1)
+                break
+            except CoreError as exc:
+                if (index+1==len(windows) or (group_message is None and not focused_recall)
+                        or exc.code not in {
+                            'INSUFFICIENT_CONTEXT_BUDGET','PERSON_SELF_CONTEXT_BUDGET',
+                            'COGNITION_SOURCE_OUTSIDE_CONTEXT_BUDGET','MODEL_REQUEST_TOKEN_BUDGET',
+                            'DIALOGUE_RECALL_SOURCE_OUTSIDE_CONTEXT_BUDGET',
+                        }):
+                    raise
         result=session.execute(request)
         if result['state']!='PROPOSED':raise CoreError(result.get('error_code','DIALOGUE_NOT_PROPOSED'))
         return session,result['record_id']

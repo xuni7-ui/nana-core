@@ -506,6 +506,8 @@ def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
     latest = "Correction: my MIRROR handoff is with WREN."
     foreign = "Correction: the other speaker's MIRROR handoff is with SWIFT."
     question = "What is the quoted speaker's latest MIRROR handoff?"
+    history_question = "What did the quoted speaker say before both corrections?"
+    unresolved = "SYNTHETIC no attributable original"
 
     def incoming(mid, sender, text, quote=None):
         parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
@@ -513,12 +515,30 @@ def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
                 "sender": {"user_id": sender, "nickname": "MIRROR"},
                 "message": [*parts, {"type": "text", "data": {"text": text}}]}
 
+    def original_statement(dialogue):
+        turns = {turn["group_message"]["message_ref"]: turn for turn in dialogue["recent_turns"]}
+        turn = turns.get(dialogue["group_message"].get("quoted_recent_message_ref"))
+        if not turn:
+            return None
+        author = turn["group_message"]["author_ref"]
+        for _ in range(2):
+            turn = turns.get(turn["group_message"].get("quoted_recent_message_ref"))
+            if not turn or turn["group_message"]["author_ref"] != author:
+                return None
+        return turn
+
     def meaning(call):
-        text = call["role_input"]["dialogue"]["text"]
+        dialogue = call["role_input"]["dialogue"]
+        text = dialogue["text"]
+        if text == history_question:
+            return {"kind": "CHAT" if original_statement(dialogue) else "UNCLEAR"}
         return {"kind": "CORRECTION" if text.startswith("Correction:") else "CHAT"}
 
     def render(call):
         dialogue = call["role_input"]["dialogue"]
+        if dialogue["text"] == history_question:
+            first = original_statement(dialogue)
+            return first["text"] if first else unresolved
         if dialogue["text"] != question:
             return "SYNTHETIC"
         quote = dialogue["group_message"].get("quoted_recent_message_ref")
@@ -542,15 +562,18 @@ def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
         platform["messages"].update({
             1: incoming(1, 43, old),
             2: incoming(2, 43, revised, quote=1),
-            3: incoming(3, 43, latest, quote=2),
-            4: incoming(4, 44, foreign, quote=3),
+            3: incoming(3, 44, foreign, quote=2),
+            4: incoming(4, 43, latest, quote=2),
             12: incoming(12, 44, question, quote=1),
-            13: incoming(13, 44, question, quote=1),
+            13: incoming(13, 44, history_question, quote=4),
+            14: incoming(14, 44, question, quote=1),
+            15: incoming(15, 44, history_question, quote=4),
         })
-        author.receive(1)
+        first = author.receive(1)["message_memory_id"]
         intermediate = author.receive(2)["message_memory_id"]
-        assert author.receive(3)["mode"] == "CORRECTION"
-        other.receive(4)
+        other.receive(3)
+        final = author.receive(4)
+        assert final["mode"] == "CORRECTION"
         for mid in range(5, 12):
             platform["messages"][mid] = incoming(mid, 44, "收到。")
             assert other.receive(mid)["render_state"] == "C_CHOSE_SILENCE"
@@ -566,12 +589,26 @@ def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
             assert linked[1]["quoted_recent_message_ref"] == linked[0]["message_ref"]
             assert linked[2]["quoted_recent_message_ref"] == linked[1]["message_ref"]
 
+        before = len(calls)
+        historical = other.receive(13)
+        assert (historical["judgment"], historical["text"]) == ("WATCH", old)
+        assert [call["cognitive_role"] for call in calls[before:]] == ["INTERPRET", "SOCIAL"]
+        for call in calls[before:]:
+            dialogue = call["role_input"]["dialogue"]
+            turns = {turn["message_memory_id"]: turn["group_message"] for turn in dialogue["recent_turns"]}
+            assert dialogue["group_message"]["quoted_recent_message_ref"] == turns[final["message_memory_id"]]["message_ref"]
+            assert turns[intermediate]["quoted_recent_message_ref"] == turns[first]["message_ref"]
+            assert original_statement(dialogue)["message_memory_id"] == first
+            assert {first, intermediate, final["message_memory_id"]} <= set(call["source_context_refs"])
+
         app.forget(intermediate)
-        answer = other.receive(13)
+        answer = other.receive(14)
         assert answer["text"] == "SYNTHETIC no attributable update" and answer["external_delivery"] is False
         for call in calls[-2:]:
             assert intermediate not in call["source_context_refs"]
             assert revised not in json.dumps(call)
+        historical = other.receive(15)
+        assert (historical["judgment"], historical["text"]) == ("ASK", unresolved)
         assert not platform["sent"] and not app.runtime.store.all("actions")
 
 
