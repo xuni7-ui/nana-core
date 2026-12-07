@@ -486,6 +486,61 @@ def test_corrected_unknown_source_cannot_block_a_new_learning_choice(tmp_path, r
         assert not r.store.all('cognitive_requests') and not r.store.all('actions')
 
 
+def test_correction_during_independent_transfer_does_not_credit_old_question(tmp_path):
+    from nana_core.continuity.open_agency.learning import IndependentEvaluator
+
+    spec = number_learning()
+    with fresh(tmp_path / 'subject' / 'self.db', schema_target=13) as runtime:
+        memory = MemoryService(runtime.store)
+
+        def question(key, text, *, correction_of=None):
+            evidence = memory.capture(EvidenceInput(provenance=Provenance(source_namespace='synthetic.learning-question',
+                source_reference=key, source_kind='USER_STATEMENT'), text=text, privacy_class='PERSONAL',
+                observed_time_us=runtime.clock.utc_now_us(), event_time_us=runtime.clock.utc_now_us()))
+            return memory.add(MemoryCandidate(entity_id='synthetic-person', scope='lab', memory_type=MemoryType.SEMANTIC,
+                epistemic_kind='STATEMENT', source_evidence_id=evidence, text=text,
+                predicate_key='synthetic.learning-question', correction_of=correction_of))
+
+        original = question('original', 'SYNTHETIC Please study how this fractional total was calculated.')
+        corrections = []
+
+        class CorrectedDuringTransfer(IndependentEvaluator):
+            def evaluate(self, method, cases):
+                result = super().evaluate(method, cases)
+                if cases == spec.transfer and not corrections:
+                    assert result['all_passed']
+                    runtime.clock.source.advance(SECOND)
+                    try:
+                        corrections.append(question('correction', 'SYNTHETIC Correction: the total was resolved. Cancel that study.',
+                                                    correction_of=original))
+                    except CoreError as error:
+                        pytest.fail(f'Correction fixture failed: {error}')
+                return result
+
+        runtime.work.configure_open_learning((spec,), evaluator=CorrectedDuringTransfer())
+        cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP', topic_key='study-fractional-total',
+                         program_id=spec.learning_key, possible_behaviors=('LEARN',))
+        source = capture(runtime, 'first-question', cue.model_dump_json(), predicate='concern.study-fractional-total',
+                         derived=(original,))
+        send(runtime, 'study-fractional-total', (source,))
+        runtime.drain(24)
+        assert len(corrections) == 1 and memory.read(corrections[0])['correction_of'] == original
+        old, = [job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING']
+        assert old['state'] == 'CANCELLED'
+        records = RecordService(runtime.store)
+        body = records.read(old['record_id'])['payload']
+        assert body['stage'] == 'TRANSFER' and 'TRANSFER' not in body['results']
+        assert body['results']['EVALUATE']['all_passed'] and not runtime.store.all('lessons')
+
+        start_learning(runtime, spec, 'independent-current-study')
+        new, = [job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING' and job['job_id'] != old['job_id']]
+        assert new['state'] == 'DONE'
+        assert records.read(new['record_id'])['payload']['results']['TRANSFER']['all_passed']
+        lesson, = runtime.store.all('lessons')
+        assert lesson['state'] == 'ACTIVE'
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
+
+
 def test_verified_failure_selects_learning_then_runtime_replans_same_goal(tmp_path):
     with fresh(tmp_path/'s'/'self.db') as r:
         obj=objective(method='NAIVE_SUM');p=configure(r,tmp_path/'w'/'world.fixture.json',(obj,))

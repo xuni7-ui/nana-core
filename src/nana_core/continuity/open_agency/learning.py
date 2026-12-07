@@ -680,6 +680,10 @@ class LearningService:
                                                          "LEARNING_METHOD_INPUT_INAPPLICABLE")
                     return self._terminal(job, "BLOCKED", "LEARNING_METHOD_INPUT_INAPPLICABLE")
                 raise
+            # An independent pass qualifies the method for those cases only.
+            # A correction during the check can retire the question itself.
+            if stage in {"EVALUATE", "TRANSFER"} and not self.records.current_support(rid, read_payload=False):
+                return self._terminal(job, "CANCELLED", "SOURCE_RETIRED")
             result = new["results"][stage]
             if result["checked"] != len(cases) or len(result["cases"]) != len(cases):
                 raise CoreError("LEARNING_EVALUATION_INCOMPLETE")
