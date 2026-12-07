@@ -845,6 +845,79 @@ def test_fallback_proposer_excludes_refuted_method_and_qualifies_supported_alter
         assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
 
 
+def test_plain_proposal_learns_from_its_independent_tokenization_failure(tmp_path):
+    from nana_core.continuity.open_agency.learning import FixtureLearningProposer, LearningSpec
+    from nana_core.presence.runtime import NanaRuntime
+
+    old_method, alternative = 'SPLIT_SPACE', 'UNICODE_WORDS'
+    initial = LearningSpec(
+        learning_key='learn.split-source-text', domain='source-words', baseline_method='IDENTITY',
+        hypotheses=(old_method, alternative), hypothesis_policy='PRACTICE_COMPARE',
+        practice=(LearningCase(case_id='practice', context='catalog', data='red giant',
+                               expected=['red', 'giant']),),
+        evaluation=(LearningCase(case_id='heldout', context='catalog', data='icy\tmoon',
+                                  expected=['icy', 'moon']),),
+        transfer=(LearningCase(case_id='transfer', context='archive', data='solar\u00a0wind',
+                                expected=['solar', 'wind']),),
+    )
+    later = initial.model_copy(update={
+        'learning_key': 'learn.split-unseen-text',
+        'evaluation': (LearningCase(case_id='list-heldout', context='catalog', data='aurora\u3000band',
+                                    expected=['aurora', 'band']),),
+        'transfer': (LearningCase(case_id='list-transfer', context='inventory', data='quiet\tcomet',
+                                  expected=['quiet', 'comet']),),
+    })
+
+    def latest(runtime):
+        job = runtime.store.db.execute(
+            "SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        return job, RecordService(runtime.store).read(job['record_id'])['payload']
+
+    path = tmp_path / 'self.db'
+    with fresh(path, schema_target=13) as runtime:
+        runtime.work.configure_open_learning((initial,))
+        failed_source = start_learning(runtime, initial, 'split-first-source')
+        failed, body = latest(runtime)
+        assert (failed['state'], body['selected_method']) == ('BLOCKED', old_method)
+        assert 'learning_strategy_record_id' not in body and not runtime.store.all('lessons')
+        assert body['results']['PRACTICE']['all_passed']
+        assert body['results']['EVALUATE']['cases'][0]['actual'] == ['icy\tmoon']
+        assert not body['results']['EVALUATE']['all_passed']
+        config, clock, identity = runtime.config, runtime.clock, runtime.identity_id
+
+    choices = []
+
+    class RecordingProposer(FixtureLearningProposer):
+        def propose_method(self, problem):
+            assert not hasattr(problem, 'evaluation') and not hasattr(problem, 'transfer')
+            choices.append(problem.hypotheses)
+            return super().propose_method(problem)
+
+    with NanaRuntime(path, config, clock=clock) as runtime:
+        assert runtime.identity_id == identity
+        proposer = RecordingProposer()
+        runtime.work.configure_open_learning((later,), proposer=proposer)
+        start_learning(runtime, later, 'split-new-source')
+        qualified, body = latest(runtime)
+        assert (qualified['state'], body['selected_method']) == ('DONE', alternative)
+        assert choices == [(alternative,)]
+        assert body['learning_strategy_counterexample_ids'] == [failed['record_id']]
+        assert body['results']['EVALUATE']['cases'][0]['actual'] == ['aurora', 'band']
+        assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
+
+        MemoryService(runtime.store, runtime.authority).forget(failed_source, runtime.authority)
+        assert not RecordService(runtime.store).current_support(qualified['record_id'])
+        rollback = later.model_copy(update={'learning_key': 'learn.split-source-after-withdrawal'})
+        runtime.work.configure_open_learning((rollback,), proposer=proposer)
+        start_learning(runtime, rollback, 'split-withdrawal')
+        rejected, body = latest(runtime)
+        assert choices == [(alternative,), (old_method, alternative)]
+        assert (rejected['state'], body['selected_method']) == ('BLOCKED', old_method)
+        assert not body['results']['EVALUATE']['all_passed']
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
+
+
 def test_inactive_qualification_sources_do_not_hide_current_counterexample_after_restart(tmp_path):
     from nana_core.continuity.open_agency.learning import LearningSpec
     from nana_core.presence.runtime import NanaRuntime

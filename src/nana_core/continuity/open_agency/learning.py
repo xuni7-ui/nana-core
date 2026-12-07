@@ -876,11 +876,10 @@ class LearningService:
         return {"work_id": job["job_id"], "stage": stage, "next_stage": new["stage"], "lesson_id": new.get("lesson_id")}
 
     def _block_qualification(self, job, body, spec, scope, stage, reason):
-        # Only checked failures of a practice-qualified strategy nominee can
-        # influence its next selection. The independent cases stay private.
+        # A practice-qualified method's independent failure can inform the
+        # next selection regardless of how the method was nominated.
         method = body['selected_method']
-        if (not body.get('learning_strategy_record_id') or not body['results']['PRACTICE']['all_passed']
-                or body.get('practice_competition', {}).get('nominee', method) != method):
+        if not body['results']['PRACTICE']['all_passed']:
             return self._terminal(job, 'BLOCKED', reason)
         from ..open_life.meta_learning import (
             EVALUATION_COUNTEREXAMPLE_NAMESPACE, TRANSFER_COUNTEREXAMPLE_NAMESPACE, transfer_counterexample_key,
