@@ -18,14 +18,15 @@ from ..migration.archive import SECRET
 from ..migration.source_safety import safe_payload
 
 
-_NOTE_DATE = re.compile(r"(?<![0-9])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日)(?![0-9T])")
+_CALENDAR_DATE = r"(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日)"
+_NOTE_DATE = re.compile(rf"(?<![0-9]){_CALENDAR_DATE}(?![0-9T])")
 _DATE_BEFORE_SAVE = re.compile(r"^\s*(?:(?:那天|当天)\s*)?(?:(?:我|你)\s*)?(?:保存|记下|写下|录入|存下)")
 _ENGLISH_SAVE = r"\b(?:sav(?:e|ed)|writ(?:e|ten)|wrote|record(?:ed)?|add(?:ed)?)"
 _DATE_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+on\s*$", re.I)
 _SPAN_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(from|between)\s*$", re.I)
 _RELATIVE_DAY_BEFORE_SAVE = re.compile(r"今天|昨天")
 _RELATIVE_DAY_AFTER_SAVE = re.compile(_ENGLISH_SAVE + r"\s+(today|yesterday)\b", re.I)
-_DAY_WORD = r"today|yesterday|今天|昨天"
+_DAY_WORD = rf"(?:today|yesterday|今天|昨天|{_CALENDAR_DATE})"
 _DAY_SEPARATOR = r"\s*[,，:：—-]\s*"
 _DAY_NEGATION = r"(?:not\s+|不是\s*)"
 _DAY_AFFIRMATION = r"(?:(?:actually|i mean|make that)(?:\s+|[,，:]\s*)|(?:改成|其实是|是)\s*)?"
@@ -63,10 +64,20 @@ def _relative_recording_offset(text):
     return next(iter(offsets)) if len(offsets) == 1 else None
 
 
+def _date_fields(text):
+    return tuple(map(int, re.findall(r"[0-9]+", text)))
+
+
+def _continued_date_fields(word, today):
+    if _NOTE_DATE.fullmatch(word):
+        return _date_fields(word)
+    day = today - timedelta(days=word.lower() in {"yesterday", "昨天"})
+    return day.year, day.month, day.day
+
+
 def note_recording_window(text, timezone, *, observed_at_us=None, continuation=False):
     """Resolve an explicit recording date or inclusive span to a UTC interval."""
-    matches = [(match, tuple(map(int, re.findall(r"[0-9]+", match.group()))))
-               for match in _NOTE_DATE.finditer(text)]
+    matches = [(match, _date_fields(match.group())) for match in _NOTE_DATE.finditer(text)]
     if len(matches) == 2 and _explicit_recording_span(text, matches[0][0], matches[1][0]):
         first, last = matches[0][1], matches[1][1]
     else:
@@ -75,19 +86,24 @@ def note_recording_window(text, timezone, *, observed_at_us=None, continuation=F
                  or _DATE_AFTER_SAVE.search(text[max(0, match.start()-32):match.start()])}
         if not dates and observed_at_us is not None:
             offset = _relative_recording_offset(text)
+            fragment = None
             if offset is None and continuation:
                 fragment = _CONTINUED_DAY.fullmatch(text) or _CONTINUED_DAY_NEGATIVE_FIRST.fullmatch(text)
-                if fragment:
-                    day, excluded = fragment.group("day", "excluded")
-                    yesterday = {"yesterday", "昨天"}
-                    if day is None or (excluded and (day.lower() in yesterday) == (excluded.lower() in yesterday)):
-                        return (0, 0)
-                    offset = int(day.lower() in yesterday)
-            if offset is not None:
+            if offset is not None or fragment:
                 try:
                     observed = EPOCH + timedelta(microseconds=observed_at_us)
-                    recording_day = observed.astimezone(ZoneInfo(timezone)).date() - timedelta(days=offset)
-                    dates.add((recording_day.year, recording_day.month, recording_day.day))
+                    today = observed.astimezone(ZoneInfo(timezone)).date()
+                    if fragment:
+                        day, excluded = fragment.group("day", "excluded")
+                        if day is None:
+                            return (0, 0)
+                        fields = _continued_date_fields(day, today)
+                        if excluded and fields == _continued_date_fields(excluded, today):
+                            return (0, 0)
+                    else:
+                        recording_day = today - timedelta(days=offset)
+                        fields = (recording_day.year, recording_day.month, recording_day.day)
+                    dates.add(fields)
                 except (ValueError, OverflowError):
                     return (0, 0)
         if len(dates) != 1:
