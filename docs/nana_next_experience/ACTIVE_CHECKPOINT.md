@@ -4,7 +4,7 @@
 
 - **可从远端接续。** 已核对 `e937d9d6243c5f9ee118df9b1a457194c28fce0d`、`505c16c`、`5a96500`、`7e2d73a`、`7a0d926`、`df0d8ac`、`64817bf`、`55d243b`、`dd9e7863`、`c5366dee` 均可从 A 分支取到。旧 A 工作树两份差异与 `dd9e7863` 逐字相同。另三份本地 stash 的文件已纳入主线，rev503 本地账本草稿的有效内容由本页 rev503–505 的后继实绩覆盖。本轮核对未发现仅留本地的独有 A 成果。
 - **固定候选。** 尚未接入的 S9/S10 混合精度候选及复验在 `96feafd0b160727df89afbb111a8aad36f5a1ac5`，有独立评价和退役回退，实际需求与 C05/C06 仍未关闭。旧联合交付 `b79e9ba6b82291107b5d109532e132a65b38a064` 可从交付分支取得，Android `.dev` 对应远端 `dc3806ecfe581695f3d855ecc33f8364bce08448`。 [隔离候选](https://github.com/xuni7-ui/nana-core/commit/96feafd0b160727df89afbb111a8aad36f5a1ac5) [历史安卓候选](https://github.com/xuni7-ui/nana-core/tree/dc3806ecfe581695f3d855ecc33f8364bce08448)
-- **已有验证。** `e937d9d`、`505c16c`、`5a96500` 继承各自源码定向与受控回执。A 最新匹配 Core 安装为 `1327851` 的学习反证、群聊归因和两阶段分享边界。继承 `a5e413f` 的学习撤回、失败复审与表单修正，`b97ae9f` 的恢复需求、笔记撤回和学习去重，以及 `ddc7cc9` 的本地迁移、群聊转引和学习取舍。继承 `7c30587` 三批包内、`b9b3732` 私密文档迁移和未完话题包内重启、`ab57d11` 两批 S8 包内、`7af568d` 四批包内、`b4dfae9` 群回读和 `3a4c8bc` 双构建、身份保持与停机顺序回退。原 `32b7cc53/6221452c` 另有 Web 实装配对证据。 [匹配 Core](#当前-a-学习反证群聊归因与分享边界同源安装) [固定 Web 配对](evidence/fixed-web-core-pair-20261205/README.md)
+- **已有验证。** `e937d9d`、`505c16c`、`5a96500` 继承各自源码定向与受控回执。A 最新匹配 Core 安装为本地 `ee54923`，包内定向验私聊追问，两项 S8 已收录且保留各自源码证据。继承 `1327851` 的学习反证、群聊归因和两阶段分享验证，`a5e413f` 的学习撤回、失败复审与表单修正，`b97ae9f` 的恢复需求、笔记撤回和学习去重，以及 `ddc7cc9` 的本地迁移、群聊转引和学习取舍。继承 `7c30587` 三批包内、`b9b3732` 私密文档迁移和未完话题包内重启、`ab57d11` 两批 S8 包内、`7af568d` 四批包内、`b4dfae9` 群回读和 `3a4c8bc` 双构建、身份保持与停机顺序回退。原 `32b7cc53/6221452c` 另有 Web 实装配对证据。 [匹配 Core](#当前-a-学习资格与私聊追问同源安装) [固定 Web 配对](evidence/fixed-web-core-pair-20261205/README.md)
 - **接办顺序。** ① 有获准隔离 owner 和可达零费用 Provider 后，先跑下节单次私聊更正，留真实用量及延迟。缺任一条件时，优先在 Core 本地确定性入口查下一处可复现的 S5/S2 来源变更边界，或补 S8 迁移/S10 候选与回退的一个新反例，证据随批推送。② 有实质增量再合批同源安装、身份恢复、来源撤回和跨端并发，继承已有双构建与回退证据。③ 条件各自齐备后补已授权真实平台回执、指定签名和真机、同主体实际跨日、目标宿主成本及长期行为。Cloud 当前无对应现场绑定，正式发布和异机灾备也尚待资格。继续按 09 的开放条目推进更广学习迁移、情感因果、冷归档长期净量和机制级进化。
 
 ## 下一次真实验收优先 私聊更正后再回答
@@ -12,6 +12,14 @@
 继承 `2e8cc35` 原 QQ 群来源归因与 `7a0d926` 私聊合并回执。本轮只读核对。Cloud 当前无模型或 QQ 凭据绑定，也没有可用的已授权隔离验收 owner；固定 `3a4c8bc` 的既有预检无主体。真实验证未运行。
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
+
+## 当前 A 学习资格与私聊追问同源安装
+
+[实测] 固定源码 `ee549232748399a8d6a41c00f67e0c4cf18ec140` 合入 `45cf8c2` 学习来源核验、`0507cb3` 练习反例资格和私聊追问。远端同源作业通过受影响源码集成，跳过便携步骤，现有远端工件为源码反馈。沿 `1327851` 已验的 19 个离线 wheel 单次构建，313 文件、18,104,807 字节。包 SHA-256 `63544dfa5fa8b803466b50cd37fdcecbbe42dae3bf06cb6446d248f05e4f4daf`，依赖锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、全新隔离槽解包、离线安装及无主体启动预检通过。 [同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47932670630/job/147025375662)
+
+原 `SurfaceSession.receive` 包内单项通过。追问找回被挤出的期限，更正并显式撤回后只使用新期限。三处变化的运行文件与固定源码逐字一致，全部 144 个已加载 Core 模块来自安装槽。两次追问和更正合计六次本机合成回环，零真实模型调用、动作和外发。JUnit SHA-256 为 `47756140a59a41f9abd56813f11f6f181dc911980b2ec1390b7d19a00a724286`，日志为 `a5e864bf392c98e8fcf3695d2a12bd39fbd952300b23fe5e2967caf0e305bdc6`。两项 S8 文件已装入并核对，同一包里的 S8 行为留待定向复验。正式发行、真机、真实模型及平台、实际跨日与正式 C05/C06 仍待验。 [包内用例入口](../../tests/cloud_life/test_surfaces.py#L53)
+
+包和回执位于本地 `/tmp/nana-ee54923.dK0Uof`，远端保留固定源码与本回执。目录若失，以同 SHA、同平台和已验 wheelhouse 运行 `python tools/nana_portable_cloud/build.py --revision ee549232748399a8d6a41c00f67e0c4cf18ec140 --wheels <wheelhouse> --output <新目录> --feature HOST_VAULT --feature NANALINK --feature PUBLIC_VIDEO_FRAMES`，核对包和锁的摘要。若 wheelhouse 也失，复用原工作流中的精确版本 wheel 下载步骤，再比对生成的锁。以原 `unpack.py` 解到空槽，运行包内 `install.sh` 和 `preflight.sh --home <空目录>`。复跑只用固定源码提供夹具，令槽内 Python 的 Core 导入和 pytest `pythonpath` 指向已装 `src`，执行上面链接的单项。当前槽可直接用同目录 `probe.py` 复验。 [依赖复建入口](../../.github/workflows/nana-next-qualification.yml#L460)
 
 ## 当前 S5→S2 私聊点名追问优先查回同话题的有效约束
 
