@@ -1,0 +1,36 @@
+{
+  "baseline": "5764e1681ad14c7c80453c25e576472755a3e622",
+  "candidate_maintenance_git_blob": "a87517b4d7d0c721804a7b8bbde4ea496821f245",
+  "inherited_gateway_single_start_and_mtls": "af8c525c36f62f381b839d19066d8877beef04cc",
+  "viewport_width": 390,
+  "before": {
+    "oldResponseNotReceived": true,
+    "reconnectedSameId": true,
+    "pendingShowsProcessing": false,
+    "pendingShowsUnknown": true,
+    "dispatches": 1
+  },
+  "after": {
+    "oldResponseNotReceived": true,
+    "reconnectedSameId": true,
+    "pendingShowsProcessing": true,
+    "pendingShowsUnknown": false,
+    "dispatches": 1
+  },
+  "after_processing_stopped": {
+    "still_unknown": true,
+    "processing_label_cleared": true
+  },
+  "same_receipt_verified": true,
+  "receipt_bytes_unchanged": true,
+  "host_fixture_calls": [
+    "state",
+    "start",
+    "state"
+  ],
+  "recovery_start_dispatches": 1,
+  "observation_gets_reissued_start": false,
+  "transport": "original maintenance HTTPS with fixture-issued operator mTLS on loopback",
+  "fixtures": "systemd and gateway/Core/ingress observations",
+  "authorized_formal_host_or_physical_device_tested": false
+}

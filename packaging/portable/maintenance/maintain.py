@@ -29,7 +29,8 @@ PRIVATE_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/1
 RECOVERY_LABELS = {
     "NO_PENDING_ATTEMPT": "尚无恢复回执", "UNKNOWN": "恢复结果待核验",
     "GATEWAY_START_VERIFIED": "原网关监听已核实，聊天仍需独立确认",
-    "VERIFY_ORIGINAL_ATTEMPT": "已有尝试，请查询同一回执", "RECOVERY_IN_PROGRESS": "已有请求正在处理",
+    "VERIFY_ORIGINAL_ATTEMPT": "已有尝试，请查询同一回执",
+    "RECOVERY_IN_PROGRESS": "原恢复或核验正在处理，结果尚未核实",
     "UNIT_STATE_UNVERIFIED": "原宿主单元状态待核实", "START_NOT_ADMITTED": "网关未满足启动条件",
     "OPERATOR_STOP_ENABLED": "原宿主停机标记已设置", "DISK_PROTECTION": "磁盘空间不足或待核实",
     "CORE_NOT_VERIFIED": "Core 或停机标记待核实", "RECOVERY_RECORD_UNAVAILABLE": "无法确认恢复记录",
@@ -480,6 +481,18 @@ def core_control_unverified(facts):
     return facts["gateway"] == "REACHABLE" and facts["runtime"] == "LIVE_CONTROL_UNVERIFIED"
 
 
+def recovery_in_progress(args):
+    # A busy recovery lock proves handling, but cannot prove that the unit started.
+    try:
+        with (args.state / "gateway-recovery.lock").open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def recovery_panel(args, token, notice, facts):
     try:
         receipt = saved_recovery(args)
@@ -487,15 +500,20 @@ def recovery_panel(args, token, notice, facts):
     except OSError:
         receipt, incidents = {"state": "RECOVERY_RECORD_UNAVAILABLE"}, []
     field = f'<input type="hidden" name="confirmation" value="{token}">'
-    status = RECOVERY_LABELS.get(receipt["state"], "恢复结果待核验")
-    message = RECOVERY_LABELS.get((notice or {}).get("state"), "")
+    notice_state = (notice or {}).get("state")
     pending = receipt["state"] == "UNKNOWN"
+    processing = (pending or notice_state == "RECOVERY_IN_PROGRESS") and recovery_in_progress(args)
+    display_state = "RECOVERY_IN_PROGRESS" if pending and processing else receipt["state"]
+    status = RECOVERY_LABELS.get(display_state, "恢复结果待核验")
+    message = ("" if notice_state == "RECOVERY_IN_PROGRESS" and not processing
+               else RECOVERY_LABELS.get(notice_state, ""))
     settled = receipt["state"] in {"NO_PENDING_ATTEMPT", "GATEWAY_START_VERIFIED"}
     core_ready = (facts["runtime"] == "READY" and facts.get("stop_latch") is False
                   and facts["disk_low"] is False)
     can_start = args.gateway_unit and settled and core_ready and facts["gateway"] == "UNREACHABLE"
     can_chat = settled and core_ready and facts["gateway"] == facts.get("ingress") == "REACHABLE"
     chat = ("可在原 Nana Space 试发一条消息。" if can_chat else
+            "等待处理结束，再查原回执。" if pending and processing else
             "先查原回执。" if pending else "请先核对网关、入口与 Core 的当前观测。")
     receipt_title = "历史恢复回执" if receipt["state"] == "GATEWAY_START_VERIFIED" else "原恢复回执"
     attempt = html.escape(receipt.get("attempt_id", ""))
