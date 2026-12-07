@@ -367,6 +367,7 @@ public class NanaHostPlugin extends Plugin {
                 } else if ("receipt".equals(op) && data.optString("id").matches("[A-Za-z0-9._:-]{1,96}")) route = "receipts/" + data.getString("id");
                 else if ("devices".equals(op)) route = "devices";
                 else if ("notifications".equals(op)) route = "notifications";
+                else if ("notifications.inbox".equals(op)) route = "notifications/inbox";
                 else if ("providers".equals(op)) route = "providers/status";
                 else if ("backup.status".equals(op)) route = "backup/status";
                 else if ("conversation.history".equals(op)) route = "conversation/history";
@@ -381,6 +382,16 @@ public class NanaHostPlugin extends Plugin {
                 else if ("providers.credentials".equals(op)) route = "providers/credentials";
                 else if ("providers.runtime.status".equals(op)) route = "providers/runtime";
                 else if ("providers.runtime".equals(op)) { route = "providers/runtime";method = "POST"; }
+                else if ("providers.candidate-readiness".equals(op)) {
+                    String pid = data.optString("provider_profile_id");
+                    String mid = data.optString("model_profile_id");
+                    String profilePattern = "[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9._-]{0,95}";
+                    int revision = data.optInt("configuration_revision", -1);
+                    if (!pid.matches(profilePattern) || !mid.matches(profilePattern) || revision < 1 || revision > 999999999)
+                        throw new Exception("PROVIDER_CANDIDATE_QUERY_REQUIRED");
+                    route = "providers/candidate-readiness?provider_profile_id=" + pid
+                        + "&model_profile_id=" + mid + "&configuration_revision=" + revision;
+                }
                 else if ("providers.models".equals(op)) {
                     String pid = data.optString("provider_profile_id");
                     int revision = data.optInt("profile_revision", -1);

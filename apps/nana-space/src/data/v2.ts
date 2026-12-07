@@ -177,6 +177,7 @@ export class V2Client {
   ): Promise<unknown> {
     const incarnation = this.incarnation;
     let response: Response;
+    let text: string;
     try {
       response = await fetch("/api/nana-space/v2/" + path, {
         method,
@@ -191,12 +192,13 @@ export class V2Client {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(path === "messages/sequence" ? SEQUENCE_TIMEOUT_MS : path === "messages" ? MESSAGE_TIMEOUT_MS : method === "GET" ? 10000 : 22000),
       });
+      text = await response.text();
     } catch {
+      if (incarnation !== this.incarnation) throw new V2Error("SESSION_REVOKED");
       throw new V2Error(
         method === "GET" ? "CONNECTION_LOST" : "UNKNOWN_VERIFY_ONLY",
       );
     }
-    const text = await response.text();
     if (incarnation !== this.incarnation) throw new V2Error("SESSION_REVOKED");
     if (text.length > 524288) throw new V2Error("RESPONSE_BOUND");
     let parsed: unknown;
@@ -434,6 +436,26 @@ export class V2Client {
       ? await this.nativeCall({operation:"providers.runtime.status",data:{}})
       : await this.request("providers/runtime"));
   }
+  async providerCandidateReadiness(providerId: string, modelId: string, revision: number): Promise<string> {
+    const candidate={provider_profile_id:providerId,model_profile_id:modelId,configuration_revision:revision};
+    const query=new URLSearchParams({...candidate,configuration_revision:String(revision)});
+    const reply=this.accept(isNative()
+      ? await this.nativeCall({operation:"providers.candidate-readiness",data:candidate})
+      : await this.request(`providers/candidate-readiness?${query}`));
+    const checked=object(reply.data);
+    const binding=object(checked.candidate);
+    if(binding.provider_profile_id!==providerId || binding.model_profile_id!==modelId ||
+       binding.configuration_revision!==revision || checked.dispatch_happened!==false ||
+       checked.network_calls!==0 || typeof checked.state!=="string" || !/^[A-Z_]{1,96}$/.test(checked.state))
+      throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
+    if(checked.state==="READY_LOCAL_GATES"){
+      const route=object(checked.route);
+      if(checked.configuration_revision!==revision || route.config_revision!==revision ||
+         route.provider_profile_id!==providerId || route.model_profile_id!==modelId || route.selection!=="EXACT_MODEL")
+        throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
+    }
+    return checked.state;
+  }
   async providerModels(providerId: string, revision: number, afterId?: string): Promise<Envelope> {
     if (afterId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}$/.test(afterId))
       throw new V2Error("PROVIDER_CATALOG_QUERY_REQUIRED");
@@ -462,6 +484,11 @@ export class V2Client {
     return this.accept(isNative()
       ? await this.nativeCall({ operation: "bilibili.history", data: {} })
       : await this.request("platform/bilibili"));
+  }
+  async notificationInbox(): Promise<Envelope> {
+    return this.accept(isNative()
+      ? await this.nativeCall({ operation: "notifications.inbox", data: {} })
+      : await this.request("notifications/inbox"));
   }
   async platformStatus(): Promise<Envelope> {
     return this.accept(isNative()

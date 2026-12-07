@@ -34,6 +34,7 @@ import {
 } from "../../data/provider-commands";
 import { credentialProfiles, vaultMetadata } from "../../data/living";
 import { mergeModelCatalog, type ModelCatalog, type ModelCatalogPage } from "../../data/model-catalog";
+import { readinessLabel } from "../../data/readiness";
 
 interface Props {
   settings: unknown;
@@ -41,7 +42,8 @@ interface Props {
   onNotice: (text: string) => void;
   canConfigure?: boolean;
   busy?: boolean;
-  onApply?: (command: ProviderCommand) => Promise<void>;
+  onApply?: (command: ProviderCommand, checkedProviderId?: string) => Promise<void>;
+  onCheckCandidate?: (providerId: string, modelId: string, revision: number) => Promise<string>;
   onBindCredential?: (providerId: string, revision: number) => Promise<void>;
   onRevokeCredential?: (providerId: string, revision: number) => Promise<void>;
   credentialStatus?: unknown;
@@ -63,6 +65,7 @@ export function ModelCenter({
   canConfigure = false,
   busy = false,
   onApply,
+  onCheckCandidate,
   onBindCredential,
   onRevokeCredential,
   credentialStatus,
@@ -84,6 +87,7 @@ export function ModelCenter({
   const credentials = credentialProfiles(credentialStatus);
   const [providerId, setProviderId] = useState("");
   const [modelId, setModelId] = useState("");
+  const existingProvider = view.providers.find((provider) => provider.id === providerId);
   const [catalog, setCatalog] = useState<Record<string, ModelCatalog>>({});
   const [discovering, setDiscovering] = useState<string | null>(null);
   const discover = async (id: string, revision: number, afterId?: string) => {
@@ -97,10 +101,10 @@ export function ModelCenter({
     } catch (error) { onNotice(error instanceof Error ? error.message : "模型列表读取失败，请稍后手动重试。"); }
     finally { setDiscovering(null); }
   };
-  const apply = async (make: () => ProviderCommand) => {
+  const apply = async (make: () => ProviderCommand, checkedProviderId?: string) => {
     if (!canConfigure || busy || !onApply) return;
     try {
-      await onApply(make());
+      await onApply(make(), checkedProviderId);
       setValidation([]);
     } catch (error) {
       setValidation([
@@ -109,6 +113,25 @@ export function ModelCenter({
     }
   };
   const [validation, setValidation] = useState<string[]>([]);
+  const [candidateReview, setCandidateReview] = useState<{id:string; revision:number; state:string; error?:string}>();
+  const [candidatePending, setCandidatePending] = useState(false);
+  const currentChatRoute=view.routes.find(route=>route.operation==="COGNITION");
+  const chatCandidates=new Set(eligibleModels(view,"COGNITION").map(model=>model.id));
+  const checkSavedCandidate=async (modelId:string, providerId:string, revision:number) => {
+    if(!onCheckCandidate || candidatePending || busy)return;
+    setCandidateReview(undefined);
+    setCandidatePending(true);
+    setValidation([]);
+    try {
+      const state=await onCheckCandidate(providerId,modelId,revision);
+      setCandidateReview({id:modelId,revision,state});
+    }catch(error){
+      setCandidateReview({id:modelId,revision,state:"UNKNOWN",
+        error:error instanceof Error ? error.message : "暂时无法核对候选模型。"});
+    }finally{
+      setCandidatePending(false);
+    }
+  };
   const [routeDraft, setRouteDraft] = useState<
     Record<string, { revision?: number; primary: string; fallbacks: string[] }>
   >({});
@@ -132,9 +155,8 @@ export function ModelCenter({
     <div className="v3-model-center">
       <div className="v3-section-top">
         <div>
-          <span className="v3-eyebrow">INTELLIGENCE, YOUR WAY</span>
-          <h2>认知资源各有所长，主体保持连续。</h2>
-          <p>为每一种能力选择合适的资源。模型可替换，身份与经历持续。</p>
+          <h2>现有服务商与高级设置</h2>
+          <p>管理模型列表、凭据和能力路由。</p>
         </div>
         <button
           className="button primary"
@@ -235,7 +257,7 @@ export function ModelCenter({
           <div className="v3-card-heading">
             <div>
               <span className="v3-eyebrow">LOCAL DRAFT</span>
-              <h3>准备一个新的模型资源</h3>
+              <h3>{existingProvider ? "配置现有供应商的模型" : "准备一个新的模型资源"}</h3>
             </div>
             <button
               className="icon-button"
@@ -250,9 +272,10 @@ export function ModelCenter({
               <X size={19} />
             </button>
           </div>
-          <p className="v3-muted">
-            不接收 API Key。后续由可信宿主 SecretResolver
-            绑定；预设仅帮助填写协议意向。
+          <p id="provider-draft-credential-scope" className="v3-muted">
+            {existingProvider
+              ? "保存模型只更新模型配置，已有 API Key 会保留。更换地址请用模型向导新建供应商，再单独绑定凭据。"
+              : "先填写供应商和模型的配置。API Key 通过模型向导的安全窗口单独绑定。"}
           </p>
           <div className="v3-form-grid">
             <label>
@@ -261,7 +284,10 @@ export function ModelCenter({
                 aria-label="供应商配置 ID"
                 value={providerId}
                 placeholder="provider.example"
-                onChange={(e) => setProviderId(e.target.value)}
+                onChange={(e) => {
+                  setProviderId(e.target.value);
+                  setProposal("");
+                }}
               />
             </label>
             <label>
@@ -306,10 +332,12 @@ export function ModelCenter({
                     ? "本地适配，不配置 remote URL"
                     : "https://官方确认的API地址"
                 }
-                value={draft.baseUrl}
+                value={existingProvider ? existingProvider.baseUrl : draft.baseUrl}
                 maxLength={512}
                 onChange={(e) => change("baseUrl", e.target.value)}
-                disabled={draft.protocol === "LOCAL"}
+                readOnly={Boolean(existingProvider)}
+                disabled={!existingProvider && draft.protocol === "LOCAL"}
+                aria-describedby="provider-draft-credential-scope"
                 autoComplete="off"
               />
             </label>
@@ -429,7 +457,7 @@ export function ModelCenter({
                 busy ||
                 !providerId ||
                 view.revision === undefined ||
-                view.providers.some((p) => p.id === providerId)
+                Boolean(existingProvider)
               }
               onClick={() =>
                 void apply(() =>
@@ -445,9 +473,10 @@ export function ModelCenter({
                 !canConfigure ||
                 busy ||
                 !modelId ||
-                !view.providers.some((p) => p.id === providerId) ||
+                !existingProvider ||
                 view.revision === undefined
               }
+              aria-describedby="provider-draft-credential-scope"
               onClick={() =>
                 void apply(() =>
                   modelCommand(draft, providerId, modelId, view.revision!),
@@ -847,7 +876,14 @@ export function ModelCenter({
             .filter((m) =>
               match(`${m.remoteModel} ${m.id} ${m.operations.join(" ")}`),
             )
-            .map((model) => (
+            .map((model) => {
+              const revision=view.revision;
+              const isDefault=currentChatRoute?.primary===model.id;
+              const eligible=revision!==undefined && Boolean(onCheckCandidate) && canConfigure &&
+                !isDefault && chatCandidates.has(model.id);
+              const review=candidateReview?.id===model.id ? candidateReview : undefined;
+              const ready=review?.state==="READY_LOCAL_GATES" && review.revision===revision;
+              return (
               <section className="v3-card" key={model.id}>
                 <div className="v3-card-heading">
                   <div>
@@ -884,8 +920,32 @@ export function ModelCenter({
                 <p className="v3-muted">
                   这是宿主声明的模型能力，不能替代当前版本的实际 Provider 资格。
                 </p>
+                {isDefault && <p className="v3-muted">已保存为默认对话模型</p>}
+                {eligible && (
+                  <div className="v3-actions">
+                    <button type="button" className="v3-button soft" disabled={busy || candidatePending}
+                      onClick={() => void checkSavedCandidate(model.id,model.providerId,revision)}>
+                      {review ? "重新预检" : "预检为默认对话模型"}
+                    </button>
+                    {ready && (
+                      <button type="button" className="v3-button primary" disabled={busy || candidatePending}
+                        onClick={() => {
+                          setCandidateReview(undefined);
+                          void apply(() => routeCommand("COGNITION",model.id,
+                            currentChatRoute?.fallbacks.filter(id=>id!==model.id) ?? [],revision,currentChatRoute),model.providerId);
+                        }}>
+                        设为默认对话模型
+                      </button>
+                    )}
+                    {review && <p className="v3-muted" role="status">
+                      {review.revision!==revision ? "宿主配置已更新，请重新预检。"
+                        : ready ? "本地授权与预算已核对，真实生成仍待确认。"
+                        : (review.error ?? readinessLabel(review.state))+"。当前默认模型保持不变。"}
+                    </p>}
+                  </div>
+                )}
               </section>
-            ))}
+            );})}
           {view.models.length === 0 && (
             <div className="v3-empty">
               <Bot size={26} />

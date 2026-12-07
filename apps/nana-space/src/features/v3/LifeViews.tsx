@@ -9,8 +9,6 @@ import {
   ShieldCheck,
   Cloud,
   HardDrive,
-  Laptop,
-  LockKeyhole,
   Link2,
   Fingerprint,
   ChevronRight,
@@ -20,6 +18,7 @@ import {
 import { Avatar } from "../../avatar/Avatar";
 import type { Destination } from "./navigation";
 import type { SharedCandidate } from "../../data/living";
+import { object } from "../../data/v2";
 
 export function label(value: unknown, fallback = "尚未提供") {
   return typeof value === "string"
@@ -357,136 +356,152 @@ export function HomeView({
     </div>
   );
 }
+function backupSaveStatus(receipt: Record<string, unknown>) {
+  if (receipt.state === "VERIFIED" && receipt.dispatch_happened === true) return "已保存";
+  if (receipt.state === "FAILED" || receipt.state === "REJECTED" || receipt.state === "REVOKED")
+    return "未确认保存";
+  if (receipt.state === "REQUESTED" || receipt.state === "ADMITTED" || receipt.state === "RUNNING")
+    return "处理中";
+  return "保存结果待核验";
+}
+
 export function BackupView({
-  host,
   status,
+  recentReceipt,
   canBackup,
   busy,
   backup,
+  readReceipt,
 }: {
-  host: Record<string, unknown>;
   status?: Record<string, unknown> | null;
+  recentReceipt: Record<string, unknown> | null;
   canBackup: boolean;
   busy: boolean;
   backup: () => void;
+  readReceipt: (id: string) => Promise<Record<string, unknown>>;
 }) {
+  const [selection, setSelection] = useState<{id: string; receipt?: Record<string, unknown>; error?: string}>();
+  const rows = status?.scope === "OWN_CALLER_METADATA_ONLY" && Array.isArray(status.local_receipts)
+    ? status.local_receipts.slice(-16).map(object).filter(row =>
+      typeof row.receipt_id === "string" && /^[A-Za-z0-9._:-]{1,96}$/.test(row.receipt_id)).reverse()
+    : [];
+  const selected = rows.find(row => row.receipt_id === (selection?.id ?? recentReceipt?.receipt_id));
+  const checking = Boolean(selection && !selection.receipt && !selection.error);
+  const detail = selection ? selection.receipt : recentReceipt;
+  const verified = detail?.operation === "BACKUP" && detail.receipt_id === selected?.receipt_id &&
+    detail.state === "VERIFIED" && detail.dispatch_happened === true;
+  const openReceipt = async (id: string) => {
+    setSelection({id});
+    try {
+      const receipt = await readReceipt(id);
+      if (receipt.receipt_id !== id || receipt.operation !== "BACKUP" || typeof receipt.dispatch_happened !== "boolean")
+        throw new Error("BACKUP_RECEIPT_UNVERIFIED");
+      setSelection({id, receipt});
+    } catch {
+      setSelection({id, error:"暂时无法核验原备份回执。可稍后从清单重查。"});
+    }
+  };
   return (
     <div className="v3-stack">
-      <V3Card title="让连续性，有一份可靠的托付" eyebrow="BACKUP & CONTINUITY">
-        <div className="v3-backup-path">
-          <div>
-            <Cloud />
-            <strong>云端安全点</strong>
-            <small>原 Core 一致性备份</small>
-          </div>
-          <span>···</span>
-          <div>
-            <LockKeyhole />
-            <strong>加密交接</strong>
-            <small>宿主 B1 工具</small>
-          </div>
-          <span>···</span>
-          <div>
-            <Laptop />
-            <strong>你的电脑</strong>
-            <small>私有 Tailscale</small>
-          </div>
-        </div>
-        <div className="v3-notice">
-          <ShieldCheck size={18} />
-          <div>
-            <strong>异机备份状态尚未接入</strong>
-            <p>
-              当前 API 没有 PC 接收与恢复回执。显示为
-              LOCAL_ONLY_NOT_DR；不能据本机备份成功宣称异机灾难恢复通过。
-            </p>
-          </div>
-        </div>
-        <button
-          className="v3-button primary"
-          disabled={!canBackup || busy}
-          onClick={backup}
-        >
+      <V3Card title="Core 一致性备份">
+        <p className="v3-muted">副本保存在宿主本机。异机交付与恢复验证由宿主另行核验。</p>
+        <button className="v3-button primary" disabled={!canBackup || busy} onClick={backup}>
           <HardDrive size={17} />
           请求 Core 一致性备份
         </button>
-        {status && (
-          <div className="v3-inline-note">
-            服务端回执投影：{label(status.scope)} · PC{" "}
-            {label(status.pc_delivery)} · 恢复 {label(status.restore_check)}
-            <ul>
-              {Array.isArray(status.local_receipts) &&
-                status.local_receipts.map((row, i) => {
-                  const r = (
-                    row && typeof row === "object" ? row : {}
-                  ) as Record<string, unknown>;
-                  return (
-                    <li key={i}>
-                      {label(r.receipt_id)} · {label(r.state)}
-                    </li>
-                  );
-                })}
-            </ul>
-          </div>
-        )}
-        <p className="v3-muted">
-          需要 Host Admin
-          单次确认。手机不会打包数据库，也不会创建或恢复另一个主体。
-        </p>
+        <p className="v3-muted">创建备份需要宿主管理员的单次确认。恢复另需授权。</p>
       </V3Card>
-      <div className="v3-two-column">
-        <V3Card title="备份计划">
+      <V3Card title="本机备份清单">
+        {rows.length === 0 ? <p>{status ? "当前会话暂无可查询的本机备份回执。" : "备份清单待读取。"}</p>
+          : <><p className="v3-muted">显示当前调用者最近的备份回执。</p>
+            <div className="v3-stack">{rows.map(row => {
+              const id = String(row.receipt_id);
+              return <div key={id} className="v3-record">
+                <div>
+                  <p>{backupSaveStatus(row)}{typeof row.created_at_us === "number" && Number.isSafeInteger(row.created_at_us) && row.created_at_us > 0
+                    ? ` · ${new Date(row.created_at_us / 1000).toLocaleString()}` : ""}</p>
+                  <code>{id}</code>
+                  <div><button className="v3-button soft" disabled={checking} onClick={() => void openReceipt(id)}>
+                    查看备份详情
+                  </button></div>
+                </div>
+              </div>;
+            })}</div></>}
+        {selected && <section className="v3-card" aria-label="备份详情">
+          <h3>备份详情</h3>
+          {checking && <p role="status">正在核验原备份回执…</p>}
+          {selection?.error && <p role="status">{selection.error}</p>}
           <dl className="v3-facts">
-            <div>
-              <dt>方案</dt>
-              <dd>B1 · 加密备份到电脑</dd>
-            </div>
-            <div>
-              <dt>最近真实异机结果</dt>
-              <dd>未提供</dd>
-            </div>
-            <div>
-              <dt>周期 / 保留策略</dt>
-              <dd>等待宿主状态接口</dd>
-            </div>
-            <div>
-              <dt>恢复检查</dt>
-              <dd>NOT_RUN / 无当前回执</dd>
-            </div>
-            <div>
-              <dt>当前 owner epoch</dt>
-              <dd>{label(host.owner_epoch)}</dd>
-            </div>
+            <div><dt>原请求编号</dt><dd>{String(selected.receipt_id)}</dd></div>
+            <div><dt>保存状态</dt><dd>{backupSaveStatus(detail ?? selected)}（宿主回执）</dd></div>
+            <div><dt>副本校验</dt><dd>{verified
+              ? "创建时已校验。Core 已检查数据库完整性、外键和隔离标记。"
+              : "等待原备份回执确认创建时的校验。"}</dd></div>
+            <div><dt>恢复验证</dt><dd>尚无此副本的恢复验证回执</dd></div>
+            <div><dt>备份范围</dt><dd>{verified
+              ? "宿主本机的 Core 主体数据库和隐私撤回元数据，副本保持隔离。宿主配置和凭据另行管理。"
+              : "这份副本的范围待原备份回执确认。"}</dd></div>
           </dl>
-        </V3Card>
-        <V3Card title="恢复是一项独立授权">
-          <Blank title="不在手机上一键覆盖身份">
-            恢复需要 lineage、隐私撤回和旧 owner fencing
-            核验。当前界面仅查看与请求安全备份，不提供危险的直接数据库操作。
-          </Blank>
-        </V3Card>
-      </div>
+          <p className="v3-muted">如需实际使用副本，请由宿主管理员核对当前文件，并单独验证恢复。</p>
+        </section>}
+      </V3Card>
     </div>
   );
 }
+export function describeRuntime(host?: Record<string, unknown>) {
+  if (host?.disk_pressure === "LOW_SPACE") return {
+    label: "磁盘空间不足", detail: "宿主报告可用空间低于运行要求。",
+    next: "请联系宿主管理员检查磁盘空间，再重新读取状态。", ready: false,
+  };
+  if (["INVALID_FAIL_CLOSED", "STATE_SIZE_LIMIT_STOP", "STATE_GROWTH_LIMIT_STOP"].some(
+    state => state === host?.storage_status,
+  )) return {
+    label: "存储需要检查", detail: "宿主报告存储保护或监测异常。",
+    next: "请联系宿主管理员检查存储；先保留现有数据。", ready: false,
+  };
+  if (host?.supervisor_state === "STOP_LATCHED" && host.stop_latch === true && host.runtime_active === false) return {
+    label: "已停机", detail: "宿主已确认停机。",
+    next: "如需上线，请由有宿主管理权限的人确认启动。", ready: false,
+  };
+  if (host?.supervisor_state === "START_TIMEOUT_UNKNOWN" || host?.supervisor_state === "RECOVERY_REVIEW_REQUIRED") return {
+    label: "运行状态未知", detail: "宿主报告启动或恢复结果需要核验。",
+    next: "请先核验已有操作回执，再重新读取状态。", ready: false,
+  };
+  if (host?.process_ready === true && host.runtime_active !== false) return {
+    label: "已就绪", detail: "宿主已确认主体通过就绪检查。",
+    next: "可以回到聊天；已有操作可按原编号核验。", ready: true,
+  };
+  if (host?.process_ready === false) return {
+    label: "未就绪", detail: host.runtime_active === true ? "主体进程仍在运行，尚未通过就绪检查。" : "宿主报告主体未通过就绪检查。",
+    next: "重新读取状态；若持续未就绪，请联系宿主管理员查看诊断。", ready: false,
+  };
+  return {
+    label: "运行状态未知", detail: "没有可核实的当前主体运行状态。",
+    next: host
+      ? "重新读取状态；若仍未知，请联系宿主管理员核对状态来源。"
+      : "重新读取状态；若仍失败，请检查与网关的连接。",
+    ready: false,
+  };
+}
+
 export function ConnectionView({
-  host,
-  connected,
+  runtime,
+  gateway,
   roles,
+  showNext = false,
 }: {
-  host: Record<string, unknown>;
-  connected: boolean;
+  runtime: ReturnType<typeof describeRuntime>;
+  gateway: "REACHABLE" | "UNKNOWN" | "DISCONNECTED";
   roles: string[];
+  showNext?: boolean;
 }) {
+  const gatewayLabel = {REACHABLE: "已建立认证连接", UNKNOWN: "连接状态未知", DISCONNECTED: "未连接"}[gateway];
   return (
     <div className="v3-diagnostics">
       {[
-        [Link2, "网关连接", connected ? "已建立认证连接" : "未连接"],
-        [
-          Cloud,
-          "Core Runtime",
-          host.process_ready ? "当前已就绪" : "未就绪 / 未提供",
-        ],
+        [Link2, "网关连接", gatewayLabel],
+        [Cloud, "主体运行", `${runtime.label} · ${runtime.detail}`],
+        ...(showNext ? [[CircleHelp, "下一步", runtime.next]] : []),
         [Fingerprint, "会话权限", roles.length ? roles.join(" · ") : "未授权"],
         [CircleHelp, "往返延迟", "按刷新请求实际测量，非 Provider 延迟"],
       ].map(([Icon, title, value]) => {

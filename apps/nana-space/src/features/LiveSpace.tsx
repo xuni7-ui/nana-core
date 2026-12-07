@@ -31,7 +31,6 @@ import {
 import type {
   Envelope,
   CommandRequest,
-  HostRequest,
   MessageRequest,
   ProviderCommand,
 } from "../data/v2.generated";
@@ -54,6 +53,7 @@ import {
   destinations,
   destination,
   sourcePage,
+  navigationSpaces,
   type Destination,
 } from "./v3/navigation";
 import {
@@ -63,18 +63,25 @@ import {
   RecordCards,
   BackupView,
   ConnectionView,
+  describeRuntime,
 } from "./v3/LifeViews";
 import { ChatPane, type Turn } from "./v3/ChatPane";
 import { ModelSetup, type ModelSetupPhase } from "./next/ModelSetup";
-import { readModelCatalog } from "../data/model-catalog";
+import { mergeModelCatalog, readModelCatalog, type ModelCatalog } from "../data/model-catalog";
+import { isUndispatchedModelRejection, readinessLabel } from "../data/readiness";
 import { ProviderRuntimeSettings, type RuntimeBudgetInput } from "./next/ProviderRuntimeSettings";
+import { ProviderRouteStatus } from "./next/ProviderRouteStatus";
 import { DataConsole } from "./next/DataConsole";
-import { readProviderSettings, type ProviderDraft } from "../data/provider-center";
+import { ReceiptLookup } from "./next/ReceiptLookup";
+import { HostReleaseControls } from "./next/HostReleaseControls";
+import { SkillVersions } from "./next/SkillVersions";
+import { newProviderDraft, readProviderSettings, type ProviderDraft } from "../data/provider-center";
 import { providerCommand, modelCommand, routeCommand } from "../data/provider-commands";
 import "./next/experience.css";
 import { ModelCenter } from "./v3/ModelCenter";
 import { MemoryCenter } from "./v3/MemoryCenter";
 import { BilibiliView } from "./v3/BilibiliView";
+import { NotificationInbox } from "./v3/NotificationInbox";
 import { PlatformPanel } from "./v3/PlatformPanel";
 import { mergeRetainedTurns, retainedTurns, pendingReceiptTurns, sharedCandidates, vaultMetadata, hasCurrentProviderCredential, sequenceTextWireBytes, sequenceReceiptTurns, messageReceiptTurns } from "../data/living";
 import { languageFeedbackSample, languageFeedbackResponseBinding, reviewableResponse, type FeedbackChoice } from "../data/feedback";
@@ -96,9 +103,86 @@ const v3Icons = {
   settings: Settings,
 };
 type ChatInput = {id: ReturnType<typeof crypto.randomUUID>; input: string; retain: boolean;
-  privacyClass: "PROJECT" | "PERSONAL"; version: number; bodyVersion: number; expiresAt: number};
+  privacyClass: "PROJECT" | "PERSONAL"; version: number; bodyVersion: number; draftVersion: number; expiresAt: number};
 type ActiveChat = {owner: object; item: ChatInput; admitted: boolean; claimed: boolean;
   stopped: boolean; pending: Promise<void> | null; requireModel: boolean};
+const hostControlLabels = {
+  START: "启动原主体", STOP: "停止 Core", RESTART: "重启并核验同一身份", BACKUP: "一致性备份",
+  UPGRADE: "切换版本", ROLLBACK: "回退版本",
+};
+const immediateHostControls = ["START", "STOP", "RESTART", "BACKUP"] as const;
+type HostControl = keyof typeof hostControlLabels;
+const recoveryLabels = {...hostControlLabels, PROVIDER_CONFIGURATION: "保存模型配置",
+  PROVIDER_RUNTIME_CONFIGURATION: "保存模型运行预算"};
+type RecoverableOperation = keyof typeof recoveryLabels;
+type RuntimeBudgetContext = {revision:number; ownerEpoch:number; run:string; providerId:string; profileRevision:number};
+type RuntimeBudgetAttempt = RuntimeBudgetContext & {id:string};
+type HostAttempt = {id: string; operation: RecoverableOperation; releaseId?: string; budget?: RuntimeBudgetContext};
+const hostProgressLabels = {
+  SUBMITTING: "正在提交，等待宿主回执。",
+  REQUESTED: "原回执：已登记。",
+  ADMITTED: "原回执：已受理。",
+  RUNNING: "原回执：正在执行。",
+  UNKNOWN: "结果未知，待核验。",
+};
+type HostProgress = keyof typeof hostProgressLabels;
+type HostRecovery = HostAttempt & {checking: boolean; error?: string; progress?: HostProgress; dispatched?: boolean};
+function hostReceiptProgress(state: unknown) {
+  if (state === "REQUESTED" || state === "ADMITTED" || state === "RUNNING" || state === "UNKNOWN") return state;
+}
+const isTerminalReceipt = (state: unknown) =>
+  ["VERIFIED", "REJECTED", "FAILED", "REVOKED"].includes(String(state));
+const isUnsettledLocalReceipt = (turn: Turn) =>
+  !turn.restored && (turn.state === "UNKNOWN" || turn.state === "GROUP_PENDING");
+const hostAttemptStorageKey = "nana-space.host-attempt.v1";
+const hostAttemptLimit = 8;
+const hostAttemptScope = (b: Envelope) => JSON.stringify([b.realm, b.subject_id, b.lineage_binding, b.session_generation]);
+function sameChatReceiptBinding(before: Envelope, after: Envelope) {
+  return hostAttemptScope(before) === hostAttemptScope(after) && before.owner_epoch === after.owner_epoch &&
+    before.run_generation === after.run_generation && before.privacy_scope.join(",") === after.privacy_scope.join(",");
+}
+function readRuntimeBudgetContext(raw: unknown): RuntimeBudgetContext | undefined {
+  const {revision, ownerEpoch, run, providerId, profileRevision} = object(raw);
+  if (typeof revision === "number" && Number.isSafeInteger(revision) && revision > 0 &&
+    typeof ownerEpoch === "number" && Number.isSafeInteger(ownerEpoch) && ownerEpoch >= 0 &&
+    typeof run === "string" && /^[a-f0-9]{32}$/.test(run) &&
+    typeof providerId === "string" && /^[a-z][a-z0-9._-]{0,128}$/.test(providerId) &&
+    typeof profileRevision === "number" && Number.isSafeInteger(profileRevision) && profileRevision > 0)
+    return {revision, ownerEpoch, run, providerId, profileRevision};
+}
+function readHostAttempts(scope: string): HostAttempt[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(hostAttemptStorageKey) ?? "null");
+    if (!saved || saved.scope !== scope || !Array.isArray(saved.attempts)) return [];
+    return saved.attempts.slice(-hostAttemptLimit).flatMap((raw: unknown) => {
+      const row = object(raw);
+      return typeof row.id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id) &&
+        typeof row.operation === "string" && Object.hasOwn(recoveryLabels, row.operation)
+        ? [{id: row.id, operation: row.operation as RecoverableOperation,
+          budget: row.operation === "PROVIDER_RUNTIME_CONFIGURATION" ? readRuntimeBudgetContext(row.budget) : undefined,
+          releaseId: typeof row.releaseId === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(row.releaseId)
+            ? row.releaseId : undefined}] : [];
+    });
+  } catch { return []; }
+}
+function storeHostAttempts(scope: string, attempts: HostAttempt[]) {
+  try {
+    if (attempts.length) sessionStorage.setItem(hostAttemptStorageKey, JSON.stringify({scope, attempts}));
+    else sessionStorage.removeItem(hostAttemptStorageKey);
+  } catch { /* The current tab still tracks pending requests when storage is disabled. */ }
+}
+function runtimeRestartFromReceipt(response: Envelope, attempt?: RuntimeBudgetAttempt): RuntimeBudgetContext | undefined {
+  if(!attempt || response.owner_epoch!==attempt.ownerEpoch || response.run_generation!==attempt.run)return;
+  const receipt=object(response.data);
+  if(receipt.receipt_id!==attempt.id || receipt.operation!=="PROVIDER_RUNTIME_CONFIGURATION" ||
+    receipt.state!=="VERIFIED" || receipt.dispatch_happened!==true)return;
+  const result=object(receipt.result ?? {});
+  if(result.provider_profile_id===attempt.providerId && result.profile_revision===attempt.profileRevision &&
+    result.configuration_revision===attempt.revision && result.restart_required===true && result.runtime_applied===false){
+    const {revision, ownerEpoch, run, providerId, profileRevision} = attempt;
+    return {revision, ownerEpoch, run, providerId, profileRevision};
+  }
+}
 const v3Descriptions: Partial<Record<Destination, string>> = {
   memories: "那些被记住的片刻，每一条都值得有来处。",
   models: "认知资源可以更换，主体身份与经历保持连续。",
@@ -106,6 +190,8 @@ const v3Descriptions: Partial<Record<Destination, string>> = {
   devices: "很多扇窗，通向同一个持续的主体。",
   backup: "可靠的备份，保护同一个主体的连续性。",
 };
+const maintenanceEntryUnavailable =
+  "此 Space 未配置独立维护入口。请用管理员提供且已授权的入口做独立诊断。恢复须另行确认。";
 const reasons: Record<string, string> = {
   INVALID_IDENTITY: "主体或谱系不匹配，已清除当前视图。",
   SESSION_REQUIRED: "请先登录。",
@@ -132,12 +218,14 @@ const reasons: Record<string, string> = {
   PROVIDER_CATALOG_BOUND: "服务商列表超出单次读取范围，请手动填写模型名称。",
   PROVIDER_CATALOG_QUERY_REQUIRED: "模型分页信息无效，请重新读取列表。",
   PROVIDER_RUNTIME_CONFIGURATION_DISABLED: "宿主尚未开放运行预算设置。",
+  PROVIDER_CANDIDATE_READINESS_UNAVAILABLE: "当前 Core 无法核对候选模型的运行条件。",
   LIFE_CONFIG_REVISION_CONFLICT: "运行配置已变化，请刷新核对后重新选择。",
   PROVIDER_RUNTIME_PROFILE_UNSUPPORTED: "请选择已启用且具有当前协议适配的远程服务商。",
   PROVIDER_CATALOG_MODEL_INVALID: "模型列表包含不兼容项目，已停止读取；可以手动填写模型名称。",
   PROVIDER_CATALOG_CONTINUATION_UNSUPPORTED: "当前客户端暂不支持目录续页，请更新客户端或手动填写模型名称。",
   SECRET_UNAVAILABLE: "尚未绑定可用的服务商凭据。",
   MEMORY_SEARCH_NARROW_QUERY: "这次查找范围太大，请换一个更具体的词句。",
+  MEMORY_ARCHIVE_UNAVAILABLE: "归档记忆暂时无法读取，请稍后重试。",
   MEMORY_NOTE_REJECTED:"这条备注未获核验；请检查来源、保存范围和当前版本。不要重复提交原请求。",
   MEMORY_NOTE_TARGET_STALE:"这条备注已经变化或被撤回。请刷新后选择当前版本再更新，原请求未执行。",
   MEMORY_NOTE_TARGET_DENIED:"只能更新你保存的备注；原始经历和外部来源请通过原有纠错或撤回流程处理。",
@@ -176,6 +264,15 @@ function explain(e: unknown) {
     `未完成：${/^[A-Z_]{1,96}$/.test(code) ? code : "连接或结果未知"}`
   );
 }
+const memoryProjectionIssues: Partial<Record<Envelope["coverage"], string>> = {
+  STALE: "记忆来源已更新，请重新读取记忆。",
+  BLOCKED_SCOPE: "当前会话没有读取这些记忆的权限。",
+  UNKNOWN: "记忆读取结果待确认，请稍后重试。",
+  UNAVAILABLE: "宿主暂时无法读取记忆视图，请稍后重试。",
+};
+function isConnectionReadFailure(e: unknown) {
+  return e instanceof V2Error && ["CONNECTION_LOST", "NETWORK_OR_EXECUTION_UNKNOWN"].includes(e.code);
+}
 function route(): Destination {
   return destination(location.hash.slice(1));
 }
@@ -189,6 +286,8 @@ function text(v: unknown) {
 type ModelSetupProgress = {
   draft: ProviderDraft; suffix: string; pid: string; mid: string; step: number;
   pendingId?: string; providerRevision?: number; credentialBound: boolean; bindingUncertain: boolean; credentialRecovered?: boolean;
+  nativeSetup: boolean; modelSelected?: boolean; activateAfterSave?: boolean; catalog?: ModelCatalog;
+  checkBeforeActivation: boolean; approvedPreflightRevision?: number;
 };
 export function LiveSpace() {
   const client = useRef(new V2Client());
@@ -213,11 +312,19 @@ export function LiveSpace() {
   useEffect(() => { writePending.current = busy; }, [busy]);
   const [nav, setNav] = useState(false);
   const [draft, setDraft] = useState("");
+  const draftVersion = useRef(0);
+  const editDraft = (value: string) => {
+    draftVersion.current++;
+    setDraft(value);
+  };
   const [personalDraft, setPersonalDraft] = useState(false);
   const [rememberDraft, setRememberDraft] = useState(false);
   // Opt-in for this authenticated connection only; never persisted on the device.
   const [rememberConnection, setRememberConnection] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [chatResumeRequested, setChatResumeRequested] = useState(false);
+  const chatResumeRunning = useRef(false);
+  const chatReceiptReads = useRef(new Set<string>());
   const [pairOffer, setPairOffer] = useState("");
   const offerVersion = useRef(0);
   const [offerBusy, setOfferBusy] = useState(false);
@@ -229,13 +336,22 @@ export function LiveSpace() {
     unknown
   > | null>(null);
   const [biliSnapshot, setBiliSnapshot] = useState<unknown>(null);
+  const [notificationInbox, setNotificationInbox] = useState<Record<string, unknown> | null>(null);
   const [sharedSnapshot, setSharedSnapshot] = useState<unknown>(null);
   const [credentialStatus, setCredentialStatus] = useState<unknown>(null);
   const [providerRuntime, setProviderRuntime] = useState<unknown>(null);
+  const [runtimeRestart, setRuntimeRestart] = useState<RuntimeBudgetContext>();
+  const runtimeBudgetAttempt = useRef<RuntimeBudgetAttempt | undefined>(undefined);
   const runtimeBudgetPending = useRef<number | null>(null);
   const modelSetupProgress = useRef<ModelSetupProgress | null>(null);
   const modelSetupPending = useRef<number | null>(null);
+  const [modelSetupDraft, setModelSetupDraft] = useState(() => newProviderDraft("deepseek"));
+  const [modelSetupStatus, setModelSetupStatus] = useState("");
   const [modelSetupPhase,setModelSetupPhase] = useState<ModelSetupPhase>("NEW");
+  const [modelSetupCandidateReady,setModelSetupCandidateReady] = useState(false);
+  const [modelSetupCatalog,setModelSetupCatalog] = useState<ModelCatalog>();
+  const [modelSetupHostBlocked,setModelSetupHostBlocked] = useState(false);
+  const [runtimeSetupTarget,setRuntimeSetupTarget] = useState<{ id: string; visit: number }>();
   const [modelSetupGeneration,setModelSetupGeneration] = useState(0);
   // The BFF rate limit is shared by both model setup surfaces.
   const catalogRequestPending = useRef<object | null>(null);
@@ -257,15 +373,45 @@ export function LiveSpace() {
   };
   const clearModelSetup = useCallback(() => {
     modelSetupProgress.current=null;setModelSetupPhase("NEW");
+    setModelSetupDraft(newProviderDraft("deepseek"));
+    setModelSetupStatus("");
+    setModelSetupCatalog(undefined);
+    setModelSetupCandidateReady(false);
+    setModelSetupHostBlocked(false);
+    setRuntimeSetupTarget(undefined);
     catalogRequestPending.current=null;setCatalogReading(false);
     setModelSetupGeneration(value=>value+1);
   }, []);
   const [receipt, setReceipt] = useState<Record<string, unknown> | null>(null);
+  const [hostRecovery, setHostRecovery] = useState<HostRecovery[]>([]);
+  const [hostConfirming, setHostConfirming] = useState(0);
+  const hostAttempts = useRef<{scope: string; attempts: HostAttempt[]}>({scope: "", attempts: []});
+  const clearHostAttempts = useCallback(() => {
+    hostAttempts.current = {scope: "", attempts: []};
+    storeHostAttempts("", []);
+    setHostRecovery(current => current.length ? [] : current);
+  }, []);
+  const updateHostAttempts = (id: string, operation?: RecoverableOperation, releaseId?: string, budget?: RuntimeBudgetContext) => {
+    const current = hostAttempts.current;
+    if (!current.scope) return;
+    const updated = current.attempts.filter(attempt => attempt.id !== id);
+    if (operation) updated.push({id, operation, releaseId, budget});
+    const attempts = updated.slice(-hostAttemptLimit);
+    current.attempts = attempts;
+    storeHostAttempts(current.scope, attempts);
+    setHostRecovery(rows => attempts.map(attempt =>
+      rows.find(row => row.id === attempt.id) ?? {...attempt, checking: false},
+    ));
+  };
+  const markHostRecovery = (id: string, update: Partial<Pick<HostRecovery, "checking" | "error" | "progress" | "dispatched">>) => {
+    setHostRecovery(rows => rows.map(row => row.id === id ? {...row, ...update} : row));
+  };
   const [notifications, setNotifications] =
     useState("未请求系统通知权限；后台推送未资格");
   const [browsing, setBrowsing] = useState(false);
   const [notice, setNotice] = useState("");
   const [settingsSearch, setSettingsSearch] = useState("");
+  const [navigationSearch, setNavigationSearch] = useState("");
   const [styleDraft, setStyleDraft] = useState<string[]>([]);
   const [latency, setLatency] = useState<number | null>(null);
   const navRef = useRef<HTMLElement>(null),
@@ -324,30 +470,71 @@ export function LiveSpace() {
     document.title = productName;
     return () => { document.title = previous; };
   }, [productName]);
-  const fail = useCallback((e: unknown) => {
+  const fail = useCallback((e: unknown, keepUnsentDraft = false) => {
     setError(explain(e));
     setSnapshot(null);
     setPairOffer("");
     offerVersion.current++;
     setOfferBusy(false);
     setDevices([]);
-    setTurns([]);
-    privacy.current = "";
+    setTurns(turns => keepUnsentDraft ? turns.filter(isUnsettledLocalReceipt)
+      .map(({id, state, receiptId}) => ({id, state, receiptId, input:""})) : []);
     bodyGeneration.current++;
     clearQueuedInputs();
-    setDraft("");
-    setPersonalDraft(false);
+    if (!keepUnsentDraft) {
+      privacy.current = "";
+      setDraft("");
+      setPersonalDraft(false);
+    }
     setRememberDraft(false);
     setRememberConnection(false);
     setReceipt(null);
     setBackupStatus(null);
     setBiliSnapshot(null);
+    setNotificationInbox(null);
     setSharedSnapshot(null);
     setCredentialStatus(null);
     setProviderRuntime(null);
-    if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code))clearModelSetup();
-  }, [clearQueuedInputs,clearModelSetup]);
+    if(e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)){
+      clearModelSetup();
+      if (!isNative() && current.current && (e.code === "SESSION_REVOKED" || e.code === "SESSION_REQUIRED")) {
+        const {scope, attempts} = hostAttempts.current;
+        const pending = attempts.filter(attempt => attempt.operation === "PROVIDER_CONFIGURATION");
+        hostAttempts.current = {scope, attempts: pending};
+        storeHostAttempts(scope, pending);
+        setHostRecovery(pending.map(attempt => ({...attempt, checking:false})));
+        sessionVersion.current++;
+        client.current.clear();
+        current.current = null;
+        previousRun.current = "";
+        writePending.current = false;
+        setBusy(false);
+        setBootstrap(null);
+        setBrowsing(false);
+        setNotice("");
+        setError(pending.length ? "会话已撤销或更新，请重新连接。已提交的模型配置可核验原回执。" : reasons.SESSION_REVOKED);
+      } else clearHostAttempts();
+      setRuntimeRestart(undefined);
+      runtimeBudgetAttempt.current=undefined;
+    }
+  }, [clearQueuedInputs,clearModelSetup,clearHostAttempts]);
   const accept = useCallback((b: Envelope) => {
+    if (current.current && !sameChatReceiptBinding(current.current, b))
+      setTurns(turns => turns.filter(turn => !isUnsettledLocalReceipt(turn)));
+    if (current.current?.session_generation !== b.session_generation || current.current?.owner_epoch !== b.owner_epoch)
+      setNotificationInbox(null);
+    const roles = object(b.data).roles;
+    if (Array.isArray(roles)) {
+      if (roles.includes("HOST_ADMIN")) {
+        const scope = hostAttemptScope(b);
+        if (hostAttempts.current.scope !== scope) {
+          const attempts = readHostAttempts(scope);
+          hostAttempts.current = {scope, attempts};
+          storeHostAttempts(scope, attempts);
+          setHostRecovery(attempts.map(attempt => ({...attempt, checking:false})));
+        }
+      } else clearHostAttempts();
+    }
     if (current.current?.capabilities.shared_life_retention === true && b.capabilities.shared_life_retention !== true) {
       setRememberDraft(false);
       setRememberConnection(false);
@@ -358,6 +545,7 @@ export function LiveSpace() {
       setReceipt(null);
       setBackupStatus(null);
       setBiliSnapshot(null);
+      setNotificationInbox(null);
       setSharedSnapshot(null);
       setCredentialStatus(null);
       setProviderRuntime(null);
@@ -372,7 +560,7 @@ export function LiveSpace() {
     previousRun.current = b.run_generation;
     current.current = b;
     setBootstrap(b);
-  }, [clearQueuedInputs,clearModelSetup]);
+  }, [clearQueuedInputs,clearModelSetup,clearHostAttempts]);
   const acceptPrivacy = useCallback((data: Record<string, unknown>) => {
     const watermark = data.privacy_watermark;
     if (typeof watermark !== "string") return;
@@ -384,6 +572,7 @@ export function LiveSpace() {
       setRememberConnection(false);
       setReceipt(null);
       setBiliSnapshot(null);
+      setNotificationInbox(null);
       setSharedSnapshot(null);
       clearModelSetup();
       bodyGeneration.current++;
@@ -426,7 +615,9 @@ export function LiveSpace() {
         bodyGeneration.current++;
     clearQueuedInputs();
       }
-      if (requestedPage === "chat" && canConverse && b.capabilities.conversation_history === true) {
+      // A reachable gateway still serves views while the chat owner is stopped.
+      const hostCanServeHistory = object(b.data.host).process_ready !== false;
+      if (requestedPage === "chat" && canConverse && hostCanServeHistory && b.capabilities.conversation_history === true) {
         const history = await client.current.conversationHistory();
         if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
         acceptPrivacy(object(history.data));
@@ -445,6 +636,16 @@ export function LiveSpace() {
         if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
         setBiliSnapshot(readings.data);
       } else setBiliSnapshot(null);
+      if (requestedPage === "notifications" && canConverse && b.capabilities.notification_inbox === true) {
+        const inbox = await client.current.notificationInbox().catch(() => null);
+        if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
+        if (inbox && inbox.owner_epoch === b.owner_epoch && inbox.run_generation === b.run_generation &&
+          inbox.session_generation === b.session_generation && inbox.privacy_scope.join(",") === b.privacy_scope.join(",") &&
+          typeof inbox.data.privacy_watermark === "string") {
+          acceptPrivacy(inbox.data);
+          setNotificationInbox(inbox.data);
+        } else setNotificationInbox(null);
+      } else setNotificationInbox(null);
       if (requestedPage === "models" && b.capabilities.durable_provider_binding === true
         && Array.isArray(object(b.data).roles) && (object(b.data).roles as unknown[]).includes("HOST_ADMIN")) {
         const credentials = await client.current.providerCredentials();
@@ -478,13 +679,14 @@ export function LiveSpace() {
       setSnapshot(view);
       setLatency(Math.round(performance.now() - started));
       setError("");
+      return b;
     } catch (e) {
       if (
         version === sessionVersion.current &&
         seq === readVersion.current &&
         pageVersion === routeVersion.current
       ) {
-        fail(e);
+        fail(e, isConnectionReadFailure(e));
         throw e;
       }
     }
@@ -499,6 +701,7 @@ export function LiveSpace() {
         setSnapshot(null);
         setBackupStatus(null);
         setBiliSnapshot(null);
+        setNotificationInbox(null);
         setSharedSnapshot(null);
         setCredentialStatus(null);
         setProviderRuntime(null);
@@ -512,22 +715,25 @@ export function LiveSpace() {
     if (!bootstrap) return;
     let active = true;
     const poll = () => {
-      if (active && !document.hidden && !writePending.current) void refresh().catch(() => {});
+      if (active && !document.hidden && !writePending.current && !chatResumeRunning.current)
+        void refresh().catch(() => {});
     };
     // Explicit navigation must still load Manager/read views during a chat.
     // Only periodic background refresh yields to the pending write.
     void refresh().catch(() => {});
     const timer = setInterval(poll, 10000);
-    const visible = () => {
-      if (!document.hidden) poll();
+    const resume = () => {
+      if (!active || document.hidden) return;
+      if (pageName.current === "chat") setChatResumeRequested(true);
+      else poll();
     };
-    window.addEventListener("online", poll);
-    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       active = false;
       clearInterval(timer);
-      window.removeEventListener("online", poll);
-      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
     };
   }, [Boolean(bootstrap), refresh]);
   useEffect(() => {
@@ -590,7 +796,7 @@ export function LiveSpace() {
       }
       if (e.key === "Tab" && aside) {
         const entries = Array.from(
-          aside.querySelectorAll<HTMLElement>("button:not(:disabled),a[href]"),
+          aside.querySelectorAll<HTMLElement>("button:not(:disabled),a[href],input:not(:disabled)"),
         );
         const first = entries[0],
           last = entries.at(-1);
@@ -614,14 +820,31 @@ export function LiveSpace() {
   }, [nav]);
   useEffect(() => {
     const viewport = window.visualViewport;
+    let previousHeight = viewport?.height || innerHeight;
     const update = () => {
-      const height=viewport?.height || innerHeight;
-      document.documentElement.toggleAttribute("data-nana-short-viewport", innerWidth < 900 && height < 600);
+      const height = viewport?.height || innerHeight;
+      const shrank = height < previousHeight;
+      previousHeight = height;
+      document.documentElement.toggleAttribute("data-nana-short-viewport", height < 600);
       document.documentElement.style.setProperty("--v3-viewport", `${height}px`);
+
+      // A resized WebView can keep focus while leaving the model field beneath its keyboard.
+      if (!shrank || height >= 600 || pageName.current !== "models" || !matchMedia("(max-width: 700px)").matches) return;
+      const field = document.activeElement;
+      if (!(field instanceof HTMLInputElement) || !field.closest(".next-setup")) return;
+      const top = viewport?.offsetTop ?? 0;
+      const nav = field.closest(".v3-space")?.querySelector(".v3-bottom-nav")?.getBoundingClientRect();
+      const bottom = nav?.height && nav.top > top ? Math.min(top + height, nav.top) : top + height;
+      const bounds = field.getBoundingClientRect();
+      if (bounds.top < top || bounds.bottom > bottom) {
+        window.scrollBy({ top: (bounds.top + bounds.bottom - top - bottom) / 2, behavior: "instant" });
+      }
     };
     update();
+    window.addEventListener("resize", update);
     viewport?.addEventListener("resize", update);
     return () => {
+      window.removeEventListener("resize", update);
       viewport?.removeEventListener("resize", update);
       document.documentElement.style.removeProperty("--v3-viewport");
       document.documentElement.removeAttribute("data-nana-short-viewport");
@@ -699,13 +922,13 @@ export function LiveSpace() {
     accept(b);
     return b;
   };
-  const updateTurn = (id: string, r: Envelope) => {
+  const updateTurn = useCallback((id: string, r: Envelope) => {
     const d = object(r.data);
     setTurns((xs) =>
       sequenceReceiptTurns(id,d,xs) ?? messageReceiptTurns(id,d,xs),
     );
     setReceipt(d);
-  };
+  }, []);
   const cancelQueuedInput = (id: string) => {
     if (!chatInputs.current.some(item => item.id === id)) return;
     chatInputs.current = chatInputs.current.filter(item => item.id !== id);
@@ -761,7 +984,7 @@ export function LiveSpace() {
     if (!draft.trim() || ((busy || writePending.current) && !chatDrain.current) || chatInputs.current.length >= 4) return;
     const owner = chatDrain.current || {};
     const queued = {id: crypto.randomUUID(), input: draft.trim(), retain, privacyClass,
-      version: sessionVersion.current, bodyVersion: bodyGeneration.current,
+      version: sessionVersion.current, bodyVersion: bodyGeneration.current, draftVersion: ++draftVersion.current,
       expiresAt: performance.now() + 20 * 60_000};
     chatInputs.current.push(queued);
     setWaitingInputs(chatInputs.current.length);
@@ -792,6 +1015,19 @@ export function LiveSpace() {
           if (retain && b.capabilities.shared_life_retention !== true) throw new V2Error("RETENTION_UNAVAILABLE");
           if(performance.now()>=item.expiresAt){
             setTurns(xs=>xs.map(t=>t.id===id?{id,input:"",state:"LOCAL_EXPIRED"}:t));continue;
+          }
+          if (object(b.data.host).process_ready === false) {
+            const currentRoles = b.data.roles;
+            if (!Array.isArray(currentRoles) || !currentRoles.includes("CONVERSATION"))
+              throw new V2Error("SCOPE_DENIED");
+            if (item.draftVersion === draftVersion.current) {
+              setDraft(input);
+              setPersonalDraft(privacyClass === "PERSONAL");
+              setRememberDraft(retain);
+            }
+            clearQueuedInputs(true);
+            setTurns(xs => xs.filter(turn => turn.id !== id));
+            break;
           }
           if(b.capabilities.conversation_sequence===true && !retain){
             while(chatInputs.current.length && inFlight.length<4){
@@ -838,14 +1074,32 @@ export function LiveSpace() {
           updateTurn(receiptId, result);
           if (active) {active.admitted=false;await active.pending;}
           if (active?.stopped) break;
+          const receipt = object(result.data);
+          if (!grouped && item.draftVersion === draftVersion.current &&
+            version === sessionVersion.current && bodyVersion === bodyGeneration.current &&
+            result.owner_epoch === b.owner_epoch && result.run_generation === b.run_generation &&
+            result.session_generation === b.session_generation && result.privacy_scope.includes(privacyClass) &&
+            isUndispatchedModelRejection(receipt, receiptId)) {
+            setDraft(input);
+            setPersonalDraft(privacyClass === "PERSONAL");
+            setNotice("模型准备未通过。草稿已放回输入框，可在检查模型后手动发送。");
+          }
           // An uncertain/rejected original receipt never drains more waiting
           // bodies automatically. Only explicitly new input may start later.
-          if (object(result.data).state !== "VERIFIED") { clearQueuedInputs(); break; }
+          if (receipt.state !== "VERIFIED") { clearQueuedInputs(); break; }
           await refresh().catch(() => {});
         } catch (e) {
           if (active) {active.admitted=false;await active.pending;}
           if (version !== sessionVersion.current || bodyVersion !== bodyGeneration.current) break;
           if (e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)) {fail(e);break;}
+          if (!dispatched && isConnectionReadFailure(e) && item.draftVersion === draftVersion.current) {
+            setDraft(input);
+            setPersonalDraft(privacyClass === "PERSONAL");
+            setError("暂时无法连接宿主，未发送的草稿已恢复。");
+            clearQueuedInputs(true);
+            setTurns(xs => xs.filter(turn => turn.id !== id));
+            break;
+          }
           setError(explain(e));clearQueuedInputs(true);
           setTurns(xs=>xs.map(t=>inFlight.some(m=>m.id===t.id)
             ? {id:t.id,input:"",state:!dispatched?"REJECTED":t.id===receiptId?"UNKNOWN":"GROUP_PENDING",
@@ -864,24 +1118,66 @@ export function LiveSpace() {
       }
     }
   };
-  const verify = async (id: string) => {
+  const verify = useCallback(async (id: string, automatic = false) => {
+    const pending = chatReceiptReads.current;
+    const original = current.current;
+    if (pending.has(id) || !original) return;
     const version = sessionVersion.current,
       bodyVersion = bodyGeneration.current;
-    const parent=turns.find(t=>t.id===id)?.receiptId || id;
+    const stillCurrent = () => version === sessionVersion.current && bodyVersion === bodyGeneration.current;
+    pending.add(id);
+    if (!automatic) setNotice("");
     try {
-      const result = await client.current.receipt(parent);
-      if (
-        version === sessionVersion.current &&
-        bodyVersion === bodyGeneration.current
-      )
-        updateTurn(parent, result);
-    } catch (e) {
-      if (version === sessionVersion.current) {
-        fail(e);
-        setTurns([{id:parent,input:"",state:"UNKNOWN",pendingReceipt:true}]);
+      const result = await client.current.receipt(id);
+      if (!stillCurrent()) return;
+      const shown = current.current;
+      if (!shown || !sameChatReceiptBinding(original, shown) || !sameChatReceiptBinding(shown, result)) {
+        if (!automatic) await refresh().catch(() => {});
+        return;
       }
+      const receipt = object(result.data);
+      if (receipt.receipt_id !== id || (automatic && receipt.operation !== "MESSAGE" && receipt.operation !== "MESSAGE_SEQUENCE")) {
+        if (!automatic) setNotice("宿主未返回这条消息的原回执，请稍后重试。");
+        return;
+      }
+      if (!isTerminalReceipt(receipt.state)) {
+        if (!automatic) setNotice("原回执还没有最终结果，可稍后再次核验。");
+        return;
+      }
+      updateTurn(id, result);
+    } catch (e) {
+      if (!stillCurrent()) return;
+      if (automatic) {
+        if (e instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(e.code)) fail(e);
+      } else if (isConnectionReadFailure(e)) setNotice("暂时无法核验这条回执，请在连接恢复后重试。");
+      else if (e instanceof V2Error && e.code === "RECEIPT_NOT_FOUND")
+        setNotice("宿主暂时没有这条回执，请稍后核验原请求。");
+      else fail(e);
+    } finally {
+      pending.delete(id);
     }
-  };
+  }, [fail, refresh, updateTurn]);
+  useEffect(() => {
+    if (!chatResumeRequested || busy || document.hidden) return;
+    setChatResumeRequested(false);
+    const original = current.current;
+    if (!original || pageName.current !== "chat" || chatResumeRunning.current) return;
+    const version = sessionVersion.current;
+    const bodyVersion = bodyGeneration.current;
+    const pageVersion = routeVersion.current;
+    const ids = new Set(turns.filter(isUnsettledLocalReceipt).map(turn => turn.receiptId || turn.id));
+    const stillHere = () => version === sessionVersion.current && bodyVersion === bodyGeneration.current &&
+      pageVersion === routeVersion.current && !document.hidden && current.current &&
+      sameChatReceiptBinding(original, current.current);
+    chatResumeRunning.current = true;
+    void refresh().then(async session => {
+      if (!session || !sameChatReceiptBinding(original, session)) return;
+      for (const id of ids) {
+        if (!stillHere()) break;
+        await verify(id, true);
+      }
+    }).catch(() => {}).finally(() => { chatResumeRunning.current = false; });
+  }, [busy, chatResumeRequested, refresh, turns, verify]);
   const command = async (
     operation: CommandRequest["operation"],
     target?: string,
@@ -953,6 +1249,7 @@ export function LiveSpace() {
     try{
       const b=await fresh();
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+      if(!b.privacy_scope.includes(privacy_class))throw new V2Error("SCOPE_DENIED");
       dispatched=true;
       const response=await client.current.write("memories.note",{...writeBase(b,id),text,privacy_class,consent:true,...(target_id?{target_id}:{})});
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
@@ -977,12 +1274,14 @@ export function LiveSpace() {
     const receipt=object(response.data);setReceipt(receipt);await refresh();
     return {id,state:String(receipt.state)};
   };
-  const host = async (operation: HostRequest["operation"]) => {
+  const host = async (operation: HostControl, releaseId?: string) => {
+    const release = releaseId ? { release_id: releaseId } : {};
+    const prompt = releaseId
+      ? `确认${hostControlLabels[operation]}到 ${releaseId}？原主体将短暂停机，结果以宿主回执为准。`
+      : `确认请求云端 ${operation}？这不会创建新主体；最终状态以服务端核验为准。`;
     if (
       (busy && operation !== "STOP") || priorityPending.current ||
-      !window.confirm(
-        `确认请求云端 ${operation}？这不会创建新主体；最终状态以服务端核验为准。`,
-      )
+      !window.confirm(prompt)
     )
       return;
     const priority = operation === "STOP";
@@ -990,26 +1289,94 @@ export function LiveSpace() {
     if (priority) { priorityPending.current=true; setPriorityBusy(true); }
     else setBusy(true);
     const version = sessionVersion.current;
+    const id = crypto.randomUUID();
+    let scope = "";
+    let submitted = false;
     try {
       const b = await fresh();
+      scope = hostAttempts.current.scope;
+      if (!scope) return;
+      if (releaseId && object(b.data.host).release_id === releaseId) {
+        setNotice("目标版本已经是当前版本。");
+        await refresh();
+        return;
+      }
+      setHostConfirming(count => count + 1);
       const confirmation = await client.current.confirm({
         operation,
         expected_revision: b.revision,
-      });
-      if (version !== sessionVersion.current) return;
+        ...release,
+      }).finally(() => setHostConfirming(count => count - 1));
+      if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
+      updateHostAttempts(id, operation, releaseId);
+      markHostRecovery(id, {progress:"SUBMITTING"});
+      submitted = true;
       const r = await client.current.write("host.operation", {
-        ...writeBase(b),
+        ...writeBase(b, id),
         operation,
+        ...release,
         confirmation_id: confirmation,
       });
-      if (version !== sessionVersion.current) return;
-      setReceipt(object(r.data));
-      await refresh();
+      if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
+      const value = object(r.data);
+      if(value.receipt_id!==id || value.operation!==operation || typeof value.dispatch_happened!=="boolean")
+        throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      if (releaseId && value.state === "VERIFIED" && object(value.result).release_id !== releaseId)
+        throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      if (isTerminalReceipt(value.state)) updateHostAttempts(id);
+      else {
+        const progress = hostReceiptProgress(value.state);
+        if (!progress) throw new V2Error("UNKNOWN_VERIFY_ONLY");
+        markHostRecovery(id, {progress, dispatched:value.dispatch_happened});
+      }
+      setReceipt(value);
+      await refresh().catch(() => {});
     } catch (e) {
-      if (version === sessionVersion.current) fail(e);
+      if (version !== sessionVersion.current || (scope && scope !== hostAttempts.current.scope)) return;
+      if(submitted && (!(e instanceof V2Error) || !/SESSION|IDENTITY|CONTRACT|SCOPE|STALE_RUN_NO_REPLAY/.test(e.code))){
+        markHostRecovery(id, {progress:"UNKNOWN", dispatched:undefined});
+        setNotice("宿主操作的结果待确认，请核验原请求编号。");
+      } else {
+        if (submitted) updateHostAttempts(id);
+        fail(e);
+      }
     } finally {
       if (priority) { priorityPending.current=false; setPriorityBusy(false); }
       else if (version === sessionVersion.current) setBusy(false);
+    }
+  };
+  const verifyHostRecovery = async (entry: HostRecovery) => {
+    if(entry.checking)return;
+    const version=sessionVersion.current;
+    const scope = hostAttempts.current.scope;
+    markHostRecovery(entry.id, {checking:true, error:undefined});
+    try {
+      const response = await client.current.receipt(entry.id);
+      const value=object(response.data);
+      if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
+      if(scope!==hostAttemptScope(response) || value.receipt_id!==entry.id || value.operation!==entry.operation || typeof value.dispatch_happened!=="boolean")
+        throw new V2Error("RESULT_UNVERIFIED");
+      const reportedRelease = object(value.result).release_id;
+      if (entry.releaseId && value.state === "VERIFIED" && reportedRelease !== undefined && reportedRelease !== entry.releaseId)
+        throw new V2Error("RESULT_UNVERIFIED");
+      if(!isTerminalReceipt(value.state)){
+        const progress = hostReceiptProgress(value.state);
+        if (!progress) throw new V2Error("RESULT_UNVERIFIED");
+        markHostRecovery(entry.id, {checking:false, progress, dispatched:value.dispatch_happened});
+        return;
+      }
+      updateHostAttempts(entry.id);
+      setReceipt(value);
+      if (entry.operation === "PROVIDER_RUNTIME_CONFIGURATION" && entry.budget) {
+        const restart = runtimeRestartFromReceipt(response, {...entry.budget, id:entry.id});
+        if (restart) setRuntimeRestart(restart);
+      }
+      if (entry.operation === "PROVIDER_CONFIGURATION" || entry.operation === "PROVIDER_RUNTIME_CONFIGURATION")
+        await refresh().catch(() => {});
+    }catch(error){
+      if (version !== sessionVersion.current || scope !== hostAttempts.current.scope) return;
+      if(error instanceof V2Error && /SESSION|IDENTITY|CONTRACT|SCOPE/.test(error.code))fail(error);
+      else markHostRecovery(entry.id, {checking:false, error:"暂时无法读取原回执，请稍后再次核验。"});
     }
   };
   const bindProvider = async (providerId: string, revision: number) => {
@@ -1073,20 +1440,43 @@ export function LiveSpace() {
       if (version === sessionVersion.current) setBusy(false);
     }
   };
-  const applyProvider = async (command: ProviderCommand) => {
-    if (busy) throw new V2Error("REQUEST_BUSY");
+  const writeProviderCommand = async (b: Envelope, id: ReturnType<typeof crypto.randomUUID>, command: ProviderCommand) => {
+    const scope = hostAttempts.current.scope;
+    updateHostAttempts(id, "PROVIDER_CONFIGURATION");
+    const response = await client.current.write("providers.command", {...writeBase(b, id), command});
+    const result = object(response.data);
+    if (scope === hostAttempts.current.scope && result.receipt_id === id && isTerminalReceipt(result.state))
+      updateHostAttempts(id);
+    return response;
+  };
+  const applyProvider = async (command: ProviderCommand, checkedProviderId?: string) => {
+    if (busy || writePending.current) throw new V2Error("REQUEST_BUSY");
     const id = crypto.randomUUID(),
       version = sessionVersion.current;
+    let sent=false;
+    let blockedReason: string | undefined;
+    writePending.current=true;
     setBusy(true);
     try {
       const b = await fresh();
-      const r = await client.current.write("providers.command", {
-        ...writeBase(b, id),
-        command,
-      });
+      if(checkedProviderId!==undefined){
+        if(command.operation!=="SET_CAPABILITY_ROUTE" || command.route?.operation!=="COGNITION" ||
+           b.capabilities.provider_candidate_readiness!==true)
+          throw new V2Error("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE");
+        const state=await client.current.providerCandidateReadiness(
+          checkedProviderId,command.route.primary_model_profile_id,command.expected_revision);
+        if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+        if(state!=="READY_LOCAL_GATES"){
+          blockedReason=readinessLabel(state);
+          throw new V2Error(state);
+        }
+      }
+      sent=true;
+      const r = await writeProviderCommand(b, id, command);
       if (version !== sessionVersion.current)
         throw new V2Error("SESSION_REVOKED");
       const d = object(r.data);
+      if(d.receipt_id!==id)throw new V2Error("UNKNOWN_VERIFY_ONLY");
       setReceipt(d);
       if (d.state !== "VERIFIED")
         throw new V2Error(
@@ -1099,6 +1489,7 @@ export function LiveSpace() {
       await refresh();
     } catch (e) {
       if (version === sessionVersion.current) {
+        if(!sent){setNotice(blockedReason ?? explain(e));throw e;}
         const code = e instanceof V2Error ? e.code : "UNKNOWN_VERIFY_ONLY";
         if (code === "UNKNOWN_VERIFY_ONLY")
           setReceipt({
@@ -1115,17 +1506,66 @@ export function LiveSpace() {
       }
       throw e;
     } finally {
-      if (version === sessionVersion.current) setBusy(false);
+      if (version === sessionVersion.current){writePending.current=false;setBusy(false);}
+    }
+  };
+  const readSetupCatalog = async (progress: ModelSetupProgress, revision: number, current: () => void, afterId?: string) => {
+    const response=await client.current.providerModels(progress.pid,revision,afterId);
+    current();
+    const data=object(response.data);
+    if(data.provider_profile_id!==progress.pid || data.profile_revision!==revision)
+      throw new V2Error("PROVIDER_CONFIG_REVISION_CONFLICT");
+    let catalog;
+    try {catalog=readModelCatalog(data);} catch {throw new V2Error("PROVIDER_CATALOG_FORMAT");}
+    noteCatalogCooldown(catalog.retryAfterMs);
+    return catalog;
+  };
+  const chooseSetupCatalog = async (
+    progress: ModelSetupProgress, revision: number, current: () => void, setStatus: (s:string) => void,
+    afterId?: string,
+  ) => {
+    if(afterId===undefined){progress.catalog=undefined;setModelSetupCatalog(undefined);}
+    try {
+      const page=await readSetupCatalog(progress,revision,current,afterId);
+      const catalog=mergeModelCatalog(progress.catalog,page,revision,afterId);
+      setModelSetupHostBlocked(false);
+      progress.catalog=catalog;setModelSetupCatalog(catalog);
+      setStatus(!catalog.models.length ? "目录未列出模型，可以手动填写。"
+        : catalog.truncated ? "已读取部分模型。可选择列表中的模型，或手动填写。"
+        : "目录连接成功。请选择模型，也可手动填写。");
+    } catch(error) {
+      current();
+      if(error instanceof V2Error)noteCatalogCooldown(error.retryAfterMs);
+      const code=error instanceof V2Error ? error.code : undefined;
+      setModelSetupHostBlocked(code==="PROVIDER_HOST_NOT_AUTHORIZED");
+      if(code==="PROVIDER_HOST_NOT_AUTHORIZED" || code==="PROVIDER_CATALOG_AUTH" || code==="PROVIDER_CONFIG_REVISION_CONFLICT"){
+        progress.catalog=undefined;setModelSetupCatalog(undefined);
+      }
+      const message=error instanceof Error && !(error instanceof V2Error) ? error.message : explain(error);
+      setStatus(message+(progress.catalog ? " 已读取的模型仍可选，也可手动填写。" : " 可手动填写并保存，当前默认模型保持不变。"));
     }
   };
   const setupModel = async (draft: ProviderDraft, setStatus: (s: string) => void) => {
     const version=sessionVersion.current;
     if(busy || writePending.current || modelSetupPending.current===version)return;
+    const existing=modelSetupProgress.current;
+    const approvedRevision=modelSetupPhase==="REVIEW_MODEL" ? existing?.approvedPreflightRevision : undefined;
+    if(modelSetupPhase==="CHOOSE_MODEL"){
+      if(!existing?.nativeSetup || existing.step!==1 || !existing.credentialBound)return;
+      const selected={...existing.draft,modelId:draft.modelId.trim()};
+      try {modelCommand(selected,existing.pid,existing.mid,0);}
+      catch(error){setStatus(explain(error));return;}
+      existing.draft=selected;
+      existing.modelSelected=true;
+      existing.activateAfterSave=existing.catalog?.models.includes(selected.modelId)===true;
+    }
     modelSetupPending.current=version;writePending.current=true;setBusy(true);
     if(!modelSetupProgress.current){
       const suffix=crypto.randomUUID().replaceAll("-", "").slice(0,16);
       modelSetupProgress.current={draft:{...draft},suffix,pid:"provider.next-"+suffix,
-        mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false};
+        mid:"model.next-"+suffix,step:0,credentialBound:false,bindingUncertain:false,
+        nativeSetup:isNative() && bootstrap?.capabilities.native_secret_binding===true,
+        checkBeforeActivation:typeof bootstrap?.capabilities.provider_candidate_readiness === "boolean"};
     }
     const progress=modelSetupProgress.current;
     const currentStep=()=>{
@@ -1152,6 +1592,7 @@ export function LiveSpace() {
           const response=await client.current.receipt(pending);currentStep();
           if(response.data.receipt_id!==pending)throw new V2Error("RESULT_UNVERIFIED");
           setReceipt(object(response.data));
+          if (isTerminalReceipt(response.data.state)) updateHostAttempts(pending);
           if(response.data.state==="REJECTED"){
             progress.pendingId=undefined;
             throw new V2Error(typeof response.data.error==="string"?response.data.error:"REQUEST_REJECTED");
@@ -1172,16 +1613,9 @@ export function LiveSpace() {
             throw new V2Error("PROVIDER_SETUP_CHANGED");
           progress.providerRevision=profile.revision;
         }
-        if(progress.step===2){
-          const model=settings.models.find(m=>m.id===mid);
-          if(!model || !model.enabled || model.providerId!==pid || model.remoteModel!==progress.draft.modelId
-            || model.operations.length!==1 || model.operations[0]!==progress.draft.operation
-            || model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)throw new V2Error("PROVIDER_SETUP_CHANGED");
-          if(!isNative() || b.capabilities.native_secret_binding!==true || profile?.revision===undefined){
-            progress.step=3;setModelSetupPhase("SAVED");
-            setStatus("供应商与模型已保存。请使用已授权手机绑定凭据，再手动选择默认模型；当前路由未变。");
-            await refresh();return;
-          }
+        if(progress.step===1 && progress.nativeSetup && !progress.modelSelected){
+          if(!isNative() || b.capabilities.native_secret_binding!==true || profile?.revision===undefined)
+            throw new V2Error("CAPABILITY_UNAVAILABLE");
           if(!progress.credentialBound){
             const credentials=b.capabilities.durable_provider_binding===true?await client.current.providerCredentials():null;currentStep();
             const vault=vaultMetadata(credentials?.data);
@@ -1200,6 +1634,61 @@ export function LiveSpace() {
               throw e;
             }
           }
+          setModelSetupPhase("CHOOSE_MODEL");
+          if(b.capabilities.provider_model_discovery===true && Date.now()>=catalogReadAfter){
+            setStatus("正在读取服务商目录…");
+            await chooseSetupCatalog(progress,profile.revision,currentStep,setStatus);
+          }else{
+            setStatus("宿主凭据已就绪。可以手动填写模型名称，当前默认模型保持不变。");
+          }
+          await refresh();return;
+        }
+        if(progress.step===2){
+          const model=settings.models.find(m=>m.id===mid);
+          if(!model || !model.enabled || model.providerId!==pid || model.remoteModel!==progress.draft.modelId
+            || model.operations.length!==1 || model.operations[0]!==progress.draft.operation
+            || model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)throw new V2Error("PROVIDER_SETUP_CHANGED");
+          if(!progress.activateAfterSave || !progress.credentialBound || b.capabilities.native_secret_binding!==true){
+            progress.step=3;setModelSetupPhase("SAVED");
+            setStatus(progress.nativeSetup
+              ? "供应商与模型已保存。当前默认模型保持不变。"
+              : "供应商与模型已保存。请使用已授权手机绑定凭据，再手动选择默认模型；当前路由未变。");
+            await refresh();return;
+          }
+          const preflight = b.capabilities.provider_candidate_readiness;
+          if (progress.checkBeforeActivation || typeof preflight === "boolean") {
+            progress.checkBeforeActivation=true;
+            progress.approvedPreflightRevision=undefined;
+            setModelSetupCandidateReady(false);
+            if (preflight !== true) {
+              setModelSetupPhase("REVIEW_MODEL");
+              setStatus("同一主体的 Core 暂未提供候选预检。候选已保存，当前默认模型保持不变。");
+              return;
+            }
+            setStatus("正在查看候选模型的授权和预算…");
+            try {
+              const state=await client.current.providerCandidateReadiness(pid,mid,settings.revision);
+              currentStep();
+              if(state==="READY_LOCAL_GATES"){
+                if(approvedRevision!==settings.revision){
+                  progress.approvedPreflightRevision=settings.revision;
+                  setModelSetupCandidateReady(true);
+                  setModelSetupPhase("REVIEW_MODEL");
+                  setStatus("本地授权与预算已核对。可设为默认模型，真实生成仍待确认。");
+                  return;
+                }
+              }else{
+                setModelSetupPhase("REVIEW_MODEL");
+                setStatus(readinessLabel(state)+"。候选已保存，当前默认模型保持不变。");
+                return;
+              }
+            }catch(error){
+              currentStep();
+              setModelSetupPhase("REVIEW_MODEL");
+              setStatus(explain(error)+" 候选已保存，当前默认模型保持不变。");
+              return;
+            }
+          }
         }
         const step=progress.step;
         const currentRoute=settings.routes.find(route=>route.operation==="COGNITION");
@@ -1209,7 +1698,7 @@ export function LiveSpace() {
           :routeCommand("COGNITION",mid,currentRoute?.fallbacks.filter(id=>id!==mid)??[],settings.revision,currentRoute);
         if(command.provider)command.provider.secret_ref="next."+suffix;
         const id=crypto.randomUUID();progress.pendingId=id;
-        const response=await client.current.write("providers.command",{...writeBase(b,id),command});currentStep();
+        const response=await writeProviderCommand(b,id,command);currentStep();
         setReceipt(object(response.data));
         if(response.data.receipt_id!==id)throw new V2Error("RESULT_UNVERIFIED");
         if(response.data.state==="REJECTED")progress.pendingId=undefined;
@@ -1234,16 +1723,19 @@ export function LiveSpace() {
       if(version===sessionVersion.current){setBusy(false);writePending.current=false;}
     }
   };
-  const testSetupCatalog = async (setStatus: (s:string) => void) => {
+  const testSetupCatalog = async (setStatus: (s:string) => void, afterId?: string) => {
     const version=sessionVersion.current,progress=modelSetupProgress.current;
-    if(!progress || progress.step!==3 || busy || writePending.current || catalogRequestPending.current)return;
+    const choosing=modelSetupPhase==="CHOOSE_MODEL";
+    if(!progress || (progress.step!==3 && !(choosing && progress.step===1)) ||
+       busy || writePending.current || catalogRequestPending.current || Date.now()<catalogReadAfter ||
+       (afterId!==undefined && (!choosing || progress.catalog?.nextAfterId!==afterId)))return;
     writePending.current=true;setBusy(true);
     const current=()=>{
       if(version!==sessionVersion.current || modelSetupProgress.current!==progress)
         throw new V2Error("SESSION_REVOKED");
     };
     try {
-      setStatus("正在读取服务商模型目录；不会生成回复…");
+      setStatus(afterId===undefined ? "正在读取服务商模型目录；不会生成回复…" : "正在读取下一页模型…");
       const bootstrap=await fresh();current();
       if(bootstrap.capabilities.provider_model_discovery!==true)throw new V2Error("CAPABILITY_UNAVAILABLE");
       const settings=readProviderSettings((await client.current.view("settings")).data.provider_settings);current();
@@ -1255,28 +1747,31 @@ export function LiveSpace() {
          profile.timeoutMs!==expected.default_timeout_ms ||
          (progress.providerRevision!==undefined && profile.revision!==progress.providerRevision))
         throw new V2Error("PROVIDER_SETUP_CHANGED");
+      if(choosing){
+        await chooseSetupCatalog(progress,profile.revision,current,setStatus,afterId);
+        return;
+      }
       const model=settings.models.find(m=>m.id===progress.mid);
       if(!model || !model.enabled || model.providerId!==progress.pid || model.remoteModel!==progress.draft.modelId ||
          model.operations.length!==1 || model.operations[0]!==progress.draft.operation ||
          model.contextLimit!==progress.draft.contextLimit || model.outputLimit!==progress.draft.outputLimit)
         throw new V2Error("PROVIDER_SETUP_CHANGED");
-      const response=await client.current.providerModels(progress.pid,profile.revision);current();
-      const data=object(response.data);
-      if(data.provider_profile_id!==progress.pid || data.profile_revision!==profile.revision)
-        throw new V2Error("PROVIDER_CONFIG_REVISION_CONFLICT");
-      let catalog;
-      try {catalog=readModelCatalog(data);} catch {throw new V2Error("PROVIDER_CATALOG_FORMAT");}
+      const catalog=await readSetupCatalog(progress,profile.revision,current);
       setStatus(catalog.models.includes(progress.draft.modelId)
         ? "已读取服务商目录并找到所选模型；能否实际对话仍需使用时验证。"
         : catalog.truncated
           ? "已读取部分目录，尚未找到所选模型；可继续手动确认，实际对话仍需使用时验证。"
           : "已读取服务商目录，但未列出所选模型；请核对模型名称，实际可用性尚未验证。");
-      noteCatalogCooldown(catalog.retryAfterMs);
       return catalog.retryAfterMs;
     } catch(error) {
       if(version===sessionVersion.current){
         if(error instanceof V2Error)noteCatalogCooldown(error.retryAfterMs);
-        if(modelSetupProgress.current===progress)setStatus(explain(error));
+        if(modelSetupProgress.current===progress){
+          if(choosing && error instanceof V2Error && error.code==="PROVIDER_SETUP_CHANGED"){
+            progress.catalog=undefined;setModelSetupCatalog(undefined);
+          }
+          setStatus(explain(error));
+        }
       }
     } finally {
       if(version===sessionVersion.current){writePending.current=false;setBusy(false);}
@@ -1286,14 +1781,24 @@ export function LiveSpace() {
     const version=sessionVersion.current;
     if (busy || writePending.current || runtimeBudgetPending.current===version) throw new V2Error("REQUEST_BUSY");
     runtimeBudgetPending.current=version;setBusy(true);
+    setRuntimeRestart(undefined);
+    runtimeBudgetAttempt.current=undefined;
     const id=crypto.randomUUID();
     try {
       const b=await fresh();
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+      const budget={revision:input.configuration_revision+1,ownerEpoch:b.owner_epoch,run:b.run_generation,
+        providerId:input.provider_profile_id,profileRevision:input.profile_revision};
+      runtimeBudgetAttempt.current={id,...budget};
+      updateHostAttempts(id, "PROVIDER_RUNTIME_CONFIGURATION", undefined, budget);
       const response=await client.current.write("providers.runtime",{...writeBase(b,id),...input});
       if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
-      const result=object(response.data);setReceipt(result);
+      const result=object(response.data);
+      if(result.receipt_id!==id)throw new V2Error("UNKNOWN_VERIFY_ONLY");
+      if(isTerminalReceipt(result.state))updateHostAttempts(id);
+      setReceipt(result);
       if(result.state!=="VERIFIED")throw new V2Error(typeof result.error==="string"?result.error:"UNKNOWN_VERIFY_ONLY");
+      setRuntimeRestart(runtimeRestartFromReceipt(response,runtimeBudgetAttempt.current));
       setNotice("运行预算、连接与后台模型设置已保存。请明确重启以应用；重启前仍使用原设置，尚未因保存调用模型。");
       await refresh();
     } catch(error) {
@@ -1314,7 +1819,14 @@ export function LiveSpace() {
     try {
       const r = await client.current.receipt(id);
       if (version === sessionVersion.current) {
-        setReceipt(object(r.data));
+        const verified=object(r.data);
+        if(verified.receipt_id!==id)throw new V2Error("RESULT_UNVERIFIED");
+        if ((verified.operation === "PROVIDER_CONFIGURATION" || verified.operation === "PROVIDER_RUNTIME_CONFIGURATION")
+          && isTerminalReceipt(verified.state))
+          updateHostAttempts(id);
+        setReceipt(current=>current?.receipt_id===id ? verified : current);
+        const restart=runtimeRestartFromReceipt(r,runtimeBudgetAttempt.current);
+        if(restart)setRuntimeRestart(restart);
         await refresh();
       }
     } catch (e) {
@@ -1339,8 +1851,12 @@ export function LiveSpace() {
     setRememberDraft(false);
     setRememberConnection(false);
     setReceipt(null);
+    clearHostAttempts();
+    setRuntimeRestart(undefined);
+    runtimeBudgetAttempt.current=undefined;
     setBackupStatus(null);
     setBiliSnapshot(null);
+    setNotificationInbox(null);
     setSharedSnapshot(null);
     setCredentialStatus(null);
     setProviderRuntime(null);
@@ -1420,15 +1936,48 @@ export function LiveSpace() {
   const hostState = object(
     data.host || (bootstrap ? object(bootstrap.data).host : {}) || {},
   );
+  const gatewayObservation = !bootstrap ? "DISCONNECTED" : error ? "UNKNOWN" : "REACHABLE";
+  const observedHost = bootstrap && gatewayObservation === "REACHABLE" ? object(bootstrap.data.host) : undefined;
+  const runtimeStatus = describeRuntime(observedHost);
   const items = Array.isArray(data.items) ? data.items.map(object) : [];
+  const skillVersions = page === "growth" && !["UNKNOWN", "UNAVAILABLE", "STALE", "BLOCKED_SCOPE"].includes(snapshot?.coverage ?? "UNKNOWN") &&
+    Array.isArray(data.skill_versions) ? data.skill_versions : undefined;
   const memories = Array.isArray(data.memories)
     ? data.memories.map(object)
     : [];
   const healthy = Boolean(snapshot) && !error;
-  const conversation = roles.includes("CONVERSATION") && healthy;
+  const memoryProjectionIssue = page === "memories" && snapshot
+    ? memoryProjectionIssues[snapshot.coverage] : undefined;
+  const memoryAvailable = healthy && !memoryProjectionIssue;
+  const hostNotReady = observedHost?.process_ready === false;
+  const hasConversationRole = roles.includes("CONVERSATION");
+  const chatViewReady = healthy && object(data.host).process_ready !== false;
+  const conversation = hasConversationRole && chatViewReady && !hostNotReady;
+  const chatConnectionWait = bootstrap && hasConversationRole && !error && !conversation
+    ? hostNotReady
+      ? {label: `已登录 · ${runtimeStatus.label === "已停机" ? "主体已停机" : runtimeStatus.label}`,
+        next: runtimeStatus.next}
+      : {label: "已登录 · 正在读取会话", next: "可以先写草稿。若等待过久，可重新读取状态。"}
+    : undefined;
   const providerData = bootstrap ? object(object(bootstrap.data).provider || {}) : {};
   const rawReadiness = providerData.readiness;
   const providerReadyCode = rawReadiness && typeof rawReadiness === "object" && !Array.isArray(rawReadiness) && typeof object(rawReadiness).state === "string" ? String(object(rawReadiness).state) : undefined;
+  const runtimeSettings=providerRuntime ? object(providerRuntime) : undefined;
+  const restartForBudget=runtimeRestart && runtimeSettings?.can_configure===true && runtimeSettings.configuration_revision===runtimeRestart.revision &&
+    bootstrap?.owner_epoch===runtimeRestart.ownerEpoch && bootstrap.run_generation===runtimeRestart.run &&
+    Array.isArray(runtimeSettings.profiles) && runtimeSettings.profiles.some(profile => profile?.enabled === true &&
+      profile.provider_profile_id === runtimeRestart.providerId && profile.profile_revision === runtimeRestart.profileRevision);
+  const setupProviderId=modelSetupProgress.current?.pid;
+  const pendingRecovery = hostRecovery.filter(entry => entry.id !== modelSetupProgress.current?.pendingId);
+  const canRequestSetupAccess=admin && healthy && modelSetupHostBlocked &&
+    bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings?.can_configure===true &&
+    setupProviderId && Array.isArray(runtimeSettings.profiles) &&
+    runtimeSettings.profiles.some(profile=>profile?.provider_profile_id===setupProviderId);
+  const focusSection = (id: string) => requestAnimationFrame(() => {
+    const section=document.getElementById(id);
+    section?.focus({preventScroll:true});
+    section?.scrollIntoView({block:"start"});
+  });
   const go = (p: Destination) => {
     if (p !== pageName.current) {
       pageName.current = p;
@@ -1437,9 +1986,11 @@ export function LiveSpace() {
     location.hash = p;
     setPage(p);
     setNav(false);
+    setNavigationSearch("");
     setSnapshot(null);
     setBackupStatus(null);
     setBiliSnapshot(null);
+    setNotificationInbox(null);
     setSharedSnapshot(null);
     setCredentialStatus(null);
     setProviderRuntime(null);
@@ -1466,14 +2017,9 @@ export function LiveSpace() {
       {prefs.theme === "light" ? <Sun size={18} /> : <Moon size={18} />}
     </button>
   );
-  const navGroups: [string, Destination[]][] = [
-    ["日常相伴", ["home", "chat", "memories", "room"]],
-    ["主体的世界", ["journal", "world", "bilibili", "goals", "growth"]],
-    ["空间管理", ["models", "devices", "backup", "runtime", "settings"]],
-  ];
-  const navLinks = navGroups.map(([name, pages]) => (
-    <div className="v3-nav-group" key={name}>
-      <span>{name}</span>
+  const navLinks = navigationSpaces(navigationSearch).map(({ title, pages }) => (
+    <div className="v3-nav-group" key={title}>
+      <span>{title}</span>
       {pages.map((p) => {
         const Icon = v3Icons[p];
         return (
@@ -1492,22 +2038,15 @@ export function LiveSpace() {
     </div>
   ));
   const controls = (
-    <div className="v3-actions">
-      {(["START", "STOP", "RESTART", "BACKUP"] as const).map((op) => (
+    <div className="v3-actions" id={page==="runtime" ? "runtime-host-controls" : undefined} tabIndex={page==="runtime" ? -1 : undefined}>
+      {immediateHostControls.map((op) => (
         <button
           key={op}
           className="v3-button soft"
           disabled={priorityBusy || (busy && op !== "STOP") || !admin || !healthy}
           onClick={() => void host(op)}
         >
-          {
-            {
-              START: "启动原主体",
-              STOP: "停止 Core",
-              RESTART: "重启并核验同一身份",
-              BACKUP: "一致性备份",
-            }[op]
-          }
+          {hostControlLabels[op]}
         </button>
       ))}
     </div>
@@ -1551,10 +2090,17 @@ export function LiveSpace() {
             </small>
           </span>
           <span
-            className={`v3-dot ${hostState.process_ready && healthy ? "online" : ""}`}
+            className={`v3-dot ${runtimeStatus.ready ? "online" : ""}`}
           />
         </div>
-        <nav>{navLinks}</nav>
+        <label className="v3-search v3-destination-search">
+          <Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="查找功能" placeholder="查找功能"
+            value={navigationSearch} onChange={(event) => setNavigationSearch(event.target.value)} />
+        </label>
+        <nav aria-label="产品空间">
+          {navLinks.length ? navLinks : <p className="v3-muted" role="status">没有匹配的功能</p>}
+        </nav>
         <div className="v3-sidebar-bottom">
           <span>✦</span>
           <p>
@@ -1566,7 +2112,7 @@ export function LiveSpace() {
         </div>
       </aside>
       <main
-        className={`live-main v3-main ${page === "chat" ? "v3-main-chat" : ""}`}
+        className={`live-main v3-main ${page === "chat" && (connected || browsing) ? "v3-main-chat" : ""}`}
         id="v3-content"
         data-subject-id={bootstrap?.subject_id}
       >
@@ -1587,13 +2133,13 @@ export function LiveSpace() {
           </div>
           <div className="v3-top-tools">
             <span className="v3-connection-label">
-              <span className={`v3-dot ${healthy ? "online" : ""}`} />
+              <span className={`v3-dot ${runtimeStatus.ready ? "online" : ""}`} />
               {connected
-                ? healthy
+                ? runtimeStatus.ready
                   ? bootstrap?.realm === "PRODUCTION_SINGLE_SUBJECT"
                     ? "在线"
                     : "测试连接"
-                  : "状态待确认"
+                  : runtimeStatus.label
                 : "未连接"}
             </span>
             <button
@@ -1643,7 +2189,7 @@ export function LiveSpace() {
             )}
           </div>
         )}
-        {connected && !snapshot && !error && (
+        {connected && !snapshot && !error && (page !== "chat" || !chatConnectionWait) && (
           <div
             className="v3-skeleton"
             role="status"
@@ -1779,6 +2325,7 @@ export function LiveSpace() {
                   不要输入 Provider API Key。
                 </span>
               </div>
+              <p className="v3-muted">{maintenanceEntryUnavailable}</p>
               <button
                 className="v3-button ghost v3-full"
                 onClick={() => setBrowsing(true)}
@@ -1845,19 +2392,22 @@ export function LiveSpace() {
             {page === "chat" && (
               <ChatPane
                 avatar={prefs.avatar}
-                key={`${bootstrap?.run_generation || "offline"}:${privacy.current}`}
+                key={`${bootstrap?.run_generation || "offline"}:${bodyGeneration.current}`}
                 turns={turns}
                 onFeedback={manager && healthy && bootstrap?.capabilities.conversation_feedback===true ? saveLanguageFeedback : undefined}
                 memoryFeedback={bootstrap?.capabilities.memory_use_feedback===true}
                 longFeedback={bootstrap?.capabilities.long_reply_feedback===true}
                 onVerifyFeedback={verifyLanguageFeedback}
                 draft={draft}
-                onDraft={setDraft}
+                onDraft={editDraft}
                 busy={busy}
                 canQueue={chatDrain.current !== null && waitingInputs < 4}
                 queuedCount={waitingInputs}
                 cancelQueued={cancelQueuedInput}
                 allowed={conversation}
+                draftEditable={!connected || hasConversationRole}
+                connectionWait={chatConnectionWait}
+                refreshConnection={() => void refresh().catch(() => {})}
                 send={(retain, privacyClass) => void send(retain, privacyClass)}
                 readiness={providerReadyCode}
                 streaming={prefs.streamReplies}
@@ -1877,7 +2427,7 @@ export function LiveSpace() {
                   setRememberConnection(next);
                   setRememberDraft(false);
                 }}
-                verify={(id) => void verify(id)}
+                verify={(id) => void verify(turns.find(turn => turn.id === id)?.receiptId || id)}
                 notice={notify}
               />
             )}
@@ -1885,7 +2435,9 @@ export function LiveSpace() {
               <MemoryCenter
                 key={`${bootstrap?.run_generation || "offline"}:${privacy.current}`}
                 memories={memories}
-                onSearch={healthy && bootstrap?.capabilities.memory_search === true ? async (query) => {
+                projectionIssue={memoryProjectionIssue}
+                onRefreshProjection={() => void refresh().catch(() => {})}
+                onSearch={memoryAvailable && bootstrap?.capabilities.memory_search === true ? async (query) => {
                   const version = sessionVersion.current, watermark = privacy.current;
                   try {
                     const result = await client.current.searchMemories(query);
@@ -1898,20 +2450,41 @@ export function LiveSpace() {
                     return rows.map(object);
                   } catch (error) { throw new Error(explain(error)); }
                 } : undefined}
-                onSaveNote={manager && healthy && bootstrap?.capabilities.memory_notes===true?saveMemoryNote:undefined}
+                onSaveNote={manager && memoryAvailable && bootstrap?.capabilities.memory_notes===true?saveMemoryNote:undefined}
                 onVerifyNote={verifyMemoryNote}
                 privacyScope={snapshot?.privacy_scope}
-                available={healthy}
+                available={memoryAvailable}
                 busy={busy}
-                canWithdraw={manager && healthy}
+                canWithdraw={manager && memoryAvailable}
                 onWithdraw={(id) => void command("WITHDRAW", id)}
                 onNotice={notify}
               />
             )}
             {page === "models" && (
-              <><ModelSetup catalogReadAfter={catalogReadAfter} catalogWaitSeconds={catalogWaitSeconds} disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true} canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true} key={modelSetupGeneration} phase={modelSetupPhase} savedDraft={modelSetupProgress.current?.draft} onNew={clearModelSetup} onSetup={setupModel} onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}/>
-                {admin && bootstrap?.capabilities.provider_runtime_configuration===true && Boolean(providerRuntime) &&
-                  <ProviderRuntimeSettings key={JSON.stringify([object(providerRuntime).configuration_revision,object(providerRuntime).profiles])} data={providerRuntime}
+              <>{healthy && <ProviderRouteStatus settings={data.provider_settings} provider={providerData}/>}
+                <ModelSetup catalog={modelSetupCatalog} catalogReadAfter={catalogReadAfter}
+                catalogWaitSeconds={catalogWaitSeconds}
+                disabled={busy || catalogReading || !admin || !healthy || bootstrap?.capabilities.provider_configuration_write !== true}
+                canBindCredential={isNative() && bootstrap?.capabilities.native_secret_binding===true}
+                savedCredentials={admin && isNative() && bootstrap?.capabilities.durable_provider_binding === true
+                  ? {settings: data.provider_settings, status: credentialStatus} : undefined}
+                key={modelSetupGeneration} phase={modelSetupPhase} draft={modelSetupDraft}
+                onDraftChange={setModelSetupDraft}
+                status={modelSetupStatus} onStatusChange={setModelSetupStatus}
+                candidatePreflight={bootstrap?.capabilities.provider_candidate_readiness}
+                candidateReady={modelSetupCandidateReady}
+                onNew={clearModelSetup} onSetup={setupModel}
+                onTest={admin && healthy && bootstrap?.capabilities.provider_model_discovery===true ? testSetupCatalog : undefined}
+                onRequestHostAccess={canRequestSetupAccess && setupProviderId ? () => {
+                  setRuntimeSetupTarget(previous=>({id:setupProviderId,visit:(previous?.visit ?? 0)+1}));
+                  focusSection("provider-runtime-settings");
+                } : undefined}/>
+                {admin && bootstrap?.capabilities.provider_runtime_configuration===true && runtimeSettings &&
+                  <ProviderRuntimeSettings key={JSON.stringify([runtimeSettings.configuration_revision,runtimeSettings.profiles,runtimeSetupTarget?.visit])}
+                    data={runtimeSettings} preferredProviderId={runtimeSetupTarget?.id}
+                    onBackToSetup={runtimeSetupTarget ? () => focusSection("model-setup") : undefined}
+                    restartRevision={restartForBudget ? runtimeRestart.revision : undefined}
+                    onReviewRestart={() => {go("runtime");focusSection("runtime-host-controls");}}
                     disabled={busy || !healthy} onSave={saveProviderRuntime}/>}
                 <ModelCenter
                 key={`${bootstrap?.run_generation || "offline"}:${privacy.current}:${healthy}`}
@@ -1928,6 +2501,15 @@ export function LiveSpace() {
                 }
                 busy={busy}
                 onApply={applyProvider}
+                onCheckCandidate={admin && healthy && bootstrap?.capabilities.provider_candidate_readiness===true &&
+                  bootstrap.capabilities.provider_configuration_write===true ? async (pid,mid,revision) => {
+                    const version=sessionVersion.current;
+                    try {
+                      const state=await client.current.providerCandidateReadiness(pid,mid,revision);
+                      if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+                      return state;
+                    }catch(error){throw new Error(explain(error));}
+                  } : undefined}
                 credentialStatus={credentialStatus}
                 onDiscover={admin && healthy && bootstrap?.capabilities.provider_model_discovery === true ? async (id, revision, afterId) => {
                   const version = sessionVersion.current;
@@ -1963,22 +2545,35 @@ export function LiveSpace() {
             {page === "bilibili" && <BilibiliView data={biliSnapshot} available={healthy && bootstrap?.capabilities.platform_bilibili_history === true}/>}
             {page === "backup" && (
               <BackupView
-                host={hostState}
-                status={backupStatus}
+                key={`${sessionVersion.current}:${bootstrap?.session_generation}:${bootstrap?.owner_epoch}:${bootstrap?.run_generation}:${privacy.current}:${healthy}`}
+                status={healthy ? backupStatus : null}
+                recentReceipt={healthy && receipt?.operation === "BACKUP" ? receipt : null}
                 canBackup={admin && healthy}
                 busy={busy}
                 backup={() => void host("BACKUP")}
+                readReceipt={async id => {
+                  const version = sessionVersion.current;
+                  const original = current.current;
+                  const response = await client.current.receipt(id);
+                  if (version !== sessionVersion.current || !original || !current.current ||
+                      !sameChatReceiptBinding(original, current.current) || !sameChatReceiptBinding(original, response))
+                    throw new V2Error("SESSION_REVOKED");
+                  return object(response.data);
+                }}
               />
             )}
-            {["journal", "goals", "world", "growth", "notifications"].includes(
+            {page === "notifications" && (
+              <NotificationInbox data={healthy ? notificationInbox : null}
+                supported={bootstrap?.capabilities.notification_inbox === true && roles.includes("CONVERSATION")}
+                openHome={() => go("home")} />
+            )}
+            {["journal", "goals", "world", "growth"].includes(
               page,
             ) && (
               <div className="v3-stack">
                 <V3Card
                   title={
-                    page === "notifications"
-                      ? "值得被看见的消息"
-                      : page === "growth"
+                    page === "growth"
                         ? "一步一步，真正学会"
                         : page === "world"
                           ? "正在留意的世界"
@@ -1992,8 +2587,9 @@ export function LiveSpace() {
                       : "SOURCED CORE PROJECTION"
                   }
                 >
-                  <RecordCards key={page} items={items} />
+                  <RecordCards key={page} items={skillVersions ? items.filter(item => item.section !== "skills") : items} />
                 </V3Card>
+                {skillVersions && <SkillVersions versions={skillVersions} />}
                 {page === "growth" && (
                   <div className="v3-notice">
                     <ShieldCheck size={19} />
@@ -2003,19 +2599,10 @@ export function LiveSpace() {
                     </span>
                   </div>
                 )}
-                {page === "notifications" && (
-                  <p className="v3-muted">
-                    当前 API
-                    未提供独立通知信箱，仅展示同源生活记录。后台推送尚未接入，不声称
-                    App 退出后仍会收到消息。
-                  </p>
-                )}
-                {page !== "notifications" && (
-                  <button className="v3-button soft" onClick={() => go("chat")}>
-                    <MessageCircle size={17} />
-                    聊聊这个方向
-                  </button>
-                )}
+                <button className="v3-button soft" onClick={() => go("chat")}>
+                  <MessageCircle size={17} />
+                  聊聊这个方向
+                </button>
               </div>
             )}
             {page === "devices" && (
@@ -2073,8 +2660,8 @@ export function LiveSpace() {
                 </V3Card>
                 <V3Card title="连接诊断">
                   <ConnectionView
-                    host={hostState}
-                    connected={healthy}
+                    runtime={runtimeStatus}
+                    gateway={gatewayObservation}
                     roles={roles}
                   />
                   <div className="v3-inline">
@@ -2180,26 +2767,28 @@ export function LiveSpace() {
             )}
             {page === "runtime" && (
               <div className="v3-stack">
-                <DataConsole key={`${bootstrap?.run_generation}:${privacy.current}:${healthy}`} read={p => client.current.view(p)} connected={healthy}/>
                 <V3Card
-                  title="持续存在，可靠地休息"
-                  eyebrow="RUNTIME & GOVERNANCE"
+                  title="运行状态"
+                  action={<button className="v3-button soft" disabled={!connected}
+                    onClick={() => void refresh().catch(() => {})}>重新读取运行状态</button>}
                 >
                   <ConnectionView
-                    host={hostState}
-                    connected={healthy}
+                    runtime={runtimeStatus}
+                    gateway={gatewayObservation}
                     roles={roles}
+                    showNext
                   />
+                  <p className="v3-muted">{maintenanceEntryUnavailable}</p>
                   <details className="v3-technical">
                     <summary>运行元数据与诊断</summary>
-                    <dl className="v3-facts">
-                      {Object.entries(hostState).map(([k, v]) => (
+                    {observedHost && Object.keys(observedHost).length > 0 ? <dl className="v3-facts">
+                      {Object.entries(observedHost).map(([k, v]) => (
                         <div key={k}>
                           <dt>{k}</dt>
                           <dd>{text(v)}</dd>
                         </div>
                       ))}
-                    </dl>
+                    </dl> : <p className="v3-muted">暂无可核实的当前运行元数据。</p>}
                   </details>
                   {controls}
                   <p className="v3-muted">
@@ -2207,6 +2796,18 @@ export function LiveSpace() {
                     服务端单次确认。不会通过 APK 创建 genesis 或执行任意 Shell。
                   </p>
                 </V3Card>
+                <ReceiptLookup key={`${sessionVersion.current}:${bootstrap?.run_generation}:${healthy}`} connected={healthy}
+                  read={async id => {
+                    const version=sessionVersion.current;
+                    const result=await client.current.receipt(id);
+                    if(version!==sessionVersion.current)throw new V2Error("SESSION_REVOKED");
+                    return result;
+                  }}/>
+                <DataConsole key={`${bootstrap?.run_generation}:${privacy.current}:${healthy}`} read={p => client.current.view(p)} connected={healthy}/>
+                {admin && healthy && typeof hostState.release_id === "string" && Array.isArray(data.registered_releases) && (
+                  <HostReleaseControls active={hostState.release_id} registered={data.registered_releases}
+                    disabled={busy || priorityBusy} onRequest={(operation, id) => void host(operation, id)} />
+                )}
                 <V3Card title="当前活动与未确认结果">
                   <RecordCards items={items} />
                 </V3Card>
@@ -2498,9 +3099,30 @@ export function LiveSpace() {
                 )}
               </div>
             )}
+            {admin && hostConfirming > 0 && page !== "chat" && (
+              <p role="status">等待宿主授权，尚未提交操作。</p>
+            )}
+            {admin && pendingRecovery.length > 0 && page !== "chat" && (
+              <section className="v3-card" aria-label="待核验宿主操作">
+                <h2>待核验宿主操作</h2>
+                {pendingRecovery.map(entry => (
+                  <div key={entry.id}>
+                    <dl className="v3-facts"><div><dt>{recoveryLabels[entry.operation]}{entry.releaseId && ` · ${entry.releaseId}`}</dt><dd>{entry.id}</dd></div></dl>
+                    <p role="status">{hostProgressLabels[entry.progress ?? "UNKNOWN"]}
+                      {entry.dispatched !== undefined && (entry.dispatched ? " 已派发。" : " 未派发。")}
+                    </p>
+                    <button className="v3-button soft" disabled={!healthy || busy || priorityBusy || entry.checking}
+                      onClick={() => void verifyHostRecovery(entry)}>
+                      {entry.checking ? "正在核验…" : "核验宿主回执"}
+                    </button>
+                    {entry.error && <p role="status">{entry.error}</p>}
+                  </div>
+                ))}
+              </section>
+            )}
             {receipt && page !== "chat" && (
               <details className="live-receipt v3-technical">
-                <summary>最近操作 · {({VERIFIED:"已完成", UNKNOWN:"待确认", REJECTED:"未执行", REQUESTED:"处理中"} as Record<string,string>)[String(receipt.state)] || "查看详情"}</summary>
+                <summary>{`最近操作 · ${({VERIFIED:"已完成", UNKNOWN:"待确认", REJECTED:"未执行", FAILED:"执行失败", REVOKED:"已撤回", REQUESTED:"处理中"} as Record<string,string>)[String(receipt.state)] || "查看详情"}`}</summary>
                 <button
                   className="button"
                   disabled={busy}
@@ -2508,6 +3130,9 @@ export function LiveSpace() {
                 >
                   核验当前回执
                 </button>
+                {receipt.operation === "BACKUP" && page !== "backup" && (
+                  <button className="button" onClick={() => go("backup")}>查看这份备份</button>
+                )}
                 <dl className="v3-facts">
                   <div>
                     <dt>请求</dt>

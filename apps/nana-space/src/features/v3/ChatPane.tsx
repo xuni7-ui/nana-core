@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import {
   ArrowUp,
@@ -13,13 +13,25 @@ import {
   Volume2,
 } from "lucide-react";
 import { SubjectAvatar } from "../../avatar/SubjectAvatar";
-import { Blank } from "./LifeViews";
 import { readinessLabel } from "../../data/readiness";
 import { transcribe, readAloud, stopSpeech } from "../../data/speech";
 import { memoryUseModes, reviewableResponse, type FeedbackChoice, type MemoryUseSource } from "../../data/feedback";
 import type { MemoryUseFeedback } from "../../data/v2.generated";
 export type { FeedbackTag } from "../../data/feedback";
 const memoryReceiptKey = (turnId: string, memoryId: string) => `${turnId}/memory/${memoryId}`;
+
+// Draft edits and incoming chunks need not reparse completed replies.
+const ReplyMarkdown = memo(function ReplyMarkdown({text}: {text: string}) {
+  return <Markdown components={{
+    img: () => <em>图片内容未自动加载</em>,
+    a: ({href, children}) => (
+      <a href={href && /^https?:\/\//i.test(href) ? href : undefined}
+        target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    ),
+  }}>{text}</Markdown>;
+});
 
 function MemoryUseReview({turn, receipts, busy, save, verify}: {
   turn: Turn;
@@ -82,6 +94,9 @@ export function ChatPane({
   verify,
   busy,
   allowed,
+  draftEditable,
+  connectionWait,
+  refreshConnection,
   notice,
   readiness,
   configure,
@@ -118,6 +133,9 @@ export function ChatPane({
   verify: (id: string) => void;
   busy: boolean;
   allowed: boolean;
+  draftEditable: boolean;
+  connectionWait?: { label: string; next: string };
+  refreshConnection?: () => void;
   notice: (s: string) => void;
   readiness?: string;
   configure?: () => void;
@@ -156,6 +174,7 @@ export function ChatPane({
     log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true),
     composing = useRef(false);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const [attachment, setAttachment] = useState<{
     name: string;
     url?: string;
@@ -236,19 +255,20 @@ export function ChatPane({
         </div>
         <button
           className="v3-button ghost"
-          onClick={() =>
-            notice(
-              "由服务器选择当前可用的对话模型。你可以在模型页查看和修改。",
-            )
-          }
+          onClick={() => {
+            const lastReply = [...turns].reverse().find(turn => turn.state === "VERIFIED" && turn.reply?.trim());
+            const model = lastReply?.restored ? undefined : lastReply?.model;
+            notice(model ? `最近一条回复使用 ${model}。下一条由服务器选择。`
+              : "最近一条回复的用模尚未核实。下一条由服务器选择。");
+          }}
         >
-          当前模型 <ChevronDown size={14} />
+          回复用模 <ChevronDown size={14} />
         </button>
       </div>
       <div className="next-chat-tools">{onStreaming && <button type="button" className="next-search-toggle" aria-pressed={streaming} disabled={busy} onClick={() => onStreaming(!streaming)}>逐字回复{streaming ? " · 开" : " · 关"}</button>}
       <button className="next-search-toggle" onClick={() => {setSearchOpen(!searchOpen);setQuery("");}}>{searchOpen ? "收起搜索" : "搜索对话"}</button></div>
       {searchOpen && <label className="next-chat-search"><input aria-label="搜索当前对话" placeholder="在这段对话里找找…" value={query} onChange={e => setQuery(e.target.value)}/>{query && <button type="button" onClick={() => setQuery("")}>清除</button>}</label>}
-      {readiness && readiness !== "READY_LOCAL_GATES" && (
+      {!connectionWait && readiness && readiness !== "READY_LOCAL_GATES" && (
         <div className="v4-readiness" role="status">
           <span>{readinessLabel(readiness)}</span>
           {configure && <button type="button" onClick={configure}>查看模型设置</button>}
@@ -297,26 +317,7 @@ export function ChatPane({
               <SubjectAvatar size={34} enabled={avatar} />
               <div className="live-reply">
                 {t.reply ? (
-                  <Markdown
-                    components={{
-                      img: () => <em>图片内容未自动加载</em>,
-                      a: ({ href, children }) => (
-                        <a
-                          href={
-                            href && /^https?:\/\//i.test(href)
-                              ? href
-                              : undefined
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {children}
-                        </a>
-                      ),
-                    }}
-                  >
-                    {t.reply}
-                  </Markdown>
+                  <ReplyMarkdown text={t.reply} />
                 ) : (
                   <span>
                     {t.state === "REJECTED" ? (
@@ -348,7 +349,7 @@ export function ChatPane({
                 <div className="v3-reply-meta">
                   <span>
                     {t.state === "VERIFIED" && <Check size={12} />} {({WAITING_LOCAL: "待发送", LOCAL_EXPIRED: "未发送", VERIFIED: "已收到", REQUESTED: "等待回复", REJECTED: "这次未提交", UNKNOWN: "等待核验", SOURCE_WITHHELD:"正文已收起", REPLY_UNAVAILABLE:"已核验 · 无正文", ALREADY_REVIEWED:"已处理"} as Record<string, string>)[t.state] || t.state}
-                    {t.model ? ` · ${t.model}` : ""}
+                    {t.state === "VERIFIED" && t.reply && t.model ? ` · ${t.restored ? "历史记录模型" : "本条回复模型"}：${t.model}` : ""}
                   </span>
                   {t.state === "WAITING_LOCAL" && cancelQueued &&
                     <button aria-label="取消这条待发消息" onClick={() => cancelQueued(t.id)}>取消待发</button>}
@@ -405,6 +406,19 @@ export function ChatPane({
         <div ref={end} />
       </div>
       <div className="v3-composer-wrap">
+        {!allowed && (
+          <div className="v3-draft-status" id="chat-draft-status" role="status">
+            {connectionWait ? (
+              <>
+                <strong>{connectionWait.label}</strong>{" "}
+                <span>{connectionWait.next}</span>
+                <button type="button" className="next-search-toggle" onClick={refreshConnection}>
+                  重新读取状态
+                </button>
+              </>
+            ) : draftEditable ? "可以先写草稿。连接恢复后才能发送。" : "这台设备没有会话权限，请核对设备授权。"}
+          </div>
+        )}
         {attachment && (
           <div className="v3-attachment">
             {attachment.url ? (
@@ -428,19 +442,19 @@ export function ChatPane({
           className="live-composer v3-composer"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!scopeAllowed) return;
+            if (!allowed || !scopeAllowed || (busy && !canQueue) || !draft.trim()) return;
             send(remember, personal ? "PERSONAL" : "PROJECT");
 
           }}
         >
           <textarea
+            ref={composer}
             aria-label="输入消息"
-            placeholder={
-              allowed ? "这一刻，想聊些什么？" : "连接已有主体后，开始聊天"
-            }
+            aria-describedby={allowed ? undefined : "chat-draft-status"}
+            placeholder={allowed ? "这一刻，想聊些什么？" : "先写下想说的话"}
             value={draft}
             maxLength={2048}
-            disabled={!allowed}
+            disabled={!draftEditable}
             onChange={(e) => onDraft(e.target.value)}
             onCompositionStart={() => {
               composing.current = true;
@@ -452,10 +466,11 @@ export function ChatPane({
               if (
                 e.key === "Enter" &&
                 (e.ctrlKey || e.metaKey) &&
+                !e.nativeEvent.isComposing &&
                 !composing.current
               ) {
                 e.preventDefault();
-                if (!scopeAllowed) return;
+                if (!allowed || !scopeAllowed || (busy && !canQueue) || !draft.trim()) return;
                 send(remember, personal ? "PERSONAL" : "PROJECT");
 
               }
@@ -492,6 +507,11 @@ export function ChatPane({
               className="v3-send"
               aria-label="发送"
               disabled={(busy && !canQueue) || !allowed || !scopeAllowed || !draft.trim()}
+              onPointerDown={(event) => {
+                // Keep an active touch keyboard while the send check runs.
+                if (event.pointerType === "touch" && document.activeElement === composer.current)
+                  event.preventDefault();
+              }}
             >
               <ArrowUp size={21} />
             </button>
@@ -540,13 +560,6 @@ export function ChatPane({
           e.target.value = "";
         }}
       />
-      {!allowed && (
-        <span className="v3-sr-only">
-          <Blank title="尚未获得会话权限">
-            请先连接，或检查这台设备的聊天权限。
-          </Blank>
-        </span>
-      )}
     </section>
   );
 }

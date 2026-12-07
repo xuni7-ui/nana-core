@@ -18,6 +18,21 @@ const sample = () => ({
   data: {},
 });
 afterEach(() => vi.unstubAllGlobals());
+test("a dropped HTTP body keeps reads retryable and writes uncertain", async () => {
+  const brokenBody = () => new Response(new ReadableStream({
+    start(controller) { controller.error(new TypeError("SYNTHETIC connection reset after headers")); },
+  }));
+  const request = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(sample())))
+    .mockImplementation(brokenBody);
+  vi.stubGlobal("fetch", request);
+  const client = new V2Client();
+  await client.bootstrap();
+  await expect(client.receipt("message-1")).rejects.toMatchObject({code:"CONNECTION_LOST"});
+  await expect(client.write("message", {idempotency_key:"message-2",run_generation:sample().run_generation}))
+    .rejects.toMatchObject({code:"UNKNOWN_VERIFY_ONLY"});
+  expect(request.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "GET", "POST"]);
+});
 test('finite sequence writes preserve child IDs, cover independent phase ceilings, and do not retry UNKNOWN',async()=>{
   const timeouts:number[]=[];
   vi.stubGlobal('AbortSignal',{timeout:(ms:number)=>{timeouts.push(ms);return new AbortController().signal;}});

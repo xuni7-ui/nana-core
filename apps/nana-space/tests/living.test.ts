@@ -176,7 +176,10 @@ test('malformed reviewed or reply source bindings stay UNKNOWN without invented 
 });
 test('legacy single replies still display and withdrawn bodies clear the input',()=>{
   const turns=independentTurns();
-  expect(messageReceiptTurns('root',{state:'VERIFIED',result:{text:'legacy reply'}},turns)[0].reply).toBe('legacy reply');
+  const legacy=messageReceiptTurns('root',{state:'VERIFIED',result:{text:'legacy reply',
+    route:{remote_model_id:'configured.not-confirmed'}}},turns)[0];
+  expect(legacy.reply).toBe('legacy reply');
+  expect(legacy.model).toBeUndefined();
   const rows=messageReceiptTurns('root',{state:'VERIFIED',result:{state:'BODY_WITHHELD_SOURCE_CHANGED'}},turns);
   expect(rows[0]).toEqual({id:'root',input:'',state:'SOURCE_WITHHELD'});expect(rows[1]).toEqual(turns[1]);
 });
