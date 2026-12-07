@@ -1,5 +1,10 @@
 # 独立维护宿主复测
 
+## 换账号接续
+
+- **可交付候选。** 从 `dev/b-pr45-maintenance-handoff` 独立检出。固定续办点 `d0ff03d6` 的维护程序与 `959440b0` 一致，补齐了配已安装 Core `c2681000` 的真实隔离进程停机、重启与新观测证据。程序、配置示例、脱敏回执和复验入口均在仓库。更早的联合离线包按其固定源码复用。 [固定维护源码](https://github.com/xuni7-ui/nana-core/tree/d0ff03d6cf43b51b96945fe3561608ca1ba0a041/packaging/portable/maintenance) · [停机与重启回执](../../../docs/nana_next_experience/evidence/maintenance-s8-stop/verification.json) · [原联合包复建](https://github.com/xuni7-ui/nana-core/blob/8d5bb9fb0ff87325f9d244b8d342cf0c2ee08e32/docs/nana_next_experience/evidence/maintenance-space-joint-7af568d/README.md)
+- **现场门槛。** 取得原宿主的明确授权和维护账户后，按下文只读核对实际 systemd 或 Docker、可信私网 HTTPS 入口和原主体绑定。Android 验收还需获准设备与已登记操作者证书，现场凭据从原授权通道取得。Space 安装和原应用签名有自己的验收入口。 [Space 续办](https://github.com/xuni7-ui/nana-core/blob/dev/b-pr42-space-handoff/apps/nana-space/docs/HANDOFF.md#恢复开发)
+
 ## 复现实验
 
 从候选固定提交构建、校验并离线安装原 portable 包。用同一提交的源码与安装包执行下列命令。工作路径必须尚不存在，父目录需私有、路径需足够短以容纳 Core 的 Unix 控制套接字。
@@ -33,7 +38,7 @@ curl --fail --silent --show-error --cacert "$nana_maintenance_ca" \
   --cert "$nana_operator_cert" --key "$nana_operator_key" "$nana_maintenance_origin/status"
 ```
 
-PR #45 的最新有效源码参照为 `4147563f`。原隔离 mTLS、Core 连续性和回执证据继续适用。该提交增加断线重连的处理状态对照，受控单元只分派一次。现场仍需核对上述四项，完成获准 systemd 用户单元和 Android 真机的复测。 [重连回执](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/verification.json)
+`4147563f` 是断线重连回执的固定证据点，受控单元只分派一次。原隔离 mTLS、Core 连续性和回执证据继续适用。 [重连回执](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/verification.json)
 
 现场记录分三步。获准的原维护账户在已登记用户网关单元上恢复后，核对 `active`、原监听，以及同一尝试编号的 `GATEWAY_START_VERIFIED` 与 `last-gateway.json`。Android 操作者用获准设备和登记证书，从受信私网 HTTPS 打开原维护页，选证后读到同一编号。页面提示「当前可试聊」时，再用原 Space 的已授权会话发一条测试消息，核对可见回复和同一消息编号的原 `VERIFIED` 回执。验实际模型时再核对回执的 `result.route.returned_model_id`。缺少实际回复或返回模型证据时，分别保留相应待验项。 [手机求救](PHONE_RESCUE.md) · [Android 选证和撤权](ANDROID_OPERATOR_CERT.md#宿主签发与最低复测)
 

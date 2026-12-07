@@ -4793,3 +4793,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B 独立维护 S8 队列记录。Core 停机后原队列可能仍保留 RUNNING 标记。独立状态页现把计数表述为队列记录，并区分 Core 待核实和探针无数据。合成状态定向用例从失败到通过，历史恢复回执原样，零模型和宿主调用。 [复验入口](../packaging/portable/maintenance/README.md#s8-停机与队列记录的定向回执)
 
 - 2026-12-07 UTC｜B 独立维护 S8 实际停机与新观测。固定维护 `959440b0` 和已验安装 Core `c2681000`，补齐合成状态之外的进程证据。同一 390px mTLS 标签页在停机和重启间四次可读，保留同一队列行，S10 无探针，重启后只随新采样更新。零恢复和模型调用。 [脱敏回执](../docs/nana_next_experience/evidence/maintenance-s8-stop/verification.json)
+
+- 2026-12-07 UTC｜B 独立维护续办入口对齐。现场说明指向现有独立维护源码、真实隔离回执与正式宿主和手机的资格门槛。只读核对固定远端、维护程序一致性和原回执，复用既有证据。 [交接](../packaging/portable/maintenance/HOST_REHEARSAL.md)
