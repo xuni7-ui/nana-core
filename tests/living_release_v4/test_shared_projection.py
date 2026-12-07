@@ -9,8 +9,11 @@ from tests.cloud_life.conftest import initialize, until
 
 def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sharing(tmp_path):
     from nana_core.continuity.autonomy.contracts import RelationshipDetails
+    from nana_core.continuity.extensions import SurfaceEnvelope
     from nana_core.continuity.learning import ExperienceInput, ExperienceService
+    from nana_core.continuity.memory import MemoryService
     from nana_core.continuity.project_work.service import capture
+    from nana_core.continuity.surfaces import SurfaceIngress
     from nana_core.continuity.subject import PreferenceSignal, SubjectInput
     from nana_core.continuity.subject.context_fit import InteractionSignal
     from nana_core.presence.authority import VirtualClock
@@ -36,12 +39,7 @@ def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sh
                 context_memory_ids=(source,), decision='Check the outline', result_memory_id=result,
                 verification_memory_id=check))
 
-        def next_choice(key, *, before_review=None):
-            eid = record_result(key)
-            offer = app.shared.opportunity()
-            assert offer['shared_experience_opportunity'] == eid
-            if before_review:
-                before_review()
+        def process(offer):
             for _ in range(8):
                 runtime.step()
                 queue = store.one('runtime_queue', offer['queue_id'])
@@ -49,12 +47,21 @@ def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sh
                     return runtime.subject.result(store.one('subject_cycles', queue['cycle_id']))
             pytest.fail('Original C did not process the shared opportunity')
 
-        def feedback(key, text, *, relationship_kind=None, signal=None):
-            return runtime.subject.run(SubjectInput(source_key='synthetic.share-feedback.'+key,
-                kind='INTERACTION', origin='USER', entity_id=entity, scope=scope, privacy_class='PROJECT',
+        def next_choice(key, *, before_review=None):
+            eid = record_result(key)
+            offer = app.shared.opportunity()
+            assert offer['shared_experience_opportunity'] == eid
+            if before_review:
+                before_review()
+            return process(offer)
+
+        def feedback(key, text, *, relationship_kind=None, signal=None, actor=entity, surface=None):
+            event = SubjectInput(source_key='synthetic.share-feedback.'+key,
+                kind='INTERACTION', origin='USER', entity_id=actor, scope=scope, privacy_class='PROJECT',
                 observed_at_us=clock.utc_now_us(), text=text, relationship_kind=relationship_kind,
                 relationship_details=RelationshipDetails(domain='interaction') if relationship_kind else None,
-                interaction_signal=signal))
+                interaction_signal=signal)
+            return SurfaceIngress(runtime.subject).submit(surface, event) if surface else runtime.subject.run(event)
 
         assert next_choice('no-feedback').intention.behavior == 'STAY_SILENT'
         feedback('boundary', "Please don't invite me to late calls.", relationship_kind='BOUNDARY')
@@ -94,6 +101,35 @@ def test_shared_history_changes_c_choice_but_a_boundary_alone_does_not_prompt_sh
         assert ready.intention.behavior == 'SOCIALIZE' and history in ready.intention.source_ids
         assert not any(m.source == 'SOCIAL_QUIET' for m in ready.motivations)
         assert app.shared.reconcile()['not_delivered']
+
+        eid = record_result('changed-after-offer')
+        topic = 'experience.'+digest(eid)[:24]
+        reopen = InteractionSignal(kind='REOPEN_DELIVERY', topic_key=topic)
+        decline = InteractionSignal(kind='DECLINE_DELIVERY', topic_key=topic)
+        feedback('initial-permission', "I'm Lin. I'd like an update about this result.", signal=reopen)
+        offer = app.shared.opportunity()
+        assert offer['shared_experience_opportunity'] == eid
+        clock.advance(SECOND)
+        latest = feedback('changed-preference', "Correction: please don't share this result with me.", signal=decline)
+        clock.advance(SECOND)
+        other = MemoryService(store).entity('unrelated-lin', 'PERSON')
+        bystander = feedback('same-name', "I'm Lin. I'd like an update about this result.", signal=reopen, actor=other)
+        group = SurfaceEnvelope(subject_id=runtime.identity_id, platform='qq.onebot', surface='chat.group',
+            adapter='shadow.local', entity_id=entity, conversation_id='qq.group.synthetic',
+            session_id='synthetic-group', event_kind='chat.message', observed_at_us=clock.utc_now_us(),
+            correlation_id='group-reopen', privacy_class='PROJECT', source_reference='synthetic.group.reopen',
+            source_event_key='group-reopen')
+        group_reply = feedback('group-reopen', "For this group I would like the update.", signal=reopen, surface=group)
+        changed = process(offer)
+        assert not changed.context_fit.allow_delivery
+        assert (changed.intention.kind, changed.intention.behavior) == ('NO_ACTION', 'STAY_SILENT')
+        source = store.one('subject_events', latest.event_id)['memory_id']
+        unrelated = {store.one('subject_events', cycle.event_id)['memory_id'] for cycle in (bystander, group_reply)}
+        assert source in changed.intention.source_ids and unrelated.isdisjoint(changed.intention.source_ids)
+        assert app.shared.reconcile() is None
+        assert {item['cycle_id'] for item in app.shared.inbox(privacy=('PROJECT',))['items']} == {
+            chosen.cycle_id, ready.cycle_id,
+        }
 
         app.forget(history)
         assert next_choice('withdrawn-history').intention.behavior == 'STAY_SILENT'
