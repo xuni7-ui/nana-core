@@ -1,0 +1,75 @@
+{
+  "source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "tree": "65e7f35e763592408c18be3f532b23924a1c1124",
+  "joint_receipt_commit": "8d5bb9fb0ff87325f9d244b8d342cf0c2ee08e32",
+  "space_source": "d297b9caa19ebea19c50992280f7f30e004ef7e0",
+  "verified_web_archive_sha256": "e230fb4952255914c6a5b332e506b87ac9278077ea25d0a5593ef14fe75785bd",
+  "prior_apk_sha256": "f6022b2e05f54b8543842fdaec349362d7d154cd3695d6b56c222e76653ed04e",
+  "prior_apk_contains_verified_web": false,
+  "scan": {
+    "readable_capacitor_packages": 8,
+    "matched_verified_index_and_entry": 0
+  },
+  "build": {
+    "task": ":app:assembleDebug",
+    "gradle": "8.11.1",
+    "jdk": "Temurin 21.0.5+11",
+    "sdk_platform": 35,
+    "build_tools": "34.0.0",
+    "network": "loopback-only",
+    "seconds": 44,
+    "used_existing_web": true,
+    "signing_disabled": true
+  },
+  "apk": {
+    "apk": "nana-space-e47bab4b-dev-unsigned.apk",
+    "sha256": "87bd1d35705ad425a89f69c0850e9f6ca82c473ebdcfb57a0884afb6730865b2",
+    "size_bytes": 4763764,
+    "application_id": "life.nana.space.dev",
+    "version_code": 409,
+    "version_name": "4.0.9-next-debug",
+    "signature": "unsigned",
+    "signer_output": "DOES NOT VERIFY\nERROR: Missing META-INF/MANIFEST.MF",
+    "web_assets_byte_identical": 45,
+    "capacitor_generated_extras": [
+      "cordova.js",
+      "cordova_plugins.js"
+    ],
+    "web_entry": "assets/index-BcEfmubu.js",
+    "live_space_module": "assets/public/assets/LiveSpace-BoIf2V12.js",
+    "live_space_sha256": "f31a2763a801729adbbce1bf127a8e3a0775cbd26c563b2d50389a19fda957e7",
+    "chat_reply_uses_memoized_markdown": true,
+    "dex_files": [
+      "classes.dex",
+      "classes2.dex",
+      "classes3.dex",
+      "classes4.dex"
+    ],
+    "foreground_bridge_mapped_to_original_inbox": true,
+    "background_poll_contains_source_tracking_and_cancellation": true
+  },
+  "package_comparison": {
+    "prior_entry": "assets/index-D7bPEyAC.js",
+    "packaged_live_index_sha256": "629372add4bb411854402fce4e6819ddd4e11a687fe2176ca10bbd6b2dd63958",
+    "packaged_live_entry": "assets/index-BcEfmubu.js",
+    "packaged_live_entry_sha256": "d1d01cba88fcce4d46676ad94824712b7c362ac73ac5469b230998d92d3b9658",
+    "non_web_zip_entries_byte_identical_to_aa79e29": 439,
+    "android_manifest_and_bridge_metadata_byte_identical": true,
+    "dex_same_as_aa79e29": {
+      "classes.dex": "3b8284dcc20711b30f73029baf71c564227fd2f8a2b950439eb833ef84282913",
+      "classes2.dex": "1086c713f1e49cb7e09df089b04c3b43872cb34da7d6b4c170b98af261a3e455",
+      "classes3.dex": "43eff8ff6429317b2ebdf080a006494cb790b498ca3222a46fe53bb866af634b",
+      "classes4.dex": "46f09f791d0e6a54141354b2314b8d06ad2b124160dcdd69a60ac0412f9af39a"
+    },
+    "zip_alignment": 4,
+    "min_sdk": 23,
+    "target_sdk": 35
+  },
+  "qualification": {
+    "packaging_and_archive_match": "PASS",
+    "original_bridge_byte_match": "PASS",
+    "formal_signing": "not_performed",
+    "installation_or_in_place_upgrade": "not_tested",
+    "physical_device_or_live_service": "not_used"
+  }
+}

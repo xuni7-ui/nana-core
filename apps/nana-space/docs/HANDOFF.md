@@ -13,7 +13,7 @@
 ## 已有实测与包资格
 
 - 已有隔离 390px Chromium 经固定原 HTTPS 网关覆盖模型保存与实际路由、断线后依原编号核验、首登后单次合成发送、发送前确认停机时零消息提交和草稿保留，以及短视口登录可触达。S7 回执状态和本机备份详情复用原网关。Android 通知桥和撤回路径继承离线编译、包内及 JVM 证据，实际系统通知仍待设备确认。
-- 最新已验包内内容的 Android 候选是未签名 `nana-space-aa79e29-dev-unsigned.apk`，应用标识 `life.nana.space.dev`，版本码 `409`，SHA-256 `f6022b2e05f54b8543842fdaec349362d7d154cd3695d6b56c222e76653ed04e`。包内含 `56a8a6f`、`0171bdd`、`aa79e29`。其后诸项属于 Web 源码候选。此分支保存源码与摘要，APK 未入仓、未签名、未部署。
+- Android 开发候选 `nana-space-e47bab4b-dev-unsigned.apk` 与联合验收 `8d5bb9fb` 的 Web 同源。应用标识 `life.nana.space.dev`，版本 `409 / 4.0.9-next-debug`，SHA-256 `87bd1d35705ad425a89f69c0850e9f6ca82c473ebdcfb57a0884afb6730865b2`。原 `aa79e29` 包继续保留，两包非 Web 内容逐字节一致。安装与原签名升级待验。 [包内核对与复建](../../../docs/nana_next_experience/evidence/space-android-e47bab4b/README.md)
 - Apple 复用原 Safari 安装入口、iOS/iPadOS 源码和既有 CI 模拟器证据。设备归档仍需原签名及真机资格。 [原 Apple 模拟器验证](https://github.com/xuni7-ui/nana-core/actions/runs/46809147465)
 
 ## 恢复开发

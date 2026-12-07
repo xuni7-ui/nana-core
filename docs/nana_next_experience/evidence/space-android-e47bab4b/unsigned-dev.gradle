@@ -1,0 +1,7 @@
+allprojects {
+    plugins.withId("com.android.application") {
+        extensions.getByName("androidComponents").finalizeDsl { android ->
+            android.buildTypes.getByName("debug").signingConfig = null
+        }
+    }
+}

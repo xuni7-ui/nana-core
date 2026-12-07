@@ -4783,3 +4783,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space，S5 Provider 切换恢复。[实测] 预检后会话到期，原网关 401 且零路由写入。原页重登保持旧路由，重新预检并显式确认后只写一次。后续合成回复 VERIFIED，回复用模与环回记录均为新模型。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
 
 - 2026-12-07 UTC｜B Space 聊天草稿与会话隔离。[实测] 窄屏往返模型可继续编辑，只发一次并读回原回执。修复共享 Cookie 换会话后原草稿串用，重登无旧草稿或额外发送。独立会话及另一隔离主体边界通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space Android 同源开发候选。[实测] 旧 409 无固定 `e47bab4b` Web。用原离线 .dev 构建一次，45 个 Web 文件与联合验收一致，439 个非 Web 文件与原 409 一致。保留旧包，签发和原地安装待验。 [包内回执](../docs/nana_next_experience/evidence/space-android-e47bab4b/README.md)
