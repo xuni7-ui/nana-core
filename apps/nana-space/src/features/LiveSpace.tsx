@@ -2112,7 +2112,7 @@ export function LiveSpace() {
         </div>
       </aside>
       <main
-        className={`live-main v3-main ${page === "chat" ? "v3-main-chat" : ""}`}
+        className={`live-main v3-main ${page === "chat" && (connected || browsing) ? "v3-main-chat" : ""}`}
         id="v3-content"
         data-subject-id={bootstrap?.subject_id}
       >
