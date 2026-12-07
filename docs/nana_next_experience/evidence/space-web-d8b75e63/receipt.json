@@ -1,0 +1,20 @@
+{
+  "core_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "served_index_sha256": "c30b8c1ea1f1e60c0c4e4daeda199ce30e1e224169d74a64f1858c8edcff1ce4",
+  "served_live_module_sha256": "91b3343de0f5642ff752cc27ef22e93b9412cf3a40737f0a8b13bfbd168ce3e8",
+  "learning_projection_http": 200,
+  "learning_candidate_source_matches": true,
+  "recent_memory_window": 32,
+  "archived_search_http": 200,
+  "note_receipt_http": 200,
+  "note_receipt_state": "VERIFIED",
+  "current_source_matches": true,
+  "previous_note_absent": true,
+  "note_submissions": 1,
+  "same_subject": true,
+  "paid_or_external_model_calls": 0
+}

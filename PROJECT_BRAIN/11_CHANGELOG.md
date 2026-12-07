@@ -4795,3 +4795,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space，S8 学习方法状态。成长页优先展示原授权投影中的学习方法，解决窄屏上技能先占满首批卡片、候选方法被写成已经学会的问题。390px Chromium 以本地合成 BFF 响应确认三种状态、原来源、过期隐藏及空数据，零写入。相邻技能检查和 TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
 
 - 2026-12-07 UTC｜B Space，S2 备注更正后的来源。旧搜索快照会遮住已读回的更正。原回执确认后回到最近记忆，沿原投影标记当前备注并展示来源。390px Chromium 用本地合成 BFF 响应确认旧卡消失、权限范围外无正文、无重复提交，TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space S2/S8 配套验证。用新 Web `d8b75e63` 归档与原 `e47bab4b` 网关核对归档和两项投影，补齐先前合成响应之外的真实契约证据。390px 下 S8 待验证方法有原来源，S2 旧搜索备注一次更正 VERIFIED 并读回新来源、同一主体。 [回执及复验](../docs/nana_next_experience/evidence/space-web-d8b75e63/README.md)
