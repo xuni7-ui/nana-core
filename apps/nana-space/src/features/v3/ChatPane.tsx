@@ -95,6 +95,8 @@ export function ChatPane({
   busy,
   allowed,
   draftEditable,
+  connectionWait,
+  refreshConnection,
   notice,
   readiness,
   configure,
@@ -132,6 +134,8 @@ export function ChatPane({
   busy: boolean;
   allowed: boolean;
   draftEditable: boolean;
+  connectionWait?: { label: string; next: string };
+  refreshConnection?: () => void;
   notice: (s: string) => void;
   readiness?: string;
   configure?: () => void;
@@ -264,7 +268,7 @@ export function ChatPane({
       <div className="next-chat-tools">{onStreaming && <button type="button" className="next-search-toggle" aria-pressed={streaming} disabled={busy} onClick={() => onStreaming(!streaming)}>逐字回复{streaming ? " · 开" : " · 关"}</button>}
       <button className="next-search-toggle" onClick={() => {setSearchOpen(!searchOpen);setQuery("");}}>{searchOpen ? "收起搜索" : "搜索对话"}</button></div>
       {searchOpen && <label className="next-chat-search"><input aria-label="搜索当前对话" placeholder="在这段对话里找找…" value={query} onChange={e => setQuery(e.target.value)}/>{query && <button type="button" onClick={() => setQuery("")}>清除</button>}</label>}
-      {readiness && readiness !== "READY_LOCAL_GATES" && (
+      {!connectionWait && readiness && readiness !== "READY_LOCAL_GATES" && (
         <div className="v4-readiness" role="status">
           <span>{readinessLabel(readiness)}</span>
           {configure && <button type="button" onClick={configure}>查看模型设置</button>}
@@ -403,9 +407,17 @@ export function ChatPane({
       </div>
       <div className="v3-composer-wrap">
         {!allowed && (
-          <p className="v3-draft-status" id="chat-draft-status" role="status">
-            {draftEditable ? "可以先写草稿。连接恢复后才能发送。" : "这台设备没有会话权限，请核对设备授权。"}
-          </p>
+          <div className="v3-draft-status" id="chat-draft-status" role="status">
+            {connectionWait ? (
+              <>
+                <strong>{connectionWait.label}</strong>{" "}
+                <span>{connectionWait.next}</span>
+                <button type="button" className="next-search-toggle" onClick={refreshConnection}>
+                  重新读取状态
+                </button>
+              </>
+            ) : draftEditable ? "可以先写草稿。连接恢复后才能发送。" : "这台设备没有会话权限，请核对设备授权。"}
+          </div>
         )}
         {attachment && (
           <div className="v3-attachment">

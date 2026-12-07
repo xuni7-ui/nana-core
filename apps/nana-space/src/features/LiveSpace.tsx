@@ -615,7 +615,9 @@ export function LiveSpace() {
         bodyGeneration.current++;
     clearQueuedInputs();
       }
-      if (requestedPage === "chat" && canConverse && b.capabilities.conversation_history === true) {
+      // A reachable gateway still serves views while the chat owner is stopped.
+      const hostCanServeHistory = object(b.data.host).process_ready !== false;
+      if (requestedPage === "chat" && canConverse && hostCanServeHistory && b.capabilities.conversation_history === true) {
         const history = await client.current.conversationHistory();
         if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
         acceptPrivacy(object(history.data));
@@ -1934,7 +1936,16 @@ export function LiveSpace() {
   const memoryProjectionIssue = page === "memories" && snapshot
     ? memoryProjectionIssues[snapshot.coverage] : undefined;
   const memoryAvailable = healthy && !memoryProjectionIssue;
-  const conversation = roles.includes("CONVERSATION") && healthy;
+  const hostNotReady = observedHost?.process_ready === false;
+  const hasConversationRole = roles.includes("CONVERSATION");
+  const chatViewReady = healthy && object(data.host).process_ready !== false;
+  const conversation = hasConversationRole && chatViewReady && !hostNotReady;
+  const chatConnectionWait = bootstrap && hasConversationRole && !error && !conversation
+    ? hostNotReady
+      ? {label: `已登录 · ${runtimeStatus.label === "已停机" ? "主体已停机" : runtimeStatus.label}`,
+        next: runtimeStatus.next}
+      : {label: "已登录 · 正在读取会话", next: "可以先写草稿。若等待过久，可重新读取状态。"}
+    : undefined;
   const providerData = bootstrap ? object(object(bootstrap.data).provider || {}) : {};
   const rawReadiness = providerData.readiness;
   const providerReadyCode = rawReadiness && typeof rawReadiness === "object" && !Array.isArray(rawReadiness) && typeof object(rawReadiness).state === "string" ? String(object(rawReadiness).state) : undefined;
@@ -2165,7 +2176,7 @@ export function LiveSpace() {
             )}
           </div>
         )}
-        {connected && !snapshot && !error && (
+        {connected && !snapshot && !error && (page !== "chat" || !chatConnectionWait) && (
           <div
             className="v3-skeleton"
             role="status"
@@ -2381,7 +2392,9 @@ export function LiveSpace() {
                 queuedCount={waitingInputs}
                 cancelQueued={cancelQueuedInput}
                 allowed={conversation}
-                draftEditable={!connected || roles.includes("CONVERSATION")}
+                draftEditable={!connected || hasConversationRole}
+                connectionWait={chatConnectionWait}
+                refreshConnection={() => void refresh().catch(() => {})}
                 send={(retain, privacyClass) => void send(retain, privacyClass)}
                 readiness={providerReadyCode}
                 streaming={prefs.streamReplies}
