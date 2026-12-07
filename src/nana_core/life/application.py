@@ -286,12 +286,31 @@ class LifeApplication:
                 continue
             if group_message is not None and turn.group_message.scope_ref!=group_message.scope_ref:
                 continue
-            pinned=(turn.message_memory_id in reply_sources or (group_message is not None
-                and turn.group_message.message_ref==group_message.quote_candidate_ref))
-            candidates.append((not pinned,-index,turn))
-        picked=[];history_sources=set();truncated=False
+            candidates.append((index,turn))
         memory=MemoryService(self.runtime.store)
-        for _,position,turn in sorted(candidates):
+        def current_turn(turn):
+            try:
+                return all(PRIVACY_RANK[memory.read(source)['privacy_class']] <= PRIVACY_RANK[privacy]
+                           for source in (turn.message_memory_id,*turn.support_memory_ids))
+            except CoreError:
+                return False
+
+        quoted=correction=None
+        if group_message is not None and (quote:=group_message.quote_candidate_ref) is not None:
+            quoted=next((turn for _,turn in reversed(candidates)
+                         if turn.group_message.message_ref==quote and current_turn(turn)),None)
+            if quoted is not None:
+                # Keep the latest same-author correction explicitly replying to
+                # this quote. A different speaker's retelling is only context.
+                correction=next((turn for _,turn in reversed(candidates)
+                    if turn.group_message.is_correction and turn.group_message.quote_candidate_ref==quote
+                    and turn.group_message.author_ref==quoted.group_message.author_ref and current_turn(turn)),None)
+
+        def pinned(turn):
+            return turn.message_memory_id in reply_sources or turn is quoted or turn is correction
+
+        picked=[];history_sources=set();truncated=False
+        for index,turn in sorted(candidates,key=lambda item:(not pinned(item[1]),-item[0])):
             if len(picked)>=_OPTIONAL_DIALOGUE_WINDOW:
                 truncated=True
                 break
@@ -299,18 +318,10 @@ class LifeApplication:
             if len(history_sources|sources)>16:
                 truncated=True
                 continue
-            try:
-                for source in (turn.message_memory_id,*turn.support_memory_ids):
-                    row=memory.read(source)
-                    if PRIVACY_RANK[row['privacy_class']]>PRIVACY_RANK[privacy]:raise CoreError('DIALOGUE_HISTORY_PRIVACY_DENIED')
-            except CoreError:continue
+            if not current_turn(turn):continue
             history_sources.update(sources)
-            picked.append((-position,turn))
+            picked.append((index,turn))
         recent=[turn for _,turn in sorted(picked)]
-        if group_message is not None and group_message.quote_candidate_ref is not None:
-            quote=group_message.quote_candidate_ref
-            if any(t.group_message.message_ref==quote for t in recent):
-                group_message=group_message.model_copy(update={'quoted_recent_message_ref':quote})
         descriptor=DialogueContext(recent_history_truncated=truncated or any(t.text_truncated for t in recent),retain_shared_life=retain_shared_life,conversation_decision=cycle.conversation_decision if cycle else None,project_status_query=LiteralSpanInterpreter().interpret(text).kind=='PROJECT_STATUS' or bool(cycle and cycle.context_fit.mode=='PROJECT_STATUS'),message_memory_id=mid,topic=topic,privacy_class=privacy,phase=phase,
             recipient_context=recipient_context,
             reply_character_limit=2048 if cycle and cycle.realization_target else 16384,
@@ -320,16 +331,24 @@ class LifeApplication:
         def prepare(turns, *, require_recall_note=False):
             window=descriptor.model_copy(update={'recent_history_truncated':descriptor.recent_history_truncated or len(turns)<len(recent)})
             data={'dialogue':window.model_dump(mode='json')}
-            volatile={'dialogue':window.model_copy(update={'text':text,'recent_turns':tuple(turns),'group_message':group_message}).model_dump(mode='json')}
+            outgoing_group=group_message
+            if group_message is not None:
+                # Resolve links only against sources still present after budgeting.
+                shown={turn.group_message.message_ref for turn in turns}
+                def bind_quote(message):
+                    ref=message.quote_candidate_ref
+                    return message.model_copy(update={'quoted_recent_message_ref':ref if ref in shown else None})
+                outgoing_group=bind_quote(group_message)
+                turns=[turn.model_copy(update={'group_message':bind_quote(turn.group_message)}) for turn in turns]
+            volatile={'dialogue':window.model_copy(update={'text':text,'recent_turns':tuple(turns),'group_message':outgoing_group}).model_dump(mode='json')}
             sources=tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity,*(t.message_memory_id for t in turns))))
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget)
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
-        pinned=[t for t in recent if t.message_memory_id in reply_sources
-                or (group_message is not None and t.group_message.message_ref==group_message.quoted_recent_message_ref)]
+        required=[turn for turn in recent if pinned(turn)]
         try:
-            request=prepare(recent, require_recall_note=focused_recall and len(pinned)<len(recent))
+            request=prepare(recent, require_recall_note=focused_recall and len(required)<len(recent))
         except CoreError as exc:
             if (group_message is None and not focused_recall) or exc.code not in {
                 'INSUFFICIENT_CONTEXT_BUDGET','PERSON_SELF_CONTEXT_BUDGET',
@@ -338,10 +357,10 @@ class LifeApplication:
             }:
                 raise
             # Fit the same budget by releasing optional turns. Preserve the
-            # current reply sources and any independently checked quote.
-            if len(pinned)==len(recent):
+            # current reply sources and the checked quote/correction pair.
+            if len(required)==len(recent):
                 raise
-            request=prepare(pinned)
+            request=prepare(required)
         result=session.execute(request)
         if result['state']!='PROPOSED':raise CoreError(result.get('error_code','DIALOGUE_NOT_PROPOSED'))
         return session,result['record_id']
@@ -531,6 +550,8 @@ class LifeApplication:
             self._recent=[turn.model_copy(update={'text':turn.text[:1024],
                 'text_truncated':turn.text_truncated or len(turn.text)>1024})
                 if turn.speaker=='USER' and turn.message_memory_id in _respond_to else turn for turn in self._recent]
+            if _group_message is not None and _group_message.quote_candidate_ref and cycle.context_fit.mode=='CORRECTION':
+                _group_message=_group_message.model_copy(update={'is_correction':True})
             user_turn=DialogueTurn(recipient_context=recipient_context,group_message=_group_message,message_memory_id=mid,topic=topic,privacy_class=privacy,speaker='USER',text=text[:1024],text_truncated=len(text)>1024)
             # Group ingress only observes received messages. A candidate
             # returned to Delivery has yet to be independently sent there.

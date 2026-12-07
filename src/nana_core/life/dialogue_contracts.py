@@ -97,6 +97,7 @@ class GroupMessage(DTO):
     plain_text_only: bool = Field(default=False, exclude=True)
     scope_ref: GroupAlias | None = Field(default=None, exclude=True)
     quote_candidate_ref: GroupAlias | None = Field(default=None, exclude=True)
+    is_correction: bool = Field(default=False, exclude=True)
 
     @model_serializer(mode='wrap')
     def omit_unresolved_quote(self, handler):

@@ -401,6 +401,100 @@ def test_group_quote_after_sourced_correction_stays_historical(tmp_path):
         assert not app.runtime.store.all("world_beliefs")
 
 
+def test_quoted_group_question_keeps_the_original_authors_correction_in_a_full_window(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, provider_calls_per_day=24, surface_bindings=(binding(),))
+    north = "Correction: my MIRROR handoff is with KESTREL."
+    south = "Correction: my MIRROR handoff is with WREN."
+    foreign = "Correction: the other speaker's MIRROR handoff is with SWIFT."
+    question = "After their own correction, who did the quoted speaker name for MIRROR?"
+
+    def incoming(mid, sender, text, quote=None):
+        parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
+        return {"message_id": mid, "message_type": "group", "group_id": 77, "time": mid,
+                "sender": {"user_id": sender, "nickname": "MIRROR"},
+                "message": [*parts, {"type": "text", "data": {"text": text}}]}
+
+    def meaning(call):
+        text = call["role_input"]["dialogue"]["text"]
+        return {"kind": "CORRECTION" if text.startswith("Correction:") else "CHAT"}
+
+    def render(call):
+        dialogue = call["role_input"]["dialogue"]
+        quote = dialogue["group_message"].get("quoted_recent_message_ref")
+        turns = dialogue["recent_turns"]
+        cited = next((turn for turn in turns if turn["group_message"]["message_ref"] == quote), None)
+        if dialogue["text"] == question and cited:
+            for turn in reversed(turns):
+                attribution = turn["group_message"]
+                if (attribution["author_ref"] == cited["group_message"]["author_ref"]
+                        and attribution.get("quoted_recent_message_ref") == quote):
+                    return turn["text"]
+            return cited["text"]
+        return "SYNTHETIC no resolved original statement"
+
+    with (counterpart() as (url, platform), relay(home, "CHAT", meaning_builder=meaning, renderer=render) as (router, calls),
+          LifeApplication(home, router=router) as app):
+        app.pause()
+        link = transport(url, request_limit=64)
+        a = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="77")
+        b = QQIngress(app, link, "qq.platform", "44", target_kind="group", target_id="77")
+        platform["messages"].update({
+            1: incoming(1, 43, "My MIRROR handoff is with ORCHID."),
+            2: incoming(2, 44, "My MIRROR handoff is with ROBIN."),
+            3: incoming(3, 43, north, quote=1),
+            4: incoming(4, 44, south, quote=2),
+            5: incoming(5, 44, "Which two original statements were corrected?"),
+            6: incoming(6, 44, foreign, quote=1),
+            11: incoming(11, 44, question, quote=1),
+            12: incoming(12, 44, question, quote=1),
+        })
+        first, second = a.receive(1), b.receive(2)
+        revised_a, revised_b = a.receive(3), b.receive(4)
+        assert revised_a["mode"] == revised_b["mode"] == "CORRECTION"
+        b.receive(5)
+        both = calls[-2:]
+        b.receive(6)
+        for mid in range(7, 11):
+            platform["messages"][mid] = incoming(mid, 44, "收到。")
+            assert b.receive(mid)["render_state"] == "C_CHOSE_SILENCE"
+
+        answer = b.receive(11)
+        assert answer["text"] == north
+        for call in calls[-2:]:
+            dialogue = call["role_input"]["dialogue"]
+            assert dialogue["recent_history_truncated"]
+            turns = {turn["message_memory_id"]: turn for turn in dialogue["recent_turns"]}
+            old = turns[first["message_memory_id"]]["group_message"]
+            current = turns[revised_a["message_memory_id"]]["group_message"]
+            assert dialogue["group_message"]["quoted_recent_message_ref"] == old["message_ref"]
+            assert current["quoted_recent_message_ref"] == old["message_ref"]
+            assert old["author_ref"] == current["author_ref"] != dialogue["group_message"]["author_ref"]
+            assert foreign not in {turn["text"] for turn in turns.values()}
+
+        for call in both:
+            turns = {turn["message_memory_id"]: turn["group_message"]
+                     for turn in call["role_input"]["dialogue"]["recent_turns"]}
+            old_a, old_b = turns[first["message_memory_id"]], turns[second["message_memory_id"]]
+            for revised, old in ((revised_a, old_a), (revised_b, old_b)):
+                update = turns[revised["message_memory_id"]]
+                assert update["author_ref"] == old["author_ref"]
+                assert update["quoted_recent_message_ref"] == old["message_ref"]
+            assert old_a["author_ref"] != old_b["author_ref"]
+
+        app.forget(first["message_memory_id"])
+        assert b.receive(12)["text"] == "SYNTHETIC no resolved original statement"
+        for call in calls[-2:]:
+            dialogue = call["role_input"]["dialogue"]
+            assert dialogue["group_message"]["has_quote"] and "quoted_recent_message_ref" not in dialogue["group_message"]
+            assert first["message_memory_id"] not in call["source_context_refs"]
+            assert "ORCHID" not in json.dumps(call)
+        assert answer["external_delivery"] is False
+        assert not platform["sent"] and not app.runtime.store.all("actions") and not app.runtime.store.all("world_beliefs")
+
+
 def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
     from tests.independent_life.test_dialogue import relay
 
