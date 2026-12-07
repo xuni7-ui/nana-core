@@ -486,10 +486,16 @@ def test_corrected_unknown_source_cannot_block_a_new_learning_choice(tmp_path, r
         assert not r.store.all('cognitive_requests') and not r.store.all('actions')
 
 
-def test_correction_during_independent_transfer_does_not_credit_old_question(tmp_path):
+@pytest.mark.parametrize('input_rejected', [False, True], ids=['passing-input', 'unsupported-input'])
+def test_correction_during_independent_transfer_does_not_credit_old_question(tmp_path, input_rejected):
     from nana_core.continuity.open_agency.learning import IndependentEvaluator
+    from nana_core.continuity.open_life.meta_learning import TRANSFER_COUNTEREXAMPLE_NAMESPACE
 
-    spec = number_learning()
+    current_spec = number_learning()
+    spec = current_spec
+    if input_rejected:
+        invalid = current_spec.transfer[0].model_copy(update={'data': '0.2 + 0.3'})
+        spec = current_spec.model_copy(update={'transfer': (invalid,)})
     with fresh(tmp_path / 'subject' / 'self.db', schema_target=13) as runtime:
         memory = MemoryService(runtime.store)
 
@@ -506,16 +512,16 @@ def test_correction_during_independent_transfer_does_not_credit_old_question(tmp
 
         class CorrectedDuringTransfer(IndependentEvaluator):
             def evaluate(self, method, cases):
-                result = super().evaluate(method, cases)
-                if cases == spec.transfer and not corrections:
-                    assert result['all_passed']
-                    runtime.clock.source.advance(SECOND)
-                    try:
-                        corrections.append(question('correction', 'SYNTHETIC Correction: the total was resolved. Cancel that study.',
-                                                    correction_of=original))
-                    except CoreError as error:
-                        pytest.fail(f'Correction fixture failed: {error}')
-                return result
+                try:
+                    return super().evaluate(method, cases)
+                finally:
+                    if cases == spec.transfer and not corrections:
+                        runtime.clock.source.advance(SECOND)
+                        try:
+                            corrections.append(question('correction', 'SYNTHETIC Correction: the total was resolved. Cancel that study.',
+                                                        correction_of=original))
+                        except CoreError as error:
+                            pytest.fail(f'Correction fixture failed: {error}')
 
         runtime.work.configure_open_learning((spec,), evaluator=CorrectedDuringTransfer())
         cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP', topic_key='study-fractional-total',
@@ -531,8 +537,11 @@ def test_correction_during_independent_transfer_does_not_credit_old_question(tmp
         body = records.read(old['record_id'])['payload']
         assert body['stage'] == 'TRANSFER' and 'TRANSFER' not in body['results']
         assert body['results']['EVALUATE']['all_passed'] and not runtime.store.all('lessons')
+        assert not runtime.store.db.execute('SELECT 1 FROM events WHERE source_namespace=?',
+                                            (TRANSFER_COUNTEREXAMPLE_NAMESPACE,)).fetchone()
 
-        start_learning(runtime, spec, 'independent-current-study')
+        runtime.work.configure_open_learning((current_spec,))
+        start_learning(runtime, current_spec, 'independent-current-study')
         new, = [job for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING' and job['job_id'] != old['job_id']]
         assert new['state'] == 'DONE'
         assert records.read(new['record_id'])['payload']['results']['TRANSFER']['all_passed']

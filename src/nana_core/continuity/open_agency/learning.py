@@ -671,22 +671,23 @@ class LearningService:
                 if stage == "PRACTICE"
                 else spec.transfer
             )
+            independent = stage in {'EVALUATE', 'TRANSFER'}
+            input_rejected = False
             try:
                 new["results"][stage] = self.evaluator.evaluate(method, cases)
             except CoreError as exc:
-                # A sealed method can reject the input of a new case after
-                # succeeding in practice. Record that outcome without exposing
-                # held-out inputs or asking the proposer to try the same case.
-                if stage != "BASELINE" and exc.code in METHOD_INPUT_REJECTION_CODES:
-                    if stage in {"EVALUATE", "TRANSFER"}:
-                        return self._block_qualification(job, body, spec, head["scope"], stage,
-                                                         "LEARNING_METHOD_INPUT_INAPPLICABLE")
-                    return self._terminal(job, "BLOCKED", "LEARNING_METHOD_INPUT_INAPPLICABLE")
-                raise
-            # An independent pass qualifies the method for those cases only.
-            # A correction during the check can retire the question itself.
-            if stage in {"EVALUATE", "TRANSFER"} and not self.records.current_support(rid, read_payload=False):
+                if stage == 'BASELINE' or exc.code not in METHOD_INPUT_REJECTION_CODES:
+                    raise
+                input_rejected = True
+            # A correction during an independent check retires the question
+            # before either a passing result or an input counterexample counts.
+            if independent and not self.records.current_support(rid, read_payload=False):
                 return self._terminal(job, "CANCELLED", "SOURCE_RETIRED")
+            if input_rejected:
+                reason = 'LEARNING_METHOD_INPUT_INAPPLICABLE'
+                if independent:
+                    return self._block_qualification(job, body, spec, head['scope'], stage, reason)
+                return self._terminal(job, 'BLOCKED', reason)
             result = new["results"][stage]
             if result["checked"] != len(cases) or len(result["cases"]) != len(cases):
                 raise CoreError("LEARNING_EVALUATION_INCOMPLETE")

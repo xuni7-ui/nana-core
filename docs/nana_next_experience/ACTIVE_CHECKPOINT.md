@@ -13,13 +13,17 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S8 迁移输入拒绝也须核对当前问题来源
+
+[实测] 固定基线 `fc76aa3`，继承 `08dbc23` 的独立迁移通过时处理更正。新增反例在原数值方法的独立迁移中收到文本格式，实际评价拒绝输入，同时旧问题被当事人更正。旧版把已失效的问题记为 `BLOCKED`。原 G 现在在计入独立通过或输入反例之前都复核当前支持，旧问题记为 `CANCELLED / SOURCE_RETIRED`，保留原留出回执，未写迁移反例。随后独立有源的当前问题仍可完成同课。问题未撤回时，真正的输入不适用继续形成原 `BLOCKED` 和反证。基线 1 失败、1 通过，相关 53 通过，无模型请求或外发。基线与定向日志 SHA-256 分别为 `a1de1c632e61da0c96a053a0baef15053b5152f017d26afae6ef93615761470a`、`e9c7f2e6860d312e6a174e7bfbf6933a055f42779506cf7569d0ecfd9e6d590d`。本次为源码受控增量，随下一实质增量合批安装。 [更正对照](../../tests/open_autonomy/test_learning.py#L489) [有效反证对照](../../tests/open_life/test_meta_learning.py#L564)
+
 ## 当前 A 学习反证、群聊归因与分享边界同源安装
 
 [实测] 固定 `1327851d2270f3ede65091f5aba082b9af71183a`，包含 `884ea41`、`04da39d`、`dd11b1e` 与本次投递复审增量。以 `a5e413f` 已验 wheelhouse 和同一锁单次构建，启用 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES`。313 文件、18,104,615 字节，包 SHA-256 `cdd3fc0074981f87d9773164ac9d48b15d8cf3cfd505dd5415dfbbe31617cc83`，依赖锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要核验、全新空槽离线安装和无主体预检通过。五个改动运行文件逐字匹配，运行结束时全部 159 个 Core 模块来自安装槽。
 
 四个包内用例通过。重启后独立学习反证改变未见任务选法，撤回证据后恢复旧的候选集合。多人群聊中的最后更正可按原作者回指，撤回中间来源后澄清。队列中的分享拒绝让 C 选择安静，候选已形成时也会取消旧回执的可用资格并保留原判断记录。四个 Store 共三次本机获准应用动作、十六次合成回环认知请求，零真实模型调用、零真实外发。JUnit SHA-256 `241532869908731c9136c1b650749443393c8d9d0ffa635fcd2f81e41649b09d`，验收日志 SHA-256 `d04c0003255b445793754794754204a208cad096288323293e0b30423e7b2411`。 [学习](../../tests/open_life/test_meta_learning.py#L848) [群聊](../../tests/living_release_v4/test_platform_bridge.py#L499) [排队分享与旧回执](../../tests/living_release_v4/test_shared_projection.py#L10)
 
-本地候选和回执在 `/tmp/nana-1327851.N0XqMY`。用目录内 `build/nana-first-life-portable-v1.tar.gz` 经原解包工具、空槽 `install.sh` 和 `preflight.sh --home <空目录>` 复验。以槽内 `.venv/bin/python -I -B` 执行同目录 `probe.py`，关闭 pytest 插件自动加载，固定 `1327851` 源码目录仅提供夹具。若临时目录丢失，沿下一节同锁重建，在原三个链接各选上述相应用例（分享文件取首个对照及 `test_same_private_experience_cannot_gain_a_group_review_or_duplicate_hint`）。历史回退证据继承。真实模型、已签发真机、现场平台、实际跨日、异机灾备及正式 C05/C06 仍分别待验。
+本地候选和回执在 `/tmp/nana-1327851.N0XqMY`。用目录内 `build/nana-first-life-portable-v1.tar.gz` 经原解包工具、空槽 `install.sh` 和 `preflight.sh --home <空目录>` 复验。以槽内 `.venv/bin/python -I -B` 执行同目录 `probe.py`，关闭 pytest 插件自动加载，固定 `1327851` 源码目录仅提供夹具。若临时目录丢失，沿下一节同锁重建，在原三个链接各选上述相应用例（分享文件取首个对照及 `test_same_private_experience_cannot_gain_a_group_review_or_duplicate_hint`）。同源远端定向源码步骤通过，远端全量与构建跳过。历史回退证据继承。真实模型、已签发真机、现场平台、实际跨日、异机灾备及正式 C05/C06 仍分别待验。 [同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47911510101/job/146950284861)
 
 ## 当前 A 学习撤回、失败复审与表单修正同源安装
 
