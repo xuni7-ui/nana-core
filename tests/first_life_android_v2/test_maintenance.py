@@ -74,6 +74,31 @@ def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maint
     assert "private-marker" not in str(projected)
 
 
+@pytest.mark.parametrize(("s5", "request_state", "expected"), (
+    ("UNKNOWN", None, "探针未返回数据，当前无法核实"),
+    ("NO_PUBLIC_EVIDENCE", None, "本次公开观测窗口未发现认知请求"),
+    ("PUBLIC_EVIDENCE_SEEN", "STALE", "该次请求 · 已过期"),
+    ("PUBLIC_EVIDENCE_SEEN", "FAILED", "该次请求 · 已失败"),
+))
+def test_s5_page_distinguishes_missing_empty_and_historical_request_state(
+        maintenance, s5, request_state, expected):
+    facts = {
+        "gateway": "UNREACHABLE", "runtime": "STOPPED_OR_CRASHED", "disk_low": None,
+        "model_configured": True, "model_runtime": "SERVICE_UNVERIFIED",
+        "domains": {**dict.fromkeys(maintenance.DOMAINS, "UNKNOWN"), "S5": s5},
+        "domain_signals": {
+            "last_public_cognition": request_state,
+            "last_public_cognition_at_us": 1_765_000_000_000_000 if request_state else None,
+        },
+    }
+    result = maintenance.page(facts)
+    detail = result.split("<dt>S5 最近公开认知请求</dt><dd>", 1)[1].split("</dd>", 1)[0]
+    assert detail.split(" · 创建于 ", 1)[0] == expected
+    assert ("创建于" in detail) is (request_state is not None)
+    assert "本地模型服务不可用或待核实" in result
+    assert "连接被拒绝" in result
+
+
 def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance, monkeypatch):
     args = options(model="local-maintenance:latest", model_port=11435)
     monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")

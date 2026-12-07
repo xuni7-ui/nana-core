@@ -524,10 +524,19 @@ def page(facts, analysis=None, recovery=""):
     disk = {True: "空间不足", False: "空间可用", None: "待核实"}[facts["disk_low"]]
     stop_latch = {True: "已设置", False: "未设置", None: "待核实"}[facts.get("stop_latch")]
     signals = facts.get("domain_signals", {})
-    cognition = COGNITION_STATES.get(signals.get("last_public_cognition"), "当前范围未观测到")
-    started_at = signals.get("last_public_cognition_at_us")
-    if type(started_at) is int and 0 < started_at < 253402300799000000:
-        cognition += " · 创建于 " + datetime.fromtimestamp(started_at / 1_000_000, timezone.utc).isoformat(timespec="seconds")
+    cognition = "探针未返回数据，当前无法核实"
+    if facts["domains"]["S5"] not in {"UNKNOWN", "NO_PROBE"}:
+        request_status = COGNITION_STATES.get(signals.get("last_public_cognition"))
+        started_at = signals.get("last_public_cognition_at_us")
+        has_timestamp = type(started_at) is int and 0 < started_at < 253402300799000000
+        if request_status is not None:
+            cognition = "该次请求 · " + request_status
+        elif has_timestamp:
+            cognition = "已读到请求记录，状态待核实"
+        else:
+            cognition = "本次公开观测窗口未发现认知请求"
+        if has_timestamp:
+            cognition += " · 创建于 " + datetime.fromtimestamp(started_at / 1_000_000, timezone.utc).isoformat(timespec="seconds")
     actions = signals.get("local_unknown_actions")
     lessons = signals.get("active_public_lessons_observed")
     queue = signals.get("public_learning_queue") or {}
