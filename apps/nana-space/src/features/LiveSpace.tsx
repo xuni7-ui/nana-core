@@ -287,7 +287,8 @@ function text(v: unknown) {
 }
 type ModelSetupProgress = {
   draft: ProviderDraft; suffix: string; pid: string; mid: string; step: number;
-  pendingId?: string; providerRevision?: number; credentialBound: boolean; bindingUncertain: boolean; credentialRecovered?: boolean;
+  submitted?: boolean; pendingId?: string; providerRevision?: number;
+  credentialBound: boolean; bindingUncertain: boolean; credentialRecovered?: boolean;
   nativeSetup: boolean; modelSelected?: boolean; activateAfterSave?: boolean; catalog?: ModelCatalog;
   checkBeforeActivation: boolean; approvedPreflightRevision?: number;
 };
@@ -485,8 +486,9 @@ export function LiveSpace() {
     const webSessionError = !isNative() && binding !== null && e instanceof V2Error ? e.code : undefined;
     const expiredWeb = webSessionError === "SESSION_REVOKED" || webSessionError === "SESSION_REQUIRED";
     const replacedWeb = webSessionError === "SESSION_REPLACED";
-    // Keep only a never-submitted draft, in this mounted tab. Existing writes use their original receipts.
-    if (binding && expiredWeb && !modelSetupProgress.current && editedModelSetupDraft.current && privacy.current) {
+    // Starting the wizard can fail during its read checks, before any write is attempted.
+    // Keep only a never-submitted draft in this tab. Existing writes use their original receipts.
+    if (binding && expiredWeb && !modelSetupProgress.current?.submitted && editedModelSetupDraft.current && privacy.current) {
       expiredModelSetupDraft.current = {draft: editedModelSetupDraft.current, binding, watermark: privacy.current};
     }
     setError(explain(e));
@@ -1744,7 +1746,9 @@ export function LiveSpace() {
           :step===1?modelCommand(progress.draft,pid,mid,settings.revision)
           :routeCommand("COGNITION",mid,currentRoute?.fallbacks.filter(id=>id!==mid)??[],settings.revision,currentRoute);
         if(command.provider)command.provider.secret_ref="next."+suffix;
-        const id=crypto.randomUUID();progress.pendingId=id;
+        const id=crypto.randomUUID();
+        progress.submitted=true;
+        progress.pendingId=id;
         const response=await writeProviderCommand(b,id,command);currentStep();
         setReceipt(object(response.data));
         if(response.data.receipt_id!==id)throw new V2Error("RESULT_UNVERIFIED");
