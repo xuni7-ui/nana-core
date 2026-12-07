@@ -157,6 +157,81 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         assert (proof['verdict'], lesson['record_id']) == ('SUCCESS', lessons['MD_OUTLINE_3'])
 
 
+def test_failed_outline_reoffers_only_with_a_fitting_learned_method(tmp_path):
+    from nana_core.continuity.project_work.documents import document_learning_spec, expected_outline
+    from nana_core.continuity.project_work.service import capture, post
+    from nana_core.continuity.subject.opportunities import ConcernCue
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+
+    def material(name, depth):
+        path = repo / f'{name}.md'
+        path.write_text('\n'.join(f"{'#' * level} {name} {level}" for level in range(1, depth + 1)))
+        return material_for(repo, path.name)
+
+    target = material('deep-guide', 3)
+    specs = tuple(
+        document_learning_spec(*(read_material(repo, material(f'{split}-{depth}', depth))
+                                  for split in ('practice', 'heldout', 'transfer')))
+        .model_copy(update={'learning_key': f'learn.recovery-depth-{depth}'})
+        for depth in (2, 3)
+    )
+    clock = VirtualClock()
+    with open_project_runtime(tmp_path / 'subject' / 'state.db', clock) as runtime:
+        work = ProjectWork(runtime, repo, (target,), tmp_path / 'reports', specs, grant=True)
+        work.request(target.material_id)
+        work.run_until(lambda: (goal := work.goal_for(target.material_id)) and goal['state'] == 'FAILED')
+        failed = work.goal_for(target.material_id)
+        original = json.loads(failed['body_json'])['plan_record_id']
+        records = RecordService(runtime.store)
+        assert not records.read(original)['payload']['strategy_ids']
+        actions_before = runtime.store.all('actions')
+
+        def learn(spec, method):
+            cue = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP',
+                             topic_key=spec.learning_key, program_id=spec.learning_key,
+                             possible_behaviors=('LEARN',))
+            mid = capture(runtime, spec.learning_key, cue.model_dump(mode='json'),
+                          predicate='concern.'+spec.learning_key)
+            post(runtime, spec.learning_key, (mid,), task_class=spec.domain)
+            work.run_until(lambda: (choice := runtime.work.open_learning.strategy(spec.domain, 'project-work'))
+                           and choice[1] == method)
+            return runtime.work.open_learning.strategy(spec.domain, 'project-work')[0]
+
+        learn(specs[0], 'MD_OUTLINE_2')
+        for _ in range(12):
+            clock.advance(1_000_000)
+            runtime.step()
+        assert work.goal_for(target.material_id) == failed
+        assert runtime.store.all('actions') == actions_before
+        assert not runtime.store.db.execute(
+            "SELECT 1 FROM subject_events WHERE source_key GLOB 'development.open.review.*'"
+        ).fetchone()
+
+        fitting = learn(specs[1], 'MD_OUTLINE_3')
+        lesson = runtime.store.db.execute('SELECT * FROM lessons WHERE record_id=?', (fitting,)).fetchone()
+        experience = runtime.store.one('experiences', lesson['experience_id'])
+        offer = runtime.work.agency.learning_opportunity(runtime.config.entity_id)
+        assert offer is not None
+        assert offer.input.goal_review.cause_memory_id == experience['result_memory_id']
+        assert offer.input.goal_review.goal_id == failed['goal_id']
+        work.run_until(lambda: work.goal_for(target.material_id)['state'] == 'COMPLETED')
+        cycle = runtime.store.db.execute(
+            'SELECT c.* FROM subject_cycles c JOIN subject_events e USING(subject_event_id) WHERE e.source_key=?',
+            (offer.input.source_key,),
+        ).fetchone()
+        review = runtime.subject.result(cycle)
+        assert (review.intention.behavior, review.judgment.selected_method) == ('LEARN', 'MD_OUTLINE_3')
+        plan_id = json.loads(work.goal_for(target.material_id)['body_json'])['plan_record_id']
+        plan = records.read(plan_id)['payload']
+        inventory, = (op for op in plan['steps'] if op['operator_id'] == 'inventory')
+        assert inventory['args']['method'] == 'MD_OUTLINE_3' and plan['strategy_ids'] == [fitting]
+        report, = work.port.output.glob('*.json')
+        assert json.loads(report.read_text())['data'] == expected_outline(read_material(repo, target))
+        assert not runtime.store.all('cognitive_requests')
+
+
 @pytest.mark.parametrize('replace_manifest', [False, True], ids=['same-manifest', 'replaced-manifest'])
 def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path, replace_manifest):
     from nana_core.continuity.project_work.service import capture, post

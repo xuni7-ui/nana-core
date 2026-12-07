@@ -188,6 +188,7 @@ class OpenAgencyService(AgencyService):
         from ...presence.contracts import RuntimeEvent,Cause
         from ..subject.contracts import SubjectInput
         from ..agency_contracts import GoalReviewRef
+        preferred_methods = getattr(self.realization.kernel.capability, 'preferred_methods_for', None)
         for goal in self.store.db.execute("SELECT * FROM goals WHERE state IN ('FAILED','BLOCKED') ORDER BY priority DESC,last_served_us LIMIT 16"):
             meta=json.loads(goal['body_json']);head=self.store.one('continuity_records',meta.get('plan_record_id'))
             if not head or head['scope'] not in self.subject.scopes or not self.subject.visible(head['record_id'],head['scope']):continue
@@ -198,10 +199,15 @@ class OpenAgencyService(AgencyService):
             # failing primitive, not the next unrelated Hand's domain.
             cursor=max(0,work['cursor']-1) if goal['state']=='FAILED' else work['cursor']
             failed=plan['steps'][min(cursor,len(plan['steps'])-1)]
+            if not failed.get('strategy_selectable') or failed['capability'] not in {'world.compute', 'world.skill'}:
+                continue
             domain=failed.get('task_domain') or goal['template']
-            strategy = self.learning.strategy(domain, head['scope'], max_privacy_class=head['privacy_class'])
-            if not strategy:continue
-            if plan.get('format')!='OPEN_PLAN_V1' or strategy[0] in plan['strategy_ids']:continue
+            # The result becomes a source of the revised plan. Use the same
+            # resource fit as Planner before offering it as a reason to review.
+            allowed = preferred_methods(failed['resource']) if preferred_methods else ()
+            strategy = self.learning.strategy(domain, head['scope'], max_privacy_class=head['privacy_class'],
+                                              allowed_methods=allowed)
+            if not strategy or strategy[0] in plan['strategy_ids']:continue
             lesson=self.store.db.execute('SELECT * FROM lessons WHERE record_id=?',(strategy[0],)).fetchone()
             exp=self.store.one('experiences',lesson['experience_id']);mid=exp['result_memory_id']
             m=self.records.memory.read(mid);work=self.store.one('jobs',meta['work_id'])
