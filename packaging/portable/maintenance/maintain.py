@@ -500,6 +500,14 @@ def recovery_panel(args, token, notice, facts):
     receipt_title = "历史恢复回执" if receipt["state"] == "GATEWAY_START_VERIFIED" else "原恢复回执"
     attempt = html.escape(receipt.get("attempt_id", ""))
     history = html.escape(json.dumps(incidents, ensure_ascii=False, indent=2))
+    confirmed_at = next((row["at"] for row in reversed(incidents)
+                         if row["event"] == "OBSERVATION_CHANGED"
+                         and row.get("gateway") in ("REACHABLE", "UNREACHABLE")
+                         and row.get("runtime") in ("READY", "STOPPED_OR_CRASHED", "LIVE_NOT_READY")), None)
+    confirmation_history = (
+        f"最近一次网关与 Core 均有明确观测的历史记录 · {html.escape(confirmed_at)}。仅对应当时状态。"
+        if confirmed_at else "近期记录中没有同时确认网关与 Core 状态的时间。"
+    )
     disabled = "" if can_start else " disabled"
     prominent = ' class="recovery-primary"' if pending else ""
     start = f'<form method="post" action="/recover">{field}<button{disabled}>提交一次网关恢复</button></form>'
@@ -509,6 +517,7 @@ def recovery_panel(args, token, notice, facts):
 <p><strong>{receipt_title}</strong> · <span>{html.escape(status)}</span></p>
 <p id="recovery-receipt">{attempt}</p>
 <p id="current-chat"><strong>当前试聊</strong> · {chat}</p>
+<p id="last-confirmed-observation">{confirmation_history}</p>
 {verify + start if pending else start + verify}
 <details><summary>最近事故记录</summary><pre>{history}</pre></details></section>"""
 
@@ -550,6 +559,9 @@ def page(facts, analysis=None, recovery=""):
         core_help = """<section aria-label="Core 控制待核实"><h2>Core 控制待核实</h2>
 <p>网关可达。请在原宿主核对 Core 进程、控制通道和已有回执。回执待核验时，先确认实际结果。</p>
 <p>控制恢复响应后，用一条测试消息核实。确认旧进程已退出后，由获准操作者通过原运行管理启动同一主体。</p></section>"""
+    observed_at = facts.get("observed_at")
+    sampling = (f"本次服务最近采样 · {esc(observed_at)}" if observed_at else
+                "本次服务尚未完成采样")
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
 <style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui;overflow-wrap:anywhere}}
@@ -561,7 +573,7 @@ Core <strong>{label(facts['runtime'])}</strong></p>
 <p>本机入口代理 {label(facts.get('ingress', 'UNKNOWN'))}</p>
 <p>S4 原宿主停机标记 {stop_latch}</p>
 <p>磁盘 {disk} · 本地模型 {label(facts.get('model_runtime', 'UNKNOWN'))}</p>
-<p>最近采样 {esc(facts.get('observed_at', '等待采样'))}</p>
+<p>{sampling}</p>
 <p>{'诊断记录暂时无法写入。' if facts.get('audit_available') is False else ''}</p>
 {core_help}
 {recovery}
