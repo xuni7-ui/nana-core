@@ -1,4 +1,22 @@
-# 当前交接：真实开发 Core 接入
+# Nana Space PR #42 · B 续办交接
+
+- 远端交接分支为 `dev/b-pr42-space-handoff`。固定客户端源码 `48a7f0759c8b9d883290e683231f2ef8f9b4445c`，Git 树 `0f5797a60eb78c9b64c101647ed57f2afdd7e8be`，固定配套 Core/网关 `4b490d5378b6738f0d066a6a6a285faa8d825e02`。原 PR 头 `c4a88cac5e562449832b21a2fbdcecf08027f0b6`。隔离候选 `0b247d19` 的 Space 目录与原 PR 头一致，后续提交都沿该子树展开。 [固定源码](https://github.com/xuni7-ui/nana-core/tree/48a7f0759c8b9d883290e683231f2ef8f9b4445c/apps/nana-space) · [原 PR 与证据](https://github.com/xuni7-ui/nana-core/pull/42)
+
+## 已有实测与包资格
+
+- 已有隔离 390px Chromium 经固定原 HTTPS 网关覆盖模型保存与实际路由、断线后依原编号核验、首登后单次合成发送、发送前确认停机时零消息提交和草稿保留，以及短视口登录可触达。S7 回执状态和本机备份详情复用原网关。Android 通知桥和撤回路径继承离线编译、包内及 JVM 证据，实际系统通知仍待设备确认。
+- 最新已验包内内容的 Android 候选是未签名 `nana-space-aa79e29-dev-unsigned.apk`，应用标识 `life.nana.space.dev`，版本码 `409`，SHA-256 `f6022b2e05f54b8543842fdaec349362d7d154cd3695d6b56c222e76653ed04e`。包内含 `56a8a6f`、`0171bdd`、`aa79e29`。其后诸项属于 Web 源码候选。此分支保存源码与摘要，APK 未入仓、未签名、未部署。
+- Apple 复用原 Safari 安装入口、iOS/iPadOS 源码和既有 CI 模拟器证据。设备归档仍需原签名及真机资格。 [原 Apple 模拟器验证](https://github.com/xuni7-ui/nana-core/actions/runs/46809147465)
+
+## 恢复开发
+
+在 B 隔离检出中获取 `dev/b-pr42-space-handoff`，需要复验时以 `48a7f07` 的 Space 和 `4b490d53` 的原本地 HTTPS 网关开始。沿用 `tools/nana_first_life_android_v2/dev_serve.py` 的隔离入口和锁定依赖；只复验受新合并影响的链路。
+
+下一步按获准的 A 基线检查集成差额，再一次合批准备匹配构建。在已有签名下验证 Android 的原地升级与旧数据，iPhone/iPad 按原签发与设备资格验收。独立维护的正式宿主、可信入口和操作者资格续接 PR #45。 [独立维护交接](https://github.com/xuni7-ui/nana-core/pull/45)
+
+---
+
+# 历史交接：真实开发 Core 接入
 
 当前分支 `dev/nana-space-core-integration-v1-codex`，基线主线87f73d2与前端b403f60。已实现宿主网关、Core view/Inspector 投影、PROJECT 对话与不重发的 UNKNOWN 核验，具体操作和资格见 [LIVE_INTEGRATION](LIVE_INTEGRATION.md) 与 [STATUS](STATUS.md)。旧 V1 分支完整保留；以下为其交接历史。
 
