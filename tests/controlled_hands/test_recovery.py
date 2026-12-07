@@ -52,6 +52,69 @@ def test_actual_process_sigkill_preserves_identity_effects_and_original_cursor(t
             assert not list(r.store.db.execute('PRAGMA foreign_key_check'))
 
 
+def test_learned_form_preparation_repairs_failed_local_submission(tmp_path):
+    from nana_core.clock import Clock
+    from nana_core.continuity.records import RecordService
+    from nana_core.presence.authority import VirtualClock
+    from nana_core.presence.contracts import SECOND
+
+    task = ApplicationTask(task_id='search-filter', kind='FORM', fields=('sort', 'query'),
+                           wanted={'query': 'independent filter'}, context='local search')
+    with OwnedApplication(tmp_path / 'target', tasks=(task,)) as host:
+        home = tmp_path / 'life'
+        initialize(home, host.profile, skills=False)
+        clock = VirtualClock(Clock().utc_now_us() + SECOND)
+        with LifeApplication(home, clock=clock, bootstrap_grant=True) as app:
+            runtime = app.runtime
+
+            def goal():
+                return app.work.goal_for(task.task_id)
+
+            def tick_until(predicate):
+                for _ in range(64):
+                    if predicate():
+                        return
+                    clock.advance(SECOND)
+                    app.tick()
+                assert predicate(), goal()
+
+            tick_until(lambda: (goal() or {}).get('state') == 'FAILED')
+            failed = goal()
+            failure, = runtime.store.all('experiences')
+            assert failure['outcome'] == 'FAILURE'
+            assert app.work.port.peek(task.task_id)['state']['values'] == {
+                'sort': 'independent filter', 'query': '',
+            }
+            effects_path = Path(host.target.workspace) / 'application-state.json'
+            before, = json.loads(effects_path.read_text())['effects'].values()
+
+            learning = runtime.work.open_learning
+            tick_until(lambda: learning.strategy('owned-form', 'project-work'))
+            lesson, method = learning.strategy('owned-form', 'project-work')
+            assert method == 'HANDS_NAMED' and goal() == failed
+            tick_until(lambda: goal()['state'] == 'COMPLETED')
+
+            completed = goal()
+            assert completed['goal_id'] == failed['goal_id']
+            plan_id = json.loads(completed['body_json'])['plan_record_id']
+            plan = RecordService(runtime.store).read(plan_id)['payload']
+            prepare, = (op for op in plan['steps'] if op['operator_id'] == 'prepare')
+            assert prepare['args']['method'] == 'HANDS_NAMED' and plan['strategy_ids'] == [lesson]
+            state = app.work.port.peek(task.task_id)['state']
+            assert state['submitted'] and state['values'] == {'sort': '', 'query': 'independent filter'}
+            effects = sorted(json.loads(effects_path.read_text())['effects'].values(), key=lambda x: x['revision'])
+            first, repaired = effects
+            assert first == before and repaired['action_id'] != before['action_id']
+            action = runtime.store.one('actions', repaired['action_id'])
+            assert (action['goal_id'], action['state']) == (failed['goal_id'], 'SUCCEEDED')
+            assert runtime.store.one('experiences', failure['experience_id'])['outcome'] == 'FAILURE'
+            for _ in range(6):
+                clock.advance(SECOND)
+                app.tick()
+            assert len(json.loads(effects_path.read_text())['effects']) == 2
+            assert not runtime.store.all('cognitive_requests')
+
+
 def test_concurrent_prelearning_forms_have_distinct_authorized_repairs(tmp_path):
     tasks=(ApplicationTask(task_id='form-baseline',kind='FORM',fields=('wrong','color'),wanted={'color':'blue'}),
            ApplicationTask(task_id='form-transfer',kind='FORM',fields=('wrong','query'),wanted={'query':'wind'}))

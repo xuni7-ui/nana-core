@@ -199,12 +199,20 @@ class OpenAgencyService(AgencyService):
             # failing primitive, not the next unrelated Hand's domain.
             cursor=max(0,work['cursor']-1) if goal['state']=='FAILED' else work['cursor']
             failed=plan['steps'][min(cursor,len(plan['steps'])-1)]
-            if not failed.get('strategy_selectable') or failed['capability'] not in {'world.compute', 'world.skill'}:
+            method_step = failed
+            if (goal['state'] == 'FAILED' and failed['capability'] == 'world.publish'
+                    and (producer_id := failed['args'].get('input_from'))):
+                # A verified submission can fail quality because of the
+                # prepared input it consumed. Only follow that declared edge.
+                method_step = next(
+                    (op for op in plan['steps'][:cursor] if op['operator_id'] == producer_id), failed
+                )
+            if not method_step.get('strategy_selectable') or method_step['capability'] not in {'world.compute', 'world.skill'}:
                 continue
-            domain=failed.get('task_domain') or goal['template']
+            domain=method_step.get('task_domain') or goal['template']
             # The result becomes a source of the revised plan. Use the same
             # resource fit as Planner before offering it as a reason to review.
-            allowed = preferred_methods(failed['resource']) if preferred_methods else ()
+            allowed = preferred_methods(method_step['resource']) if preferred_methods else ()
             strategy = self.learning.strategy(domain, head['scope'], max_privacy_class=head['privacy_class'],
                                               allowed_methods=allowed)
             if not strategy or strategy[0] in plan['strategy_ids']:continue
