@@ -4,7 +4,7 @@
 
 - **可从远端接续。** 已核对 `e937d9d6243c5f9ee118df9b1a457194c28fce0d`、`505c16c`、`5a96500`、`7e2d73a`、`7a0d926`、`df0d8ac`、`64817bf`、`55d243b`、`dd9e7863`、`c5366dee` 均可从 A 分支取到。旧 A 工作树两份差异与 `dd9e7863` 逐字相同。另三份本地 stash 的文件已纳入主线，rev503 本地账本草稿的有效内容由本页 rev503–505 的后继实绩覆盖。本轮核对未发现仅留本地的独有 A 成果。
 - **固定候选。** 尚未接入的 S9/S10 混合精度候选及复验在 `96feafd0b160727df89afbb111a8aad36f5a1ac5`，有独立评价和退役回退，实际需求与 C05/C06 仍未关闭。旧联合交付 `b79e9ba6b82291107b5d109532e132a65b38a064` 可从交付分支取得，Android `.dev` 对应远端 `dc3806ecfe581695f3d855ecc33f8364bce08448`。 [隔离候选](https://github.com/xuni7-ui/nana-core/commit/96feafd0b160727df89afbb111a8aad36f5a1ac5) [历史安卓候选](https://github.com/xuni7-ui/nana-core/tree/dc3806ecfe581695f3d855ecc33f8364bce08448)
-- **已有验证。** `e937d9d`、`505c16c`、`5a96500` 继承各自源码定向与受控回执。A 最新匹配 Core 安装证据为 `b97ae9f` 的恢复需求、笔记撤回与学习去重，继承 `ddc7cc9` 的本地迁移、群聊转引及学习取舍。继承 `7c30587` 三批包内、`b9b3732` 私密文档迁移和未完话题包内重启、`ab57d11` 两批 S8 包内、`7af568d` 四批包内、`b4dfae9` 群回读和 `3a4c8bc` 双构建、身份保持与停机顺序回退。原 `32b7cc53/6221452c` 另有 Web 实装配对证据。 [匹配 Core](#当前-a-恢复需求笔记撤回与学习去重同源安装) [固定 Web 配对](evidence/fixed-web-core-pair-20261205/README.md)
+- **已有验证。** `e937d9d`、`505c16c`、`5a96500` 继承各自源码定向与受控回执。A 最新匹配 Core 安装证据为 `a5e413f` 的学习撤回、失败复审与表单修正。继承 `b97ae9f` 的恢复需求、笔记撤回和学习去重，以及 `ddc7cc9` 的本地迁移、群聊转引和学习取舍。继承 `7c30587` 三批包内、`b9b3732` 私密文档迁移和未完话题包内重启、`ab57d11` 两批 S8 包内、`7af568d` 四批包内、`b4dfae9` 群回读和 `3a4c8bc` 双构建、身份保持与停机顺序回退。原 `32b7cc53/6221452c` 另有 Web 实装配对证据。 [匹配 Core](#当前-a-学习撤回失败复审与表单修正同源安装) [固定 Web 配对](evidence/fixed-web-core-pair-20261205/README.md)
 - **接办顺序。** ① 有获准隔离 owner 和可达零费用 Provider 后，先跑下节单次私聊更正，留真实用量及延迟。缺任一条件时，优先在 Core 本地确定性入口查下一处可复现的 S5/S2 来源变更边界，或补 S8 迁移/S10 候选与回退的一个新反例，证据随批推送。② 有实质增量再合批同源安装、身份恢复、来源撤回和跨端并发，继承已有双构建与回退证据。③ 条件各自齐备后补已授权真实平台回执、指定签名和真机、同主体实际跨日、目标宿主成本及长期行为。Cloud 当前无对应现场绑定，正式发布和异机灾备也尚待资格。继续按 09 的开放条目推进更广学习迁移、情感因果、冷归档长期净量和机制级进化。
 
 ## 下一次真实验收优先 私聊更正后再回答
@@ -12,6 +12,20 @@
 继承 `2e8cc35` 原 QQ 群来源归因与 `7a0d926` 私聊合并回执。本轮只读核对。Cloud 当前无模型或 QQ 凭据绑定，也没有可用的已授权隔离验收 owner；固定 `3a4c8bc` 的既有预检无主体。真实验证未运行。
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
+
+## 当前 A 学习撤回、失败复审与表单修正同源安装
+
+[实测] 固定 `a5e413f52889144fd74eef4deebea3861a373889`，包含 `db38b88` 与 `99ae115`。同源 CI 的源码定向步骤通过，跳过全量与便携。沿 `b97ae9f` 已验 wheelhouse 和依赖锁只构建一次，启用 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES`。共 313 文件、18,104,125 字节，包 SHA-256 `6cb3e4b05c6171c37a489eb9efc565b91ce82ae90c11aec85671670a5373f51a`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。校验解包、空槽离线安装和无主体预检均通过。收集测试前核对 `continuity/subject/loop.py` 与 `continuity/open_agency/service.py` 逐字匹配。完成后 151 个已加载的 Core 模块均来自安装槽。 [同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47883640792/job/146855108230)
+
+三个包内节点各跑一次。先学二级再学三级，撤回二级原来源后，同一主体重启仍以三级课通过未见文件的独立核验。只有二级课时失败的三级项目无复审事件或新动作，有适用的独立三级课后经原 C 复审并实际写出正确报告。隔离搜索表单由位置方法首次填错，随后以按名方法修正同一个目标，只发生初次与修正两次提交，实际回读正确。三个隔离 Store 共 20 次本地项目或表单动作，零模型请求、零真实外发。JUnit SHA-256 `6f71fb7565e3a757f2bc1456d3f890b7992cbc19db118cf43b529f203f8a7665`，验收日志 `48d46004a3860e35049274a149d6ca3da0df97475f8706fe3e2ce483adcc424f`。 [撤回对照](../../tests/real_life/test_project_work.py#L53) [复审对照](../../tests/real_life/test_project_work.py#L160) [表单对照](../../tests/controlled_hands/test_recovery.py#L55)
+
+本地候选 `/tmp/na5.Yp2iP2/build/nana-first-life-portable-v1.tar.gz`，安装槽及回执同目录层级。复验从检查包摘要开始，沿原 `tools/nana_portable_cloud/unpack.py` 到空槽，运行包装内的 `install.sh` 与 `preflight.sh --home <空目录>`。固定 `a5e413f` 的源码目录只供测试夹具。在固定源码根目录，从隔离 HOME 和 TMPDIR 运行槽内的 `.venv/bin/python -I -B /tmp/na5.Yp2iP2/probe.py`，设置 `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`。探针仅从原测试虚环境取 pytest 和夹具依赖，pytest 的 `pythonpath` 指向槽内 `src`。临时探针丢失时只从安装槽复跑下列三个节点，并在收集前核对源文件、结束后核对 Core 导入路径。
+
+- `tests/real_life/test_project_work.py::test_project_work_uses_a_fitting_verified_outline_method_after_reopen[shallower-first]`
+- `tests/real_life/test_project_work.py::test_failed_outline_reoffers_only_with_a_fitting_learned_method`
+- `tests/controlled_hands/test_recovery.py::test_learned_form_preparation_repairs_failed_local_submission`
+
+包丢失才按 [上一批原构建参数](#当前-a-恢复需求笔记撤回与学习去重同源安装) 用上述固定 SHA 与同锁复验。此次验收范围为隔离离线 Core，继承历史固定停机和回退证据。真实模型私聊、真实平台、签发真机、真实跨日及正式 C05/C06 仍待原授权条件下各自验证。
 
 ## 当前 A 恢复需求、笔记撤回与学习去重同源安装
 
@@ -29,17 +43,17 @@
 
 ## 当前 S8→S10 独立课程不继承旧执行方法的撤回链
 
-[实测] 固定基线 `0216e28`，继承改名副本 `54a7998`、独立复发 `173b8e2`、反证回退 `9f5f858`。已有提纲回执只实证先学三级再学二级。反转顺序后，原 C 给三级独立开课自动附上一条二级执行方法，撤回二级练习来源会同时删除两条资格，第三份未见文档无从采用已验方法。沿原 C 的明确独立开课形态去掉隐式执行方法依赖，保留开课选择、指定课程及原 G 留出与迁移验证。两种学习顺序下，撤回二级后只有三级方法仍可选，同一主体重启后实际完成第三份文件，由原 Kernel 核验及原 G 记录独立成功。既有历史不回写。基线 1 失败，定向 6 通过，零模型请求、零外发。日志 SHA-256 基线 `8cbdc4beb2eee095adb1feaff9f506abad82c0810e1374904d7f8d5e683fb3a8`，最终 `5eb577f86753c2a9c1069ed72513a371fae38a963d838ac23d37da47f74364ed`。本批源码受控，既有便携安装按固定源码继承。 [定向用例](../../tests/real_life/test_project_work.py#L52)
+[实测] 固定基线 `0216e28`，继承改名副本 `54a7998`、独立复发 `173b8e2`、反证回退 `9f5f858`。已有提纲回执只实证先学三级再学二级。反转顺序后，原 C 给三级独立开课自动附上一条二级执行方法，撤回二级练习来源会同时删除两条资格，第三份未见文档无从采用已验方法。沿原 C 的明确独立开课形态去掉隐式执行方法依赖，保留开课选择、指定课程及原 G 留出与迁移验证。两种学习顺序下，撤回二级后只有三级方法仍可选，同一主体重启后实际完成第三份文件，由原 Kernel 核验及原 G 记录独立成功。既有历史不回写。基线 1 失败，定向 6 通过，零模型请求、零外发。日志 SHA-256 基线 `8cbdc4beb2eee095adb1feaff9f506abad82c0810e1374904d7f8d5e683fb3a8`，最终 `5eb577f86753c2a9c1069ed72513a371fae38a963d838ac23d37da47f74364ed`。本批源码受控，匹配安装见[合批回执](#当前-a-学习撤回失败复审与表单修正同源安装)。 [定向用例](../../tests/real_life/test_project_work.py#L53)
 
 同源源码 CI 通过。原队列的失败项目复审差额见下节。 [通过作业](https://github.com/xuni7-ui/nana-core/actions/runs/47874327773/job/146822307313)
 
 ## 当前 S8→S10 失败项目按适用课复审
 
-[实测] 固定基线 `db38b88`。三级 Markdown 项目原提纲方法未通过独立核验。只学成二级课后，旧 `OpenAgencyService.learning_opportunity` 按领域选课，原 D 以二级课结果送复审。计划没有学习策略，实际完成靠三级内建方法。现在仅对失败步骤能改用学习方法的情况，按原 Planner 同一资源适用范围筛选原 G 的有效课程，再由原 D 跑原复审入口。仅二级课时，原目标保持失败版本，无复审事件或新增动作。三级课经留出及迁移验证后，其结果进入原 C；计划绑定该课，实际写出与独立核验一致的完整报告。原世界变化复审、三级内建回退和 Python 项目学习续办通过。基线 1 失败、定向 4 通过，零模型请求、零真实外发。日志 SHA-256 基线 `2f4366cc078a751a90a3e5181efd11e83193528635713d2c129399bb503c1ed4`，最终 `6ba8e3156337a73f740eaf631356e7239ab5ec840e64e436eae493ee447dee9e`。源码受控，便携匹配仍按既有固定回执。 [定向用例](../../tests/real_life/test_project_work.py#L160)
+[实测] 固定基线 `db38b88`。三级 Markdown 项目原提纲方法未通过独立核验。只学成二级课后，旧 `OpenAgencyService.learning_opportunity` 按领域选课，原 D 以二级课结果送复审。计划没有学习策略，实际完成靠三级内建方法。现在仅对失败步骤能改用学习方法的情况，按原 Planner 同一资源适用范围筛选原 G 的有效课程，再由原 D 跑原复审入口。仅二级课时，原目标保持失败版本，无复审事件或新增动作。三级课经留出及迁移验证后，其结果进入原 C；计划绑定该课，实际写出与独立核验一致的完整报告。原世界变化复审、三级内建回退和 Python 项目学习续办通过。基线 1 失败、定向 4 通过，零模型请求、零真实外发。日志 SHA-256 基线 `2f4366cc078a751a90a3e5181efd11e83193528635713d2c129399bb503c1ed4`，最终 `6ba8e3156337a73f740eaf631356e7239ab5ec840e64e436eae493ee447dee9e`。源码受控，匹配安装见[合批回执](#当前-a-学习撤回失败复审与表单修正同源安装)。 [定向用例](../../tests/real_life/test_project_work.py#L160)
 
 ## 当前 S8→S6 按实际表单输入找到可修复方法
 
-[实测] 固定基线 `99ae115`，继承 Python 实际项目的学习续办和回退证据。同一个隔离搜索表单用位置方法把查询串写进排序栏。原 G 从独立表单样本学成 `HANDS_NAMED` 后，`db38b88` 能修复，`99ae115` 只看失败的提交步骤而漏掉其准备方法，未发新动作。现在仅对已观测到质量失败的发布步骤，沿原计划 `input_from` 找到实际生产输入的前序计算，按该步骤的领域、资源适用范围和当前来源提议复审。同一目标经原 C、Planner 和 Kernel 修正一次，查询栏正确、排序栏清空，原失败及首个效果回执保留，无重复提交。课程来源撤回及三级提纲不误唤醒两条对照仍通过。父版 1 通过、基线 1 失败、定向 3 通过。日志 SHA-256 父版 `63666262609cff772df33f9b25c9d6a2f55668c9028953f476842f31ddc09e3b`、基线 `e946a0b95cb5802c5e5ca9f32aba5067783a99e710e24584650d975efddbdd5f`、定向 `8ed0a0f7382bde494f50f369dd8885cd59e53b486ed1b43ce5b1d68ebb6e6d51`。零模型请求、零真实外发，匹配安装按既有回执。 [定向用例](../../tests/controlled_hands/test_recovery.py#L55)
+[实测] 固定基线 `99ae115`，继承 Python 实际项目的学习续办和回退证据。同一个隔离搜索表单用位置方法把查询串写进排序栏。原 G 从独立表单样本学成 `HANDS_NAMED` 后，`db38b88` 能修复，`99ae115` 只看失败的提交步骤而漏掉其准备方法，未发新动作。现在仅对已观测到质量失败的发布步骤，沿原计划 `input_from` 找到实际生产输入的前序计算，按该步骤的领域、资源适用范围和当前来源提议复审。同一目标经原 C、Planner 和 Kernel 修正一次，查询栏正确、排序栏清空，原失败及首个效果回执保留，无重复提交。课程来源撤回及三级提纲不误唤醒两条对照仍通过。父版 1 通过、基线 1 失败、定向 3 通过。日志 SHA-256 父版 `63666262609cff772df33f9b25c9d6a2f55668c9028953f476842f31ddc09e3b`、基线 `e946a0b95cb5802c5e5ca9f32aba5067783a99e710e24584650d975efddbdd5f`、定向 `8ed0a0f7382bde494f50f369dd8885cd59e53b486ed1b43ce5b1d68ebb6e6d51`。零模型请求、零真实外发，匹配安装见[合批回执](#当前-a-学习撤回失败复审与表单修正同源安装)。 [定向用例](../../tests/controlled_hands/test_recovery.py#L55)
 
 ## 当前 S3→S6 排队分享按原 C 审阅时的恢复需求取舍
 
