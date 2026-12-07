@@ -1,0 +1,41 @@
+{
+  "web_source": "7a6ad5415e53ee170db26ec48659fef75483064f",
+  "web_tree": "0efbdb61e5dff2ab88cab560f63a8423e043e4d4",
+  "core_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "dependency_lock_blob": "e8ccbd70651a9f717b57d1905c743fe0d89267d7",
+  "tools": {
+    "node": "24.22.1",
+    "npm": "11.9.0"
+  },
+  "install": {
+    "fresh_extract": true,
+    "core_member_checksums": 319,
+    "network": "loopback-only"
+  },
+  "model_calls": 0,
+  "browser": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "served_sha256": {
+      "index.html": "f0961009fb6627320c5a505d9edbc25e11ef6b515c3565c8ca7edfbeb1898dc2",
+      "assets/LiveSpace-B9Barj_8.js": "f73bd3f144a6f6663cb19b03f42221839587baa267aee4cf96e040ea90fce68d"
+    },
+    "fixture": "packaged-core-original-https-bff",
+    "recovery": {
+      "provider_saved": true,
+      "model_response_dropped": true,
+      "pending_status_after_return": true,
+      "same_receipt": true,
+      "receipt_state": "VERIFIED",
+      "receipt_reads": 1,
+      "command_writes": [
+        "UPSERT_PROVIDER",
+        "UPSERT_MODEL"
+      ],
+      "extra_writes_after_verify": 0,
+      "default_route_unchanged": true
+    }
+  }
+}

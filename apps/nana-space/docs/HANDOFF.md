@@ -1,7 +1,7 @@
 # Nana Space PR #42 · B 续办交接
 
 - **换账号接续。** 从 `dev/b-pr42-space-handoff` 独立检出，固定续办点 `9e87ec50` 对应产品源码 `58fd2148`。原 PR #42 的 `c4a88cac` 和早期客户端 `48a7f07` 用于历史对照。换账号取得仓库读取资格后，可以从这些提交取回源码和证据。 [固定续办源码与证据](https://github.com/xuni7-ui/nana-core/tree/9e87ec50cc335f5d0cea7fa632218076bbe1ec11) · [原 PR](https://github.com/xuni7-ui/nana-core/pull/42)
-- **可交付 Web。** 最新封存归档为 Web `a64543d3` 配 Core `e47bab4b`，归档可用仓库内固定输入与摘要复建。后续 `58fd2148` 包含浏览器返回修复与共同生活卡片，已有定向浏览器和原隔离网关证据，后续源码尚无同源封存包。 [Web 复建与核验](https://github.com/xuni7-ui/nana-core/blob/7ad6ec515de5b74f7231ddd28475a6f9bbb39412/docs/nana_next_experience/evidence/space-web-a64543d3/README.md) · [后续源码回执](https://github.com/xuni7-ui/nana-core/blob/9e87ec50cc335f5d0cea7fa632218076bbe1ec11/docs/nana_next_experience/evidence/space-share-reception/verification.json)
+- **可交付 Web。** 最新归档为 Web `7a6ad541` 配 Core `e47bab4b`。仓库提供固定输入、摘要和定向复验入口。新解包 Web 已经原隔离 HTTPS BFF 实读，模型第二步回包丢失时沿原回执完成核验。共同生活和保存前重登恢复沿用原证据。 [最新 Web 复建与核验](../../../docs/nana_next_experience/evidence/space-web-7a6ad541/README.md) · [上一批归档](../../../docs/nana_next_experience/evidence/space-web-a64543d3/README.md)
 
 - **模型向导地址纠错。** 在基线 `b573b262` 的 390px 浏览器中，提交带 `/chat/completions` 的 HTTPS 地址会锁定输入框，宿主写入为零。现用原校验在锁定前提示原因。原隔离 HTTPS 网关与受控手机桥验证通过：错误输入仍可编辑，零写入、零绑定。原地修正后只保存一次供应商、绑定一次合成凭据、检查一次受控目录、保存一次模型，并从原设置 API 读回模型。无外部模型调用，手机设备资格沿用原状态。
 
