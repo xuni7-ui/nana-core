@@ -25,7 +25,7 @@
 
 ## 到期复审夹具按原步进顺序提交
 
-[实测] Python 3.12.14、UTC，复用虚拟时钟在同一小时复审及原约定到期点对照 `1a68801` 与 `b97ae9f`。两版均以 `STALE_VOLUNTARY_REVIEW` 失败。两个隔离 Store 均先记录原 D 的 `GOAL_EVENT` 结束决定，随后在同一虚拟时刻由记忆审阅 `SELF_EVENT` 写入更新的结束决定。夹具的急切 `drain(16)` 已运行两步却仍取第一条，原最新回执校验正确拒绝旧决定。仅修改夹具，逐步取原 D 到期或容量复审并立即提交，到期取消后再排空剩余事件确认无重复复审。6 项相关定向通过，含撤回新证据后仍拒绝旧回执的反例。运行源码与便携锁维持已验版本。只等待该测试提交的例行定向 CI。 [原失败作业](https://github.com/xuni7-ui/nana-core/actions/runs/47853060023/job/146746957226) [定向用例](../../tests/person_self/test_relational_cognitive_choice.py#L464)
+[实测] Python 3.12.14、UTC，复用虚拟时钟在同一小时复审及原约定到期点对照 `1a68801` 与 `b97ae9f`。两版均以 `STALE_VOLUNTARY_REVIEW` 失败。两个隔离 Store 均先记录原 D 的 `GOAL_EVENT` 结束决定，随后在同一虚拟时刻由记忆审阅 `SELF_EVENT` 写入更新的结束决定。夹具的急切 `drain(16)` 已运行两步却仍取第一条，原最新回执校验正确拒绝旧决定。仅修改夹具，逐步取原 D 到期或容量复审并立即提交，到期取消后再排空剩余事件确认无重复复审。6 项相关定向通过，含撤回新证据后仍拒绝旧回执的反例。运行源码与便携锁维持已验版本。修复提交 `f8f95d5` 的例行定向 CI 97 项通过，跳过全量回归和便携构建。 [通过作业](https://github.com/xuni7-ui/nana-core/actions/runs/47865393906/job/146790645602) [原失败作业](https://github.com/xuni7-ui/nana-core/actions/runs/47853060023/job/146746957226) [定向用例](../../tests/person_self/test_relational_cognitive_choice.py#L464)
 
 ## 当前 S3→S6 排队分享按原 C 审阅时的恢复需求取舍
 
