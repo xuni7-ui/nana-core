@@ -101,6 +101,19 @@ class ConcernCue(DTO):
         return value
 
 
+def unfinished_topic_already_offered(store, memory_id, *, scope, entity_id):
+    """The retained cue and SharedPresence's offer describe one opportunity."""
+    return bool(store.db.execute(
+        "SELECT 1 FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+        "JOIN subject_events s ON s.source_key='local.unfinished.' || e.source_reference "
+        "JOIN runtime_queue q ON q.subject_event_id=s.subject_event_id AND q.source_key=s.source_key "
+        "WHERE m.memory_id=? AND m.scope=? AND s.scope=m.scope AND s.entity_id=? "
+        "AND e.source_namespace='recorded.conversation.concern' AND q.event_type='RELATIONSHIP_EVENT' "
+        "AND json_extract(q.cause_json, '$[0].reference_id')=m.memory_id",
+        (memory_id, scope, entity_id),
+    ).fetchone())
+
+
 def cues_from(store,memory_ids,*,scope,privacy_classes):
     memory=MemoryService(store)
     out=[]

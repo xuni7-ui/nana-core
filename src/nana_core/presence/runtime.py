@@ -10,6 +10,7 @@ from ..continuity import ContinuityStore, IdentityService
 from ..continuity.context import ContextPolicy
 from ..continuity.memory import PRIVACY_RANK
 from ..continuity.subject import SubjectLoop, SubjectInput
+from ..continuity.subject.opportunities import unfinished_topic_already_offered
 from ..continuity.subject.projections import project_self, Environment
 from .contracts import RuntimeConfig, RuntimeEvent, RuntimeHealth, ScheduleSpec, Cause
 from .authority import RuntimeClock, RuntimeLease
@@ -384,6 +385,11 @@ class NanaRuntime:
             self.queue.cause_memories(
                 tuple(Cause.model_validate_json(canonical(x)) for x in json.loads(row["cause_json"])), event.scope
             )
+            if self._duplicate_unfinished_topic_check(row, event):
+                reason = 'UNFINISHED_TOPIC_ALREADY_OFFERED'
+                self.queue.finish(row, 'IGNORED', reason)
+                self._save_oper()
+                return {'queue_id': row['queue_id'], 'mode': 'NO_COGNITION', 'reason': reason, 'cycle': None}
             if event.origin == "USER":
                 self.oper["last_interaction_us"] = event.observed_at_us
             if event.private_thought_ref is not None:
@@ -491,6 +497,20 @@ class NanaRuntime:
             }
         finally:
             self._processing = None
+
+    def _duplicate_unfinished_topic_check(self, row, event):
+        # Retire generic attention entries persisted before SharedPresence's
+        # existing offer was recognized by the collector.
+        if self.store.schema_target < 13 or row['event_type'] != 'SELF_EVENT' or len(event.source_memory_ids) != 1:
+            return False
+        memory_id = event.source_memory_ids[0]
+        scheduled = self.store.db.execute(
+            'SELECT 1 FROM runtime_schedules WHERE dedupe_key=? AND last_queue_id=?',
+            ('memory-'+memory_id, row['queue_id']),
+        ).fetchone()
+        return scheduled is not None and unfinished_topic_already_offered(
+            self.store, memory_id, scope=event.scope, entity_id=event.entity_id,
+        )
 
     def _followup(self, row, event, result):
         key = row["queue_id"]

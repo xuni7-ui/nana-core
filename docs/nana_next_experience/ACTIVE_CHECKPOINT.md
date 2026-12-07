@@ -13,6 +13,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S4→S6 未完话题只交给原 C 一次
+
+[实测] 固定基线 `acd61e6`。共同生活入口已把未完话题交给原 C 后，原 D 的静默扫描仍以同一线索再排一次，受控环境记录到两个认知周期。现在 D 核对同作用域、同对象和同线索的原机会，只排尚未由该入口接管的线索。旧版已持久化的通用排期经同主体重启后仍有回执，处理前记为 `UNFINISHED_TOPIC_ALREADY_OFFERED`，保留首轮 C 周期且不产生第二轮。忙碌和拒绝路径及其他 concern 来源通过相关回归。S4-C01/C03、S6 受控增量，基线 2 失败、定向 23 通过。日志 SHA-256 为 `aae5520dc00c2b665a04e77fe16a28f0e55e4b98292f44cf2aba41ff324e11ed`、`e4c01c9df121355bd0b178fca7d3bbe1ced545e89f7ec540173722c639b9b36a`。外发及模型请求均为零，包内和现场仍待。后续沿原页顶验收顺序推进。 [用例](../../tests/person_self/test_initiative.py)
+
 ## 当前 S2→S5 私聊连发更正笔记日历日期
 
 [实测] 固定基线 `2d8948a`。原私聊序列混合相对日期与简短明确日历日期时，旧版忽略后一句，检索仍绑定旧日。两条基线分别复现旧笔记被选和只否定旧日却继续回答。新版沿同一尚未回答序列的原来源与收件时间，把明确日历更正纳入现有日期范围。随后一句只缩小主题也保留更正日期。仅否定日期时由原 C 澄清，无笔记被选。日期片段继续受原同会话和待答条件约束，原包内流水不增模型阶段。8 个序列和 3 个范围用例通过。相关 UDS 测试首轮缺稀疏副本中的开发入口文件，补入 A 已跟踪入口后两项通过。基线与两次定向日志 SHA-256 为 `6b2348690a7ad75b807c2b937e0d688a084702aebc39445bd8401a27d4811dcf`、`77fa4471b7add56f678ab8476e34029175e8e64cba8269663d7f49420da561a1`、`245c36cceb49b06f77ef0566f17f45bd145e7a91500b1d37d4c4a98999ae1016`。 [用例](../../tests/first_life_android_v2/test_conversation_sequence.py#L60)
