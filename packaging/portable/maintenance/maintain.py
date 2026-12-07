@@ -545,8 +545,12 @@ def page(facts, analysis=None, recovery=""):
     def label(code):
         return esc(DISPLAY.get(code, code))
 
-    rows = "".join(f"<tr><th>{key} · {name}</th><td>{label(facts['domains'][key])}</td></tr>"
-                   for key, (name, _) in DOMAINS.items())
+    stopped_with_latch = facts["runtime"] == "STOPPED_OR_CRASHED" and facts.get("stop_latch") is True
+    runtime_label = ("进程已停，原宿主要求保持停机" if stopped_with_latch else label(facts["runtime"]))
+    rows = "".join(
+        f"<tr><th>{key} · {name}</th><td>{runtime_label if key == 'S4' else label(facts['domains'][key])}</td></tr>"
+        for key, (name, _) in DOMAINS.items()
+    )
     advisory = label((analysis or {}).get("advice", (analysis or {}).get("state", "")))
     disk = {True: "空间不足", False: "空间可用", None: "待核实"}[facts["disk_low"]]
     stop_latch = {True: "已设置", False: "未设置", None: "待核实"}[facts.get("stop_latch")]
@@ -577,7 +581,9 @@ def page(facts, analysis=None, recovery=""):
     elif queue.get("state") == "BOUND_EXCEEDED":
         queue_summary = "超出单次观测上限，当前数量待核实"
     core_help = ""
-    if core_control_unverified(facts):
+    if stopped_with_latch:
+        core_help = "<p>如需确认是否有明确的停机操作，请核对原宿主 STOP 回执。</p>"
+    elif core_control_unverified(facts):
         core_help = """<section aria-label="Core 控制待核实"><h2>Core 控制待核实</h2>
 <p>网关可达。请在原宿主核对 Core 进程、控制通道和已有回执。回执待核验时，先确认实际结果。</p>
 <p>控制恢复响应后，用一条测试消息核实。确认旧进程已退出后，由获准操作者通过原运行管理启动同一主体。</p></section>"""
@@ -598,7 +604,7 @@ th,td{{text-align:left;padding:.3rem 1rem .3rem 0}}button{{font:inherit;padding:
 button.recovery-primary{{color:#fff;background:#244c70;border:1px solid #244c70;border-radius:.3rem;font-weight:600}}
 pre{{white-space:pre-wrap;overflow-wrap:anywhere}}</style>
 <h1>Nana 独立维护</h1><p><strong>{label(facts['gateway'])}</strong> ·
-Core <strong>{label(facts['runtime'])}</strong></p>
+Core <strong>{runtime_label}</strong></p>
 <p>本机入口代理 {label(facts.get('ingress', 'UNKNOWN'))}</p>
 <p>S4 原宿主停机标记 {stop_latch}</p>
 <p>磁盘 {disk} · 本地模型 {label(facts.get('model_runtime', 'UNKNOWN'))}</p>

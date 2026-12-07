@@ -45,6 +45,15 @@ def test_stop_latch_and_release_record_do_not_claim_runtime_health(maintenance, 
     assert facts["stop_latch"] is True
     assert facts["domains"]["S4"] == "UNKNOWN"
     assert facts["domains"]["S10"] == "RELEASE_SELECTION_SEEN"
+    assert "原宿主要求保持停机" not in maintenance.page(facts)
+    monkeypatch.setattr(maintenance, "core", lambda _: {"runtime": "STOPPED_OR_CRASHED"})
+    stopped = maintenance.page(maintenance.snapshot(args))
+    assert "Core <strong>进程已停，原宿主要求保持停机</strong>" in stopped
+    assert "请核对原宿主 STOP 回执" in stopped
+    record.write_text(json.dumps({"schema_version": 1, "active_release": "installed", "stop_latch": False}))
+    unexpected = maintenance.page(maintenance.snapshot(args))
+    assert "Core <strong>进程已停，原因待核实</strong>" in unexpected
+    assert "原宿主要求保持停机" not in unexpected
     record.write_text(json.dumps({"schema_version": 2, "active_release": "installed", "stop_latch": False}))
     facts = maintenance.snapshot(args)
     assert facts["stop_latch"] is None
