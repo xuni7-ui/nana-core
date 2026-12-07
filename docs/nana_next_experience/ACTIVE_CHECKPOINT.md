@@ -13,6 +13,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S8 留出通过不能覆盖已知练习反例
+
+[实测] 固定基线 `45cf8c2`。受控原 G 用单空格方法拆分制表符输入失败，较简单的独立留出和迁移均通过，旧版仍完成作业并生成激活课。现保留三段原评价，明确记 `LEARNING_PRACTICE_FAILED`，不授课或计为独立迁移反证。相同案例用完整支持的 Unicode 方法可正常学成。从基线生成的 Store 复制到隔离槽重开，原激活课及证据可查，但原 C/Planner 共享的策略读取已排除它。基线 1 失败，定向 5 通过，旧 Store 只读选法对照通过。日志 SHA-256 为基线 `15be5f6933f477e93f0d601a90ddb2b20905871cc919cdfeb235acbdf3c0f530`、定向 `886579d704b3579ef50921d8493271539140d6c5e0c89aeae52d94e850da3cd6`、重开 `120a58f3169e86d14954aaf3919737de38e7fee9c46c65753071558fda025ee1`。本轮只验源码，无真实模型和外发。匹配安装仍为 `1327851` 的本地固定候选，这两项后继 S8 修订和真实现场资格仍待。 [定向用例](../../tests/open_autonomy/test_learning.py#L182)
+
 ## 当前 S8 迁移输入拒绝也须核对当前问题来源
 
 [实测] 固定基线 `fc76aa3`，继承 `08dbc23` 的独立迁移通过时处理更正。新增反例在原数值方法的独立迁移中收到文本格式，实际评价拒绝输入，同时旧问题被当事人更正。旧版把已失效的问题记为 `BLOCKED`。原 G 现在在计入独立通过或输入反例之前都复核当前支持，旧问题记为 `CANCELLED / SOURCE_RETIRED`，保留原留出回执，未写迁移反例。随后独立有源的当前问题仍可完成同课。问题未撤回时，真正的输入不适用继续形成原 `BLOCKED` 和反证。基线 1 失败、1 通过，相关 53 通过，无模型请求或外发。基线与定向日志 SHA-256 分别为 `a1de1c632e61da0c96a053a0baef15053b5152f017d26afae6ef93615761470a`、`e9c7f2e6860d312e6a174e7bfbf6933a055f42779506cf7569d0ecfd9e6d590d`。本次为源码受控增量，随下一实质增量合批安装。 [更正对照](../../tests/open_autonomy/test_learning.py#L489) [有效反证对照](../../tests/open_life/test_meta_learning.py#L564)

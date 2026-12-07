@@ -188,6 +188,10 @@ def method_strategies(records, domain, scope, privacy, *, allowed_methods=()):
         if records.current_support(record_id):
             payload = records.read(record_id)["payload"]["rule"]
             rule = MethodStrategyRule.model_validate_json(canonical(payload))
+            # Keep the historical lesson but do not reuse a contradicted method.
+            trial = records.read(rule.trial_record_id, include_history=True)["payload"]
+            if trial.get("results", {}).get("PRACTICE", {}).get("all_passed") is False:
+                continue
             yield lesson_id, record_id, rule.method
             supported += 1
             if supported == 16:
@@ -705,6 +709,8 @@ class LearningService:
                 raise CoreError("LEARNING_EVALUATION_INVALID")
         if stage == "CONSOLIDATE":
             results = body["results"]
+            if not results["PRACTICE"]["all_passed"]:
+                return self._terminal(job, "BLOCKED", "LEARNING_PRACTICE_FAILED")
             if (
                 not results["EVALUATE"]["all_passed"]
                 or not results["TRANSFER"]["all_passed"]

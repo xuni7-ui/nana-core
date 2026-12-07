@@ -179,6 +179,29 @@ def test_learning_heldout_transfer_changes_actual_later_plan_and_judgment(tmp_pa
         assert ls.strategy('numbers','lab') is None
 
 
+def test_passing_holdouts_cannot_qualify_a_method_with_a_known_practice_failure(tmp_path):
+    spec = LearningSpec(learning_key='learn.receipt-words', domain='receipt-words', baseline_method='IDENTITY',
+        hypotheses=('SPLIT_SPACE',),
+        practice=(LearningCase(case_id='tabbed', context='warehouse', data='one\ttwo', expected=['one', 'two']),),
+        evaluation=(LearningCase(case_id='spaced', context='warehouse', data='five six', expected=['five', 'six']),),
+        transfer=(LearningCase(case_id='transfer', context='receipts', data='red blue', expected=['red', 'blue']),))
+    valid = spec.model_copy(update={'learning_key':'learn.receipt-words-valid', 'hypotheses':('UNICODE_WORDS',)})
+    with fresh(tmp_path/'s'/'self.db', schema_target=13) as runtime:
+        runtime.work.configure_open_learning((spec, valid))
+        start_learning(runtime, spec, 'practice-contradiction')
+        failed, = [job for job in runtime.store.all('jobs') if job['work_kind']=='LEARNING']
+        results = RecordService(runtime.store).read(failed['record_id'])['payload']['results']
+        assert not results['PRACTICE']['all_passed']
+        assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+        assert failed['state']=='BLOCKED'
+        assert runtime.work.open_learning.strategy(spec.domain, 'lab') is None
+        assert not runtime.store.all('lessons')
+
+        start_learning(runtime, valid, 'fully-supported-method')
+        assert runtime.work.open_learning.strategy(spec.domain, 'lab')[1]=='UNICODE_WORDS'
+        assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
+
+
 @pytest.mark.parametrize('evidence', ['qualification_corpus', 'relabeled_input'])
 def test_strategy_revalidation_requires_unseen_distinct_inputs(tmp_path, evidence, monkeypatch):
     spec = number_learning()
