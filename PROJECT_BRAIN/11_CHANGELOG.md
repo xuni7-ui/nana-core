@@ -4817,3 +4817,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07｜B Space 模型分步保存回执。供应商写入已获 VERIFIED、模型写入回包丢失时，旧向导只显示通用未知。用现有向导步骤和原回执提示供应商已保存、模型待确认、默认模型尚未切换。以 `aa055557` 作对照，390px Chromium 配 `4b490d53` 原隔离 HTTPS BFF，浏览器只丢弃第二步响应，同页切出再回来后实测。手动核验只查询一次同一模型写入回执，结果 VERIFIED，无额外写入，原默认路由未变。目录和模型调用均为零，TypeScript 检查通过。
 
 - 2026-12-07｜B Space 固定 Web 配套。用原锁及归档工艺一次离线构建 `7a6ad541`，复用 `e47bab4b` Core。新目录解包后核对原 HTTPS BFF 提供的 HTML 与 LiveSpace 摘要，390px 验证模型保存第二步丢包后只查一次原回执、无重复写入、默认路由保持，模型调用为零。共同生活和写入前的草稿恢复继承既有证据。 [复建与回执](../docs/nana_next_experience/evidence/space-web-7a6ad541/README.md)
+
+- 2026-12-07｜B Space 默认模型切换后的原回执入口。基线 `8fd0116c` 在已发起切换且响应丢失时向手机用户显示 `UNKNOWN_VERIFY_ONLY`。现明确提示结果待确认并指向已有的「待核验宿主操作」。390px Chromium 与受控本地 BFF 响应验证一笔切换 POST，手动查询同编号回执一次，收到 REJECTED 未派发后旧默认保持，零重复写入。定向用例 `Saved model route with a lost response guides the user to its original receipt` 在 Vite live 模式和隔离回环中通过，TypeScript 通过。本轮为源码增量，封存 Web 仍对应 `7a6ad541`。

@@ -3478,3 +3478,54 @@ test('SYNTHETIC unavailable name storage is reported and does not block the page
   await page.reload();await expect(page.locator('main')).toHaveAttribute('data-subject-id',SUBJECT);
   await expect(name).toHaveValue('Nana Space');
 });
+
+test("Saved model route with a lost response guides the user to its original receipt", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {provider_configuration_write: true, provider_candidate_readiness: true};
+  const saved = structuredClone(providerSettings);
+  const model = {...saved.models[0], model_profile_id: "model.candidate", remote_model_id: "fixture-candidate"};
+  saved.models.push(model);
+  let requestId = "", writes = 0, queries = 0;
+  await page.route(`**${API}views/settings`, route => route.fulfill({json: envelope(state,
+    {...viewData(state, "settings"), provider_settings: saved})}));
+  await page.route(`**${API}providers/candidate-readiness?*`, route => {
+    const candidate = {provider_profile_id: model.provider_profile_id, model_profile_id: model.model_profile_id,
+      configuration_revision: saved.revision};
+    return route.fulfill({json: envelope(state, {candidate, configuration_revision: saved.revision,
+      network_calls: 0, dispatch_happened: false, state: "READY_LOCAL_GATES",
+      route: {...candidate, config_revision: saved.revision, selection: "EXACT_MODEL"}})});
+  });
+  await page.route(`**${API}providers/commands`, route => {
+    const request = route.request().postDataJSON();
+    expect(request.command).toMatchObject({operation: "SET_CAPABILITY_ROUTE",
+      route: {primary_model_profile_id: model.model_profile_id}});
+    requestId = request.client_request_id;
+    writes++;
+    return route.abort("failed");
+  });
+  await page.route(`**${API}receipts/*`, route => {
+    expect(new URL(route.request().url()).pathname).toBe(API + "receipts/" + requestId);
+    queries++;
+    return route.fulfill({json: envelope(state, {receipt_id: requestId, operation: "PROVIDER_CONFIGURATION",
+      state: "REJECTED", dispatch_happened: false, error: "PROVIDER_CONFIG_REVISION_CONFLICT", result: {}})});
+  });
+  await open(page, "models");
+  await page.getByRole("button", {name: "模型库", exact: true}).click();
+  const card = page.locator(".v3-provider-list > section").filter({
+    has: page.getByRole("heading", {name: model.remote_model_id, exact: true}),
+  });
+  await card.getByRole("button", {name: "预检为默认对话模型", exact: true}).click();
+  await card.getByRole("button", {name: "设为默认对话模型", exact: true}).click();
+  const receipt = page.getByRole("region", {name: "待核验宿主操作", exact: true});
+  await expect.poll(() => requestId).not.toBe("");
+  await expect(receipt).toContainText(requestId);
+  await expect(page.locator(".v3-toast")).toContainText("模型配置结果待确认。请在「待核验宿主操作」查询原回执");
+  expect(writes).toBe(1);
+  expect(queries).toBe(0);
+  await receipt.getByRole("button", {name: "核验宿主回执", exact: true}).click();
+  await expect.poll(() => queries).toBe(1);
+  await expect(page.getByText("最近操作 · 未执行", {exact: true})).toBeVisible();
+  await expect(page.getByRole("region", {name: "对话模型运行状态"})).toContainText("已保存的默认模型：fixture-text");
+  expect(writes).toBe(1);
+  expect(queries).toBe(1);
+});

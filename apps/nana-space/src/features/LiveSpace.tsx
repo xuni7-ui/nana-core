@@ -1542,7 +1542,9 @@ export function LiveSpace() {
         setNotice(
           code === "PROVIDER_CONFIG_REVISION_CONFLICT"
             ? "配置版本已变化，请刷新后重新选择；旧请求不会自动重发。"
-            : code,
+            : code === "UNKNOWN_VERIFY_ONLY"
+              ? "模型配置结果待确认。请在「待核验宿主操作」查询原回执，避免重复提交。"
+              : code,
         );
       }
       throw e;
