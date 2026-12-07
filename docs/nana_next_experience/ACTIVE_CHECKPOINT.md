@@ -4,6 +4,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S3→S6 暂缓复审阻止旧回执覆盖
+
+[实测] 固定基线 `6690fd1`。同一版本的关系承诺先有未写入的 `CONTINUE`，新证据令原 C 暂缓。旧版同主体重启后仍允许回写前一复审。新版沿原承诺事务核对该版本最新 C 复审，拒绝延迟写入的旧决定。即使新证据经原隐私撤回，较新的复审正文已删除，保留的记录头仍能阻止旧回执写入。原承诺状态与时限保持到 C 作出新的 `END`，取消回执重放只返回原 ID。沿用原请求撤回证据，未重跑 `6690fd1` 的观察对照和 S8。定向 3 项通过。基线失败及最终日志 SHA-256 分别为 `d0b063e4d3ba1cf8bc47c625354ec00b911a1341da855cf9b7d3ea95eebb3a4f`、`a2781fcf8f9c65bdb27d0edf589ab8df478ce510960a3dcee3c456a717c0f5ed`。S3-C05、S6-C01/C05 受控增量。Cloud 仍缺获准的隔离 owner 和零费用模型路由，页顶真实验收条件不变。 [用例](../../tests/person_self/test_relational_cognitive_choice.py#L343)
+
 ## 当前 S3→S6 关系请求保留先观察的选择
 
 [实测] 固定基线 `d599a35`。既有 S8 项目证据覆盖成功使用后撤回来源，同主体重启后选用仍有独立来源的方法。原方法投影读取当前支持，记忆更正退役旧源。本轮继承证据，未重跑 S8。 [项目撤回用例](../../tests/real_life/test_project_work.py#L52) · [原记忆读取](../../src/nana_core/continuity/memory.py#L227)

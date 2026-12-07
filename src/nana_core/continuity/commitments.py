@@ -126,6 +126,7 @@ class CommitmentService:
     def review_voluntary(self,cycle_id,*,authority):
         import json
         from ..storage import canonical
+        from .relational.accommodation import latest_review_head
         from .relational.contracts import RelationalDecision
         if self.store.schema_target<10 or authority is not self._authority:raise CoreError('UNAUTHENTICATED_VOLUNTARY_REVIEW')
         cycle=self.store.db.execute('SELECT * FROM subject_cycles WHERE cycle_id=?',(cycle_id,)).fetchone()
@@ -140,6 +141,11 @@ class CommitmentService:
         with self.store.transaction('commitment.voluntary_reviewed',{'cycle_id':cycle_id,'commitment_id':cid},source_namespace='commitment.voluntary-review',source_key=cycle_id) as tx:
             row=self.store.one('commitments',cid)
             if not row or row['revision']!=decision.review_revision or row['state'] not in {'ADOPTED','ACTIVE'}:raise CoreError('STALE_VOLUNTARY_REVIEW')
+            # A newer C review can defer without changing the commitment revision.
+            # Its retired payload must never restore a superseded decision.
+            latest = latest_review_head(self.store, row)
+            if not latest or latest['record_id'] != cycle['record_id']:
+                raise CoreError('STALE_VOLUNTARY_REVIEW')
             prior=self.records.read(row['record_id']);terms=VoluntaryTerms.model_validate_json(canonical(prior['payload']['voluntary']))
             if decision.review_choice=='END':
                 tx.update('commitments',cid,state='CANCELLED',revision=row['revision']+1,updated_at_us=self.store.clock.utc_now_us())

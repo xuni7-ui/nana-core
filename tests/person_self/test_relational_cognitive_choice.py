@@ -340,6 +340,64 @@ def test_deferred_review_survives_restart_and_ordinary_wake_until_reconsidered(t
             assert r.store.one('commitments',cid)['state']=='CANCELLED' and not r.store.all('actions')
 
 
+def test_deferred_review_blocks_delayed_acceptance_even_after_its_evidence_is_withdrawn(tmp_path):
+    from nana_core.contracts import CoreError
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.relational.accommodation import VoluntaryAccommodationService
+    from nana_core.presence.contracts import HOUR
+    from nana_core.presence.fixtures import memory
+
+    path = tmp_path/'subject/self.db'
+    with fresh(path) as r:
+        prepare(r)
+        initial = request(r, 'reconsider-before-application')
+        initial = initial.model_copy(update={'relational_request': initial.relational_request.model_copy(
+            update={'review_at_us': r.clock.utc_now_us()+HOUR})})
+        accepted = r.subject.cognize(initial, model=Specify('ACCEPT_REQUEST'), authority=r.authority, policy=policy())
+        service = VoluntaryAccommodationService(r.store, r.authority)
+        cid = service.materialize(accepted.cycle_id, r.authority)
+        original = dict(r.store.one('commitments', cid))
+        clock, config, identity = r.clock.source, r.config, r.identity_id
+    clock.advance(HOUR)
+    with NanaRuntime(path, config, clock=clock) as r:
+        service = VoluntaryAccommodationService(r.store, r.authority)
+        due = SubjectInput(source_key='synthetic.review-ok-before-new-evidence', kind='WAKE', origin='SELF_WAKE',
+            entity_id='observer', scope='world', privacy_class='PERSONAL', observed_at_us=r.clock.utc_now_us(),
+            task_class='relational.accommodation.review', commitment_check_id=cid)
+        earlier = r.subject.cognize(due, model=Specify('ACCEPT_REQUEST'), authority=r.authority, policy=policy())
+        assert earlier.relational_decision.review_choice == 'CONTINUE'
+
+        update = memory(r, 'clarify-reconsideration', 'SYNTHETIC The circumstances have changed and need clarification.',
+                        source_kind='USER_STATEMENT')
+        newer = due.model_copy(update={'source_key': 'synthetic.review-after-new-evidence', 'source_memory_ids': (update,)})
+        considering = Specify('WAIT')
+        deferred = r.subject.cognize(newer, model=considering, authority=r.authority, policy=policy())
+        assert update in considering.frames[0]['source_memory_ids']
+        assert deferred.relational_decision.review_choice is None
+        assert service.materialize(deferred.cycle_id, r.authority) is None
+        assert dict(r.store.one('commitments', cid)) == original
+
+    with NanaRuntime(path, config, clock=clock) as r:
+        assert r.identity_id == identity
+        service = VoluntaryAccommodationService(r.store, r.authority)
+        with pytest.raises(CoreError, match='STALE_VOLUNTARY_REVIEW'):
+            service.materialize(earlier.cycle_id, r.authority)
+        MemoryService(r.store, r.authority).forget(update, r.authority)
+        assert r.store.one('continuity_records', deferred.record_id)['lifecycle'] == 'DELETED'
+        assert service.records.current_support(earlier.record_id)
+        with pytest.raises(CoreError, match='STALE_VOLUNTARY_REVIEW'):
+            service.materialize(earlier.cycle_id, r.authority)
+        assert dict(r.store.one('commitments', cid)) == original
+
+        end = due.model_copy(update={'source_key': 'synthetic.review-fresh-end'})
+        current = r.subject.cognize(end, model=Specify('DECLINE_REQUEST'), authority=r.authority, policy=policy())
+        assert current.relational_decision.review_choice == 'END'
+        assert service.materialize(current.cycle_id, r.authority) == cid
+        assert service.materialize(current.cycle_id, r.authority) == cid
+        assert r.store.one('commitments', cid)['state'] == 'CANCELLED'
+        assert not r.store.all('actions') and not r.store.all('grants')
+
+
 @pytest.mark.parametrize('next_review', ['ordinary', 'capacity', 'expiry'])
 def test_load_deferral_reoffers_a_review_at_capacity_or_expiry(tmp_path,next_review):
     from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance

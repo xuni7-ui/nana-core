@@ -15,13 +15,18 @@ def review_target_key(commitment_id, revision):
     return 'relational-review.' + digest([commitment_id, revision])
 
 
-def deferred_review(store, commitment, *, privacy_classes):
-    """Return the current postponement record and its capacity condition."""
-    head = store.db.execute(
+def latest_review_head(store, commitment):
+    """Find the latest decision occurrence, including a retired payload."""
+    return store.db.execute(
         "SELECT * FROM continuity_records WHERE record_kind='SUBJECT_CYCLE' AND target_id=? AND scope=? "
         "ORDER BY created_at_us DESC,rowid DESC LIMIT 1",
         (review_target_key(commitment['commitment_id'], commitment['revision']), commitment['scope']),
     ).fetchone()
+
+
+def deferred_review(store, commitment, *, privacy_classes):
+    """Return the current postponement record and its capacity condition."""
+    head = latest_review_head(store, commitment)
     if not head or head['lifecycle'] != 'ACTIVE' or head['privacy_class'] not in privacy_classes:
         return None
     records = RecordService(store)
