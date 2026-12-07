@@ -2504,11 +2504,21 @@ export function LiveSpace() {
             {page === "bilibili" && <BilibiliView data={biliSnapshot} available={healthy && bootstrap?.capabilities.platform_bilibili_history === true}/>}
             {page === "backup" && (
               <BackupView
-                host={hostState}
-                status={backupStatus}
+                key={`${sessionVersion.current}:${bootstrap?.session_generation}:${bootstrap?.owner_epoch}:${bootstrap?.run_generation}:${privacy.current}:${healthy}`}
+                status={healthy ? backupStatus : null}
+                recentReceipt={healthy && receipt?.operation === "BACKUP" ? receipt : null}
                 canBackup={admin && healthy}
                 busy={busy}
                 backup={() => void host("BACKUP")}
+                readReceipt={async id => {
+                  const version = sessionVersion.current;
+                  const original = current.current;
+                  const response = await client.current.receipt(id);
+                  if (version !== sessionVersion.current || !original || !current.current ||
+                      !sameChatReceiptBinding(original, current.current) || !sameChatReceiptBinding(original, response))
+                    throw new V2Error("SESSION_REVOKED");
+                  return object(response.data);
+                }}
               />
             )}
             {page === "notifications" && (
@@ -3079,6 +3089,9 @@ export function LiveSpace() {
                 >
                   核验当前回执
                 </button>
+                {receipt.operation === "BACKUP" && page !== "backup" && (
+                  <button className="button" onClick={() => go("backup")}>查看这份备份</button>
+                )}
                 <dl className="v3-facts">
                   <div>
                     <dt>请求</dt>
