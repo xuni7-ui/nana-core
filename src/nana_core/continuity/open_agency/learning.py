@@ -482,8 +482,8 @@ class LearningService:
     def _new_verified_gap(self, previous, experience, spec, scope):
         """Reconsideration is new C-endorsed work, never an UNKNOWN retry.
 
-        Event order, rather than host time, proves a new occurrence. A suggestion,
-        wake, changed model or changed practice file alone cannot restart work.
+        The original result evidence must follow the prior work in event order.
+        Refiling the same outcome must not make an older failure new.
         Source withdrawal still invalidates both the gap and its derived work.
         """
         if previous["state"] not in {"DONE", "BLOCKED"} or not experience:
@@ -509,10 +509,11 @@ class LearningService:
             if not lesson or lesson["state"] not in {"SUSPENDED", "REJECTED", "RETIRED"}:
                 return False
         newer = self.store.db.execute(
-            "SELECT 1 FROM continuity_records gap JOIN events ge ON ge.event_id=gap.event_id "
+            "SELECT 1 FROM memories result JOIN continuity_evidence evidence ON evidence.evidence_id=result.source_evidence_id "
+            "JOIN events observed ON observed.event_id=evidence.event_id "
             "JOIN continuity_records prior ON prior.record_id=? JOIN events pe ON pe.event_id=prior.event_id "
-            "WHERE gap.record_id=? AND ge.rowid>pe.rowid",
-            (previous["record_id"], head["record_id"]),
+            "WHERE result.memory_id=? AND observed.rowid>pe.rowid",
+            (previous["record_id"], experience["result_memory_id"]),
         ).fetchone()
         return newer is not None
 

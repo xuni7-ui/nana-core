@@ -442,6 +442,66 @@ def test_settled_delayed_review_does_not_enroll_but_independent_recurrence_can(t
         assert not r.store.all('cognitive_requests') and not r.store.all('actions')
 
 
+def test_replayed_pre_learning_failure_cannot_renew_a_suspended_course(tmp_path):
+    from nana_core.continuity.learning import ExperienceInput, ExperienceService
+    from nana_core.storage import digest
+
+    clock = VirtualClock()
+    initial, renewed = number_learning(), ordering_spec()
+    with runtime(tmp_path / 'self.db', clock) as r:
+        memory = MemoryService(r.store)
+        service = ExperienceService(r.store, r.authority)
+        text = json.dumps({'data': 15})
+
+        def record_failure(result_id, label):
+            proof = service.verify_structured_result(result_id, digest([2, 4, 9]), r.authority)
+            return service.record(ExperienceInput(scope='lab', task_class='numbers',
+                decision=label, context_memory_ids=(result_id,), result_memory_id=result_id,
+                verification_memory_id=proof))
+
+        def reflect(key, eid, result_id):
+            send(r, key, (result_id,), reflection_experience_id=eid, task_class='numbers')
+            r.drain(24)
+
+        old_result = capture(r, 'earlier-actual-result', text)
+        old_gap = record_failure(old_result, 'First independent check of the result')
+        r.work.configure_open_learning((initial,))
+        start_learning(r, initial)
+        first, = jobs(r)
+        assert first['state'] == 'DONE'
+        old_lesson_id = body(r, first)['lesson_id']
+        verdict = r.work.open_learning.monitor(old_lesson_id, renewed.practice, authority=r.authority)
+        assert not verdict['all_passed']
+        assert r.store.one('lessons', old_lesson_id)['state'] == 'SUSPENDED'
+        r.work.configure_open_learning((renewed,))
+
+        clock.advance(SECOND)
+        original = memory.read(old_result)
+        alias = memory.add(MemoryCandidate(entity_id='synthetic-person', scope='lab', memory_type=MemoryType.EPISODIC,
+            epistemic_kind='OBSERVATION', source_evidence_id=original['source_evidence_id'], text=text,
+            predicate_key='replayed.result'))
+        replay = record_failure(alias, 'Same observed result, refiled under another label')
+        assert alias != old_result and replay != old_gap
+        assert memory.read(alias)['source_evidence_id'] == original['source_evidence_id']
+        reflect('replayed-gap', replay, alias)
+        assert jobs(r) == [first]
+        assert r.work.open_learning.strategy('numbers', 'lab') is None
+
+        clock.advance(SECOND)
+        new_result = capture(r, 'new-actual-result', text)
+        assert memory.read(new_result)['source_evidence_id'] != original['source_evidence_id']
+        new_gap = record_failure(new_result, 'Independent later check of an equal result')
+        reflect('independent-gap', new_gap, new_result)
+        retained, learned = jobs(r)
+        assert retained == first and learned['state'] == 'DONE'
+        completed = body(r, learned)
+        assert completed['reconsidered_experience_id'] == new_gap
+        assert completed['results']['EVALUATE']['all_passed'] and completed['results']['TRANSFER']['all_passed']
+        assert r.work.open_learning.strategy('numbers', 'lab')[1] == 'SORT'
+        assert r.store.one('experiences', old_gap)['outcome'] == 'FAILURE'
+        assert not r.store.all('cognitive_requests') and not r.store.all('actions')
+
+
 def test_renewed_failure_relearns_once_then_transfers_after_restart(tmp_path, record_property):
     path = tmp_path/'subject.db'
     clock = VirtualClock()
