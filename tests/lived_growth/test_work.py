@@ -88,32 +88,60 @@ def test_renamed_qualification_file_does_not_count_as_independent_later_use(tmp_
         assert app.work.assess_later_use() is None
 
 
-def test_retired_document_skill_does_not_block_the_independently_verified_method(tmp_path, monkeypatch):
+@pytest.mark.parametrize('availability', ['retired', 'grant-revoked'])
+def test_unavailable_document_skill_does_not_block_the_independently_verified_method(tmp_path, monkeypatch, availability):
+    from nana_core.contracts import GrantSpec
     from nana_core.continuity.project_work.port import ProjectMaterialPort
 
     home = tmp_path / 'life'
     config = initialize(home)
     lookup = ProjectMaterialPort.skill_for
-    retired = []
+    affected = []
+    target = config.materials[-1]
+    resource = f'project://{target.material_id}/inventory'
 
-    def retire_before_next_plan(port, method):
+    def restrict_before_next_plan(port, method):
         record_id = getattr(port, 'skill_bindings', {}).get(method)
-        if record_id and not retired:
-            retired.append(port.code_skills.retire(record_id, authority=app.runtime.authority))
+        if record_id and not affected:
+            runtime = app.runtime
+            affected.append(record_id)
+            if availability == 'retired':
+                port.code_skills.retire(record_id, authority=runtime.authority)
+            else:
+                kernel = runtime.work.agency.realization.kernel
+                old, = runtime.store.all('grants')
+                spec = GrantSpec.model_validate_json(old['body_json'])
+                kernel.revoke(old['grant_id'], runtime.authority)
+                kernel.grant(spec.model_copy(update={'capabilities': tuple(capability for capability in spec.capabilities
+                    if capability != 'world.skill')}), runtime.authority)
+                kernel.grant(spec.model_copy(update={'capabilities': ('world.skill',),
+                    'resources': tuple(path for path in spec.resources if path != resource)}), runtime.authority)
         return lookup(port, method)
 
-    monkeypatch.setattr(ProjectMaterialPort, 'skill_for', retire_before_next_plan)
+    monkeypatch.setattr(ProjectMaterialPort, 'skill_for', restrict_before_next_plan)
     with LifeApplication(home, clock=VirtualClock(), bootstrap_grant=True) as app:
         advance(app, 240)
-        assert len(retired) == 1
-        goal = app.work.goal_for(config.materials[-1].material_id)
-        assert goal is not None, 'The last document must still get a plan after skill retirement'
+        assert len(affected) == 1
+        runtime = app.runtime
+        goal = app.work.goal_for(target.material_id)
+        assert goal is not None
         assert goal['state'] == 'COMPLETED'
-        assert not app.runtime.store.db.execute("SELECT 1 FROM actions WHERE capability='world.skill'").fetchone()
-        plan = RecordService(app.runtime.store).read(json.loads(goal['body_json'])['plan_record_id'])
+        assert not runtime.store.db.execute("SELECT 1 FROM actions WHERE capability='world.skill'").fetchone()
+        records = RecordService(runtime.store)
+        plan = records.read(json.loads(goal['body_json'])['plan_record_id'])
         compute = next(step for step in plan['payload']['steps'] if step['capability'] == 'world.compute')
         assert compute['args']['method'] == 'MD_OUTLINE_2'
-        assert app.runtime.work.open_learning.strategy('markdown-outline', 'project-work')[1] == 'MD_OUTLINE_2'
+        lesson, method = runtime.work.open_learning.strategy('markdown-outline', 'project-work')
+        assert method == 'MD_OUTLINE_2' and plan['payload']['strategy_ids'] == [lesson]
+        if availability == 'grant-revoked':
+            assert records.read(affected[0])['payload']['state'] == 'ACTIVE'
+            action, = runtime.store.db.execute("SELECT * FROM actions WHERE goal_id=? AND capability='world.compute'",
+                                              (goal['goal_id'],)).fetchall()
+            assert action['state'] == 'SUCCEEDED'
+            evaluation, = runtime.store.db.execute("SELECT a.* FROM strategy_assessments a JOIN lessons l ON l.lesson_id=a.lesson_id "
+                                                     "WHERE l.record_id=?", (lesson,)).fetchall()
+            assert evaluation['verdict'] == 'SUCCESS'
+            assert records.read(evaluation['record_id'])['payload']['episode']['action_id'] == action['action_id']
         assert len(list((home / 'reports').glob('*.md'))) == 4
 
 

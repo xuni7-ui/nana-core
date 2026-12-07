@@ -63,7 +63,8 @@ class OpenAgencyService(AgencyService):
         if self.learning and any(op.strategy_selectable and op.capability=='world.compute' for op in obj.operators):
             privacy = self.store.one('continuity_records', rid)['privacy_class']
             operators=[]
-            preferred_methods = getattr(self.realization.kernel.capability, 'preferred_methods_for', None)
+            kernel = self.realization.kernel
+            preferred_methods = getattr(kernel.capability, 'preferred_methods_for', None)
             for op in obj.operators:
                 if not op.strategy_selectable or op.capability != 'world.compute':
                     operators.append(op);continue
@@ -80,8 +81,17 @@ class OpenAgencyService(AgencyService):
                     operators.append(op);continue
                 op=op.model_copy(update={'args':{**op.args,'method':strategy[1]}})
                 strategy_ids.append(strategy[0])
-                lookup=getattr(self.realization.kernel.capability,'skill_for',None)
+                lookup=getattr(kernel.capability,'skill_for',None)
                 skill=lookup(strategy[1]) if lookup and not op.resource.endswith('/private-inventory') else None
+                if skill:
+                    # Compiling the method is optional. Check the exact task
+                    # resource before choosing the tool; Kernel still gates execution.
+                    try:
+                        kernel._grant_for('world.skill', op.resource)
+                    except CoreError as exc:
+                        if exc.code not in {'AUTH_REQUIRED', 'AUTH_REVOKED', 'AUTH_EXPIRED', 'CLOCK_ROLLBACK'}:
+                            raise
+                        skill = None
                 if skill:
                     op=op.model_copy(update={'capability':'world.skill','args':{k:v for k,v in {**op.args,'skill_record_id':skill}.items() if k!='method'}})
                     strategy_ids.append(skill)
