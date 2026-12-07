@@ -85,24 +85,45 @@ def test_current_agreements_still_shape_care_after_newer_unadopted_or_archived_w
 
 class ConsiderExistingWish:
     descriptor='synthetic-original-C-current-motive-not-a-relationship-rule'
-    def __init__(self):self.seen=[]
+    def __init__(self, watch=False):
+        self.watch = watch
+        self.seen = []
     def propose(self,value):
         context=json.loads(value.context_json);frame=next(json.loads(b['data_json']) for b in context['blocks'] if b['kind']=='SUBJECT_APPRAISAL')
         has_wish=any(m['source']=='SOCIAL_CONNECTION' and m['source_ids'] for m in frame['motivations']);self.seen.append(has_wish)
         reply=json.loads(AnalyticalFixturePort().propose(value));reply.update(
             proposed_operations=['ASK'] if has_wish else ['DRAFT'],
             interpretation='SYNTHETIC_PRIVATE_RELATIONAL_RATIONALE: I want to clarify how this request fits the existing social wish.' if has_wish else 'SYNTHETIC consider this bounded accommodation.')
+        if has_wish and self.watch:
+            assert 'WATCH' in frame['behavior_options']
+            reply.update(proposed_operations=['DRAFT'], preferred_behavior='WATCH')
         return json.dumps(reply)
 
 
-def test_sourced_wish_can_change_relational_choice_across_restart_without_erasing_care(tmp_path,monkeypatch):
-    path=tmp_path/'subject/self.db';model=ConsiderExistingWish()
+@pytest.mark.parametrize('watch', (False, True), ids=('ask', 'watch'))
+def test_sourced_wish_can_change_relational_choice_across_restart_without_erasing_care(tmp_path,monkeypatch,watch):
+    from nana_core.continuity.relational.accommodation import VoluntaryAccommodationService
+    from nana_core.continuity.subject.opportunities import ConcernCue
+    from nana_core.presence.fixtures import concern
+
+    path=tmp_path/'subject/self.db';model=ConsiderExistingWish(watch=watch)
+    observation_sources = ()
+    def consideration(r, key):
+        return request(r, key).model_copy(update={'source_memory_ids': observation_sources})
+
     with fresh(path) as r:
         prepare(r);identity=r.identity_id;retained=social_appetite(r.store,scope='world',privacy_classes=('PERSONAL',))
-        cycle=r.subject.cognize(request(r,'first'),model=model,authority=r.authority,policy=policy())
-        print(json.dumps({'case':'initial-request','model_operations':['ASK'],'actual_decision':cycle.relational_decision.response.decision,'wish_seen':model.seen[-1]}))
+        if watch:
+            cue = ConcernCue(cue_kind='OPPORTUNITY', motivation_source='RELATIONSHIP',
+                             topic_key='consider-social-request', possible_behaviors=('WATCH',))
+            observation_sources = (concern(r, 'observe-social-request', cue),)
+        cycle=r.subject.cognize(consideration(r,'first'),model=model,authority=r.authority,policy=policy())
+        print(json.dumps({'case':'initial-request','considered':'WATCH' if watch else 'ASK','actual_decision':cycle.relational_decision.response.decision,'wish_seen':model.seen[-1]}))
         assert model.seen==[True] and cycle.relational_decision.response.decision=='NEGOTIATE'
-        assert cycle.judgment.stance=='ASK' and cycle.intention.kind=='NO_ACTION'
+        assert cycle.judgment.stance==('DEFER' if watch else 'ASK') and cycle.intention.kind=='NO_ACTION'
+        if watch:
+            assert cycle.intention.behavior == 'WATCH'
+            assert VoluntaryAccommodationService(r.store,r.authority).materialize(cycle.cycle_id,r.authority) is None
         assert cycle.relational_decision.accepted_duration_us is None
         assert 'SYNTHETIC_PRIVATE_RELATIONAL_RATIONALE' not in cycle.deliberation.raw_proposal_json
         config,clock=r.config,r.clock.source
@@ -115,10 +136,13 @@ def test_sourced_wish_can_change_relational_choice_across_restart_without_erasin
             return original(*args,**kwargs).model_copy(update={'state':'UNKNOWN','source_record_ids':(),'source_memory_ids':(),'retained_tendencies':()})
         with monkeypatch.context() as off:
             off.setattr(projections,'social_appetite',without_current_projection)
-            ablated=r.subject.cognize(request(r,'ablated'),model=model,authority=r.authority,policy=policy())
+            ablated=r.subject.cognize(consideration(r,'ablated'),model=model,authority=r.authority,policy=policy())
         assert ablated.relational_decision.response.decision=='ACCEPT'
-        later=r.subject.cognize(request(r,'later'),model=model,authority=r.authority,policy=policy())
+        later=r.subject.cognize(consideration(r,'later'),model=model,authority=r.authority,policy=policy())
         assert later.relational_decision.response.decision=='NEGOTIATE' and model.seen==[True,False,True]
+        if watch:
+            assert later.intention.kind == 'NO_ACTION' and later.intention.behavior == 'WATCH'
+            assert VoluntaryAccommodationService(r.store,r.authority).materialize(later.cycle_id,r.authority) is None
         assert social_appetite(r.store,scope='world',privacy_classes=('PERSONAL',)).source_record_ids==retained.source_record_ids
         assert later.relational_decision.response.retained_care and later.relational_decision.response.retained_preference=='SOCIALIZE'
         assert not r.store.all('actions') and not r.store.all('grants') and not r.store.all('commitments')

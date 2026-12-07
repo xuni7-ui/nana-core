@@ -4,6 +4,12 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S3→S6 关系请求保留先观察的选择
+
+[实测] 固定基线 `d599a35`。既有 S8 项目证据覆盖成功使用后撤回来源，同主体重启后选用仍有独立来源的方法。原方法投影读取当前支持，记忆更正退役旧源。本轮继承证据，未重跑 S8。 [项目撤回用例](../../tests/real_life/test_project_work.py#L52) · [原记忆读取](../../src/nana_core/continuity/memory.py#L227)
+
+两条独立受控社会经历形成持续的社交动机。它使原 C 在关系请求中选择 `WATCH`，旧版仍输出 `ACCEPT`，新版进入原暂缓分支，保留 `WATCH` 和 `NO_ACTION`，无可采纳的时限。同主体虚拟 49 小时后重启，选择仍生效，屏蔽当前动机的同输入对照走原接受路径。原明确接受、协商、拒绝和到期复审相关定向共 11 项通过。基线失败及最终日志 SHA-256 分别为 `eb842dd4e6f4250b927b4b15a854a780ff16dafcafb8700b44b157324274ed89`、`2250a6f52f39501ea77041422fdbb2d02a20eff52d1b06c70ee3b0e160617399`。S3-C05/C07、S6-C01 受控增量。续办仍先核对页顶真实验收门槛。 [用例](../../tests/person_self/test_relational_cognitive_choice.py#L104)
+
 ## 当前 S8 已知不适用的方法回退
 
 [实测] 固定基线 `d026b0c`。复用原 ProjectWork 实际文件、C、Planner、Kernel 和 G。独立验证过的二级提纲课程面对要求三级的批准资料时，旧版仍选二级并使目标失败，新版原 C 排除旧课，原规划选已有的三级内建方法并经独立核验发布本地报告。原二级课保持有效，本次无课程归因或迁移评价。原可用的已学备选与实际执行失败回流通过相关回归，共 4 项。基线失败及最终定向日志 SHA-256 分别为 `9b6694bb397f0aa91470f5cdaa94647a78d123807d8ec6d0b0d915f351040f0c`、`818ace9e3cd90f4cd8d177beb4a7324d1762631cf73e4afd198eb27c6831d946`。仅受控源码，沿用原包证据范围。恢复后先核对页顶真实验收门槛。 [用例](../../tests/lived_growth/test_work.py#L120)

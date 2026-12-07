@@ -32,7 +32,7 @@ def cognitive_response(proposal):
     if proposal is None:return None,False
     chosen=next((REQUEST_RESPONSE_OPERATIONS[x] for x in proposal.proposed_operations if x in REQUEST_RESPONSE_OPERATIONS),None)
     deferred=(not chosen and (bool(set(proposal.proposed_operations)&{'ASK','WAIT'})
-        or proposal.preferred_behavior in {'REFLECT','REST'}
+        or proposal.preferred_behavior in {'REFLECT','REST','WATCH'}
         or any(x is not None for x in (proposal.private_question,proposal.private_plan,proposal.private_tendency))))
     return chosen,bool(deferred)
 
