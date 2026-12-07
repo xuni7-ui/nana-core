@@ -584,6 +584,13 @@ def page(facts, analysis=None, recovery=""):
     observed_at = facts.get("observed_at")
     sampling = (f"本次服务最近采样 · {esc(observed_at)}" if observed_at else
                 "本次服务尚未完成采样")
+    advice_basis = ""
+    if analysis is not None:
+        source_at = analysis.get("observed_at")
+        basis = f"模型分析依据的采样 · {esc(source_at)}。" if source_at else "模型分析开始时尚无采样。"
+        if observed_at and source_at != observed_at:
+            basis += "已有更新采样，请以上方当前观测为准。"
+        advice_basis = f'<p id="advice-observation">{basis}</p>'
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Nana 独立维护</title>
 <style>body{{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui;overflow-wrap:anywhere}}
@@ -608,7 +615,7 @@ Core <strong>{label(facts['runtime'])}</strong></p>
 <p><a href="/">查看最新观测与模型建议</a></p>
 <form method="post" action="/analyze"><button {'disabled' if not facts['model_configured'] else ''}>
 请本地维护模型分析</button></form>
-<p>模型的建议需要人工核验。</p><pre>{advisory}</pre></html>"""
+<p>模型的建议需要人工核验。</p>{advice_basis}<pre>{advisory}</pre></html>"""
 
 
 class MaintenanceHTTPServer(ThreadingHTTPServer):
@@ -673,13 +680,12 @@ def serve(args):
             sample_once(audit=True)
             stopped.wait(15)
 
-    def request_advice():
+    def request_advice(observed):
         nonlocal advisory
-        observed = observation
         try:
             result = analyze(args, observed)
             record_observation(args, {"event": "OPERATOR_ANALYSIS", "model_state": result["state"], **observed})
-            advisory = result
+            advisory = {**result, "observed_at": observed.get("observed_at")}
         finally:
             model_lock.release()
 
@@ -761,8 +767,10 @@ def serve(args):
                 return self.send_error(404)
             nonlocal advisory
             if args.model and model_lock.acquire(blocking=False):
-                advisory = {"state": "本地模型正在分析，稍后查看建议。"}
-                Thread(target=request_advice, daemon=True).start()
+                observed = observation
+                advisory = {"state": "本地模型正在分析，稍后查看建议。",
+                            "observed_at": observed.get("observed_at")}
+                Thread(target=request_advice, args=(observed,), daemon=True).start()
             return self.render()
 
     with MaintenanceHTTPServer((args.listen, args.port), Handler, tls) as server:

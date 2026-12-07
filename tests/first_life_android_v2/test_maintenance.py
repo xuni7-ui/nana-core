@@ -161,6 +161,25 @@ def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance,
     assert request.call_args.args == (11435, "/api/generate")
 
 
+
+def test_maintenance_advice_names_its_original_sample(maintenance):
+    facts = {
+        "gateway": "RESPONDED_UNVERIFIED", "runtime": "UNKNOWN", "disk_low": None,
+        "domains": dict.fromkeys(maintenance.DOMAINS, "UNKNOWN"), "model_configured": True,
+        "observed_at": "2026-12-07T19:45:15+00:00",
+    }
+    previous = "2026-12-07T19:45:00+00:00"
+    result = {"advice": "SYNTHETIC", "observed_at": previous}
+    current = maintenance.page(facts, {**result, "observed_at": facts["observed_at"]})
+    historical = maintenance.page(facts, result)
+    assert "已有更新采样" not in current
+    assert f"模型分析依据的采样 · {previous}" in historical
+    assert "已有更新采样，请以上方当前观测为准。" in historical
+    assert f"本次服务最近采样 · {facts['observed_at']}" in historical
+    assert "模型分析开始时尚无采样" in maintenance.page(facts, {"state": "MODEL_UNAVAILABLE"})
+    assert 'id="advice-observation"' not in maintenance.page(facts)
+
+
 def test_learning_queue_reads_due_jobs_and_excludes_withdrawn_or_nonpublic_work(maintenance, tmp_path, monkeypatch):
     from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
     from nana_core.continuity.memory import MemoryService

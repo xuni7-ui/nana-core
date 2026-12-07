@@ -4795,3 +4795,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B 独立维护 S8 实际停机与新观测。固定维护 `959440b0` 和已验安装 Core `c2681000`，补齐合成状态之外的进程证据。同一 390px mTLS 标签页在停机和重启间四次可读，保留同一队列行，S10 无探针，重启后只随新采样更新。零恢复和模型调用。 [脱敏回执](../docs/nana_next_experience/evidence/maintenance-s8-stop/verification.json)
 
 - 2026-12-07 UTC｜B 独立维护续办入口对齐。现场说明指向现有独立维护源码、真实隔离回执与正式宿主和手机的资格门槛。只读核对固定远端、维护程序一致性和原回执，复用既有证据。 [交接](../packaging/portable/maintenance/HOST_REHEARSAL.md)
+
+- 2026-12-07｜B 独立维护 S4/S5，按需诊断建议标出其采样时间。基线 `6eb1a381` 的原维护 HTTP 服务在等待合成分析返回期间，从网关可达采到有响应但身份待核实。原页面将较早建议置于新观测旁，省略了依据时间。修复后，分析中和分析完成后都显示启动时采样，存在更新采样时提示以当前观测为准。仅回环的对照中，维护进程持续响应，显式分析一次，零真实模型请求和恢复操作。定向复验 `python -m pytest -q tests/first_life_android_v2/test_maintenance.py -k advice_names_its_original_sample` 通过。正式宿主、mTLS 真机和模型建议准确性仍按原资格。
