@@ -13,6 +13,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S8→S6 Python 源码工具限制同域方法迁移
+
+[实测] 固定基线 `8d506b5`。同一主体先通过独立检查学成原始 Python 源码的 AST 清点，再从另一种工具的行号列表学会保留原顺序。两任务共用 `python-api`，新 `IDENTITY` 方法确实通过后者的留出与迁移。旧版对新批准的原始 `.py` 文件也给 C 与 Planner 选择 `IDENTITY`，原执行停在阻塞，未写报告。Python 清点工具现在经原 `preferred_methods_for` 声明其两种内建方法，正常项目请求与 Planner 复用同一资源约束。C 和 Planner 选已检验的 `PYTHON_AST_API`，原 Kernel 完成，经独立 oracle 校验的真实本地报告通过。索引课仍有效，Markdown 深度和原 Python 恢复对照通过。基线 1 失败、定向 4 通过，无模型请求或真实外发。日志 SHA-256 为基线 `bb5860b1191a7dfa72010dc97e00a791de4541bfb9037cbc57681dd1ac0547b3`、定向 `935d4708daaf55b4ee1cbd22fbecfc7dfb8a6e6086561516cc17711e72a524df`。本轮源码受控，前次本地 `ee54923` 候选未包含此增量。 [定向用例](../../tests/real_life/test_project_work.py#L52)
+
 ## 当前 A 学习资格与私聊追问同源安装
 
 [实测] 固定源码 `ee549232748399a8d6a41c00f67e0c4cf18ec140` 合入 `45cf8c2` 学习来源核验、`0507cb3` 练习反例资格和私聊追问。远端同源作业通过受影响源码集成，跳过便携步骤，现有远端工件为源码反馈。沿 `1327851` 已验的 19 个离线 wheel 单次构建，313 文件、18,104,807 字节。包 SHA-256 `63544dfa5fa8b803466b50cd37fdcecbbe42dae3bf06cb6446d248f05e4f4daf`，依赖锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、全新隔离槽解包、离线安装及无主体启动预检通过。 [同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/47932670630/job/147025375662)

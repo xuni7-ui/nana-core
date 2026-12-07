@@ -80,20 +80,22 @@ class ProjectMaterialPort:
         if any(not m.private_analysis and m.sha256 in private_digests for m in materials):
             raise CoreError('PROJECT_PRIVATE_ANALYSIS_VISIBILITY_OVERLAP')
         self.permitted_privacy = ('PROJECT',)
-        self.outline_methods = {}
+        self.inventory_methods = {}
         from .documents import outline
         for material in self.materials.values():
             source = read_material(self.root, material)
+            operation = 'private-inventory' if material.private_analysis else 'inventory'
+            resource = f'project://{material.material_id}/{operation}'
             if material.task_type == 'MARKDOWN_OUTLINE':
                 depth = max((row['level'] for row in outline('MD_OUTLINE_6', source)), default=1)
-                inventory = 'private-inventory' if material.private_analysis else 'inventory'
-                self.outline_methods[f'project://{material.material_id}/{inventory}'] = tuple(
-                    f'MD_OUTLINE_{level}' for level in range(depth, 7)
-                )
+                methods = tuple(f'MD_OUTLINE_{level}' for level in range(depth, 7))
+            else:
+                methods = ('PYTHON_TOP_DEFS', 'PYTHON_AST_API')
+            self.inventory_methods[resource] = methods
 
     def preferred_methods_for(self, resource):
         """Return fitting built-ins in preference order, or empty if fit is unknown."""
-        return self.outline_methods.get(resource, ())
+        return self.inventory_methods.get(resource, ())
 
     def skill_for(self, method):
         bindings = getattr(self, 'skill_bindings', {})

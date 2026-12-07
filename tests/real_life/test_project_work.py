@@ -49,6 +49,64 @@ def test_real_two_source_use_original_learning_kernel_and_reopen(tmp_path):
         assert not r.store.db.execute("SELECT 1 FROM runtime_queue WHERE state='PROCESSING'").fetchone()
 
 
+def test_raw_python_inventory_keeps_its_tool_contract_with_a_newer_same_domain_lesson(tmp_path):
+    from nana_core.continuity.open_agency.learning import LearningCase, LearningSpec
+    from nana_core.continuity.project_work.service import capture, post
+    from nana_core.continuity.subject.opportunities import ConcernCue
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+
+    def source(name):
+        (repo / f'{name}.py').write_text(f'class {name}:\n    def symbol(self):\n        pass\n')
+        return material_for(repo, f'{name}.py')
+
+    target = source('Fresh')
+    raw = learning_spec(*(read_material(repo, source(key)) for key in ('Practice', 'Heldout', 'Transfer')))
+
+    def indexed_case(name, context, lines):
+        return LearningCase(case_id=name, context=context, data=lines, expected=lines)
+
+    indexed = LearningSpec(learning_key='learn.index-line-order', domain=raw.domain, baseline_method='SORT',
+        hypotheses=('IDENTITY',), practice=(indexed_case('practice', 'index', [5, 2]),),
+        evaluation=(indexed_case('evaluation', 'index', [9, 1]),),
+        transfer=(indexed_case('transfer', 'navigation', [6, 4]),))
+
+    with open_project_runtime(tmp_path/'subject'/'state.db', VirtualClock()) as runtime:
+        work = ProjectWork(runtime, repo, (target,), tmp_path/'reports', (raw, indexed), grant=True)
+        learning = runtime.work.open_learning
+        lessons = {}
+        for spec in (raw, indexed):
+            motivation = ConcernCue(cue_kind='OPEN_LOOP', motivation_source='CAPABILITY_GAP',
+                topic_key=spec.learning_key, program_id=spec.learning_key, possible_behaviors=('LEARN',))
+            mid = capture(runtime, spec.learning_key, motivation.model_dump(mode='json'),
+                          predicate='concern.'+spec.learning_key)
+            post(runtime, spec.learning_key, (mid,), task_class=spec.domain)
+            method, = spec.hypotheses
+            work.run_until(lambda: (current := learning.strategy(spec.domain, 'project-work')) and current[1] == method)
+            lessons[method] = learning.strategy(spec.domain, 'project-work')[0]
+        assert learning.strategy(raw.domain, 'project-work') == (lessons['IDENTITY'], 'IDENTITY')
+
+        work.request(target.material_id)
+        work.run_until(lambda: (goal := work.goal_for(target.material_id))
+                       and goal['state'] in {'COMPLETED', 'FAILED', 'BLOCKED'})
+        goal = work.goal_for(target.material_id)
+        cycle = runtime.store.db.execute(
+            'SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id '
+            'WHERE e.source_key=?', ('development.project.request.'+work.objects[target.material_id].objective_id,),
+        ).fetchone()
+        plan = RecordService(runtime.store).read(json.loads(goal['body_json'])['plan_record_id'])['payload']
+        step = next(op for op in plan['steps'] if op['capability'] == 'world.compute')
+        assert (runtime.subject.result(cycle).judgment.selected_method, step['args']['method'], goal['state']) == (
+            'PYTHON_AST_API', 'PYTHON_AST_API', 'COMPLETED',
+        )
+        assert plan['strategy_ids'] == [lessons['PYTHON_AST_API']]
+        report, = work.port.output.glob('*.json')
+        assert json.loads(report.read_text())['data'] == expected_inventory(read_material(repo, target))
+        assert learning.strategy(raw.domain, 'project-work') == (lessons['IDENTITY'], 'IDENTITY')
+        assert not runtime.store.all('cognitive_requests')
+
+
 @pytest.mark.parametrize('depths', [(3, 2), (2, 3)], ids=['deeper-first', 'shallower-first'])
 def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_path, depths):
     from nana_core.continuity.memory import MemoryService
