@@ -277,7 +277,14 @@ class LifeApplication:
         session=self._session(privacy)
         facts=self._fact_sources(privacy)[:1] if phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
         from .surfaces import recent_sources
-        continuity=recent_sources(self,topic,privacy) if group_message is None else ()
+        continuity=()
+        if group_message is None:
+            literal_focus=None
+            if phase=='RENDER' and recall_query_terms:
+                # Prioritize approved summaries only for a hint in the current user text.
+                current=text.lower()
+                literal_focus=max((term for term in recall_query_terms if term.lower() in current), key=len, default=None)
+            continuity=recent_sources(self,topic,privacy,literal_focus=literal_focus)
         from ..continuity.memory import PRIVACY_RANK
         candidates=[]
         for index,turn in enumerate(self._recent):

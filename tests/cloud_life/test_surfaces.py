@@ -50,6 +50,63 @@ def test_recent_sources_only_considers_approved_summaries_for_the_topic(tmp_path
   app.forget(current)
   assert recent_sources(app,'shared','PROJECT')==()
 
+def test_private_followup_prefers_the_current_named_summary_over_recent_chatter(tmp_path):
+    from nana_core.presence.authority import VirtualClock
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / 'life'
+    initialize(home, max_autonomous_materials=0, surface_bindings=bindings(), provider_context_tokens=32768)
+    clock = VirtualClock()
+    term = 'MIRROR-HANDOFF'
+    old_summary = f'{term} still open. Deliver before the ORCHID deadline.'
+    new_summary = f'{term} still open. Correction: deliver before the KESTREL deadline.'
+
+    def save(app, key, summary, *, topic='shared'):
+        clock.advance(1_000_000)
+        return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+            thread_id='private-work', topic=topic, text=summary, approved_summary=summary,
+            summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids'][0]
+
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        old = save(app, 'old', old_summary)
+        for i in range(8):
+            save(app, f'chatter-{i}', f'Updated a different workspace detail {i}.')
+        unrelated = save(app, 'wrong-topic', f'{term} is a public exercise with a different deadline.', topic='exercise')
+
+    def render(call):
+        context = call['context_json']
+        if 'KESTREL deadline' in context:
+            return 'KESTREL'
+        if 'ORCHID deadline' in context:
+            return 'ORCHID'
+        return 'SYNTHETIC no sourced deadline'
+
+    with (relay(home, 'CHAT', recall_query_terms=(term,), renderer=render, context_limit=32768) as (router, requests),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+
+        def followup(key):
+            before = len(requests)
+            result = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+                thread_id='private-work', topic='shared', text=f'Back to {term}, what deadline still applies?'))
+            assert [call['cognitive_role'] for call in requests[before:]] == ['INTERPRET', 'SOCIAL']
+            assert not result['external_social_send']
+            return result, requests[-1]
+
+        answer, call = followup('followup')
+        assert answer['text'] == 'ORCHID' and old in call['source_context_refs']
+        assert unrelated not in call['source_context_refs']
+
+        revised = save(app, 'revised', new_summary)
+        app.forget(old)
+        answer, call = followup('after-correction')
+        assert answer['text'] == 'KESTREL' and revised in call['source_context_refs']
+        assert old not in call['source_context_refs'] and unrelated not in call['source_context_refs']
+        assert 'ORCHID deadline' not in call['context_json']
+        assert not app.runtime.store.all('actions')
+
+
 def test_delayed_surface_summary_keeps_event_time_across_restart_and_withdrawal(tmp_path):
     from nana_core.continuity.memory import MemoryService
     from nana_core.presence.authority import VirtualClock

@@ -44,13 +44,15 @@ class SurfaceObservation(DTO):
     summary_authorization:Literal['NONE','EXPLICIT_PROJECT_SUMMARY','EXPLICIT_PERSONAL_SUMMARY']='NONE'
 
 
-def recent_sources(app,topic,privacy,limit=8):
+def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()
     allowed=tuple(p for p in app.policy.readable_privacy if PRIVACY_RANK[p]<=PRIVACY_RANK[privacy])
     if not allowed:return ()
     marks=','.join('?' for _ in allowed)
+    focus_order = "instr(lower(json_extract(CAST(a.payload AS TEXT),'$.summary')),lower(?))>0 DESC," if literal_focus else ''
+    focus_args = (literal_focus,) if literal_focus else ()
     rows=store.db.execute(
         f"""WITH eligible AS MATERIALIZED (
             SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal,
@@ -68,8 +70,8 @@ def recent_sources(app,topic,privacy,limit=8):
         WHERE CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN
             json_extract(CAST(a.payload AS TEXT),'$.topic')=?
             AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' ELSE 0 END
-        ORDER BY m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?""",
-        (app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,limit),
+        ORDER BY {focus_order} m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?""",
+        (app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,*focus_args,limit),
     ).fetchall()
     memory=MemoryService(store);out=[]
     for row in rows:
