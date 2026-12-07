@@ -1,6 +1,7 @@
 # Nana Space PR #42 · B 续办交接
 
-- 远端交接分支为 `dev/b-pr42-space-handoff`。固定客户端源码 `48a7f0759c8b9d883290e683231f2ef8f9b4445c`，Git 树 `0f5797a60eb78c9b64c101647ed57f2afdd7e8be`，固定配套 Core/网关 `4b490d5378b6738f0d066a6a6a285faa8d825e02`。原 PR 头 `c4a88cac5e562449832b21a2fbdcecf08027f0b6`。隔离候选 `0b247d19` 的 Space 目录与原 PR 头一致，后续提交都沿该子树展开。 [固定源码](https://github.com/xuni7-ui/nana-core/tree/48a7f0759c8b9d883290e683231f2ef8f9b4445c/apps/nana-space) · [原 PR 与证据](https://github.com/xuni7-ui/nana-core/pull/42)
+- **换账号接续。** 从 `dev/b-pr42-space-handoff` 独立检出，固定续办点 `9e87ec50` 对应产品源码 `58fd2148`。原 PR #42 的 `c4a88cac` 和早期客户端 `48a7f07` 用于历史对照。换账号取得仓库读取资格后，可以从这些提交取回源码和证据。 [固定续办源码与证据](https://github.com/xuni7-ui/nana-core/tree/9e87ec50cc335f5d0cea7fa632218076bbe1ec11) · [原 PR](https://github.com/xuni7-ui/nana-core/pull/42)
+- **可交付 Web。** 最新封存归档为 Web `a64543d3` 配 Core `e47bab4b`，归档可用仓库内固定输入与摘要复建。后续 `58fd2148` 包含浏览器返回修复与共同生活卡片，已有定向浏览器和原隔离网关证据，后续源码尚无同源封存包。 [Web 复建与核验](https://github.com/xuni7-ui/nana-core/blob/7ad6ec515de5b74f7231ddd28475a6f9bbb39412/docs/nana_next_experience/evidence/space-web-a64543d3/README.md) · [后续源码回执](https://github.com/xuni7-ui/nana-core/blob/9e87ec50cc335f5d0cea7fa632218076bbe1ec11/docs/nana_next_experience/evidence/space-share-reception/verification.json)
 
 - **模型向导地址纠错。** 在基线 `b573b262` 的 390px 浏览器中，提交带 `/chat/completions` 的 HTTPS 地址会锁定输入框，宿主写入为零。现用原校验在锁定前提示原因。原隔离 HTTPS 网关与受控手机桥验证通过：错误输入仍可编辑，零写入、零绑定。原地修正后只保存一次供应商、绑定一次合成凭据、检查一次受控目录、保存一次模型，并从原设置 API 读回模型。无外部模型调用，手机设备资格沿用原状态。
 
@@ -42,9 +43,9 @@
 
 ## 恢复开发
 
-在 B 隔离检出中获取 `dev/b-pr42-space-handoff`，需要复验时以 `48a7f07` 的 Space 和 `4b490d53` 的原本地 HTTPS 网关开始。沿用 `tools/nana_first_life_android_v2/dev_serve.py` 的隔离入口和锁定依赖；只复验受新合并影响的链路。
+按页首固定源码和相应证据入口续办。Android 409 的 `e47bab4b` 配套包是未签名候选，沿用上节包内证据与复建入口。仓库另有已经验签的历史 `3255024` 调试包，其证书与更早测试包不同。获得原 `.dev` 签名使用资格与获准真机后，先比对设备上现有包名、签名指纹和版本码，再在保留现有数据的条件下验原地升级、安装运行和系统返回。iPhone/iPad 仍需对应的原签发与设备资格。 [历史包与验签边界](../../../docs/nana_next_experience/evidence/android-3255024-20261125/README.md)
 
-下一步按获准的 A 基线检查集成差额，再一次合批准备匹配构建。在已有签名下验证 Android 的原地升级与旧数据，iPhone/iPad 按原签发与设备资格验收。独立维护的正式宿主、可信入口和操作者资格续接 PR #45。 [独立维护交接](https://github.com/xuni7-ui/nana-core/pull/45)
+独立维护的正式宿主、可信私网入口与操作者 mTLS 资格沿 B 当前维护交接。 [独立维护现场入口](https://github.com/xuni7-ui/nana-core/blob/dev/b-pr45-maintenance-handoff/packaging/portable/maintenance/HOST_REHEARSAL.md)
 
 ---
 
