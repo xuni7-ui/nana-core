@@ -1,0 +1,27 @@
+{
+  "installed_runtime_commit": "af8c525c36f62f381b839d19066d8877beef04cc",
+  "certificate_format": "PASSWORD_PROTECTED_PKCS12_OPENSSL_EXPORT_AND_IMPORT",
+  "old_and_new_distinct_leaves_same_issuer": true,
+  "private_material": "LOCAL_TEMPORARY_DIRECTORY_REMOVED_NO_UPLOAD",
+  "before_rotation": {
+    "old": 200,
+    "new": 403
+  },
+  "after_maintenance_only_restart": {
+    "old": 403,
+    "new": 200
+  },
+  "revoked_old": {
+    "page": 403,
+    "status": 403,
+    "recovery_post": 403
+  },
+  "same_core_subject_lineage_pid_process_start_boot_and_owner_epoch": true,
+  "gateway_recovery_attempts": 0,
+  "measured_with": "LOCAL_HTTPS_CLIENT_AND_ACTUAL_INSTALLED_CORE",
+  "android_certificate_picker": "NOT_RUN_NO_AUTHORIZED_DEVICE",
+  "fixture_network": "LOOPBACK_ONLY_PRIVATE_NETWORK_NAMESPACE",
+  "openssl": "3.5.7",
+  "rescue_portable_sha256": "d6ea90629cd766510b249a15e0849fcebe1dbf77d58bd060bb3eec40800576b1",
+  "adb_connected_devices": 0
+}

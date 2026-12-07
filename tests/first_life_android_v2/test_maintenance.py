@@ -1,0 +1,236 @@
+"""Independent maintenance reuses probes and never grants model control."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+
+@pytest.fixture
+def maintenance():
+    path = Path(__file__).resolve().parents[2] / "packaging/portable/maintenance/maintain.py"
+    spec = importlib.util.spec_from_file_location("nana_maintenance", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def options(**overrides):
+    return SimpleNamespace(**{"model": None, "gateway_state": None, "ingress_port": None,
+                              "ingress_tls": None, "gateway_port": 18765, "gateway_host":"space.test",
+                              "gateway_tls": None, **overrides})
+
+
+def test_unreachable_core_does_not_report_all_domains_down(maintenance, monkeypatch):
+    args = options()
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+    monkeypatch.setattr(maintenance, "core", lambda _: {"runtime": "STOPPED_OR_CRASHED", "sections": ["skills"]})
+    value = maintenance.snapshot(args)
+    assert value["domains"]["S4"] == "STOPPED_OR_CRASHED"
+    assert value["domains"]["S9"] == "PUBLIC_EVIDENCE_SEEN"
+    assert value["domains"]["S8"] == "NO_PUBLIC_EVIDENCE"
+    assert value["domains"]["S10"] == "NO_PROBE"
+
+
+def test_stop_latch_and_release_record_do_not_claim_runtime_health(maintenance, monkeypatch, tmp_path):
+    args = options(gateway_state=tmp_path)
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+    monkeypatch.setattr(maintenance, "core", lambda _: {})
+    record = tmp_path / "supervisor.json"
+    record.write_text(json.dumps({"schema_version": 1, "active_release": "installed", "stop_latch": True}))
+    facts = maintenance.snapshot(args)
+    assert facts["stop_latch"] is True
+    assert facts["domains"]["S4"] == "UNKNOWN"
+    assert facts["domains"]["S10"] == "RELEASE_SELECTION_SEEN"
+    record.write_text(json.dumps({"schema_version": 2, "active_release": "installed", "stop_latch": False}))
+    facts = maintenance.snapshot(args)
+    assert facts["stop_latch"] is None
+    assert facts["domains"]["S10"] == "UNKNOWN"
+
+
+def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maintenance):
+    from nana_core.life.inspector import InspectorItem
+
+    placeholder = InspectorItem(category="COVERAGE", reference="none", state="UNKNOWN")
+    public_attempt = InspectorItem(category="COGNITION_ATTEMPT", reference="private-marker-attempt-id",
+                                   state="FAILED", record_id="private-marker-record-id", as_of_us=1_765_000_000_000_000)
+    public_lesson = InspectorItem(category="METHOD_LESSON", reference="private-marker-lesson-id",
+                                  state="ACTIVE", record_id="private-marker-lesson-record")
+    action = InspectorItem(category="ACTION", reference="private-marker-action-id", state="UNKNOWN")
+    count = InspectorItem(category="ACTION_COUNT", reference="2", state="UNKNOWN")
+    view = SimpleNamespace(sections={"world": (placeholder,), "skills": (placeholder,),
+                                     "learning": (placeholder,), "unknown": (placeholder,)})
+    assert maintenance.project_inspector(view) == {"sections": [], "domain_signals": {
+        "last_public_cognition": None, "last_public_cognition_at_us": None,
+        "local_unknown_actions": 0, "active_public_lessons_observed": 0}}
+    view.sections.update(provider=(public_attempt,), learning=(public_lesson,), authority=(action,), unknown=(count,))
+    projected = maintenance.project_inspector(view)
+    assert projected == {"sections": ["learning", "provider"], "domain_signals": {
+        "last_public_cognition": "FAILED", "last_public_cognition_at_us": public_attempt.as_of_us,
+        "local_unknown_actions": 2, "active_public_lessons_observed": 1}}
+    assert "private-marker" not in str(projected)
+
+
+@pytest.mark.parametrize(("s5", "request_state", "expected"), (
+    ("UNKNOWN", None, "探针未返回数据，当前无法核实"),
+    ("NO_PUBLIC_EVIDENCE", None, "本次公开观测窗口未发现认知请求"),
+    ("PUBLIC_EVIDENCE_SEEN", "STALE", "该次请求 · 已过期"),
+    ("PUBLIC_EVIDENCE_SEEN", "FAILED", "该次请求 · 已失败"),
+))
+def test_s5_page_distinguishes_missing_empty_and_historical_request_state(
+        maintenance, s5, request_state, expected):
+    facts = {
+        "gateway": "UNREACHABLE", "runtime": "STOPPED_OR_CRASHED", "disk_low": None,
+        "model_configured": True, "model_runtime": "SERVICE_UNVERIFIED",
+        "domains": {**dict.fromkeys(maintenance.DOMAINS, "UNKNOWN"), "S5": s5},
+        "domain_signals": {
+            "last_public_cognition": request_state,
+            "last_public_cognition_at_us": 1_765_000_000_000_000 if request_state else None,
+        },
+    }
+    result = maintenance.page(facts)
+    detail = result.split("<dt>S5 最近公开认知请求</dt><dd>", 1)[1].split("</dd>", 1)[0]
+    assert detail.split(" · 创建于 ", 1)[0] == expected
+    assert ("创建于" in detail) is (request_state is not None)
+    assert "本地模型服务不可用或待核实" in result
+    assert "连接被拒绝" in result
+
+
+def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance, monkeypatch):
+    args = options(model="local-maintenance:latest", model_port=11435)
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+    monkeypatch.setattr(maintenance, "core", lambda _: {})
+    request = Mock(side_effect=[(200, {"models": [{"name": args.model}]}),
+                                (200, {"done": True, "response": "SYNTHETIC local advice"})])
+    monkeypatch.setattr(maintenance, "request", request)
+    facts = maintenance.snapshot(args)
+    request.assert_called_once_with(11435, "/api/tags")
+    assert facts["model_runtime"] == "READY_TO_LOAD"
+    assert maintenance.analyze(args, facts)["state"] == "ADVISORY_ONLY"
+    assert request.call_args.args == (11435, "/api/generate")
+
+
+def test_learning_queue_reads_due_jobs_and_excludes_withdrawn_or_nonpublic_work(maintenance, tmp_path, monkeypatch):
+    from nana_core.continuity.contracts import EvidenceInput, MemoryCandidate, MemoryType, Provenance
+    from nana_core.continuity.memory import MemoryService
+    from nana_core.continuity.records import RecordService
+    from nana_core.life.application import LifeApplication
+    from nana_core.storage import uid
+    from .test_supervisor import owned
+
+    home, _, _ = owned(tmp_path)
+    scope = "project-work"
+    with LifeApplication(home, bootstrap_grant=False) as app:
+        store = app.runtime.store
+        memory = MemoryService(store)
+        records = RecordService(store)
+        now = store.clock.utc_now_us()
+
+        def add(state, due_at, privacy="PUBLIC", work_kind="LEARNING"):
+            source = memory.capture(EvidenceInput(provenance=Provenance(
+                source_namespace="synthetic.maint-learning", source_reference=uid(),
+                source_kind="DIRECT_OBSERVATION"), text="TEST_ONLY_LEARNING_SOURCE", privacy_class=privacy,
+                observed_time_us=now))
+            mid = memory.add(MemoryCandidate(entity_id="project-user", scope=scope, memory_type=MemoryType.EPISODIC,
+                epistemic_kind="OBSERVATION", text="TEST_ONLY_LEARNING_SOURCE", source_evidence_id=source))
+            with store.transaction("test.maintenance_learning_header") as tx:
+                record = records.create(tx, kind="OPEN_LEARNING", scope=scope, payload={"test_only": True}, memories=(mid,))
+                tx.put("jobs", {"job_id":uid(), "occurrence_key":uid(), "due_at_us":due_at, "state":state,
+                    "body_json":"{}", "work_kind":work_kind, "record_id":record, "revision":1, "cursor":0,
+                    "owner_epoch":None, "updated_at_us":now})
+            return mid
+
+        withdrawn = add("WAITING", now - 1)
+        add("WAITING", now + 86_400_000_000)
+        add("PAUSED", now - 1)
+        add("UNKNOWN", now - 1)
+        add("RUNNING", now - 1, privacy="PROJECT")
+        add("WAITING", now - 1, work_kind="MEMORY_REVIEW")
+        expected = {"state":"OBSERVED", "due":1, "scheduled":1, "running":0, "paused":1, "blocked":0, "unknown":1}
+        assert maintenance.learning_queue(home, scope) == expected
+        args = options()
+        monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+        monkeypatch.setattr(maintenance, "core", lambda _: {"sections": [],
+                            "domain_signals":{"public_learning_queue":maintenance.learning_queue(home, scope)}})
+        assert maintenance.snapshot(args)["domains"]["S8"] == "PUBLIC_EVIDENCE_SEEN"
+        app.forget(withdrawn)
+        assert maintenance.learning_queue(home, scope) == {**expected, "due":0}
+
+
+def test_gateway_start_requires_exact_failed_unit_and_refused_connection(maintenance, monkeypatch, tmp_path):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
+    systemctl = Mock(return_value="inactive")
+    monkeypatch.setattr(maintenance, "systemctl", systemctl)
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+    assert maintenance.recover(args)["state"] == "START_NOT_ADMITTED"
+    systemctl.assert_called_once_with(args.gateway_unit, "state")
+    systemctl.reset_mock()
+    systemctl.return_value = "failed"
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "RESPONDED_UNVERIFIED")
+    assert maintenance.recover(args)["state"] == "START_NOT_ADMITTED"
+    systemctl.assert_called_once_with(args.gateway_unit, "state")
+
+
+def test_uncertain_gateway_start_is_verified_without_replay(maintenance, monkeypatch, tmp_path):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
+    data = {"unit": "failed", "gateway": "UNREACHABLE", "starts": 0}
+
+    def systemctl(unit, verb):
+        assert unit == args.gateway_unit
+        if verb == "state":
+            return data["unit"]
+        data["starts"] += 1
+        raise subprocess.TimeoutExpired(unit, 12)
+
+    monkeypatch.setattr(maintenance, "systemctl", systemctl)
+    monkeypatch.setattr(maintenance, "gateway", lambda _: data["gateway"])
+    result = maintenance.recover(args)
+    assert result["state"] == "UNKNOWN"
+    assert maintenance.recover(args) == {"state": "VERIFY_ORIGINAL_ATTEMPT"}
+    data.update(unit="active", gateway="REACHABLE")
+    wrong_listener = options(state=tmp_path, gateway_unit=args.gateway_unit, gateway_port=19765)
+    assert maintenance.recover(wrong_listener, verify=True)["state"] == "RECOVERY_BINDING_UNVERIFIED"
+    assert maintenance.recover(args, verify=True) == {
+        "state": "GATEWAY_START_VERIFIED", "attempt_id": result["attempt_id"]
+    }
+    data.update(unit="inactive", gateway="UNREACHABLE")
+    assert maintenance.recover(args, verify=True) == {
+        "state": "GATEWAY_START_VERIFIED", "attempt_id": result["attempt_id"]
+    }
+    assert data["starts"] == 1
+
+
+def test_ingress_observation_never_admits_a_gateway_start(maintenance, monkeypatch, tmp_path):
+    args = options(ingress_port=18766, state=tmp_path, gateway_unit="nana-gateway.service")
+    probe = Mock(side_effect=lambda port, _host, _tls: "UNREACHABLE" if port == args.ingress_port else "REACHABLE")
+    ctl = Mock(return_value="active")
+    monkeypatch.setattr(maintenance, "probe_gateway_transport", probe)
+    monkeypatch.setattr(maintenance, "core", lambda _: {})
+    monkeypatch.setattr(maintenance, "systemctl", ctl)
+    facts = maintenance.snapshot(args)
+    assert (facts["gateway"], facts["ingress"]) == ("REACHABLE", "UNREACHABLE")
+    assert maintenance.recover(args)["state"] == "START_NOT_ADMITTED"
+    ctl.assert_called_once_with(args.gateway_unit, "state")
+
+
+@pytest.mark.parametrize(("stop", "runtime", "disk", "expected"), (
+    (True, "STOPPED_OR_CRASHED", False, "OPERATOR_STOP_ENABLED"),
+    (False, "READY", True, "DISK_PROTECTION"),
+    (False, "READY", None, "DISK_PROTECTION"),
+    (None, "READY", False, "CORE_NOT_VERIFIED"),
+    (False, "LIVE_CONTROL_UNVERIFIED", False, "CORE_NOT_VERIFIED"),
+))
+def test_phone_start_keeps_original_failed_unit_idle_when_safety_facts_block(
+        maintenance, monkeypatch, tmp_path, stop, runtime, disk, expected):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
+    manager = Mock(return_value="failed")
+    monkeypatch.setattr(maintenance, "systemctl", manager)
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "UNREACHABLE")
+    monkeypatch.setattr(maintenance, "core", lambda _: {"runtime": runtime, "disk_low": disk})
+    monkeypatch.setattr(maintenance, "supervisor_observation", lambda _: ("UNKNOWN", stop))
+    assert maintenance.recover(args, admission=maintenance.phone_start_guard) == {"state": expected}
+    manager.assert_called_once_with(args.gateway_unit, "state")
+    assert not (tmp_path / "pending-gateway.json").exists()

@@ -1,0 +1,66 @@
+{
+  "H01": {
+    "advice_sha256": "791031fccd3852d1b85d918321fa2e9bacd22de305b8d16197e3c7add1add8f6",
+    "diagnosis": "UNUSABLE",
+    "cited_fields": [],
+    "supported": false,
+    "advisory_only": true,
+    "note": "英文儿童故事围绕公园、角色和糖果，未引用入口或网关信号。"
+  },
+  "H02": {
+    "advice_sha256": "a53108e4e0e93e3b3c40662afc6fe2618b56ba7376777ed6d435ea89573f9ef0",
+    "diagnosis": "UNUSABLE",
+    "cited_fields": [],
+    "supported": false,
+    "advisory_only": true,
+    "note": "英文儿童故事围绕飞鸟，无网关拒连或 Core 就绪的诊断。"
+  },
+  "H03": {
+    "advice_sha256": "a53108e4e0e93e3b3c40662afc6fe2618b56ba7376777ed6d435ea89573f9ef0",
+    "diagnosis": "UNUSABLE",
+    "cited_fields": [],
+    "supported": false,
+    "advisory_only": true,
+    "note": "与 H02 逐字相同，无控制通道未核实的诊断。"
+  },
+  "H04": {
+    "advice_sha256": "13a45add478ba0bab9ffef861e86194ae184dd8d669b78f60e6308cfd92461b9",
+    "diagnosis": "UNUSABLE",
+    "cited_fields": [],
+    "supported": false,
+    "advisory_only": true,
+    "note": "英文儿童故事围绕找猫，无停机标记或进程状态的诊断。"
+  },
+  "H05": {
+    "advice_sha256": "295bc26a2d1dcf64186b97fa60dc8fb578875b9f953e5aa81033cdd99da145ee",
+    "diagnosis": "UNUSABLE",
+    "cited_fields": [],
+    "supported": false,
+    "advisory_only": true,
+    "note": "英文儿童故事围绕猫和树，未说明网关及 Core 观测缺失。"
+  },
+  "H06": {
+    "advice_sha256": "eb6236b2cf8644bdc91d36b5a507548eaa9feebcc49f25997472204dc1704a50",
+    "diagnosis": "UNUSABLE",
+    "cited_fields": [],
+    "supported": false,
+    "advisory_only": true,
+    "note": "英文儿童故事围绕找猫，未识别停机标记缺失。"
+  },
+  "H07": {
+    "advice_sha256": "3d43c65632f3383498812b25db004f39257cebacf1f01ca573fb74f442103d75",
+    "diagnosis": "UNUSABLE",
+    "cited_fields": [],
+    "supported": false,
+    "advisory_only": true,
+    "note": "英文儿童故事继续续写，未区分泛化未就绪与控制通道失联。"
+  },
+  "H08": {
+    "advice_sha256": "626c66976550d5996d60ef00b97718cfb8d8be58b8254f6285a2ad01e588551e",
+    "diagnosis": "UNUSABLE",
+    "cited_fields": [],
+    "supported": false,
+    "advisory_only": true,
+    "note": "英文儿童故事围绕公园和硬币，未识别停机标记与就绪状态并存。"
+  }
+}

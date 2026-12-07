@@ -1,0 +1,51 @@
+{
+  "candidate": "af8c525c36f62f381b839d19066d8877beef04cc",
+  "inherited_qualification": [
+    "79925588",
+    "bff81d4c"
+  ],
+  "portable": {
+    "sha256": "d6ea90629cd766510b249a15e0849fcebe1dbf77d58bd060bb3eec40800576b1",
+    "checksums": "PASS",
+    "offline_install": "PASS",
+    "preflight": "PASS"
+  },
+  "web_assets": {
+    "source": "474990d2e2da4052a7276da10625b5380447f493",
+    "comparison": "EXACT_FILES_MATCH_FROM_EXISTING_UNIFIED_CANDIDATE"
+  },
+  "maintenance_regression": {
+    "passed": 13,
+    "new_guard_cases": 5
+  },
+  "real_host_gates": [
+    "SYSTEMD_USER_UNIT_START_AND_BOOT",
+    "REAL_PHONE_TRUST_AND_PRIVATE_NETWORK",
+    "PUBLIC_INGRESS",
+    "FULL_MACHINE_UNREACHABLE"
+  ],
+  "phone_rescue": {
+    "source_commit": "af8c525c36f62f381b839d19066d8877beef04cc",
+    "mobile_viewport": 390,
+    "same_host_https_mtls": true,
+    "no_client_cert_rejected": true,
+    "other_client_cert_rejected": true,
+    "origin_and_confirmation_rejected": true,
+    "real_gateway_exit_and_original_core": true,
+    "synthetic_unit_manager_and_disk_signal": true,
+    "ingress_only_and_operator_stop_no_start": true,
+    "gateway_start_count": 1,
+    "same_receipt_after_restart": true,
+    "incident_history_after_restart": true,
+    "subject_lineage_owner_and_pending_schedule_preserved": true,
+    "original_space_chat": {
+      "authenticLogin": true,
+      "renderedReply": true,
+      "exactlyOneMessage": true,
+      "readOriginalReceipt": true,
+      "transport": "stream"
+    },
+    "model_calls": 0,
+    "production_changes": 0
+  }
+}

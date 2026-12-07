@@ -1,0 +1,12 @@
+[Unit]
+Description=Nana local maintenance and incident observations
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I %h/.local/share/nana-maintenance/maintain.py serve --state %h/.local/state/nana-maintenance --gateway-port 18765 --gateway-host space.example.org
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
