@@ -1,0 +1,33 @@
+{
+  "jointSource": "6694b50314db7dd1332a4666074a3b9c22a4671c",
+  "originalSupervisor": true,
+  "originalTlsGateway": true,
+  "originalRelay": true,
+  "independentMaintenance": true,
+  "fixtureSystemdQueryOnly": true,
+  "fixtureSeededPendingReceipt": true,
+  "originalAttemptVerifiedAndRetained": true,
+  "sameSubjectAndLineageAfterExplicitStart": true,
+  "modelInferenceCalls": 0,
+  "formalHostOrRealDevice": false,
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "maintenanceMtlsHttp": 200,
+  "verifyPosts": 1,
+  "gatewayStartPosts": 0,
+  "webLoginPosts": 1,
+  "messagePostsBeforeOwner": 0,
+  "draftRetainedWithoutReplay": true,
+  "messagePosts": 1,
+  "verifiedReplyReceipt": true,
+  "externalDelivery": false,
+  "actualAndroid": false,
+  "coreBaseline": "68be6314333520ac66c5a7b8f14cde143ceed3a3",
+  "maintenanceIntegration": "bd96c1cf1043eb6103fbddeeb6a8ea7a14f80819",
+  "spaceHandoff": "b573b262e399b258a4cc4e92a36c12cf1dfc3b0c",
+  "pairedTree": "86ddd9abcce580e8dfdec83ce68338753bb65ee8",
+  "webBuild": "npm run build",
+  "webIndexSHA256": "c2e4828607fb5753240b169feea6d4fcec8de240ea48dcfa9bd4351527dc377e"
+}
