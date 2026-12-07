@@ -296,10 +296,12 @@ class LifeApplication:
                 return False
 
         quote_path=()
+        quote_parent_id=None
         if group_message is not None and (quote:=group_message.quote_candidate_ref) is not None:
-            quoted=next((turn for _,turn in reversed(candidates)
+            target=next(((index,turn) for index,turn in reversed(candidates)
                          if turn.group_message.message_ref==quote and current_turn(turn)),None)
-            if quoted is not None:
+            if target is not None:
+                quoted_index,quoted=target
                 quote_path=(quoted,)
                 paths={quote:quote_path}
                 # Follow explicit corrections by the original author within
@@ -312,13 +314,21 @@ class LifeApplication:
                         continue
                     quote_path=(*parent,turn)
                     paths[message.message_ref]=quote_path
+                # An ordinary reply such as "I can cover that" may only make
+                # sense with its own exact parent. Give that turn space ahead
+                # of interjections, after the direct quote and its corrections.
+                parent_ref=quoted.group_message.quote_candidate_ref
+                if parent_ref and len(quote_path)<_OPTIONAL_DIALOGUE_WINDOW:
+                    quote_parent_id=next((turn.message_memory_id for index,turn in reversed(candidates)
+                                          if index<quoted_index and turn.group_message.message_ref==parent_ref),None)
         quote_sources={turn.message_memory_id for turn in quote_path}
 
         def pinned(turn):
             return turn.message_memory_id in reply_sources or turn.message_memory_id in quote_sources
 
         picked=[];history_sources=set();truncated=False
-        for index,turn in sorted(candidates,key=lambda item:(not pinned(item[1]),-item[0])):
+        for index,turn in sorted(candidates,key=lambda item:(not pinned(item[1]),
+                item[1].message_memory_id!=quote_parent_id,-item[0])):
             if len(picked)>=_OPTIONAL_DIALOGUE_WINDOW:
                 truncated=True
                 break

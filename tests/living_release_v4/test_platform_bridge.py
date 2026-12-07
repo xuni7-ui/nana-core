@@ -614,6 +614,63 @@ def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
             assert len(calls) == 6 and not platform["sent"]
 
 
+def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjections(tmp_path):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),), provider_context_tokens=16384)
+    question = "Which handoff did the quoted speaker offer to cover?"
+
+    def handoff(request):
+        dialogue = request["role_input"]["dialogue"]
+        recent = {turn["group_message"]["message_ref"]: turn for turn in dialogue["recent_turns"]}
+        quoted = recent.get(dialogue["group_message"].get("quoted_recent_message_ref"))
+        return recent.get(quoted["group_message"].get("quoted_recent_message_ref")) if quoted else None
+
+    def meaning(request):
+        if request["role_input"]["dialogue"]["text"] == question:
+            return {"kind": "CHAT" if handoff(request) else "UNCLEAR"}
+        return {"kind": "GROUP_OBSERVE"}
+
+    def render(request):
+        original = handoff(request)
+        return original["text"] if original else "SYNTHETIC unresolved handoff."
+
+    with (counterpart() as (url, platform), relay(home, "CHAT", meaning_builder=meaning, renderer=render,
+          context_limit=16384) as (router, calls), LifeApplication(home, router=router) as app):
+        app.pause()
+        link = transport(url)
+
+        def ingress(mid, author, text, quote=None):
+            parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
+            platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": 77, "time": mid,
+                "sender": {"user_id": author}, "message": [*parts, {"type": "text", "data": {"text": text}}]}
+            return QQIngress(app, link, "qq.platform", str(author), target_kind="group", target_id="77").receive(mid)
+
+        original = ingress(1, 43, "The Saturday KESTREL handoff still needs someone.")
+        available = ingress(2, 44, "I can cover that one.", quote=1)
+        for mid in range(3, 8):
+            assert ingress(mid, 43 + mid % 2, "收到。")["render_state"] == "C_CHOSE_SILENCE"
+        other = ingress(8, 45, "The Sunday FINCH handoff is a separate job.")
+        before = len(calls)
+        result = ingress(9, 45, question, quote=2)
+
+        assert result["judgment"] == "WATCH" and "Saturday KESTREL" in result["text"]
+        assert [request["cognitive_role"] for request in calls[before:]] == ["INTERPRET", "SOCIAL"]
+        for request in calls[before:]:
+            dialogue = request["role_input"]["dialogue"]
+            turns = {turn["message_memory_id"]: turn for turn in dialogue["recent_turns"]}
+            parent = turns[original["message_memory_id"]]["group_message"]
+            direct = turns[available["message_memory_id"]]["group_message"]
+            assert direct["message_ref"] == dialogue["group_message"]["quoted_recent_message_ref"]
+            assert parent["message_ref"] == direct["quoted_recent_message_ref"]
+            assert parent["author_ref"] != direct["author_ref"]
+            assert turns[other["message_memory_id"]]["group_message"]["message_ref"] != parent["message_ref"]
+            assert dialogue["recent_history_truncated"] and len(turns) <= 6
+        assert [body["message_id"] for path, body in platform["calls"] if path == "/get_msg"] == list(range(1, 10))
+        assert not result["external_delivery"] and not platform["sent"] and not app.runtime.store.all("actions")
+
+
 def test_group_reply_keeps_verified_quote_when_recent_history_exceeds_budget(tmp_path):
     from tests.independent_life.test_dialogue import relay
 
