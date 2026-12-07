@@ -1766,8 +1766,13 @@ export function LiveSpace() {
       if(version!==sessionVersion.current || modelSetupProgress.current!==progress)return;
       setModelSetupPhase(progress.bindingUncertain?"BINDING_UNKNOWN":progress.pendingId?"VERIFY":"RESUME");
       if(progress.pendingId)setReceipt({receipt_id:progress.pendingId,state:"UNKNOWN",dispatch_happened:"UNKNOWN"});
-      setStatus(progress.bindingUncertain?"绑定回执未确认。可核验并使用宿主当前凭据继续；不会重发密钥，凭据正确性仍需实际验证。"
-        :explain(e)+" 已核验步骤保留在当前连接；继续时使用原配置 ID，待确认步骤只核验原回执。");
+      if(progress.bindingUncertain){
+        setStatus("绑定回执未确认。可核验并使用宿主当前凭据继续；不会重发密钥，凭据正确性仍需实际验证。");
+      }else if(progress.step===1 && progress.pendingId){
+        setStatus("供应商已保存。模型保存结果待确认。请核验原回执，系统不会重复提交。尚未切换默认模型。");
+      }else{
+        setStatus(explain(e)+" 已核验步骤保留在当前连接；继续时使用原配置 ID，待确认步骤只核验原回执。");
+      }
       await refresh().catch(()=>{});
     }finally{
       if(modelSetupPending.current===version)modelSetupPending.current=null;
