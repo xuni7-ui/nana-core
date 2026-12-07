@@ -247,14 +247,16 @@ export class V2Client {
     );
     if (this.realm && this.realm !== result.realm)
       throw new V2Error("INVALID_IDENTITY");
+    const csrf = object(result.data).csrf;
+    if (!isNative() && typeof csrf === "string" && csrf.length >= 24) {
+      // Another tab can replace the shared Cookie without changing the host generation.
+      if (this.csrf && this.csrf !== csrf) throw new V2Error("SESSION_REPLACED");
+      this.csrf = csrf;
+    }
     this.realm = result.realm;
     this.subject = result.subject_id;
     this.lineage = result.lineage_binding;
-    // A changed gateway/session requires UI reconciliation. No write is replayed.
     this.generation = result.run_generation;
-    const csrf = object(result.data).csrf;
-    if (!isNative() && typeof csrf === "string" && csrf.length >= 24)
-      this.csrf = csrf;
     return result;
   }
   async login(password: string, subject: string): Promise<Envelope> {

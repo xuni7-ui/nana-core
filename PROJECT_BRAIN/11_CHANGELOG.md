@@ -4837,3 +4837,11 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B 联合候选 `6694b503` 取包交接。[实测/文档] 原四件套逐件校验，精确轮子与 PyPI 元数据核对；固定提交与联调分支无匹配制品，原包未长期托管。单条复建入口锁定源码、依赖和原摘要，已有副本可直接校验。复建与正式宿主、真机未复跑。 [接手入口](../docs/nana_next_experience/evidence/maintenance-space-joint-68be6314/OFFLINE_INSTALL.md#接手人取得制品)
 
 - 2026-12-07 UTC｜B 联合候选 `6694b503` 完整复建。[实测] 在隔离 B 检出用原 `9f16078f` 入口和锁定缓存新建四件套。原 SHA 检查全过，逐字节与原批次相同，23 秒。沿用已有安装、联合运行与 APK 证据。 [回执](../docs/nana_next_experience/evidence/maintenance-space-joint-68be6314/OFFLINE_INSTALL.md#一次完整复建回执)
+
+- 2026-12-07 UTC｜B Space，S5 Provider 向导。[实测] 修复把请求路径当 Base URL 提交后锁住输入框。390px 隔离原网关验证错误地址零写入，原地纠正后单次绑定与模型保存，回读模型。受控手机桥，未触及 APK、真机和正式宿主。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space，S5 Provider 草稿续接。[实测] Web 原会话到期丢未提交的模型草稿。仅在同一标签页和匹配授权范围恢复，按原确认写入。390px 原 HTTPS 网关验过 401、独立会话隔离、重登零写入、手动单次保存及旧默认保持。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space，S5 Provider 切换恢复。[实测] 预检后会话到期，原网关 401 且零路由写入。原页重登保持旧路由，重新预检并显式确认后只写一次。后续合成回复 VERIFIED，回复用模与环回记录均为新模型。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space 聊天草稿与会话隔离。[实测] 窄屏往返模型可继续编辑，只发一次并读回原回执。修复共享 Cookie 换会话后原草稿串用，重登无旧草稿或额外发送。独立会话及另一隔离主体边界通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
