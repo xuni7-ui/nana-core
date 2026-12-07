@@ -13,6 +13,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S2→S5 同作者再次更正原群引文
+
+[实测] 固定基线 `68be631`。群内同一作者先更正旧交接对象，再引用第一次更正来改正对象。原 QQ 回读与回环 Provider 在满窗口下只送第一次更正，脚手架据此答 KESTREL。新版在原有界窗口内沿同作用域、同作者的明确回复保留完整更正路径，两阶段保留引文和中间边，受控答 WREN。另一同昵称发言者的引文未改写该路径。撤回中间来源后，两阶段均去除该来源，脚手架不能再将后续更正归给该引文，无外发。基线失败与最终定向 4 项通过的日志 SHA-256 为 `b5c9bf5df203b6d2679a4e1b977832c30300472ab36c1d2ce387155558613009`、`0a41aec5d63c0c890e1aa58bc887c42e4dc5d8442bcedc87aefa6e146df2845d`。现场验收仍走页首次序。 [用例](../../tests/living_release_v4/test_platform_bridge.py#L499)
+
 ## 当前 S5 对话同轮复用本地状态询问判读
 
 [实测] 固定基线 `505c16c`。原 `Surface.receive` 受控回环中，一条消息在 chat、INTERPRET、RENDER 装配合计判读 3 次。新版同一轮只判读 1 次，理解与生成仍各有 1 个回环请求，分别核对来源。相同事件重放无新增判读或请求，异会话的新事件独立判读，只取新来源版本且无旧会话对话。原独立生成核验入口保留。连同来源变化、召回后撤回及原更正目的共 4 项定向通过。基线和最终日志 SHA-256 为 `aaa1f2f932986535b4fde3193e9079931e80cfb7e9241f2b1636cf84a1bb80f6`、`6de1ed0031dce090051c4e14b626204db66ea92da7121d3ee09400699ca5fb15`。本轮证据范围为本地重复执行，费用、实际 Token 和现场验收沿用既有记录。 [用例](../../tests/first_life/test_project_status_context.py#L172)

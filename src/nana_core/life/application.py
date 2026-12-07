@@ -295,19 +295,27 @@ class LifeApplication:
             except CoreError:
                 return False
 
-        quoted=correction=None
+        quote_path=()
         if group_message is not None and (quote:=group_message.quote_candidate_ref) is not None:
             quoted=next((turn for _,turn in reversed(candidates)
                          if turn.group_message.message_ref==quote and current_turn(turn)),None)
             if quoted is not None:
-                # Keep the latest same-author correction explicitly replying to
-                # this quote. A different speaker's retelling is only context.
-                correction=next((turn for _,turn in reversed(candidates)
-                    if turn.group_message.is_correction and turn.group_message.quote_candidate_ref==quote
-                    and turn.group_message.author_ref==quoted.group_message.author_ref and current_turn(turn)),None)
+                quote_path=(quoted,)
+                paths={quote:quote_path}
+                # Follow explicit corrections by the original author within
+                # the same scoped window. Each retained edge needs its parent.
+                for _,turn in candidates:
+                    message=turn.group_message
+                    parent=paths.get(message.quote_candidate_ref)
+                    if (not message.is_correction or message.author_ref!=quoted.group_message.author_ref
+                            or not parent or len(parent)>=_OPTIONAL_DIALOGUE_WINDOW or not current_turn(turn)):
+                        continue
+                    quote_path=(*parent,turn)
+                    paths[message.message_ref]=quote_path
+        quote_sources={turn.message_memory_id for turn in quote_path}
 
         def pinned(turn):
-            return turn.message_memory_id in reply_sources or turn is quoted or turn is correction
+            return turn.message_memory_id in reply_sources or turn.message_memory_id in quote_sources
 
         picked=[];history_sources=set();truncated=False
         for index,turn in sorted(candidates,key=lambda item:(not pinned(item[1]),-item[0])):
@@ -361,7 +369,7 @@ class LifeApplication:
             }:
                 raise
             # Fit the same budget by releasing optional turns. Preserve the
-            # current reply sources and the checked quote/correction pair.
+            # current reply sources and the checked correction path.
             if len(required)==len(recent):
                 raise
             request=prepare(required)
