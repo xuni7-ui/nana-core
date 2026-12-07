@@ -2570,8 +2570,44 @@ test("Saved model activation keeps a failed recheck visible beside the candidate
   await page.getByRole("button", {name: "发送", exact: true}).click();
   await expect(page.getByRole("log", {name: "当前会话"})).toContainText("SYNTHETIC 模型切换后的回复");
   await page.getByRole("button", {name: "回复用模", exact: true}).click();
-  await expect(page.getByText("最近一条回复使用 fixture-saved。下一条由服务器选择。", {exact: true})).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText: "最近一条回复使用 fixture-saved。下一条由服务器选择。"})).toBeVisible();
   expect(chatPosts).toBe(1);
+});
+
+test("Reply model notice distinguishes returned model from unreported usage", async ({page}) => {
+  const state = await installMock(page);
+  state.providerStatus = {readiness: {state: "READY_LOCAL_GATES",
+    route: {operation: "COGNITION", model_profile_id: "runtime-fallback", remote_model_id: "fixture-checked", selection: "FALLBACK"},
+    budget: {calls_last_day: 3, limits: {calls_per_day: 8}}}};
+  await open(page, "models");
+  const status = page.getByRole("region", {name: "对话模型运行状态", exact: true});
+  await expect(status).toContainText("已保存的默认模型：fixture-text");
+  await expect(status).toContainText("Core 检查的模型：fixture-checked（备用）");
+  await expect(status).toContainText("过去 24 小时预算占用 3 / 8 次");
+
+  let posts = 0;
+  await page.route(`**${API}messages`, async route => {
+    posts++;
+    const body = route.request().postDataJSON();
+    return route.fulfill({status: 200, json: envelope(state, {
+      receipt_id: body.idempotency_key, operation: "MESSAGE", state: "VERIFIED", dispatch_happened: true,
+      result: {text: "SYNTHETIC 原消息回执回复", render_state: "UNVERIFIED_MODEL_WORDING",
+        route: {remote_model_id: "fixture-checked", returned_model_id: "fixture-answered", selection: "FALLBACK",
+          effective: {cost_ceiling: 7623, context_limit: 16384, output_limit: 2048}}},
+    })});
+  });
+  await go(page, "chat");
+  await page.getByRole("textbox", {name: "输入消息", exact: true}).fill("SYNTHETIC 查看用量凭据");
+  await page.getByRole("button", {name: "发送", exact: true}).click();
+  await expect(page.getByRole("log", {name: "当前会话"})).toContainText("SYNTHETIC 原消息回执回复");
+  await page.getByRole("button", {name: "回复用模", exact: true}).click();
+  const notice = page.getByRole("status").filter({hasText: "最近一条回复使用"});
+  await expect(notice).toContainText("最近一条回复使用 fixture-answered");
+  await expect(notice).toContainText("本条实际用量和费用未知");
+  await expect(notice).not.toContainText(/fixture-text|fixture-checked|7623|16384|2048|3 \/ 8/);
+  expect(posts).toBe(1);
+  expect(state.requests.filter(({method, path}) => method !== "GET" || path.startsWith("receipts/"))).toHaveLength(0);
+  await noHorizontalOverflow(page);
 });
 
 test("Model status distinguishes saved default, Core fallback, and local readiness",async({page})=>{

@@ -4799,3 +4799,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space S2/S8 配套验证。用新 Web `d8b75e63` 归档与原 `e47bab4b` 网关核对归档和两项投影，补齐先前合成响应之外的真实契约证据。390px 下 S8 待验证方法有原来源，S2 旧搜索备注一次更正 VERIFIED 并读回新来源、同一主体。 [回执及复验](../docs/nana_next_experience/evidence/space-web-d8b75e63/README.md)
 
 - 2026-12-07 UTC｜B Space，S5 聊天模型拒绝后的设置入口。原发送确认未派发且拒绝原因属于模型准备时，聊天现可直达原模型页。解决旧 bootstrap 仍显示就绪时入口缺失。390px Chromium 用原 BFF 格式合成响应确认草稿和会话保留、零配置写入、手动恢复只提交一次，TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space，S5 回复用量未知提示。在原「回复用模」提示明确本条缺少用量和费用回执。390px Chromium 用合成 BFF 响应区分保存默认、检查备用、实际返回模型及无按条计量。单次发送，查看无新增取数，TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)

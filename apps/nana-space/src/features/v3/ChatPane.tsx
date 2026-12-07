@@ -261,8 +261,9 @@ export function ChatPane({
           onClick={() => {
             const lastReply = [...turns].reverse().find(turn => turn.state === "VERIFIED" && turn.reply?.trim());
             const model = lastReply?.restored ? undefined : lastReply?.model;
-            notice(model ? `最近一条回复使用 ${model}。下一条由服务器选择。`
-              : "最近一条回复的用模尚未核实。下一条由服务器选择。");
+            const replyModel = model ? `最近一条回复使用 ${model}。下一条由服务器选择。`
+              : "最近一条回复的用模尚未核实。下一条由服务器选择。";
+            notice(lastReply ? `${replyModel} 本条实际用量和费用未知，当前未取得对应回执。` : replyModel);
           }}
         >
           回复用模 <ChevronDown size={14} />
