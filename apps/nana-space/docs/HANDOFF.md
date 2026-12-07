@@ -32,6 +32,8 @@
 
 - **共同生活卡片显示原接收条件。** 基线 `f31974a6` 将原 `DENY_PRIVACY` 写成「留待适合的窗口」。原候选卡现用现有接收评估说明投递范围受限、接收条件满足或待核实，继续标记「尚未送达」。390px Chromium 以原只读 BFF 形状复现并验证 `DENY_PRIVACY` 到 `ELIGIBLE` 后仍是候选，范围变化、投影为空时原卡片消失，零写入。复验取 `v3.spec.ts` 的 `Shared-life mobile card explains`。TypeScript 通过，本轮证据为隔离浏览器与合成响应。
 
+- **共同生活接收条件的原网关联调。** 固定 Web `58fd2148` 配原 `e47bab4b`。沿原 `test_real_owned_outcome_original_c_candidate_projection_and_withdrawal` 的 OwnedApplication 本地文档场景形成一个 PROJECT 分享候选。由隔离夹具在候选形成后调用原 `presence("AVAILABLE", privacy_classes=("PUBLIC",))`，保持同一候选与来源，原 Core 改报 `DENY_PRIVACY`、`delivery=NONE`。原 HTTPS BFF 的只读 `GET /life/shares` 将该结果交给 390px Web，页面显示范围受限与尚未送达，PUBLIC-only 读不到该候选。登录后浏览器零写入，候选、行动、授权、队列和认知请求记录计数一致，零外联和模型调用。仅构建选定 Web 源码作本地验证。该源码继承 `f31974a6`，其返回键路径仍按原浏览器证据和设备待验边界。 [本次脱敏回执](../../../docs/nana_next_experience/evidence/space-share-reception/verification.json)
+
 ## 已有实测与包资格
 
 - 已有隔离 390px Chromium 经固定原 HTTPS 网关覆盖模型保存与实际路由、断线后依原编号核验、首登后单次合成发送、发送前确认停机时零消息提交和草稿保留，以及短视口登录可触达。S7 回执状态和本机备份详情复用原网关。Android 通知桥和撤回路径继承离线编译、包内及 JVM 证据，实际系统通知仍待设备确认。

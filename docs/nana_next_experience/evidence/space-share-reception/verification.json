@@ -1,0 +1,31 @@
+{
+  "web_source": "58fd2148936cc2e03d3e9b46d542e5c5249c5482",
+  "installed_core": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "fixture": "Existing OwnedApplication DOCUMENT and original SharedPresence candidate",
+  "fixture_change": "After formation, preserve availability and restrict the recipient's delivery scope to PUBLIC via the original Core presence entry",
+  "core": {
+    "original_candidate_after_local_project_outcome": true,
+    "candidate_identity_unchanged_after_recipient_scope_limit": true,
+    "restricted_projection_state": "DENY_PRIVACY",
+    "delivery": "NONE",
+    "business_record_counts_unchanged_during_browser_read": true,
+    "external_contact_actions": 0,
+    "model_calls": 0,
+    "public_only_cannot_read_project_candidate": true
+  },
+  "browser": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "served_sha256": {
+      "index.html": "41724429661a9473e2cdc08c7dda520d94830a043ab2074ee4154efabe8751f8",
+      "assets/LiveSpace-kTcwJprI.js": "01fd2c1f130fe572d164e8b3c15e761500b6fdf3186d8af6ebfa882e2bb72f7d"
+    },
+    "original_shares_http": 200,
+    "same_candidate_and_sources": true,
+    "visible_reason": "当前投递范围不允许这条分享",
+    "visible_delivery": "尚未送达",
+    "browser_writes_after_login": 0
+  }
+}

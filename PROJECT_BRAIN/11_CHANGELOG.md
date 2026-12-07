@@ -4807,3 +4807,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space 手机返回输入。390×480 Web 历史返回后模型页旧提示会挡住原聊天输入。沿已有换页行为清理旧提示，保留同一会话及草稿。隔离浏览器定向用例通过，零写入，TypeScript 通过，Android 桥沿用原源码。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
 
 - 2026-12-07 UTC｜B Space，S4/S6/S7 共同生活候选。原投递范围限制被显示为等待时机。原卡片显示已授权接收原因，接收条件符合仍标为尚未送达。390px Chromium 用合成 BFF 读投影对照限制、条件满足和无数据，零写入，TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space 共同生活接收条件原网关联调。以原本地文档结果形成同一候选，原接收入口仅准 PUBLIC 后返回 DENY_PRIVACY。固定 `58fd2148` Web 与 `e47bab4b` 原 HTTPS BFF 在 390px 显示范围受限及尚未送达。浏览器登录后零写入，原业务计数一致。 [脱敏回执](../docs/nana_next_experience/evidence/space-share-reception/verification.json)
