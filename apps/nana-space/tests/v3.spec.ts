@@ -1317,6 +1317,59 @@ test("Daily chat: a failed connection check returns the unsent message to the co
   expect(state.messageBodies?.map(body => body.text)).toEqual(["还没有发出的话"]);
 });
 
+test("Daily chat: a rejected model route links to settings and returns to the original draft", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {provider_readiness: true};
+  state.providerStatus = {readiness: {state: "READY_LOCAL_GATES"}};
+  state.delayMessage = true;
+  await open(page, "chat");
+
+  const text = "SYNTHETIC 继续刚才的话题";
+  const composer = page.getByLabel("输入消息", {exact: true});
+  const send = page.getByRole("button", {name: "发送", exact: true});
+  await composer.fill(text);
+  await send.click();
+  await expect.poll(() => state.messageRoutes?.length).toBe(1);
+  const first = state.messageRoutes![0];
+  const body = first.request().postDataJSON();
+  expect(body.require_model).toBe(true);
+  await first.fulfill({status: 200, json: envelope(state, {
+    receipt_id: body.idempotency_key, operation: "MESSAGE", state: "REJECTED",
+    dispatch_happened: false, error: "CAPABILITY_ROUTE_UNAVAILABLE",
+  })});
+  await expect(composer).toHaveValue(text);
+  await expect(page.getByRole("log", {name: "当前会话"})).toContainText("这次未提交");
+  const settings = page.getByRole("button", {name: "查看模型设置", exact: true});
+  await expect(settings).toBeVisible({timeout: 3000});
+  const originalStatus = page.getByRole("status").filter({hasText: "上次发送未提交"});
+  await expect(originalStatus).toContainText("请为文本交流选择默认模型");
+
+  state.providerStatus = {readiness: {state: "CAPABILITY_ROUTE_UNAVAILABLE"}};
+  await settings.click();
+  const route = page.getByRole("region", {name: "对话模型运行状态", exact: true});
+  await expect(route).toContainText("已保存的默认模型");
+  await expect(route).toContainText("请为文本交流选择默认模型");
+  state.providerStatus = {readiness: {state: "READY_LOCAL_GATES"}};
+  const nav = page.getByRole("navigation", {name: "移动端导航", exact: true});
+  await nav.getByRole("button", {name: "聊天", exact: true}).click();
+  await expect(page.locator("main")).toHaveAttribute("data-subject-id", SUBJECT);
+  await expect(composer).toBeEditable();
+  await expect(composer).toHaveValue(text);
+  await expect(page.getByRole("log", {name: "当前会话"})).toContainText("这次未提交");
+  const writes = () => state.requests.filter(request => request.method === "POST");
+  expect(writes()).toEqual([{method: "POST", path: "messages"}]);
+
+  state.delayMessage = false;
+  await send.click();
+  await expect(page.locator(".live-reply").last()).toContainText(PRIVATE_MARKER);
+  await expect(settings).toHaveCount(0);
+  expect(writes()).toEqual(Array.from({length: 2}, () => ({method: "POST", path: "messages"})));
+  const [refused, sent] = state.messageBodies!;
+  expect(sent).toMatchObject({text, thread_id: refused.thread_id, expected_revision: refused.expected_revision});
+  expect(sent.idempotency_key).not.toBe(refused.idempotency_key);
+  await noHorizontalOverflow(page);
+});
+
 for (const mode of ["NEWER_DRAFT", "UNKNOWN", "SCOPE_DENIED"] as const) {
   test(`Daily chat: original model refusal preserves the correct draft boundary (${mode})`, async ({page}) => {
     const state = await installMock(page);

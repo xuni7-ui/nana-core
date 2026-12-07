@@ -99,6 +99,7 @@ export function ChatPane({
   refreshConnection,
   notice,
   readiness,
+  lastModelRefusal,
   configure,
   canRemember = false,
   canUsePersonal = false,
@@ -138,6 +139,7 @@ export function ChatPane({
   refreshConnection?: () => void;
   notice: (s: string) => void;
   readiness?: string;
+  lastModelRefusal?: string;
   configure?: () => void;
   canRemember?: boolean;
   canUsePersonal?: boolean;
@@ -243,6 +245,7 @@ export function ChatPane({
     });
     notice("仅本次页面预览；当前协议不支持附件上传，不会发送给模型。");
   };
+  const currentModelIssue = readiness && readiness !== "READY_LOCAL_GATES" ? readiness : undefined;
   return (
     <section className="v3-chat live-chat">
       <div className="v3-chat-toolbar">
@@ -268,9 +271,10 @@ export function ChatPane({
       <div className="next-chat-tools">{onStreaming && <button type="button" className="next-search-toggle" aria-pressed={streaming} disabled={busy} onClick={() => onStreaming(!streaming)}>逐字回复{streaming ? " · 开" : " · 关"}</button>}
       <button className="next-search-toggle" onClick={() => {setSearchOpen(!searchOpen);setQuery("");}}>{searchOpen ? "收起搜索" : "搜索对话"}</button></div>
       {searchOpen && <label className="next-chat-search"><input aria-label="搜索当前对话" placeholder="在这段对话里找找…" value={query} onChange={e => setQuery(e.target.value)}/>{query && <button type="button" onClick={() => setQuery("")}>清除</button>}</label>}
-      {!connectionWait && readiness && readiness !== "READY_LOCAL_GATES" && (
+      {!connectionWait && (currentModelIssue || lastModelRefusal) && (
         <div className="v4-readiness" role="status">
-          <span>{readinessLabel(readiness)}</span>
+          <span>{currentModelIssue ? readinessLabel(currentModelIssue)
+            : `上次发送未提交。${readinessLabel(lastModelRefusal)}`}</span>
           {configure && <button type="button" onClick={configure}>查看模型设置</button>}
         </div>
       )}

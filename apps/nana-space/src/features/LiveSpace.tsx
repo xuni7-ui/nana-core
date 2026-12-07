@@ -2011,6 +2011,9 @@ export function LiveSpace() {
   const providerData = bootstrap ? object(object(bootstrap.data).provider || {}) : {};
   const rawReadiness = providerData.readiness;
   const providerReadyCode = rawReadiness && typeof rawReadiness === "object" && !Array.isArray(rawReadiness) && typeof object(rawReadiness).state === "string" ? String(object(rawReadiness).state) : undefined;
+  const lastChatTurn = page === "chat" ? turns.at(-1) : undefined;
+  const lastModelRefusal = conversation && lastChatTurn?.state === "REJECTED" && receipt &&
+    isUndispatchedModelRejection(receipt, lastChatTurn.id) ? lastChatTurn.error : undefined;
   const runtimeSettings=providerRuntime ? object(providerRuntime) : undefined;
   const restartForBudget=runtimeRestart && runtimeSettings?.can_configure===true && runtimeSettings.configuration_revision===runtimeRestart.revision &&
     bootstrap?.owner_epoch===runtimeRestart.ownerEpoch && bootstrap.run_generation===runtimeRestart.run &&
@@ -2459,6 +2462,7 @@ export function LiveSpace() {
                 refreshConnection={() => void refresh().catch(() => {})}
                 send={(retain, privacyClass) => void send(retain, privacyClass)}
                 readiness={providerReadyCode}
+                lastModelRefusal={lastModelRefusal}
                 streaming={prefs.streamReplies}
                 onStreaming={bootstrap?.capabilities.chat_streaming === true ? next => setPrefs({...prefs,streamReplies:next}) : undefined}
                 configure={() => go("models")}
