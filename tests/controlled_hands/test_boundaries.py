@@ -131,7 +131,7 @@ def test_owned_failure_review_can_end_in_rest_without_stranding_new_work(tmp_pat
             assert not app.runtime.store.db.execute("SELECT 1 FROM jobs WHERE work_kind='LEARNING'").fetchone()
 
 
-@pytest.mark.parametrize('choice', ['REST', 'LEARN', 'NO_COURSE'])
+@pytest.mark.parametrize('choice', ['REST', 'LEARN', 'NO_COURSE', 'OVER_CEILING'])
 def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, choice):
     from nana_core.continuity.records import RecordService
     from nana_core.life.config import update_config
@@ -145,12 +145,13 @@ def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, ch
         frame = next(json.loads(block['data_json']) for block in context['blocks']
                      if block['kind'] == 'SUBJECT_APPRAISAL')
         menus.append(frame)
+        selected = 'LEARN' if choice == 'OVER_CEILING' else choice
         proposal = {
             'identity_id': manifest['identity_id'], 'identity_revision': manifest['identity_revision'],
-            'interpretation': 'SYNTHETIC consider the checked result', 'preferred_behavior': choice,
-            'proposed_operations': ['WAIT'] if choice == 'REST' else ['DRAFT'],
+            'interpretation': 'SYNTHETIC consider the checked result', 'preferred_behavior': selected,
+            'proposed_operations': ['WAIT'] if selected == 'REST' else ['DRAFT'],
         }
-        if choice == 'LEARN':
+        if selected == 'LEARN':
             ref, = frame['learning_programs']
             proposal['learning_program_ref'] = {key: ref[key] for key in ('learning_key', 'spec_digest')}
         return {'interpretation': 'SYNTHETIC checked failure review', 'subject_cognition': proposal}
@@ -171,6 +172,13 @@ def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, ch
         with relay(home, context_limit=32768, subject_builder=propose) as (router, requests):
             with LifeApplication(home, router=router, bootstrap_grant=True) as app:
                 r = app.runtime
+                if choice in {'LEARN', 'OVER_CEILING'}:
+                    original = r.work.open_learning
+                    specs = tuple(spec.model_copy(update={'estimated_cost_micro': 1})
+                                  for spec in original.specs.values())
+                    r.work.configure_open_learning(specs, cost_ceiling_micro=int(choice == 'LEARN'),
+                        source_memory_ids_by_program=original.source_memory_ids_by_program,
+                        proposer=original.proposer)
                 until(app, lambda: bool(r.store.db.execute(
                     "SELECT 1 FROM runtime_queue WHERE event_type='REFLECTION_EVENT' AND state='DONE'"
                 ).fetchone()))
@@ -180,7 +188,7 @@ def test_scheduled_failure_review_uses_opted_in_background_provider(tmp_path, ch
                 result = r.subject.result(r.store.one('subject_cycles', review))
                 assert app.work.goal_for('first-form')['state'] == 'FAILED'
                 jobs = [job for job in r.store.all('jobs') if job['work_kind'] == 'LEARNING']
-                if choice == 'NO_COURSE':
+                if choice in {'NO_COURSE', 'OVER_CEILING'}:
                     assert result.intention.behavior == 'REFLECT'
                     assert not requests and not jobs and not r.store.all('cognitive_requests')
                 else:

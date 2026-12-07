@@ -250,6 +250,9 @@ class LearningService:
         """
         if scope not in self.scopes:
             return ()
+        affordable = {key: spec for key, spec in self.specs.items() if spec.estimated_cost_micro <= self.ceiling}
+        if not affordable:
+            return ()
         from ..subject.opportunities import LearningProgramOption, UnresolvedLearningAttempt
 
         def current(mid):
@@ -277,17 +280,18 @@ class LearningService:
                 (scope, *permitted),
             ):
                 key, rid = row['target_id'], row['record_id']
-                if key not in self.specs or key in unresolved or not self.records.current_support(rid, read_payload=False):
+                if key not in affordable or key in unresolved or not self.records.current_support(rid, read_payload=False):
                     continue
                 body = self.records.read(rid)['payload']
                 origin = body.get('origin_private_thought_ref') or {}
                 if origin.get('intent_id') == private_intent_id:
                     unresolved[key] = UnresolvedLearningAttempt(record_id=rid, stage=body['stage'])
-        eligible_sources = {mid for mid in self.source_memory_ids if current(mid)}
+        sources = {key: self.source_memory_ids_by_program.get(key, self._shared_source_memory_ids)
+                   for key in affordable}
+        eligible_sources = {mid for mid in {mid for ids in sources.values() for mid in ids} if current(mid)}
         return tuple(LearningProgramOption(learning_key=s.learning_key,domain=s.domain,spec_digest=digest(s.model_dump(mode='json')),
             unresolved_attempt=unresolved.get(s.learning_key))
-            for s in self.specs.values()
-            if eligible_sources.issuperset(self.source_memory_ids_by_program.get(s.learning_key, self._shared_source_memory_ids)))
+            for s in affordable.values() if eligible_sources.issuperset(sources[s.learning_key]))
 
     def after_cycle(self, runtime, cycle, event):
         if event.scope not in self.scopes:
@@ -307,7 +311,7 @@ class LearningService:
                         if option.domain == experience["task_class"]]
             if len(matching) == 1:
                 spec = matching[0]
-        if not spec:
+        if not spec or spec.estimated_cost_micro > self.ceiling:
             return None
         if experience and experience["task_class"] != spec.domain:
             experience = None
