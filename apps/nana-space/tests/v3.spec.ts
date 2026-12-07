@@ -904,6 +904,33 @@ test("SYNTHETIC shared presence: original candidates appear in room without bein
   expect(state.requests.filter(x => x.method !== "GET")).toEqual([]);
 });
 
+test("Shared-life mobile card explains delivery limits without mistaking eligibility for delivery", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {shared_life_candidates: true};
+  const item = {
+    candidate_record_id: "candidate-current", cycle_id: "cycle-origin", state: "DENY_PRIVACY", delivery: "NONE",
+    source_record_ids: ["project-record"], source_memory_ids: ["project-memory"],
+  };
+  state.shares = {coverage: "ORIGINAL_C_APPROVED_CANDIDATES_ONLY", external_delivery: false, items: [item]};
+  await open(page, "room");
+  const card = page.locator(".v3-card").filter({has: page.getByRole("heading", {name: "留待分享的片刻"})});
+  await expect(card).toContainText("尚未送达");
+  await expect(card).toContainText("当前投递范围不允许这条分享", {timeout: 1600});
+
+  const refresh = page.getByRole("button", {name: "刷新真实状态", exact: true});
+  state.shares = {...state.shares, items: [{...item, state: "ELIGIBLE"}]};
+  await refresh.click();
+  await expect(card).toContainText("当前接收条件已满足");
+  await expect(card).toContainText("尚未送达");
+  await noHorizontalOverflow(page);
+
+  state.shares = {...state.shares, items: []};
+  state.watermark = "fixture-share-scope-reduced";
+  await refresh.click();
+  await expect(card).toHaveCount(0);
+  expect(state.requests.filter(request => request.method !== "GET")).toHaveLength(0);
+});
+
 test("SYNTHETIC inner state: sourced concerns use plain Chinese, withdrawal removes them", async ({page}) => {
   const state=await installMock(page);
   state.lifeItems=[

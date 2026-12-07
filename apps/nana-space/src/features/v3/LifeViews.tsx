@@ -201,6 +201,18 @@ export function LearningMethods({
     </V3Card>
   );
 }
+const shareReceptionLabels: Readonly<Partial<Record<string, string>>> = {
+  ELIGIBLE: "当前接收条件已满足，仍保留为分享候选。",
+  DEFER_BUSY: "知道你正忙，先留在这里。",
+  DEFER_RECIPIENT_REST: "接收方正在休息，先留在这里。",
+  DEFER_QUIET_WINDOW: "当前是安静时段，先留在这里。",
+  UNKNOWN_AVAILABILITY: "还不确定你是否方便，先留待以后。",
+  SAVE_FOR_LATER_UNKNOWN_AVAILABILITY: "还不确定你是否方便，先留待以后。",
+  SAVE_FOR_LATER_NO_SURFACE: "当前没有符合范围的私聊入口。",
+  DENY_RECIPIENT: "当前接收方不在可投递范围内。",
+  DENY_PRIVACY: "当前投递范围不允许这条分享。",
+};
+
 export function HomeView({
   items,
   ready,
@@ -299,11 +311,11 @@ export function HomeView({
         </div>
       </section>
       {shares.length > 0 && <V3Card title="留待分享的片刻" eyebrow="FROM THE SUBJECT’S OWN JUDGMENT">
-        <p className="v3-muted">这些候选来自当前主体已有的判断与来源。目前尚未送达，会等合适的时机与权限。</p>
+        <p className="v3-muted">这些分享候选来自主体已有的判断与来源，均尚未送达。</p>
         <div className="v3-records">{shares.map(item => <article className="v3-record" key={item.id}>
           <span className="v3-record-icon"><MessageCircle size={18}/></span>
           <div><div className="v3-record-head"><strong>有来源的分享候选</strong><span className="v3-chip">尚未送达</span></div>
-            <p className="v3-muted">{item.state === "DEFER_BUSY" ? "知道你正忙，先留在这里。" : item.state === "SAVE_FOR_LATER_UNKNOWN_AVAILABILITY" ? "还不确定你是否方便，先留待以后。" : "留待适合的窗口。"}</p>
+            <p className="v3-muted">{shareReceptionLabels[item.state] ?? "当前接收条件待核实。"}</p>
             <details><summary>查看来源与范围 <ChevronRight size={13}/></summary>
               {item.topic && <small>话题：{item.topic}</small>}
               <code>{item.id}</code><small>原判断：{item.cycleId}</small>

@@ -4805,3 +4805,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07 UTC｜B Space，S5 聊天模型回执合批。固定 Web `a64543d3` 配原 `e47bab4b`，用实际隔离网关补齐合成响应之外的证据。390px 下原路由拒绝未派发，查看设置回到同一草稿，用户手动再次发送只派发一次，原回执给出模型且用量和费用未知。 [脱敏回执与复验](../docs/nana_next_experience/evidence/space-web-a64543d3/README.md)
 
 - 2026-12-07 UTC｜B Space 手机返回输入。390×480 Web 历史返回后模型页旧提示会挡住原聊天输入。沿已有换页行为清理旧提示，保留同一会话及草稿。隔离浏览器定向用例通过，零写入，TypeScript 通过，Android 桥沿用原源码。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
+
+- 2026-12-07 UTC｜B Space，S4/S6/S7 共同生活候选。原投递范围限制被显示为等待时机。原卡片显示已授权接收原因，接收条件符合仍标为尚未送达。390px Chromium 用合成 BFF 读投影对照限制、条件满足和无数据，零写入，TypeScript 通过。 [前端交接](../apps/nana-space/docs/HANDOFF.md)
