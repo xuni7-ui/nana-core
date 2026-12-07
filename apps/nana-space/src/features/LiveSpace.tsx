@@ -818,10 +818,25 @@ export function LiveSpace() {
   }, [nav]);
   useEffect(() => {
     const viewport = window.visualViewport;
+    let previousHeight = viewport?.height || innerHeight;
     const update = () => {
-      const height=viewport?.height || innerHeight;
+      const height = viewport?.height || innerHeight;
+      const shrank = height < previousHeight;
+      previousHeight = height;
       document.documentElement.toggleAttribute("data-nana-short-viewport", height < 600);
       document.documentElement.style.setProperty("--v3-viewport", `${height}px`);
+
+      // A resized WebView can keep focus while leaving the model field beneath its keyboard.
+      if (!shrank || height >= 600 || pageName.current !== "models" || !matchMedia("(max-width: 700px)").matches) return;
+      const field = document.activeElement;
+      if (!(field instanceof HTMLInputElement) || !field.closest(".next-setup")) return;
+      const top = viewport?.offsetTop ?? 0;
+      const nav = field.closest(".v3-space")?.querySelector(".v3-bottom-nav")?.getBoundingClientRect();
+      const bottom = nav?.height && nav.top > top ? Math.min(top + height, nav.top) : top + height;
+      const bounds = field.getBoundingClientRect();
+      if (bounds.top < top || bounds.bottom > bottom) {
+        window.scrollBy({ top: (bounds.top + bounds.bottom - top - bottom) / 2, behavior: "instant" });
+      }
     };
     update();
     window.addEventListener("resize", update);
