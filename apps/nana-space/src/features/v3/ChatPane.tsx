@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import {
   ArrowUp,
@@ -170,8 +170,7 @@ export function ChatPane({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const visibleTurns = turns.filter(t => (t.input + " " + (t.reply || "")).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-  const end = useRef<HTMLDivElement>(null),
-    log = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true),
     composing = useRef(false);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -213,9 +212,10 @@ export function ChatPane({
       if (mounted.current) notice("本地语音未完成或不可用；没有改用联网服务、没有自动发送。可使用手机键盘语音输入。");
     } finally { if (mounted.current) setVoiceBusy(false); }
   };
-  useEffect(() => {
-    if (atEnd.current)
-      end.current?.scrollIntoView({ block: "end", behavior: "instant" });
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (atEnd.current && el)
+      el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
   }, [turns]);
   useEffect(
     () => () => {
@@ -283,8 +283,9 @@ export function ChatPane({
         onScroll={() => {
           const el = log.current;
           if (el)
+            // Even a short upward scroll means the reader left the latest reply.
             atEnd.current =
-              el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+              el.scrollHeight - el.scrollTop - el.clientHeight <= 2;
         }}
       >
         {!turns.length && (
@@ -403,7 +404,6 @@ export function ChatPane({
             </div>}
           </article>
         ))}
-        <div ref={end} />
       </div>
       <div className="v3-composer-wrap">
         {!allowed && (

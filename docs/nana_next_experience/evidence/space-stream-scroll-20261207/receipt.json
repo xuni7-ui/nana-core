@@ -1,0 +1,37 @@
+{
+  "base": "e014d2986e77eec4f6c8d250c806330a8363cc90",
+  "candidate_chatpane_git_blob": "bd8cb3de1dbadc4e69ea9701c080f1398974facf",
+  "gateway": "4b490d5378b6738f0d066a6a6a285faa8d825e02",
+  "viewport": {
+    "width": 390,
+    "height": 480
+  },
+  "history_turns": 31,
+  "before": {
+    "user_scrolled_up_css_px": 48,
+    "visible_chunk_displacements_css_px": [
+      91,
+      135
+    ],
+    "focus_retained": true
+  },
+  "after": {
+    "user_scrolled_up_css_px": 48,
+    "visible_chunk_displacements_css_px": [
+      0,
+      0
+    ],
+    "focus_retained": true
+  },
+  "returned_to_tail_while_streaming": true,
+  "end_of_reply_stayed_at_tail": true,
+  "draft_retained_and_editable": true,
+  "original_message_posts": 1,
+  "original_receipt": "VERIFIED",
+  "same_fixture_subject_and_lineage": true,
+  "core_surface_events": 1,
+  "real_provider_calls": 0,
+  "android_hardware_ime_tested": false,
+  "history_source": "synthetic history supplied in the original authenticated gateway envelope",
+  "runtime": "isolated Chromium, original HTTPS gateway and paced loopback model"
+}
