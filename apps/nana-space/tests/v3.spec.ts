@@ -2300,17 +2300,19 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','preflight-offline','pagination','draft-navigation'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','preflight-offline','preflight-stale-revision','pagination','draft-navigation'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,native_secret_binding:true,
     durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind',
     provider_runtime_configuration:scenario==='host-blocked'};
-  if (scenario === 'preflight' || scenario === 'preflight-offline') {
-    state.capabilities.provider_candidate_readiness = scenario === 'preflight';
+  if (scenario.startsWith('preflight')) {
+    state.capabilities.provider_candidate_readiness = scenario !== 'preflight-offline';
   }
   const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0,catalogReads=0;
   let hostAuthorized=false,runtimeWrites=0;
-  let preflightReady=false,preflights=0;
+  let preflightReady=scenario==='preflight-stale-revision',preflights=0;
+  let releasePreflight!: () => void;
+  const delayedPreflight = new Promise<void>(resolve => { releasePreflight = resolve; });
   const commands:Record<string,unknown>[]=[];
   await page.addInitScript(({subject,loseBind})=>{
     const w=window as unknown as Record<string,any>;
@@ -2340,7 +2342,7 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
   await page.route('**/synthetic-bind',route=>{
     binds++;return route.fulfill({status:200,json:envelope(state,{state:'BOUND_IN_HOST_VAULT'})});
   });
-  await page.route(`**${API}providers/candidate-readiness?*`,route=>{
+  await page.route(`**${API}providers/candidate-readiness?*`,async route=>{
     preflights++;
     const query=new URL(route.request().url()).searchParams;
     const candidate={provider_profile_id:saved.providers.at(-1)!.provider_profile_id,
@@ -2349,9 +2351,11 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     expect(query.get('model_profile_id')).toBe(candidate.model_profile_id);
     expect(query.get('configuration_revision')).toBe(String(revision));
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
-    return route.fulfill({status:200,json:envelope(state,{candidate,configuration_revision:revision,
+    const response = envelope(state,{candidate,configuration_revision:revision,
       network_calls:0,dispatch_happened:false,state:preflightReady?'READY_LOCAL_GATES':'PROVIDER_DAILY_BUDGET',
-      ...(preflightReady?{route:{...candidate,config_revision:revision,selection:'EXACT_MODEL'}}:{})})});
+      ...(preflightReady?{route:{...candidate,config_revision:revision,selection:'EXACT_MODEL'}}:{})});
+    if(scenario==='preflight-stale-revision') await delayedPreflight;
+    return route.fulfill({status:200,json:response});
   });
   await page.route(`**${API}providers/models?*`,route=>{
     catalogReads++;
@@ -2387,8 +2391,9 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
       profiles:saved.providers.map(p=>({...p,profile_revision:p.revision,host:new URL(p.base_url).hostname,
         per_call_reserved_cost_micro:1000}))})});
   });
-  await page.route(`**${API}views/settings`,route=>route.fulfill({status:200,json:envelope(state,
-    {...viewData(state,'settings'),provider_settings:{...saved,revision}})}));
+  await page.route(`**${API}views/settings`,route=>route.fulfill({status:200,json:{
+    ...envelope(state,{...viewData(state,'settings'),provider_settings:{...saved,revision}}),
+    ...(scenario==='preflight'?{coverage:'NO_DATA'}:{})}}));
   await page.route(`**${API}providers/credentials`,route=>route.fulfill({status:200,json:envelope(state,{
     configuration_revision:revision,vault:{configured:true,storage:'HOST_LOCAL_AES_256_GCM',revision:7},
     profiles:saved.providers.filter(p=>p.provider_profile_id.startsWith('provider.next-')).map(p=>({
@@ -2461,6 +2466,26 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     await expect(setup.getByRole('status')).toContainText('模型和路由已保存');
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
     expect(commands[1].model).toMatchObject({remote_model_id:'fixture.later'});
+  }
+  if(scenario==='preflight-stale-revision'){
+    await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
+    await setup.getByRole('button',{name:'保存候选并预检',exact:true}).click();
+    try {
+      await expect.poll(() => preflights).toBe(1);
+      await expect(setup.getByRole('status')).toContainText('正在查看候选模型的授权和预算');
+      // Another authorized client edits the same saved model before its older preflight returns.
+      saved.models.at(-1)!.remote_model_id = 'fixture.replaced';
+      revision++; state.revision++;
+    } finally {
+      releasePreflight();
+    }
+    await expect(setup.getByRole('status')).toContainText('这次预检结果已失效');
+    await expect(setup.getByRole('button',{name:'设为默认对话模型',exact:true})).toHaveCount(0);
+    await expect(setup.getByRole('button',{name:'重新预检候选',exact:true})).toBeEnabled();
+    expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL']);
+    expect(binds).toBe(1);
+    expect(catalogReads).toBe(1);
+    return;
   }
   if(scenario==='preflight'||scenario==='preflight-offline'){
     await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');

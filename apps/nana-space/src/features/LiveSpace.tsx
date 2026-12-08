@@ -1735,6 +1735,16 @@ export function LiveSpace() {
               const state=await client.current.providerCandidateReadiness(pid,mid,settings.revision);
               currentStep();
               if(state==="READY_LOCAL_GATES"){
+                const latestView=await client.current.view("settings");currentStep();
+                const latest=readProviderSettings(latestView.data.provider_settings);
+                // NO_DATA can describe an empty settings feed with a current provider projection.
+                if(!sameChatReceiptBinding(b,latestView) ||
+                   (latestView.coverage!=="CURRENT" && latestView.coverage!=="NO_DATA") ||
+                   latest.state!=="CURRENT" || latest.revision!==settings.revision){
+                  setModelSetupPhase("REVIEW_MODEL");
+                  setStatus("这次预检结果已失效。请核对当前宿主配置后重新预检。本次没有提交默认模型切换。");
+                  return;
+                }
                 if(approvedRevision!==settings.revision){
                   progress.approvedPreflightRevision=settings.revision;
                   setModelSetupCandidateReady(true);
