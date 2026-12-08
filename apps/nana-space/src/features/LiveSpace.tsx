@@ -1637,6 +1637,13 @@ export function LiveSpace() {
       if(version!==sessionVersion.current || modelSetupProgress.current!==progress)
         throw new V2Error("SESSION_REVOKED");
     };
+    const reviewChangedRoute = async () => {
+      progress.approvedPreflightRevision=undefined;
+      setModelSetupCandidateReady(false);
+      setModelSetupPhase("REVIEW_MODEL");
+      setStatus("宿主配置已更新，本次未切换默认模型。请核对上方已保存的默认模型，再重新预检。系统不会自动重试。");
+      await refresh().catch(()=>{});
+    };
     setModelSetupPhase(progress.pendingId?"VERIFY":"RESUME");
     try {
       if(progress.bindingUncertain){
@@ -1668,6 +1675,10 @@ export function LiveSpace() {
         const b=await fresh();currentStep();
         const settings=readProviderSettings((await client.current.view("settings")).data.provider_settings);currentStep();
         if(settings.state!=="CURRENT" || settings.revision===undefined)throw new V2Error("CONFIGURATION_UNAVAILABLE");
+        if(approvedRevision!==undefined && settings.revision!==approvedRevision){
+          await reviewChangedRoute();
+          return;
+        }
         const {pid,mid,suffix}=progress;
         const profile=settings.providers.find(p=>p.id===pid);
         if(progress.step>0){
@@ -1790,6 +1801,16 @@ export function LiveSpace() {
       await refresh();
     }catch(e){
       if(version!==sessionVersion.current || modelSetupProgress.current!==progress)return;
+      if(progress.step===2 && e instanceof V2Error &&
+         (e.code==="REVISION_CONFLICT" || e.code==="PROVIDER_CONFIG_REVISION_CONFLICT")){
+        // The gateway can refuse a stale revision before reserving a receipt.
+        if(progress.pendingId){
+          updateHostAttempts(progress.pendingId);
+          progress.pendingId=undefined;
+        }
+        await reviewChangedRoute();
+        return;
+      }
       setModelSetupPhase(progress.bindingUncertain?"BINDING_UNKNOWN":progress.pendingId?"VERIFY":"RESUME");
       if(progress.pendingId)setReceipt({receipt_id:progress.pendingId,state:"UNKNOWN",dispatch_happened:"UNKNOWN"});
       if(progress.bindingUncertain){

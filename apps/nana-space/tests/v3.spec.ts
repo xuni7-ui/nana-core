@@ -2300,7 +2300,7 @@ for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as con
   await noHorizontalOverflow(page);
 });
 
-for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','preflight-offline','preflight-stale-revision','pagination','draft-navigation'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
+for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','preflight','preflight-offline','preflight-stale-revision','preflight-confirm-conflict','pagination','draft-navigation'] as const) test(`SYNTHETIC native staged setup: ${scenario}`,async({page})=>{
   const state=await installMock(page);
   state.capabilities={provider_configuration_write:true,native_secret_binding:true,
     durable_provider_binding:true,provider_model_discovery:scenario!=='lost-bind',
@@ -2310,7 +2310,7 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
   }
   const saved=structuredClone(providerSettings);let revision=saved.revision,available=false,binds=0,catalogReads=0;
   let hostAuthorized=false,runtimeWrites=0;
-  let preflightReady=scenario==='preflight-stale-revision',preflights=0;
+  let preflightReady=scenario==='preflight-stale-revision'||scenario==='preflight-confirm-conflict',preflights=0;
   let releasePreflight!: () => void;
   const delayedPreflight = new Promise<void>(resolve => { releasePreflight = resolve; });
   const commands:Record<string,unknown>[]=[];
@@ -2400,6 +2400,11 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
       provider_profile_id:p.provider_profile_id,profile_revision:1,enabled:true,secret_state:available?'AVAILABLE':'MISSING'}))})}));
   await page.route(`**${API}providers/commands`,route=>{
     const body=route.request().postDataJSON();commands.push(body.command);
+    if(scenario==='preflight-confirm-conflict' && body.command.operation==='SET_CAPABILITY_ROUTE'){
+      expect(body.command.expected_revision).toBe(revision);
+      revision++;state.revision++;
+      return route.fulfill({status:409,json:{code:'REVISION_CONFLICT'}});
+    }
     if(body.command.provider)saved.providers.push({...body.command.provider,revision:1,secret_state:'MISSING'});
     if(body.command.model)saved.models.push(body.command.model);
     revision++;state.revision++;
@@ -2466,6 +2471,18 @@ for(const scenario of ['catalog','catalog-auth','lost-bind','host-blocked','pref
     await expect(setup.getByRole('status')).toContainText('模型和路由已保存');
     expect(commands.map(c=>c.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
     expect(commands[1].model).toMatchObject({remote_model_id:'fixture.later'});
+  }
+  if(scenario==='preflight-confirm-conflict'){
+    await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
+    await setup.getByRole('button',{name:'保存候选并预检',exact:true}).click();
+    await setup.getByRole('button',{name:'设为默认对话模型',exact:true}).click();
+    await expect(setup.getByRole('status')).toContainText('本次未切换默认模型');
+    await expect(setup.getByRole('button',{name:'重新预检候选',exact:true})).toBeEnabled();
+    await expect(page.getByRole('region',{name:'对话模型运行状态'})).toContainText('已保存的默认模型：fixture-text');
+    await expect(page.getByRole('region',{name:'待核验宿主操作'})).toHaveCount(0);
+    expect(commands.map(command=>command.operation)).toEqual(['UPSERT_PROVIDER','UPSERT_MODEL','SET_CAPABILITY_ROUTE']);
+    expect(preflights).toBe(2);
+    return;
   }
   if(scenario==='preflight-stale-revision'){
     await setup.getByRole('combobox',{name:'服务商模型目录',exact:true}).selectOption('fixture.discovered');
