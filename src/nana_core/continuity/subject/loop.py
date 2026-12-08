@@ -300,7 +300,9 @@ class SubjectLoop:
         if event.goal_step or event.goal_review:
             binding=plan_binding(self.store,None,scope=event.scope,privacy_classes=self.privacy_classes,goal_id=plan_step.goal_id if plan_step else event.goal_review.goal_id)
             if binding:contextual_event=event.model_copy(update={'topic':binding['topic_key'],'entity_id':binding['entity_id']})
-        context_fit=assess(self.store,contextual_event,source,topic=contextual_event.topic or (cue.topic_key if cue else None),privacy_classes=self.privacy_classes)
+        optional_share=bool(cue and cue.share_assessment and {'SOCIALIZE','STAY_SILENT'}<=set(directions(cue)))
+        context_fit=assess(self.store,contextual_event,source,topic=contextual_event.topic or (cue.topic_key if cue else None),
+                           privacy_classes=self.privacy_classes,optional_share=optional_share)
         if context_fit:
             records.extend(context_fit.source_record_ids);memories.extend(context_fit.source_memory_ids)
         need=None

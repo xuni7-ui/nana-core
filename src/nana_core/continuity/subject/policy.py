@@ -367,7 +367,7 @@ def decide(event, situation, appraisal, motives):
         if share and behavior=='SOCIALIZE':
             fit=situation.context_fit
             if self_generated and fit and fit.topic_key==cue.topic_key and not fit.allow_delivery:
-                return ('DEFER',Judgment(stance='DEFER',reason='The current topic boundary withholds this optional share',source_ids=sources),
+                return ('DEFER',Judgment(stance='DEFER',reason='The current delivery boundary defers this optional share',source_ids=sources),
                     Intention(kind='NO_ACTION',purpose='Keep the experience without scheduling an update',slot_key='quiet',source_ids=sources,self_generated=self_generated,behavior='STAY_SILENT'))
             low=share.relational_relevance=='LOW' and share.affect_relevance=='LOW' and share.urgency=='LOW'
             redundant=share.novelty=='REPEATED' and share.recent_delivery_frequency=='HIGH' and share.urgency!='HIGH'

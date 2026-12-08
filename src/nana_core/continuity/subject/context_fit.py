@@ -117,7 +117,7 @@ def _current_recalled_notes(records, event, privacy_classes):
     return tuple(notes)
 
 
-def assess(store,event,source,*,topic,privacy_classes):
+def assess(store,event,source,*,topic,privacy_classes,optional_share=False):
     signal=event.interaction_signal
     recalled_notes=()
     recall_refs=()
@@ -127,9 +127,20 @@ def assess(store,event,source,*,topic,privacy_classes):
     purpose='COGNITION' if event.origin=='SELF_WAKE' else 'DELIVERY'
     closed,refs,reason=depth_boundary(store,event.entity_id,event.scope,topic,privacy_classes,purpose=purpose,surface=event.surface)
     delivery_closed=closed
+    resting=False
     if purpose=='COGNITION':
         delivery_closed,delivery_refs,_=depth_boundary(store,event.entity_id,event.scope,topic,privacy_classes,surface=event.surface)
         refs=tuple(dict.fromkeys((*refs,*delivery_refs)))
+        if optional_share and not delivery_closed:
+            # A current rest request affects when to interrupt, not what is
+            # worth thinking about or whether to answer a new direct request.
+            from ..memory import PRIVACY_RANK
+            visible=tuple(p for p in privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
+            resting,rest_refs,_=depth_boundary(store,event.entity_id,event.scope,REST_DELIVERY_TOPIC,visible)
+            if resting:
+                delivery_closed=True
+                refs=tuple(dict.fromkeys((*refs,*rest_refs)))
+                reason='Current recipient rest defers optional sharing'
     if signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'} and signal.basis=='EXPLICIT':closed=True
     mode=signal.kind if signal else 'INDEPENDENT'
     proposal_refs=()
@@ -191,7 +202,7 @@ def assess(store,event,source,*,topic,privacy_classes):
     records=RecordService(store)
     memories=tuple(dict.fromkeys((*recalled_notes,*(m for r in refs for m in records.support(r)))))
     return ContextFitAssessment(entity_id=event.entity_id,topic_key=topic,mode=mode,allow_delivery=not delivery_closed and not group_observed and not (signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'}),allow_deepening=allow,allow_new_work=allow,
-        source_record_ids=refs,source_memory_ids=memories,reason=reason if closed else 'C interprets a sourced '+mode.lower()+' context without automatic task adoption',
+        source_record_ids=refs,source_memory_ids=memories,reason=reason if closed or resting else 'C interprets a sourced '+mode.lower()+' context without automatic task adoption',
         saved_note_recall=saved_note_recall,
         state_token=digest([mode,refs,topic,event.entity_id]
             + ([saved_note_recall,recalled_notes] if saved_note_recall else [])))

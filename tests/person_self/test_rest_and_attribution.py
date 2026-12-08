@@ -8,7 +8,7 @@ from nana_core.continuity.project_work.service import capture
 from nana_core.continuity.subject import SubjectInput
 from nana_core.continuity.subject.context_fit import REST_DELIVERY_TOPIC, depth_boundary
 from nana_core.continuity.subject.growth_life import availability
-from nana_core.continuity.subject.opportunities import ConcernCue
+from nana_core.continuity.subject.opportunities import ConcernCue, ShareAssessment
 from nana_core.life.application import LifeApplication
 
 from .conftest import initialize
@@ -36,10 +36,12 @@ def test_first_person_boundaries_remain_explicit(text,expected):
     assert meaning.kind==expected and meaning.basis=='LITERAL_SPAN'
 
 
-def social_cycle(app,key):
+def social_cycle(app,key,*,optional=False):
     r=app.runtime
     cue=ConcernCue(cue_kind='DISCOVERY',topic_key='independent-interest',
-        motivation_source='RELATIONSHIP',possible_behaviors=('SOCIALIZE',),availability='AVAILABLE')
+        motivation_source='RELATIONSHIP',availability='AVAILABLE',
+        possible_behaviors=('SOCIALIZE','STAY_SILENT') if optional else ('SOCIALIZE',),
+        share_assessment=ShareAssessment(relational_relevance='RELEVANT') if optional else None)
     mid=capture(r,key,cue.model_dump_json(),predicate='concern.independent-interest')
     return r.subject.run(SubjectInput(domain='DEVELOPMENT_MATERIAL',source_key='development.rest.'+key,
         kind='WAKE',origin='SELF_WAKE',entity_id=r.config.entity_id,scope=r.config.scopes[0],
@@ -82,6 +84,30 @@ def test_rest_is_delivery_only_survives_restart_and_rechecks_old_admission(tmp_p
         assert previous.intention.kind=='SOCIAL_INTERACTION'
         assert gate(app).assess(previous,resource)['result']=='ELIGIBLE'
         assert not app.runtime.store.all('actions') and not app.runtime.store.all('grants')
+
+
+def test_next_optional_share_reconsiders_a_recipient_rest_request(tmp_path):
+    home=tmp_path/'life';initialize(home);clock=VirtualClock()
+    with LifeApplication(home,clock=clock) as app:
+        app.pause()
+        runtime=app.runtime
+        app.chat('这个话题可以再讨论',topic='independent-interest',privacy='PROJECT',message_id='welcome')
+        welcome=social_cycle(app,'welcome',optional=True)
+        assert welcome.intention.behavior=='SOCIALIZE'
+        runtime.subject.transition_intention(welcome.intention_id,expected_revision=1,state='COMPLETED')
+
+        clock.advance(1_000_000)
+        rest=app.chat('我先休息了',privacy='PROJECT',message_id='recipient-rest')
+        quiet=social_cycle(app,'during-rest',optional=True)
+        assert (quiet.intention.kind,quiet.intention.behavior)==('NO_ACTION','STAY_SILENT')
+        assert quiet.context_fit.allow_deepening and not quiet.context_fit.allow_delivery
+        assert rest['message_memory_id'] in quiet.intention.source_ids
+        assert any(m.source=='RELATIONSHIP' for m in quiet.motivations)
+
+        clock.advance(1_000_000)
+        app.chat('我回来了',privacy='PROJECT',message_id='recipient-returned')
+        assert social_cycle(app,'after-rest',optional=True).intention.behavior=='SOCIALIZE'
+        assert not runtime.store.all('actions') and not runtime.store.all('cognitive_requests')
 
 
 def test_model_cannot_close_global_rest_and_new_direct_dialogue_still_works(tmp_path):

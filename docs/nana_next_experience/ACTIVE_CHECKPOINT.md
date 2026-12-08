@@ -13,6 +13,10 @@
 
 条件齐备后的第一件事走原不外发私聊入口。于已有授权的隔离 owner 核对 `GET /api/nana-space/v2/bootstrap` 的当前 owner 纪元和 `conversation_sequence=true`，再用原 `provider-readiness` 检查获准零费用的 PROJECT 路由，核对至少三次原认知调用的余量。用同线程单次 `POST /api/nana-space/v2/messages/sequence`，`require_model=true`、`retain_shared_life=false`，两条合成输入为「MIRROR 的负责人是甲。」和「更正，负责人是乙。现在请只回答负责人是谁。」验收中间输入无最终回复，最后仅答乙、绑定两条源且 `external_delivery=false`。QQ 原 `qq-message` 可能进入发送或历史回执核验，保留原回读证据，本次验收取私聊入口。
 
+## 当前 S3→S6 当前休息请求影响下一次可选分享
+
+[实测] 固定基线 `58f228d`。继承 `dd11b1e` 的同事项拒绝和 `1327851` 的已形成候选复审，另验证同一隔离 Store 中由私聊明确声明的全局休息如何改变下一次主体选择。同一话题先获用户重新开放，原 C 选择 `SOCIALIZE`。用户随后说「我先休息了」，旧版下一次可选分享仍选 `SOCIALIZE`。新版沿原休息来源与送达边界，在原 C 审阅有安静选项的自主分享时改选 `NO_ACTION / STAY_SILENT`，保留关系动机和独立思考资格。明确返回后可再次选择分享。原旧回执复查、直接回复及合成非显式信号对照保持有效。基线 1 失败、定向 3 通过，新增反例零模型请求和动作，全部隔离、零真实外发。日志 SHA-256 为基线 `fc0a34b970d5befa5143e7cfdcb42c96a4046468627f7369f1996e45a43195a5`、定向 `8b916f7a373f85c3bf5d5095e3b891d6ac6d6362c51a63cc37d4db8f858d558e`。仅源码受控，本地 `ee54923` 包范围不含这次修订。 [定向入口](../../tests/person_self/test_rest_and_attribution.py#L89)
+
 ## 当前 S8→S6 Python 源码工具限制同域方法迁移
 
 [实测] 固定基线 `8d506b5`。同一主体先通过独立检查学成原始 Python 源码的 AST 清点，再从另一种工具的行号列表学会保留原顺序。两任务共用 `python-api`，新 `IDENTITY` 方法确实通过后者的留出与迁移。旧版对新批准的原始 `.py` 文件也给 C 与 Planner 选择 `IDENTITY`，原执行停在阻塞，未写报告。Python 清点工具现在经原 `preferred_methods_for` 声明其两种内建方法，正常项目请求与 Planner 复用同一资源约束。C 和 Planner 选已检验的 `PYTHON_AST_API`，原 Kernel 完成，经独立 oracle 校验的真实本地报告通过。索引课仍有效，Markdown 深度和原 Python 恢复对照通过。基线 1 失败、定向 4 通过，无模型请求或真实外发。日志 SHA-256 为基线 `bb5860b1191a7dfa72010dc97e00a791de4541bfb9037cbc57681dd1ac0547b3`、定向 `935d4708daaf55b4ee1cbd22fbecfc7dfb8a6e6086561516cc17711e72a524df`。本轮源码受控，前次本地 `ee54923` 候选未包含此增量。 [定向用例](../../tests/real_life/test_project_work.py#L52)
