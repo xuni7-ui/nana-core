@@ -16,6 +16,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+import time
 
 TOOLS = Path(__file__).resolve().parent
 CORE = "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24"
@@ -49,6 +50,9 @@ try {
     console.log(JSON.stringify({http: response.status(), ready: body.includes("Core 已就绪"),
       expired: body.includes("观测已过期，当前状态待核实"),
       controlUnverified: body.includes("Core 控制待核实"),
+      leaseExpired: body.includes("原运行租约已过期"),
+      exited: body.includes("Core 进程已停"),
+      operatorGuidance: body.includes("获准操作者按原宿主的启动流程处理"),
       sample: body.match(/(?:本次服务最近采样|最后完成采样) · ([^\n]+)/)?.[1],
       historicalReceipt: body.includes("历史恢复回执"),
       receipt: await page.locator("#recovery-receipt").innerText(),
@@ -61,7 +65,75 @@ try {
 """
 
 
-def observe_stall(*, owner, home, state, certs, port, playwright, status, wait_for, attempt_id):
+def observe_expired_lease(owner, home, status, wait_for, read_page):
+    from nana_core.contracts import CoreError
+    from nana_core.life.cloud import health
+    from nana_core.life.control import request
+    from nana_core.life.live_api.supervisor import process_identity
+
+    child = owner.child
+    owner_identity = process_identity(child.pid)
+    initial_owner = owner.status()
+    initial = read_page(status())
+    assert initial["ready"]
+    with os.fdopen(os.pidfd_open(child.pid), "rb") as pid:
+        signal.pidfd_send_signal(pid.fileno(), signal.SIGSTOP)
+        try:
+            runtime = wait_for(lambda: health(home)["runtime"],
+                lambda row: row.get("heartbeat_freshness") == "STALE", timeout=38)
+            assert runtime["process_alive"] and runtime["lease"]["state"] == "ACTIVE"
+            assert not runtime["runtime_active"] and process_identity(child.pid) == owner_identity
+            during = owner.status()
+            assert during["owner_managed"] and not during["process_ready"]
+            assert not during["stop_latch"] and during["owner_epoch"] == initial_owner["owner_epoch"]
+            try:
+                request(home, {"operation": "view", "view": "status"}, timeout=1)
+            except CoreError as exc:
+                assert exc.code == "CLOUD_RUNTIME_NOT_CURRENT"
+            else:
+                raise AssertionError("expired owner unexpectedly accepted the control probe")
+            last_observation = status()["observed_at"]
+            stalled = wait_for(status, lambda row: row["runtime"] == "LIVE_LEASE_EXPIRED"
+                or (row["runtime"] == "LIVE_NOT_READY" and row["observed_at"] != last_observation))
+            stalled_page = read_page(stalled)
+            assert not stalled_page["ready"] and not stalled_page["suggestsChat"]
+        finally:
+            resumed_at = time.monotonic()
+            signal.pidfd_send_signal(pid.fileno(), signal.SIGCONT)
+
+    exit_code = child.wait(timeout=20)
+    assert exit_code == 2
+    exited = wait_for(status, lambda row: row["runtime"] == "STOPPED_OR_CRASHED")
+    exited_page = read_page(exited)
+    assert exited_page["exited"] and not exited_page["ready"] and not exited_page["suggestsChat"]
+    time.sleep(max(0, 35 - (time.monotonic() - resumed_at)))
+    after = owner.status()
+    runtime = health(home)["runtime"]
+    assert owner.child is child and not runtime["process_alive"] and not after["process_ready"]
+    assert after["owner_epoch"] == initial_owner["owner_epoch"] and not after["stop_latch"]
+    assert status()["runtime"] == "STOPPED_OR_CRASHED"
+    return {
+        "viewport_width": 390,
+        "same_tab_and_receipt_in_all_three_reads": True,
+        "while_lease_expired": {
+            "process_alive": True, "lease_state": "ACTIVE", "heartbeat_freshness": "STALE",
+            "supervisor_state": during["supervisor_state"], "supervisor_process_ready": False,
+            "original_control": "CLOUD_RUNTIME_NOT_CURRENT", "panel_runtime": stalled["runtime"],
+            "page": stalled_page,
+        },
+        "after_sigcont": {
+            "old_process_exit_code": exit_code, "remaining_process_alive": runtime["process_alive"],
+            "lease_state": runtime["lease"]["state"], "supervisor_state": after["supervisor_state"],
+            "supervisor_process_ready": False, "stop_latch": after["stop_latch"],
+            "ready_within_35_seconds_observed": False,
+            "panel_runtime": exited["runtime"], "page": exited_page,
+        },
+        "automatic_supervisor_monitor_started": False,
+        "host_operations_during_observation": 0,
+    }
+
+
+def observe_stall(*, owner, home, state, certs, port, playwright, status, wait_for, attempt_id, lease_test=False):
     from nana_core.contracts import CoreError
     from nana_core.life.control import request
     from nana_core.life.live_api.supervisor import process_identity
@@ -82,6 +154,8 @@ def observe_stall(*, owner, home, state, certs, port, playwright, status, wait_f
             return page
 
         try:
+            if lease_test:
+                return observe_expired_lease(owner, home, status, wait_for, read_page)
             baseline = status()
             initial = read_page(baseline)
             assert initial["ready"] and not initial["expired"]
@@ -130,10 +204,10 @@ def observe_stall(*, owner, home, state, certs, port, playwright, status, wait_f
             "host_operations_during_observation": 0}
 
 
-def run(bundle, maintenance, original_receipt, playwright=None):
+def run(bundle, maintenance, original_receipt, playwright=None, lease_sha256=None):
     assert {name for _, name in socket.if_nameindex()} == {"lo"}
     assert json.loads((bundle / "runtime.json").read_text())["source_commit"] == CORE
-    expected_sha256 = STALE_PAYLOAD_SHA256 if playwright else MAINTENANCE_SHA256
+    expected_sha256 = lease_sha256 or (STALE_PAYLOAD_SHA256 if playwright else MAINTENANCE_SHA256)
     assert hashlib.sha256(maintenance.read_bytes()).hexdigest() == expected_sha256
     if playwright and original_receipt is None:
         raise ValueError("THE_STALL_PROBE_REQUIRES_THE_PRIOR_ISOLATED_RECEIPT")
@@ -177,13 +251,13 @@ def run(bundle, maintenance, original_receipt, playwright=None):
         cleanup.callback(api.shutdown)
         token, _ = original_auth.login(password)
 
-        def bootstrap():
+        def bootstrap(expect_ready=True):
             status_code, envelope, _ = topology["http"](BINDING["port"], "/api/nana-space/v2/bootstrap", headers={
                 "Host": BINDING["host"], "Cookie": f"{server.COOKIE}={token}",
             })
             assert status_code == 200 and envelope["subject_id"] == subject and envelope["lineage_binding"] == lineage
             current = envelope["data"]["host"]
-            assert current["process_ready"] and current["owner_managed"]
+            assert current["process_ready"] is expect_ready and current["owner_managed"]
             return current["owner_epoch"]
 
         epoch = bootstrap()
@@ -230,9 +304,9 @@ def run(bundle, maintenance, original_receipt, playwright=None):
         if playwright:
             outcome = observe_stall(owner=owner, home=home, state=state, certs=certs, port=port,
                 playwright=playwright, status=lambda: json.loads(get("/status")),
-                wait_for=topology["wait_for"], attempt_id=attempt["attempt_id"])
+                wait_for=topology["wait_for"], attempt_id=attempt["attempt_id"], lease_test=bool(lease_sha256))
             assert old_receipt.read_bytes() == receipt and not (state / "pending-gateway.json").exists()
-            assert bootstrap() == epoch
+            assert bootstrap(expect_ready=not lease_sha256) == epoch
             assert {json.loads(line)["event"] for line in (state / "incidents.jsonl").read_text().splitlines()} == {
                 "OBSERVATION_CHANGED"}
             return {**outcome, "core_source": CORE, "maintenance_sha256": expected_sha256,
@@ -261,7 +335,10 @@ if __name__ == "__main__":
     parser.add_argument("--maintenance", type=Path, required=True)
     parser.add_argument("--receipt", type=Path, help="Optional old receipt from the registered isolation fixture only")
     parser.add_argument("--stall-playwright", type=Path, help="Exercise observation expiry via the installed Playwright entry")
+    parser.add_argument("--lease-maintenance-sha256", help="Observe expiry of the original Core lease without auto-recovery")
     args = parser.parse_args()
+    if args.lease_maintenance_sha256 and not args.stall_playwright:
+        parser.error("the lease probe requires the registered browser fixture")
     playwright = args.stall_playwright.resolve(strict=True) if args.stall_playwright else None
     print(json.dumps(run(args.bundle.resolve(strict=True), args.maintenance.resolve(strict=True), args.receipt,
-                         playwright), ensure_ascii=False, indent=2))
+                         playwright, args.lease_maintenance_sha256), ensure_ascii=False, indent=2))

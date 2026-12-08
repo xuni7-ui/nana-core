@@ -58,7 +58,10 @@ try:
         out['runtime'] = 'STOPPED_OR_CRASHED'
     elif state.get('process_alive') is True:
         out['runtime'] = 'LIVE_NOT_READY'
-        if h['process_ready'] and h['control_ready'] is True:
+        lease = state.get('lease') or {}
+        if lease.get('state') == 'ACTIVE' and state.get('heartbeat_freshness') == 'STALE':
+            out['runtime'] = 'LIVE_LEASE_EXPIRED'
+        elif h['process_ready'] and h['control_ready'] is True:
             from nana_core.life.control import request
             try:
                 status = request(home, {'operation': 'view', 'view': 'status'}, timeout=1)
@@ -97,6 +100,7 @@ DISPLAY = {
     "UNREACHABLE": "连接被拒绝", "RESPONDED_UNVERIFIED": "有响应，网关身份未核实",
     "READY": "已就绪", "STOPPED_OR_CRASHED": "进程已停，原因待核实",
     "LIVE_NOT_READY": "进程存在，服务未就绪", "PUBLIC_EVIDENCE_SEEN": "有公开观测证据",
+    "LIVE_LEASE_EXPIRED": "进程仍在，但原运行租约已过期",
     "LIVE_CONTROL_UNVERIFIED": "进程存在，控制请求未得到有效响应",
     "IDENTITY_READABLE": "已读取原主体身份记录",
     "NO_PUBLIC_EVIDENCE": "有限窗口无公开证据", "RELEASE_SELECTION_SEEN": "已读到版本选择记录",
@@ -529,7 +533,8 @@ def recovery_panel(args, token, notice, facts):
     confirmed_at = next((row["at"] for row in reversed(incidents or [])
                          if row["event"] == "OBSERVATION_CHANGED"
                          and row.get("gateway") in ("REACHABLE", "UNREACHABLE")
-                         and row.get("runtime") in ("READY", "STOPPED_OR_CRASHED", "LIVE_NOT_READY")), None)
+                         and row.get("runtime") in
+                         ("READY", "STOPPED_OR_CRASHED", "LIVE_NOT_READY", "LIVE_LEASE_EXPIRED")), None)
     if incidents is None:
         confirmation_history = "近期事故记录暂时无法读取，历史确认时间待核实。"
     elif confirmed_at:
@@ -593,6 +598,13 @@ def page(facts, analysis=None, recovery=""):
     core_help = ""
     if stopped_with_latch:
         core_help = "<p>如需确认是否有明确的停机操作，请核对原宿主 STOP 回执。</p>"
+    elif facts["runtime"] == "LIVE_LEASE_EXPIRED":
+        core_help = """<section aria-label="Core 租约已过期"><h2>Core 租约已过期</h2>
+<p>请在原运行管理核对原进程、租约和未决回执。原进程仍在时，先确认退出或新的有效观测，避免启动第二个 Core。</p></section>"""
+    elif (facts["runtime"] == "STOPPED_OR_CRASHED" and facts.get("stop_latch") is False
+          and facts["disk_low"] is False and facts["gateway"] == "REACHABLE"):
+        core_help = """<section aria-label="Core 已退出"><h2>Core 已退出</h2>
+<p>请先在原运行管理确认原 Supervisor 是否已经恢复，并核对未决回执。若同一主体仍停机且相关回执已经核实，由获准操作者按原宿主的启动流程处理。</p></section>"""
     elif core_control_unverified(facts):
         core_help = """<section aria-label="Core 控制待核实"><h2>Core 控制待核实</h2>
 <p>网关可达。请在原宿主核对 Core 进程、控制通道和已有回执。回执待核验时，先确认实际结果。</p>

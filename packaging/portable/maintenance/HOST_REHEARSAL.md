@@ -41,6 +41,12 @@ printf '%s  %s\n' ec5234ee3a97d15391ede88e9a28d75cd699396b786ba89377aaf8cfa2765c
 
 试验在新 DEV 主体上以 pidfd 短暂挂起原 Core，从原 mTLS 页面读到控制待核实与同编号历史回执。随后在租约内恢复同一进程，暂持原事故账本锁阻断新采样发布。缓存过期时页面提示待核实，释放锁后才按新采样显示就绪。全过程浏览器只走 GET。正式宿主、Android 系统选证及公网资格沿用下文。 [脱敏证据](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-stall.json)
 
+## 复验超过 Core 租约的挂起
+
+沿用上面的 Core、mTLS 和原隔离回执。当前候选维护程序的 SHA256 为 `40374d805a640858094eae4790b2b60db1e99bffdad97129848e6fd266f35bcf`。在上述命令末尾追加 `--lease-maintenance-sha256` 及该摘要。夹具观察原 Supervisor 状态和只读控制，保持自动监控未启用，等待租约实测过期后用 pidfd 撤销隔离挂起。
+
+进程仍在且原租约过期时，先核对原进程、租约和未决回执。退出后以当前就绪信号为准，Supervisor 的历史 `RUNNING` 记录仍可能保留。若原宿主尚未恢复，在确认停机标记、磁盘和相关回执后，才由获准操作者使用现有管理路径。复验只取证，现场自动监控和授权启动链留待正式宿主。 [长挂起脱敏证据](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-expired-lease.json)
+
 ## 复现实验
 
 从候选固定提交构建、校验并离线安装原 portable 包。用同一提交的源码与安装包执行下列命令。工作路径必须尚不存在，父目录需私有、路径需足够短以容纳 Core 的 Unix 控制套接字。

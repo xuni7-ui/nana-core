@@ -64,6 +64,21 @@ def test_stop_latch_and_release_record_do_not_claim_runtime_health(maintenance, 
     assert facts["domains"]["S10"] == "UNKNOWN"
 
 
+def test_exited_owner_start_guidance_requires_current_host_evidence(maintenance):
+    facts = {"gateway": "REACHABLE", "ingress": "REACHABLE", "runtime": "LIVE_LEASE_EXPIRED",
+             "disk_low": False, "stop_latch": False, "model_configured": False,
+             "domains": dict.fromkeys(maintenance.DOMAINS, "UNKNOWN")}
+    guide = "获准操作者按原宿主的启动流程处理"
+    expired = maintenance.page(facts)
+    assert "进程仍在，但原运行租约已过期" in expired
+    assert guide not in expired
+    facts["runtime"] = "STOPPED_OR_CRASHED"
+    assert guide in maintenance.page(facts)
+    for missing_or_blocked in ({"stop_latch": True}, {"stop_latch": None}, {"disk_low": True},
+                               {"disk_low": None}, {"gateway": "UNKNOWN"}, {"runtime": "READY"}):
+        assert guide not in maintenance.page({**facts, **missing_or_blocked})
+
+
 def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maintenance):
     from nana_core.life.inspector import InspectorItem
 
