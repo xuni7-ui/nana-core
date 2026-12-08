@@ -454,6 +454,19 @@ def test_ingress_observation_never_admits_a_gateway_start(maintenance, monkeypat
     ctl.assert_called_once_with(args.gateway_unit, "state")
 
 
+def test_maintenance_points_to_refused_ingress_only_with_current_core_and_gateway(maintenance, tmp_path):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
+    facts = {"gateway": "REACHABLE", "ingress": "UNREACHABLE", "runtime": "READY",
+             "stop_latch": False, "disk_low": False}
+    guidance = "本机入口代理连接被拒绝，请先检查入口代理。"
+    panel = maintenance.recovery_panel(args, "fixture-confirmation", None, facts)
+    assert guidance in panel
+    assert "可在原 Nana Space 试发一条消息" not in panel
+    assert "<button disabled>提交一次网关恢复</button>" in panel
+    for uncertain in ({"runtime": "UNKNOWN"}, {"stop_latch": True}, {"ingress": "NO_PROBE"}):
+        assert guidance not in maintenance.recovery_panel(args, "fixture-confirmation", None, {**facts, **uncertain})
+
+
 @pytest.mark.parametrize(("stop", "runtime", "disk", "expected"), (
     (True, "STOPPED_OR_CRASHED", False, "OPERATOR_STOP_ENABLED"),
     (False, "READY", True, "DISK_PROTECTION"),

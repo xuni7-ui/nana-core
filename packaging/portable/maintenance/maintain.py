@@ -521,9 +521,12 @@ def recovery_panel(args, token, notice, facts):
                   and facts["disk_low"] is False)
     can_start = args.gateway_unit and settled and core_ready and facts["gateway"] == "UNREACHABLE"
     can_chat = settled and core_ready and facts["gateway"] == facts.get("ingress") == "REACHABLE"
+    ingress_refused = settled and core_ready and facts["gateway"] == "REACHABLE" and facts.get("ingress") == "UNREACHABLE"
     chat = ("可在原 Nana Space 试发一条消息。" if can_chat else
             "等待处理结束，再查原回执。" if pending and processing else
-            "先查原回执。" if pending else "请先核对网关、入口与 Core 的当前观测。")
+            "先查原回执。" if pending else
+            "网关可达，Core 已就绪。本机入口代理连接被拒绝，请先检查入口代理。" if ingress_refused else
+            "请先核对网关、入口与 Core 的当前观测。")
     receipt_title = "历史恢复回执" if receipt["state"] == "GATEWAY_START_VERIFIED" else "原恢复回执"
     attempt = html.escape(receipt.get("attempt_id", ""))
     history = ""
