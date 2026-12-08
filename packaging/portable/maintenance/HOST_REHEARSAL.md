@@ -2,7 +2,7 @@
 
 ## 换账号接续
 
-- **当前交接。** 从 `dev/b-pr45-maintenance-handoff` 独立检出。维护单文件固定于 `0bdb1369`，配原 `e47bab4b` Core。Core 的全新离线安装证据来自较早的 `c733c28f` 配对，最新维护文件沿用该安装实测原 HTTPS/mTLS。短挂起确认同一进程恢复，长挂起确认租约过期、原进程退出和 35 秒内未自然就绪。同一历史回执可读，未分派恢复。 [维护单文件](https://github.com/xuni7-ui/nana-core/blob/0bdb1369241a3d40cf4a172d8fae2d12948636a9/packaging/portable/maintenance/maintain.py) · [Core 离线实装证据](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json) · [短挂起与采样过期](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-stall.json) · [长挂起与租约](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-expired-lease.json)
+- **当前交接。** 从 `dev/b-pr45-maintenance-handoff` 独立检出。维护单文件固定于 `418a1400`，配原 `e47bab4b` Core。`6997ef58` 的 S4 停机提示与 `418a1400` 的 S5/S6 历史证据区分，均有使用受控探针的原 HTTPS/mTLS 定向证据。以下 Core 离线实装、真实短挂起和长租约记录沿用各自固定提交，长租约证据对应 `0bdb1369`。 [维护单文件](https://github.com/xuni7-ui/nana-core/blob/418a14008829af4e5746b196f36edf42b22a0a21/packaging/portable/maintenance/maintain.py) · [Core 离线实装证据](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json) · [短挂起与采样过期](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-stall.json) · [长挂起与租约](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-expired-lease.json)
 - **现场待验。** 获准后，宿主先用原账户只读核对实际单元、入口、主体和账本，再确认原 Supervisor 的现场监控与获准恢复回执。使用已获准 Android 真机和登记证书，从受信入口确认系统选证、同编号回执可读、撤权后旧证书拒绝。恢复后若要验聊天，走原 Space 会话并核对真实回复回执。证书、私钥和现场账本留在其原授权通道。 [宿主最小核对](#获准宿主只读核对) · [Android 真机最小复测](ANDROID_OPERATOR_CERT.md#宿主签发与最低复测) · [Space 交接](https://github.com/xuni7-ui/nana-core/blob/dev/b-pr42-space-handoff/apps/nana-space/docs/HANDOFF.md#恢复开发)
 
 在仓库根目录提取单文件。操作仅生成本地隔离副本，Core 和维护服务按原现场流程安装。
@@ -10,8 +10,8 @@
 ```sh
 umask 077
 payload=$(mktemp)
-git show 0bdb1369241a3d40cf4a172d8fae2d12948636a9:packaging/portable/maintenance/maintain.py > "$payload"
-printf '%s  %s\n' 40374d805a640858094eae4790b2b60db1e99bffdad97129848e6fd266f35bcf "$payload" | sha256sum -c -
+git show 418a14008829af4e5746b196f36edf42b22a0a21:packaging/portable/maintenance/maintain.py > "$payload"
+printf '%s  %s\n' b61286045440e628ac6ac63b48ee932a10a3c8b10e0710a46d74a5c706d07cd7 "$payload" | sha256sum -c -
 ```
 
 ## 固定便携配套
