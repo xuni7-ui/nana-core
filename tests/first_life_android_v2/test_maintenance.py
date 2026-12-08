@@ -1,8 +1,12 @@
 """Independent maintenance reuses probes and never grants model control."""
+from contextlib import closing
+from http.client import HTTPConnection
 import importlib.util
 import json
 from pathlib import Path
 import subprocess
+from threading import Event, Thread
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -174,6 +178,95 @@ def test_recovery_receipt_remains_visible_if_audit_history_cannot_be_read(mainte
     facts["gateway"] = "UNREACHABLE"
     assert '<button disabled>提交一次网关恢复</button>' in maintenance.recovery_panel(args, "test-confirmation", None, facts)
     assert saved.read_text() == original
+
+
+def test_maintenance_entry_expires_a_stalled_sample_without_losing_original_receipt(
+        maintenance, monkeypatch, tmp_path):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service", ingress_port=18766,
+                   operator_tls=None, operator_host="127.0.0.1", listen="127.0.0.1", port=0)
+    receipt_id = "a" * 32
+    receipt_file = tmp_path / "last-gateway.json"
+    original_receipt = json.dumps({"attempt_id": receipt_id, "binding": maintenance.recovery_binding(args)})
+    receipt_file.write_text(original_receipt)
+    clock = [100.]
+    monkeypatch.setattr(maintenance, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    live = {"gateway": "REACHABLE", "ingress": "REACHABLE", "runtime": "READY", "stop_latch": False,
+            "disk_low": False, "model_configured": False, "model_runtime": "NOT_CONFIGURED",
+            "domains": {**dict.fromkeys(maintenance.DOMAINS, "UNKNOWN"),
+                        "S4": "READY", "S8": "PUBLIC_EVIDENCE_SEEN", "S10": "NO_PROBE"},
+            "domain_signals": {"active_public_lessons_observed": 1}}
+    sampled = Event()
+    stalled = Event()
+    released = Event()
+
+    def controlled_snapshot(_):
+        if sampled.is_set():
+            stalled.set()
+            assert released.wait(timeout=5)
+        sampled.set()
+        return live
+
+    monkeypatch.setattr(maintenance, "snapshot", controlled_snapshot)
+    monkeypatch.setattr(maintenance, "SAMPLE_INTERVAL_SECONDS", .02)
+    manager = Mock(side_effect=AssertionError("read-only status must not dispatch recovery"))
+    monkeypatch.setattr(maintenance, "systemctl", manager)
+    listening = Event()
+    server_factory = maintenance.MaintenanceHTTPServer
+    servers = []
+
+    def bound_server(address, handler, tls):
+        server = server_factory(address, handler, tls)
+        args.port = server.server_port
+        servers.append(server)
+        listening.set()
+        return server
+
+    monkeypatch.setattr(maintenance, "MaintenanceHTTPServer", bound_server)
+    worker = Thread(target=maintenance.serve, args=(args,), daemon=True)
+    worker.start()
+    try:
+        assert listening.wait(3)
+        host = "127.0.0.1:0"
+        assert stalled.wait(timeout=3)
+        status, current = maintenance.request(args.port, "/status", host=host)
+        assert status == 200 and current["runtime"] == "READY"
+        history_file = tmp_path / "incidents.jsonl"
+        original_history = history_file.read_bytes()
+
+        clock[0] += 46
+        status, expired = maintenance.request(args.port, "/status", host=host)
+        assert status == 200 and expired["runtime"] == "UNKNOWN"
+        assert expired["observed_at"] == current["observed_at"]
+        assert expired["observation_stale"] is True
+        assert expired["domains"]["S8"] == "UNKNOWN" and expired["domains"]["S10"] == "NO_PROBE"
+        assert "active_public_lessons_observed" not in expired["domain_signals"]
+        with closing(HTTPConnection("127.0.0.1", args.port, timeout=2)) as connection:
+            connection.request("GET", "/", headers={"Host": host})
+            response = connection.getresponse()
+            assert response.status == 200
+            page = response.read().decode()
+            assert "观测已过期，当前状态待核实" in page and current["observed_at"] in page
+        panel = maintenance.recovery_panel(args, "fixture-confirmation", None, expired)
+        assert "历史恢复回执" in panel and receipt_id in panel
+        assert "可在原 Nana Space 试发一条消息" not in panel
+        assert '<button disabled>提交一次网关恢复</button>' in panel
+        assert receipt_file.read_text() == original_receipt and history_file.read_bytes() == original_history
+        released.set()
+        deadline = monotonic() + 3
+        while monotonic() < deadline:
+            status, current = maintenance.request(args.port, "/status", host=host)
+            if current["runtime"] == "READY":
+                break
+            sleep(.01)
+        assert status == 200 and current["runtime"] == "READY"
+        assert not current.get("observation_stale")
+        manager.assert_not_called()
+    finally:
+        released.set()
+        if servers:
+            servers[0].shutdown()
+        worker.join(timeout=3)
+    assert not worker.is_alive()
 
 
 def test_status_reads_only_model_inventory_and_analysis_is_explicit(maintenance, monkeypatch):

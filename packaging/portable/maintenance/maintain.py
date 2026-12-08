@@ -25,6 +25,8 @@ from uuid import uuid4
 
 GATEWAY_PATH = "/api/nana-space/v2/bootstrap"
 BODY_LIMIT = 64 * 1024
+SAMPLE_INTERVAL_SECONDS = 15
+SAMPLE_MAX_AGE_SECONDS = 45
 PRIVATE_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 RECOVERY_LABELS = {
     "NO_PENDING_ATTEMPT": "尚无恢复回执", "UNKNOWN": "恢复结果待核验",
@@ -596,13 +598,18 @@ def page(facts, analysis=None, recovery=""):
 <p>网关可达。请在原宿主核对 Core 进程、控制通道和已有回执。回执待核验时，先确认实际结果。</p>
 <p>控制恢复响应后，用一条测试消息核实。确认旧进程已退出后，由获准操作者通过原运行管理启动同一主体。</p></section>"""
     observed_at = facts.get("observed_at")
-    sampling = (f"本次服务最近采样 · {esc(observed_at)}" if observed_at else
-                "本次服务尚未完成采样")
+    if facts.get("observation_stale"):
+        sampling = f"观测已过期，当前状态待核实。最后完成采样 · {esc(observed_at)}"
+    else:
+        sampling = (f"本次服务最近采样 · {esc(observed_at)}" if observed_at else
+                    "本次服务尚未完成采样")
     advice_basis = ""
     if analysis is not None:
         source_at = analysis.get("observed_at")
         basis = f"模型分析依据的采样 · {esc(source_at)}。" if source_at else "模型分析开始时尚无采样。"
-        if observed_at and source_at != observed_at:
+        if facts.get("observation_stale"):
+            basis += "当前观测已过期，此建议仅供回看。"
+        elif observed_at and source_at != observed_at:
             basis += "已有更新采样，请以上方当前观测为准。"
         advice_basis = f'<p id="advice-observation">{basis}</p>'
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -673,26 +680,42 @@ def serve(args):
     model_lock = Lock()
     sample_lock = Lock()
     notice = None
-    facts = {"gateway": "UNKNOWN", "ingress": "UNKNOWN", "runtime": "UNKNOWN", "disk_low": None,
-             "domains": dict.fromkeys(DOMAINS, "UNKNOWN"), "model_configured": bool(args.model)}
-    observation = facts
+    unobserved = {
+        "gateway": "UNKNOWN", "ingress": "NO_PROBE" if args.ingress_port is None else "UNKNOWN",
+        "runtime": "UNKNOWN", "disk_low": None, "stop_latch": None,
+        "domains": dict.fromkeys(DOMAINS, "UNKNOWN"), "domain_signals": {},
+        "model_configured": bool(args.model), "model_runtime": "UNKNOWN" if args.model else "NOT_CONFIGURED",
+    }
+    if args.gateway_state is None:
+        unobserved["domains"]["S10"] = "NO_PROBE"
+    facts = None
+    observation = (unobserved, None)
     advisory = None
+
+    def current_observation():
+        current, sampled_at = observation
+        if sampled_at is None or time.monotonic() - sampled_at < SAMPLE_MAX_AGE_SECONDS:
+            return current
+        return {**unobserved, "observed_at": current["observed_at"],
+                "audit_available": current["audit_available"], "observation_stale": True}
 
     def sample_once(*, audit):
         nonlocal facts, observation
         with sample_lock:
             latest = snapshot(args)
-            logged = True if audit else observation.get("audit_available", True)
+            sampled_at = time.monotonic()
+            logged = True if audit else observation[0].get("audit_available", True)
             if audit and facts != latest:
                 logged = record_observation(args, {"event": "OBSERVATION_CHANGED", **latest})
                 if logged:
                     facts = latest
-            observation = {**latest, "observed_at": datetime.now(timezone.utc).isoformat(), "audit_available": logged}
+            observation = ({**latest, "observed_at": datetime.now(timezone.utc).isoformat(),
+                            "audit_available": logged}, sampled_at)
 
     def sample():
         while not stopped.is_set():
             sample_once(audit=True)
-            stopped.wait(15)
+            stopped.wait(SAMPLE_INTERVAL_SECONDS)
 
     def request_advice(observed):
         nonlocal advisory
@@ -732,7 +755,7 @@ def serve(args):
             return True
 
         def render(self):
-            current = observation
+            current = current_observation()
             panel = recovery_panel(args, confirmation, notice, current) if tls else ""
             self.respond(page(current, advisory, panel), "text/html")
 
@@ -742,7 +765,7 @@ def serve(args):
             if self.path not in ("/", "/status"):
                 return self.send_error(404)
             if self.path == "/status":
-                return self.respond(json.dumps(observation), "application/json")
+                return self.respond(json.dumps(current_observation()), "application/json")
             return self.render()
 
         def recover_gateway(self):
@@ -781,7 +804,7 @@ def serve(args):
                 return self.send_error(404)
             nonlocal advisory
             if args.model and model_lock.acquire(blocking=False):
-                observed = observation
+                observed = current_observation()
                 advisory = {"state": "本地模型正在分析，稍后查看建议。",
                             "observed_at": observed.get("observed_at")}
                 Thread(target=request_advice, args=(observed,), daemon=True).start()
