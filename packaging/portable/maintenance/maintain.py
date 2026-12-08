@@ -562,8 +562,19 @@ def page(facts, analysis=None, recovery=""):
 
     stopped_with_latch = facts["runtime"] == "STOPPED_OR_CRASHED" and facts.get("stop_latch") is True
     runtime_label = ("进程已停，原宿主要求保持停机" if stopped_with_latch else label(facts["runtime"]))
+    core_ready = facts["runtime"] == "READY"
+
+    def domain_label(key):
+        if key == "S4":
+            return runtime_label
+        state = facts["domains"][key]
+        # Inspector reads persisted public records independently of the live control probe.
+        if key in ("S5", "S6") and not core_ready and state == "PUBLIC_EVIDENCE_SEEN":
+            return "当前待核实 · 仅有历史公开记录"
+        return label(state)
+
     rows = "".join(
-        f"<tr><th>{key} · {name}</th><td>{runtime_label if key == 'S4' else label(facts['domains'][key])}</td></tr>"
+        f"<tr><th>{key} · {name}</th><td>{domain_label(key)}</td></tr>"
         for key, (name, _) in DOMAINS.items()
     )
     advisory = label((analysis or {}).get("advice", (analysis or {}).get("state", "")))
@@ -576,9 +587,10 @@ def page(facts, analysis=None, recovery=""):
         started_at = signals.get("last_public_cognition_at_us")
         has_timestamp = type(started_at) is int and 0 < started_at < 253402300799000000
         if request_status is not None:
-            cognition = "该次请求 · " + request_status
+            prefix = "该次请求 · " if core_ready else "历史请求记录 · 记录状态为"
+            cognition = prefix + request_status
         elif has_timestamp:
-            cognition = "已读到请求记录，状态待核实"
+            cognition = "已读到请求记录，状态待核实" if core_ready else "已读到历史请求记录，状态待核实"
         else:
             cognition = "本次公开观测窗口未发现认知请求"
         if has_timestamp:

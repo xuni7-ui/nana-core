@@ -121,8 +121,8 @@ def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maint
 @pytest.mark.parametrize(("s5", "request_state", "expected"), (
     ("UNKNOWN", None, "探针未返回数据，当前无法核实"),
     ("NO_PUBLIC_EVIDENCE", None, "本次公开观测窗口未发现认知请求"),
-    ("PUBLIC_EVIDENCE_SEEN", "STALE", "该次请求 · 已过期"),
-    ("PUBLIC_EVIDENCE_SEEN", "FAILED", "该次请求 · 已失败"),
+    ("PUBLIC_EVIDENCE_SEEN", "STALE", "历史请求记录 · 记录状态为已过期"),
+    ("PUBLIC_EVIDENCE_SEEN", "FAILED", "历史请求记录 · 记录状态为已失败"),
 ))
 def test_s5_page_distinguishes_missing_empty_and_historical_request_state(
         maintenance, s5, request_state, expected):
@@ -141,6 +141,24 @@ def test_s5_page_distinguishes_missing_empty_and_historical_request_state(
     assert ("创建于" in detail) is (request_state is not None)
     assert "本地模型服务不可用或待核实" in result
     assert "连接被拒绝" in result
+
+
+def test_s5_and_s6_show_persisted_evidence_as_historical_when_control_is_unverified(maintenance, monkeypatch):
+    args = options()
+    monkeypatch.setattr(maintenance, "gateway", lambda _: "REACHABLE")
+    observed = {"runtime": "READY", "sections": ["provider", "decisions"],
+                "domain_signals": {"last_public_cognition": "CALLING"}}
+    monkeypatch.setattr(maintenance, "core", lambda _: observed)
+    for runtime, expected in (("READY", "有公开观测证据"),
+                              ("LIVE_CONTROL_UNVERIFIED", "当前待核实 · 仅有历史公开记录"),
+                              ("UNKNOWN", "待核实")):
+        observed["runtime"] = runtime
+        if runtime == "UNKNOWN":
+            observed.clear()
+        page = maintenance.page(maintenance.snapshot(args))
+        for title in ("S5 · 世界感知", "S6 · 判断与计划"):
+            assert f"<th>{title}</th><td>{expected}</td>" in page
+        assert ("历史请求记录 · 记录状态为调用中" in page) == (runtime == "LIVE_CONTROL_UNVERIFIED")
 
 
 def test_stopped_core_distinguishes_stored_learning_queue_from_live_work(maintenance, monkeypatch, tmp_path):
