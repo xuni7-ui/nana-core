@@ -1,0 +1,37 @@
+{
+  "sourceCommit": "aa4e792e8e1618f9891cab65aebb94885101fe29",
+  "spaceTree": "8a0e2f107b516ee29731995c1a5fdd9205ca3c3e",
+  "includes": [
+    "cee765be",
+    "aa4e792e"
+  ],
+  "webArchiveSha256": "848383fec26fca5022f43e86d6fa0e44557a162ed024cf7dced6c0d4a6d373cc",
+  "webArchiveBytes": 672339,
+  "coreCommit": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "coreArchiveSha256": "89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67",
+  "unpackerSha256": "43cae88c58ea6db1e5e5226807ae00f6ab06281f0a801ef4a0832e1b2428cdf7",
+  "coreInternalChecksumsVerified": 319,
+  "offlineBuilds": 1,
+  "freshWebAndCoreExtraction": true,
+  "browserWithOriginalHttpsGateway": {
+    "viewport": {
+      "width": 390,
+      "height": 480
+    },
+    "entrySha256": "1d24c26482f06c5777cf9ba5d6d5587cdb1fdb0854b997fd35a39b6bc54e9aca",
+    "bundleFile": "assets/LiveSpace-CAgpZJRt.js",
+    "bundleSha256": "cf8e220e8ff35db482adf86e7c54a1bf4801e90ba6b25caba7d7192e74835a67",
+    "imeCommitPosts": 0,
+    "originalMessagePosts": 1,
+    "originalResponseDropped": true,
+    "sameReceiptReads": 1,
+    "receiptState": "VERIFIED",
+    "receivedWithoutBody": true,
+    "newDraftPreserved": true
+  },
+  "isolatedCore": {
+    "externalProviderCalls": 0,
+    "originalCoreSurfaceEvents": 1,
+    "originalCoreIdentities": 1
+  }
+}

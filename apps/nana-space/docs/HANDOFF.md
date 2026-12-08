@@ -1,9 +1,9 @@
 # Nana Space PR #42 · B 续办交接
 
-- **换账号接续。** 从 `dev/b-pr42-space-handoff` 独立检出。固定产品源码为 `d4c44d13`。共同生活原网关回执保留在 `9e87ec50`，原 PR #42 的 `c4a88cac` 用于历史对照。 [固定产品源码](https://github.com/xuni7-ui/nana-core/tree/d4c44d131ca9f9c66d93e0d3991cee2e96fdc6b1) · [原 PR](https://github.com/xuni7-ui/nana-core/pull/42)
-- **可交付 Web。** 当前归档为 `d4c44d13` 配 Core `e47bab4b`。包含凭据状态读取中断、过期候选预检和多端确认冲突三项修复。新目录解包经原 HTTPS 网关核对静态摘要及一次多端冲突路径。 [固定复建及验收](../../../docs/nana_next_experience/evidence/space-web-d4c44d13/README.md) · [上一批归档](../../../docs/nana_next_experience/evidence/space-web-1e172153/README.md)
+- **换账号接续。** 从 `dev/b-pr42-space-handoff` 独立检出。固定产品源码为 `aa4e792e`。共同生活原网关回执保留在 `9e87ec50`，原 PR #42 的 `c4a88cac` 用于历史对照。 [固定产品源码](https://github.com/xuni7-ui/nana-core/tree/aa4e792e8e1618f9891cab65aebb94885101fe29) · [原 PR](https://github.com/xuni7-ui/nana-core/pull/42)
+- **可交付 Web。** 当前固定归档为 `aa4e792e` 配 Core `e47bab4b`，同时纳入中文选词确认防误发与断线后的无正文回执。新目录解包后，390px Chromium 经原 HTTPS 网关实测选词零提交、手动发送一次，同编号回执确认无正文且保留新草稿。交接从 Git 固定源码复建并核对摘要。 [固定复建及验收](../../../docs/nana_next_experience/evidence/space-web-aa4e792e/README.md) · [上一批归档](../../../docs/nana_next_experience/evidence/space-web-d4c44d13/README.md)
 
-- **聊天中文输入源码增量。** 390px Chromium 合成事件复现了组合中触发表单提交和结束组合后收到带 IME 标记的 Enter，旧版清空未完成的草稿。现只允许通过发送按钮或非 IME 的 Ctrl/Cmd+Enter 提交。复验选中并替换原拼音段，前半句和焦点保持，明确发送后只有一条完整中文消息。复验入口为 `v3.spec.ts` 中的 `preserves the Chinese draft until an explicit send`。本增量已入分支，Web 归档及 APK 沿用现有版本，Android 系统输入法待真机核验。
+- **聊天中文输入源码增量。** 390px Chromium 合成事件复现了组合中触发表单提交和结束组合后收到带 IME 标记的 Enter，旧版清空未完成的草稿。现只允许通过发送按钮或非 IME 的 Ctrl/Cmd+Enter 提交。复验选中并替换原拼音段，前半句和焦点保持，明确发送后只有一条完整中文消息。复验入口为 `v3.spec.ts` 中的 `preserves the Chinese draft until an explicit send`。已纳入页首 Web，Android APK 沿用原候选，Android 系统输入法待真机核验。
 
 - **模型向导地址纠错。** 在基线 `b573b262` 的 390px 浏览器中，提交带 `/chat/completions` 的 HTTPS 地址会锁定输入框，宿主写入为零。现用原校验在锁定前提示原因。原隔离 HTTPS 网关与受控手机桥验证通过：错误输入仍可编辑，零写入、零绑定。原地修正后只保存一次供应商、绑定一次合成凭据、检查一次受控目录、保存一次模型，并从原设置 API 读回模型。无外部模型调用，手机设备资格沿用原状态。
 
