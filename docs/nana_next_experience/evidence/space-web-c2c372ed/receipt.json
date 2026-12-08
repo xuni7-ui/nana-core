@@ -1,0 +1,36 @@
+{
+  "sourceCommit": "c2c372ede145e4039546cafffba971503d9a1547",
+  "spaceTree": "62dea71fd4c522b1f5d1f963d30a3fcf9845eabd",
+  "includes": [
+    "cafd85b5",
+    "c2c372ed"
+  ],
+  "webArchiveSha256": "871c1a8ae9557d25c1a5a1a535046360dc603e6055655b335331bfecaf98e2e6",
+  "webArchiveBytes": 672375,
+  "coreCommit": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "coreArchiveSha256": "89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67",
+  "coreInternalChecksumsVerified": 319,
+  "offlineBuilds": 1,
+  "freshWebExtraction": true,
+  "browser": {
+    "viewport": {
+      "width": 390,
+      "height": 480
+    },
+    "servedArchiveSha256": {
+      "index.html": "7fea3702f8c25a5ed650b6a5e41fd5d438b111f759b115e692d0cc9b6272d4c0",
+      "assets/LiveSpace-lCeNn5Y5.js": "6247f61a034cfd6acd8cce3b2f0ef6618801cf498fff03af17f27f2c419c4fdf"
+    },
+    "originalHttpsGateway": true,
+    "syntheticHostCredentialAvailableBeforeAndAfter": true,
+    "previousDraftTargetCleared": true,
+    "savedConfigurationUnchanged": true,
+    "browserImplicitWrites": 0,
+    "credentialInPageOrWebStorage": false
+  },
+  "isolatedGateway": {
+    "catalogFixtureCalls": 0,
+    "loopbackInferenceCalls": 0,
+    "externalProviderCalls": 0
+  }
+}
