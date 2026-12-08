@@ -29,6 +29,18 @@ printf '%s  %s\n' ec5234ee3a97d15391ede88e9a28d75cd699396b786ba89377aaf8cfa2765c
 
 该探针在新建 DEV 主体上启动原 Core、原网关和独立维护 HTTPS，只读核对原出口。先取正常页面，再隔离模拟轮转日志无法读取。可传 `--receipt` 指向上一轮同绑定的隔离演练回执。本次实测以该既有回执作逐字对照，缺原文件时，复验默认使用同格式合成旧回执。现场只执行后面的获准宿主核对。 [脱敏结果](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json)
 
+## 复验真实 Core 卡顿和采样过期
+
+复用上文已安装的 `e47bab4b` Core，维护程序固定为 `9b2abd1e`。在仅有回环网络的隔离 shell 内执行，使用上一轮同登记绑定的隔离 `last-gateway.json`，以及已有 Space 依赖中的 `playwright/index.mjs`。回执和操作者证书留在原私有目录。以下路径变量均指隔离制品或测试依赖。
+
+```sh
+"$installed_core/.venv/bin/python" -B -I tools/nana_first_life_android_v2/maintenance_portable_history_probe.py \
+  --bundle "$installed_core" --maintenance packaging/portable/maintenance/maintain.py \
+  --receipt "$previous_isolated_receipt" --stall-playwright "$playwright_entry"
+```
+
+试验在新 DEV 主体上以 pidfd 短暂挂起原 Core，从原 mTLS 页面读到控制待核实与同编号历史回执。随后在租约内恢复同一进程，暂持原事故账本锁阻断新采样发布。缓存过期时页面提示待核实，释放锁后才按新采样显示就绪。全过程浏览器只走 GET。正式宿主、Android 系统选证及公网资格沿用下文。 [脱敏证据](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-stall.json)
+
 ## 复现实验
 
 从候选固定提交构建、校验并离线安装原 portable 包。用同一提交的源码与安装包执行下列命令。工作路径必须尚不存在，父目录需私有、路径需足够短以容纳 Core 的 Unix 控制套接字。

@@ -1,0 +1,54 @@
+{
+  "viewport_width": 390,
+  "registered_browser_https_get": 200,
+  "real_owner_control_timeout": true,
+  "control_unverified_during_core_stall": {
+    "http": 200,
+    "ready": false,
+    "expired": false,
+    "controlUnverified": true,
+    "sample": "2026-12-08T01:35:57.536700+00:00",
+    "historicalReceipt": true,
+    "recoveryDisabled": true,
+    "suggestsChat": false
+  },
+  "expired_while_real_audit_lock_held": {
+    "http": 200,
+    "ready": false,
+    "expired": true,
+    "controlUnverified": false,
+    "sample": "2026-12-08T01:35:57.536700+00:00",
+    "historicalReceipt": true,
+    "recoveryDisabled": true,
+    "suggestsChat": false
+  },
+  "ready_after_same_owner_resumed": {
+    "http": 200,
+    "ready": true,
+    "expired": false,
+    "controlUnverified": false,
+    "sample": "2026-12-08T01:36:42.700285+00:00",
+    "historicalReceipt": true,
+    "recoveryDisabled": true,
+    "suggestsChat": false
+  },
+  "same_os_process": true,
+  "same_tab_and_receipt_in_all_four_reads": true,
+  "host_operations_during_observation": 0,
+  "core_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "maintenance_sha256": "c1e063ef1b5532e28daa1fb1e18e5a7af6a588eceafbd39400aef917521c4b30",
+  "loopback_only": true,
+  "same_subject_and_owner_epoch": true,
+  "same_receipt_bytes": true,
+  "recovery_posts": 0,
+  "model_calls": 0,
+  "maintenance_source": "9b2abd1e8544dce9941ff56961ba90f22a9c4cdb",
+  "receipt_source": "prior_isolated_verified_fixture",
+  "receipt_sha256": "8f3ed603dca4ac5de0e46ebd900693246cd58a5147d3bb9178a4cba2ef000f73",
+  "reused_existing_portable_install": true,
+  "actual_formal_host_or_android_tested": false,
+  "long_pause_control": {
+    "pause_exceeded_core_30s_lease": true,
+    "ready_not_confirmed_in_35s_after_resume": true
+  }
+}

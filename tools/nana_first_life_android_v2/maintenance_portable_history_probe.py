@@ -2,11 +2,14 @@
 
 import argparse
 from contextlib import ExitStack
+from datetime import datetime
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import runpy
+import signal
 import socket
 import ssl
 import subprocess
@@ -17,13 +20,123 @@ from threading import Thread
 TOOLS = Path(__file__).resolve().parent
 CORE = "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24"
 MAINTENANCE_SHA256 = "ec5234ee3a97d15391ede88e9a28d75cd699396b786ba89377aaf8cfa2765ce4"
+STALE_PAYLOAD_SHA256 = "c1e063ef1b5532e28daa1fb1e18e5a7af6a588eceafbd39400aef917521c4b30"
 BINDING = {"unit": "fixture-only-nana-gateway.service", "port": 18765, "host": "fixture.test", "tls": False}
 
 
-def run(bundle, maintenance, original_receipt):
+BROWSER = r"""
+import assert from "node:assert/strict";
+import {createInterface} from "node:readline";
+import {pathToFileURL} from "node:url";
+const settings = JSON.parse(process.argv[1]);
+const {chromium} = await import(pathToFileURL(settings.playwright).href);
+const browser = await chromium.launch({executablePath: "/usr/bin/chromium",
+  args: ["--no-sandbox", "--no-proxy-server", "--ignore-certificate-errors-spki-list=" + settings.spki]});
+try {
+  const context = await browser.newContext({
+    viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true,
+    clientCertificates: [{origin: settings.origin, certPath: settings.operatorCert, keyPath: settings.operatorKey}],
+  });
+  await context.route("**/*", route => route.request().method() === "GET" &&
+    new URL(route.request().url()).origin === settings.origin ? route.continue() : route.abort());
+  const page = await context.newPage();
+  for await (const line of createInterface({input: process.stdin, crlfDelay: Infinity})) {
+    assert.equal(line, "read");
+    const response = page.url() === "about:blank" ? await page.goto(settings.origin) : await page.reload();
+    assert.equal(response.status(), 200);
+    await page.getByRole("heading", {name: "Nana 独立维护", exact: true}).waitFor();
+    const body = await page.locator("body").innerText();
+    console.log(JSON.stringify({http: response.status(), ready: body.includes("Core 已就绪"),
+      expired: body.includes("观测已过期，当前状态待核实"),
+      controlUnverified: body.includes("Core 控制待核实"),
+      sample: body.match(/(?:本次服务最近采样|最后完成采样) · ([^\n]+)/)?.[1],
+      historicalReceipt: body.includes("历史恢复回执"),
+      receipt: await page.locator("#recovery-receipt").innerText(),
+      recoveryDisabled: await page.getByRole("button", {name: "提交一次网关恢复"}).isDisabled(),
+      suggestsChat: body.includes("可在原 Nana Space 试发一条消息")}));
+  }
+} finally {
+  await browser.close();
+}
+"""
+
+
+def observe_stall(*, owner, home, state, certs, port, playwright, status, wait_for, attempt_id):
+    from nana_core.contracts import CoreError
+    from nana_core.life.control import request
+    from nana_core.life.live_api.supervisor import process_identity
+
+    settings = {"origin": f"https://127.0.0.1:{port}", "playwright": str(playwright), **certs}
+    with subprocess.Popen(["node", "--input-type=module", "-e", BROWSER, json.dumps(settings)],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                          env={**os.environ, "NODE_EXTRA_CA_CERTS": certs["ca"]}) as browser:
+        def read_page(facts):
+            browser.stdin.write("read\n")
+            browser.stdin.flush()
+            output = browser.stdout.readline()
+            assert output, "browser exited before reading the original maintenance page"
+            page = json.loads(output)
+            assert page.pop("receipt") == attempt_id and page["historicalReceipt"]
+            assert page["recoveryDisabled"]
+            assert page["sample"] == facts["observed_at"]
+            return page
+
+        try:
+            baseline = status()
+            initial = read_page(baseline)
+            assert initial["ready"] and not initial["expired"]
+            child = owner.child
+            identity = process_identity(child.pid)
+            with (state / "incidents.lock").open("rb") as ledger_lock, os.fdopen(os.pidfd_open(child.pid), "rb") as pid:
+                signal.pidfd_send_signal(pid.fileno(), signal.SIGSTOP)
+                try:
+                    try:
+                        request(home, {"operation": "view", "view": "status"}, timeout=1)
+                    except CoreError as exc:
+                        assert exc.code == "CLOUD_COMPLETION_UNKNOWN_NO_RETRY"
+                    else:
+                        raise AssertionError("the stopped owner's original probe unexpectedly answered")
+                    assert child.poll() is None and process_identity(child.pid) == identity
+                    # Finish this wait within the original Core owner's 30-second lease.
+                    fresh_stall = wait_for(status, lambda row: row["runtime"] == "LIVE_CONTROL_UNVERIFIED", timeout=20)
+                    control = read_page(fresh_stall)
+                    assert fresh_stall["gateway"] == "REACHABLE" and not fresh_stall.get("observation_stale")
+                    assert control["controlUnverified"] and not control["ready"] and not control["suggestsChat"]
+                    # Delay publication of the next transition, not the Core heartbeat.
+                    fcntl.flock(ledger_lock, fcntl.LOCK_EX)
+                finally:
+                    signal.pidfd_send_signal(pid.fileno(), signal.SIGCONT)
+
+                assert request(home, {"operation": "view", "view": "status"}, timeout=5)["ok"] is True
+                assert process_identity(child.pid) == identity
+                aged = wait_for(status, lambda row: row.get("observation_stale") is True, timeout=60)
+                unavailable = read_page(aged)
+                assert aged["observed_at"] == fresh_stall["observed_at"]
+                assert aged["runtime"] == aged["domains"]["S4"] == "UNKNOWN"
+                assert unavailable["expired"] and not unavailable["ready"] and not unavailable["suggestsChat"]
+
+            fresh = wait_for(status, lambda row: row["runtime"] == "READY")
+            recovered = read_page(fresh)
+            assert recovered["ready"] and not recovered["expired"] and not recovered["controlUnverified"]
+            assert datetime.fromisoformat(fresh["observed_at"]) > datetime.fromisoformat(fresh_stall["observed_at"])
+            assert owner.child == child and process_identity(child.pid) == identity
+        finally:
+            browser.stdin.close()
+        assert browser.wait(timeout=10) == 0
+    return {"viewport_width": 390, "registered_browser_https_get": 200, "real_owner_control_timeout": True,
+            "control_unverified_during_core_stall": control, "expired_while_real_audit_lock_held": unavailable,
+            "ready_after_same_owner_resumed": recovered, "same_os_process": True,
+            "same_tab_and_receipt_in_all_four_reads": True,
+            "host_operations_during_observation": 0}
+
+
+def run(bundle, maintenance, original_receipt, playwright=None):
     assert {name for _, name in socket.if_nameindex()} == {"lo"}
     assert json.loads((bundle / "runtime.json").read_text())["source_commit"] == CORE
-    assert hashlib.sha256(maintenance.read_bytes()).hexdigest() == MAINTENANCE_SHA256
+    expected_sha256 = STALE_PAYLOAD_SHA256 if playwright else MAINTENANCE_SHA256
+    assert hashlib.sha256(maintenance.read_bytes()).hexdigest() == expected_sha256
+    if playwright and original_receipt is None:
+        raise ValueError("THE_STALL_PROBE_REQUIRES_THE_PRIOR_ISOLATED_RECEIPT")
     sys.path.insert(0, str(bundle / "src"))
     from nana_core.life import cloud
     from nana_core.life.live_api import auth, bridge, contracts, server, supervisor
@@ -114,6 +227,18 @@ def run(bundle, maintenance, original_receipt):
             return html
 
         assert "最近一次网关与 Core 均有明确观测的历史记录" in panel_page(status)
+        if playwright:
+            outcome = observe_stall(owner=owner, home=home, state=state, certs=certs, port=port,
+                playwright=playwright, status=lambda: json.loads(get("/status")),
+                wait_for=topology["wait_for"], attempt_id=attempt["attempt_id"])
+            assert old_receipt.read_bytes() == receipt and not (state / "pending-gateway.json").exists()
+            assert bootstrap() == epoch
+            assert {json.loads(line)["event"] for line in (state / "incidents.jsonl").read_text().splitlines()} == {
+                "OBSERVATION_CHANGED"}
+            return {**outcome, "core_source": CORE, "maintenance_sha256": expected_sha256,
+                    "loopback_only": True, "same_subject_and_owner_epoch": True,
+                    "same_receipt_bytes": True, "recovery_posts": 0, "model_calls": 0}
+
         # A directory in place of the rotated file makes the history read fail.
         (state / "incidents.previous.jsonl").mkdir()
         assert "近期事故记录暂时无法读取，历史确认时间待核实。" in panel_page(json.loads(get("/status")))
@@ -135,5 +260,8 @@ if __name__ == "__main__":
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--maintenance", type=Path, required=True)
     parser.add_argument("--receipt", type=Path, help="Optional old receipt from the registered isolation fixture only")
+    parser.add_argument("--stall-playwright", type=Path, help="Exercise observation expiry via the installed Playwright entry")
     args = parser.parse_args()
-    print(json.dumps(run(args.bundle.resolve(strict=True), args.maintenance.resolve(strict=True), args.receipt), indent=2))
+    playwright = args.stall_playwright.resolve(strict=True) if args.stall_playwright else None
+    print(json.dumps(run(args.bundle.resolve(strict=True), args.maintenance.resolve(strict=True), args.receipt,
+                         playwright), ensure_ascii=False, indent=2))

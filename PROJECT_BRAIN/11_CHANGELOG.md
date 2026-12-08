@@ -4806,3 +4806,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07｜B 独立维护便携配套。固定 `c733c28f` 的维护程序按原单文件方式从 Git 提取，配 `e47bab4b` 原 Core 归档在仅回环的新目录离线安装。319 项内包摘要通过，预检为 PREFLIGHT_PASS。登记 mTLS GET 返回 200，未登记同 CA 证书返回 403。轮转日志不可读后，原隔离演练旧回执保持同编号与同字节，当前 Core 就绪、网关可达，页面提示历史确认时间待核实。同主体与 owner epoch 保持，零恢复提交及零模型调用。 [复建与现场入口](../packaging/portable/maintenance/HOST_REHEARSAL.md#固定便携配套) · [脱敏结果](../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json)
 
 - 2026-12-08 UTC｜B 独立维护采样过期。[实测] 固定基线 `42a64327` 的维护 HTTP 入口在采样未继续完成时仍发布旧 READY。现在用本机单调时钟判定 45 秒过期，页面与原状态 API 同步转为待核实，保留末次采样时间和原历史回执，直至新采样完成。回环 HTTP 与受控探针、时钟前后对照通过，S8 旧运行证据退出当前状态，S10 缺探针保持明确，零恢复分派，原事故与回执文件逐字节未变。相关三项定向测试通过，正式宿主、mTLS 设备与生产资格继承原交接。
+
+- 2026-12-08 UTC｜B 独立维护真实 Core 卡顿与采样过期。[实测] 复用已安装 Core `e47bab4b`、维护源码 `9b2abd1e` 和既有隔离恢复回执。390px Chromium 同一登记 mTLS 标签页四次 GET 均为 200。暂挂原 Core 时只读控制请求实际超时，页面撤下 READY。租约内恢复同一进程后暂持原事故账本锁，旧采样按时过期。释放锁后仅在新采样到达时显示 READY。四次均读到同编号原历史回执，回执字节、主体、owner epoch 和进程身份一致，零恢复分派和模型调用。首轮跨过原 Core 租约的长挂起在随后 35 秒内未确认 READY。正式宿主、Android 系统证书选择和公网未验。 [脱敏证据](../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-stall.json)
