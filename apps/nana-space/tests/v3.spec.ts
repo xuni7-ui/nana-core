@@ -552,6 +552,58 @@ test("SYNTHETIC HTTP failure: UNKNOWN uses GET original receipt, never second PO
   ).toHaveLength(0);
 });
 
+for (const reply of ["", "SYNTHETIC original recovered reply"]) {
+  test(`Daily chat: an original receipt resolves a lost response ${reply ? "with a reply" : "without a body"} and never resends`, async ({page}) => {
+    const state = await installMock(page);
+    state.abortMessage = true;
+    const receiptReads: string[] = [];
+    await page.route(`**${API}receipts/*`, route => {
+      expect(route.request().method()).toBe("GET");
+      const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
+      receiptReads.push(id);
+      return route.fulfill({json: envelope(state, {
+        receipt_id: id, operation: "MESSAGE", state: "VERIFIED", dispatch_happened: true,
+        result: reply ? {text: reply} : {},
+      })});
+    });
+
+    await open(page, "chat");
+    await page.setViewportSize({width: 390, height: 480});
+    const draft = page.getByLabel("输入消息", {exact: true});
+    const submitted = "SYNTHETIC request whose response was lost";
+    const unsent = "SYNTHETIC new draft during verification";
+    await draft.fill(submitted);
+    await page.getByRole("button", {name: "发送", exact: true}).click();
+    const turn = page.locator(".live-turn");
+    await expect(turn).toContainText("等待核验");
+    await expect(turn).not.toContainText(submitted);
+    await draft.fill(unsent);
+    await turn.getByRole("button", {name: "核验这条回执"}).click();
+
+    if (reply) {
+      await expect(turn.getByText(reply, {exact: true})).toHaveCount(1);
+      await expect(turn).toContainText("已收到");
+      const refreshed = page.waitForResponse(response =>
+        new URL(response.url()).pathname === `${API}views/chat` && response.request().method() === "GET");
+      await page.getByRole("button", {name: "刷新真实状态", exact: true}).click();
+      await refreshed;
+      await expect(turn.getByText(reply, {exact: true})).toHaveCount(1);
+    } else {
+      await expect(turn).toContainText("原回执已核验，当前没有可恢复的回复。");
+      await expect(turn).toContainText("已核验 · 无正文");
+    }
+    await expect(turn).toHaveCount(1);
+    await expect(turn).not.toContainText(/等待核验|这次未提交/);
+    await expect(turn.getByRole("button", {name: "核验这条回执"})).toHaveCount(0);
+    await expect(draft).toHaveValue(unsent);
+    expect(receiptReads).toEqual([state.messageBodies?.[0].client_request_id]);
+    expect(state.requests.filter(request => request.method === "POST")).toEqual([
+      {method: "POST", path: "messages"},
+    ]);
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(submitted);
+  });
+}
+
 test("SYNTHETIC chat keeps keyboard focus when the first view finishes loading", async ({page}) => {
   const state = await installMock(page);
   let pending: Route | undefined;

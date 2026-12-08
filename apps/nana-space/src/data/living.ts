@@ -15,7 +15,7 @@ function returnedReplyModel(result: Record<string, unknown>): string | undefined
  * Core's bounded source IDs, even when independent receipts arrive reversed.
  */
 export function messageReceiptTurns(id:string,value:unknown,turns:Turn[]):Turn[] {
-  const data=record(value)||{},result=record(data.result)||{};
+  const data=record(value)||{},receiptResult=record(data.result),result=receiptResult||{};
   const safeId=(v:unknown):v is string=>typeof v==='string' && /^[A-Za-z0-9._:-]{1,128}$/.test(v);
   const mid=safeId(result.message_memory_id)?result.message_memory_id:undefined;
   const refs=Array.isArray(result.respond_to_memory_ids)?result.respond_to_memory_ids:undefined;
@@ -44,6 +44,8 @@ export function messageReceiptTurns(id:string,value:unknown,turns:Turn[]):Turn[]
       provider:typeof result.provider_state==='string'?result.provider_state:undefined,
       messageMemoryId:mid,replyToMemoryIds:wording?refs as string[]:undefined};
     if(malformed)return {...common,state:'UNKNOWN',reply:undefined,error:'CONTINUATION_REPLY_BINDING_INVALID'};
+    if(bound && data.state==='VERIFIED' && receiptResult && !Object.keys(receiptResult).length)
+      return {...common,state:'REPLY_UNAVAILABLE'};
     if(validDeferred){
       const covered=turns.some(t=>t.id!==id && t.state==='VERIFIED' && t.reply?.trim()
         && t.replyToMemoryIds?.includes(mid!));
