@@ -1,7 +1,7 @@
 # Nana Space PR #42 · B 续办交接
 
-- **换账号接续。** 从 `dev/b-pr42-space-handoff` 独立检出。固定续办点 `1e172153` 对应产品源码 `bd44acdc`。共同生活原网关回执保留在 `9e87ec50`，原 PR #42 的 `c4a88cac` 用于历史对照。 [固定续办源码与证据](https://github.com/xuni7-ui/nana-core/tree/1e172153db0b7463fc92a7c0efd55196a615cb6d) · [原 PR](https://github.com/xuni7-ui/nana-core/pull/42)
-- **可交付 Web。** 最新归档为 Web `1e172153` 配 Core `e47bab4b`。保留窄屏返回修复，并纳入默认模型回执指路和记忆重连。固定源码、摘要和真网关解包复验均已归档。 [最新 Web 复建与验收](../../../docs/nana_next_experience/evidence/space-web-1e172153/README.md) · [上一批归档](../../../docs/nana_next_experience/evidence/space-web-7a6ad541/README.md)
+- **换账号接续。** 从 `dev/b-pr42-space-handoff` 独立检出。固定产品源码为 `d4c44d13`。共同生活原网关回执保留在 `9e87ec50`，原 PR #42 的 `c4a88cac` 用于历史对照。 [固定产品源码](https://github.com/xuni7-ui/nana-core/tree/d4c44d131ca9f9c66d93e0d3991cee2e96fdc6b1) · [原 PR](https://github.com/xuni7-ui/nana-core/pull/42)
+- **可交付 Web。** 当前归档为 `d4c44d13` 配 Core `e47bab4b`。包含凭据状态读取中断、过期候选预检和多端确认冲突三项修复。新目录解包经原 HTTPS 网关核对静态摘要及一次多端冲突路径。 [固定复建及验收](../../../docs/nana_next_experience/evidence/space-web-d4c44d13/README.md) · [上一批归档](../../../docs/nana_next_experience/evidence/space-web-1e172153/README.md)
 
 - **模型向导地址纠错。** 在基线 `b573b262` 的 390px 浏览器中，提交带 `/chat/completions` 的 HTTPS 地址会锁定输入框，宿主写入为零。现用原校验在锁定前提示原因。原隔离 HTTPS 网关与受控手机桥验证通过：错误输入仍可编辑，零写入、零绑定。原地修正后只保存一次供应商、绑定一次合成凭据、检查一次受控目录、保存一次模型，并从原设置 API 读回模型。无外部模型调用，手机设备资格沿用原状态。
 

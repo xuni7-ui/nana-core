@@ -1,0 +1,45 @@
+{
+  "web_source": "d4c44d131ca9f9c66d93e0d3991cee2e96fdc6b1",
+  "web_source_tree": "2e434aee090f24c735974327ce79203c05ad4835",
+  "web_archive_sha256": "4f1d825870070fb6b3fb911359933b1b68f87a0d98e6a8832166a26169f5ef30",
+  "lock_sha256": "43315eaab2e1b37928822f17878f2da3a09bf0a9dfa05c6729a5071d7ba6093b",
+  "includes": [
+    "4c28666a",
+    "bf9a9f72",
+    "d4c44d13"
+  ],
+  "build_runs": 1,
+  "node": "24.22.1",
+  "npm": "11.9.0",
+  "clean_archive_extraction": true,
+  "core_source": "e47bab4b5c2fb0850e450ca6bfed37ce12b12f24",
+  "core_archive_sha256": "89e86a56be30adfc51c513ec2a611f947c3c3a56ad314b251e95e1accce89c67",
+  "verified_core_members": 319,
+  "browser": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "servedArchiveSha256": {
+      "index.html": "f2426bbab73e55541c21cc49e9d4d9fa5f5f3941ae743323fbadcda7be60605c",
+      "assets/LiveSpace-D_Q4vS9Q.js": "1cdfdfb89a4321ebe8daf72f09a6a4e771e0d12011b50a94421a2e29ca19034d"
+    },
+    "gatewayStatus": 409,
+    "gatewayCode": "REVISION_CONFLICT",
+    "matchingReceiptAbsent": true,
+    "preflights": 2,
+    "routePosts": 1,
+    "defaultStill": "fixture-working-default",
+    "concurrentWriteRetained": true,
+    "noRetry": true,
+    "noUnknownReceipt": true,
+    "validCandidateStillSaved": true
+  },
+  "provider": {
+    "catalogFixtureCalls": 1,
+    "loopbackInferenceCalls": 0,
+    "externalProviderCalls": 0
+  },
+  "scope": "Original isolated HTTPS gateway from the checked package. Synthetic native bridge and provider catalog.",
+  "production_signed_apk_or_physical_device_tested": false
+}
