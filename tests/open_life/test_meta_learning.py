@@ -528,6 +528,7 @@ def test_verified_meta_strategy_can_handle_a_changed_candidate_population(tmp_pa
         assert all(experience.test_lesson(strategy).values())
         experience.activate(strategy,runtime.authority)
         record=runtime.store.one('lessons',strategy)['record_id']
+        prior_lessons={lesson['lesson_id'] for lesson in runtime.store.all('lessons')}
         future=original.model_copy(update={
             'learning_key':'learn.changed-methods',
             'hypotheses':('CASEFOLD','NUMERIC_SUM') if compatible_available else ('NUMERIC_SUM',),
@@ -551,13 +552,16 @@ def test_verified_meta_strategy_can_handle_a_changed_candidate_population(tmp_pa
             'used_original_strategy':body.get('learning_strategy_record_id')==record,'proposer_calls':len(seen)}))
         if compatible_available:
             assert job['state']=='DONE' and body['learning_strategy_record_id']==record
-            assert seen==[] and body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
+            assert seen==[] and all(body['results'][stage]['all_passed'] for stage in ('PRACTICE','EVALUATE','TRANSFER'))
+            assert body['lesson_id'] not in prior_lessons
+            assert runtime.store.one('lessons',body['lesson_id'])['state']=='ACTIVE'
         else:
             assert job['state']=='BLOCKED'
             event=runtime.store.db.execute("SELECT data_json FROM events WHERE kind='open.learning_parked' AND json_extract(data_json,'$.data.work_id')=?",(job['job_id'],)).fetchone()
-            assert json.loads(event[0])['data']['reason']=='LEARNING_NOT_TRANSFERRED_OR_NO_IMPROVEMENT'
+            assert json.loads(event[0])['data']['reason']=='LEARNING_PRACTICE_FAILED'
             assert 'learning_strategy_record_id' not in body and seen==[future.learning_key]
-            assert not body['results']['EVALUATE']['all_passed'] and not body['results']['TRANSFER']['all_passed']
+            assert all(not body['results'][stage]['all_passed'] for stage in ('PRACTICE','EVALUATE','TRANSFER'))
+            assert not body.get('lesson_id') and {lesson['lesson_id'] for lesson in runtime.store.all('lessons')}==prior_lessons
         assert runtime.store.one('lessons',strategy)['state']=='ACTIVE' and not runtime.store.all('actions')
 
 

@@ -28,7 +28,10 @@ def main():
         def stop():
             goal=r.store.all('goals')[0]
             value={'identity_id':r.identity_id,'goal_id':goal['goal_id'],'cut':cut,'actions':len(r.store.all('actions'))}
-            (root/'cut.json').write_text(json.dumps(value))
+            pending=root/'cut.json.tmp'
+            pending.write_text(json.dumps(value))
+            # The parent can kill as soon as the marker is visible.
+            pending.replace(root/'cut.json')
             os.kill(os.getpid(),signal.SIGSTOP)
         original=r.work.agency._plan_record
         def plan_record(*args,**kwargs):
