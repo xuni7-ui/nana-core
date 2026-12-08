@@ -19,6 +19,8 @@
 
 [实测] GitHub 后继 `2f9b383a4350eb99199ebd55b99d04ed2933fbb9` 的 `Affected source integration checks` 实际 211 通过、1 警告，收集范围含原学习断言及 Precision 恢复文件。原失败日志确认 `AFTER_PLAN_COMMIT` 在 `test_recovery.py:23` 读取标记时抛出 `JSONDecodeError`，与本地注入结果一致。后继远端跳过正式全量回归与便携构建。 [后继作业](https://github.com/xuni7-ui/nana-core/actions/runs/47956925568/job/147109427405)
 
+[实测] 更早的 `0507cb3` 红灯原始日志为 136 通过、1 失败、1 警告，唯一失败也是后来修订的 `LEARNING_PRACTICE_FAILED` 断言。`0dbece8` 相对已通过的 `2f9b383` 只改账本。相对本地同源包 `ee54923`，现役 Core 仍有 `58f228d` 的工具适用性与 `a71a07b` 的可选分享裁决两项运行源码差异，各自定向源码证据已保留。恢复构建资格后以 `2f9b383` 为可复验固定源码，一次合批核对两项包内行为。现场资格仍按页首授权与实际资源推进。 [较早失败作业](https://github.com/xuni7-ui/nana-core/actions/runs/47931080421/job/147020310045)
+
 ## 当前 S3→S6 当前休息请求影响下一次可选分享
 
 [实测] 固定基线 `58f228d`。继承 `dd11b1e` 的同事项拒绝和 `1327851` 的已形成候选复审，另验证同一隔离 Store 中由私聊明确声明的全局休息如何改变下一次主体选择。同一话题先获用户重新开放，原 C 选择 `SOCIALIZE`。用户随后说「我先休息了」，旧版下一次可选分享仍选 `SOCIALIZE`。新版沿原休息来源与送达边界，在原 C 审阅有安静选项的自主分享时改选 `NO_ACTION / STAY_SILENT`，保留关系动机和独立思考资格。明确返回后可再次选择分享。原旧回执复查、直接回复及合成非显式信号对照保持有效。基线 1 失败、定向 3 通过，新增反例零模型请求和动作，全部隔离、零真实外发。日志 SHA-256 为基线 `fc0a34b970d5befa5143e7cfdcb42c96a4046468627f7369f1996e45a43195a5`、定向 `8b916f7a373f85c3bf5d5095e3b891d6ac6d6362c51a63cc37d4db8f858d558e`。仅源码受控，本地 `ee54923` 包范围不含这次修订。 [定向入口](../../tests/person_self/test_rest_and_attribution.py#L89)
