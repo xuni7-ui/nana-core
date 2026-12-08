@@ -2,8 +2,17 @@
 
 ## 换账号接续
 
-- **可交付候选。** 从 `dev/b-pr45-maintenance-handoff` 独立检出。固定维护源码为 `c733c28f`，本轮配 `e47bab4b` 在全新目录离线实装。两项均有固定摘要，维护程序按原独立部署方式单独放置。较早的 `d0ff03d6` 配 `c2681000` 的隔离停机与重启证据继续适用。 [固定维护源码](https://github.com/xuni7-ui/nana-core/tree/c733c28f63c4ff0e9db1a511c693d54e86c29544/packaging/portable/maintenance) · [新目录只读实装](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json) · [停机与重启回执](../../../docs/nana_next_experience/evidence/maintenance-s8-stop/verification.json)
-- **现场门槛。** 取得原宿主的明确授权和维护账户后，按下文只读核对实际 systemd 或 Docker、可信私网 HTTPS 入口和原主体绑定。Android 验收还需获准设备与已登记操作者证书，现场凭据从原授权通道取得。Space 安装和原应用签名有自己的验收入口。 [Space 续办](https://github.com/xuni7-ui/nana-core/blob/dev/b-pr42-space-handoff/apps/nana-space/docs/HANDOFF.md#恢复开发)
+- **当前交接。** 从 `dev/b-pr45-maintenance-handoff` 独立检出。维护单文件固定于 `0bdb1369`，配原 `e47bab4b` Core。Core 的全新离线安装证据来自较早的 `c733c28f` 配对，最新维护文件沿用该安装实测原 HTTPS/mTLS。短挂起确认同一进程恢复，长挂起确认租约过期、原进程退出和 35 秒内未自然就绪。同一历史回执可读，未分派恢复。 [维护单文件](https://github.com/xuni7-ui/nana-core/blob/0bdb1369241a3d40cf4a172d8fae2d12948636a9/packaging/portable/maintenance/maintain.py) · [Core 离线实装证据](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-history.json) · [短挂起与采样过期](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-stall.json) · [长挂起与租约](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-expired-lease.json)
+- **现场待验。** 获准后，宿主先用原账户只读核对实际单元、入口、主体和账本，再确认原 Supervisor 的现场监控与获准恢复回执。使用已获准 Android 真机和登记证书，从受信入口确认系统选证、同编号回执可读、撤权后旧证书拒绝。恢复后若要验聊天，走原 Space 会话并核对真实回复回执。证书、私钥和现场账本留在其原授权通道。 [宿主最小核对](#获准宿主只读核对) · [Android 真机最小复测](ANDROID_OPERATOR_CERT.md#宿主签发与最低复测) · [Space 交接](https://github.com/xuni7-ui/nana-core/blob/dev/b-pr42-space-handoff/apps/nana-space/docs/HANDOFF.md#恢复开发)
+
+在仓库根目录提取单文件。操作仅生成本地隔离副本，Core 和维护服务按原现场流程安装。
+
+```sh
+umask 077
+payload=$(mktemp)
+git show 0bdb1369241a3d40cf4a172d8fae2d12948636a9:packaging/portable/maintenance/maintain.py > "$payload"
+printf '%s  %s\n' 40374d805a640858094eae4790b2b60db1e99bffdad97129848e6fd266f35bcf "$payload" | sha256sum -c -
+```
 
 ## 固定便携配套
 
@@ -31,11 +40,11 @@ printf '%s  %s\n' ec5234ee3a97d15391ede88e9a28d75cd699396b786ba89377aaf8cfa2765c
 
 ## 复验真实 Core 卡顿和采样过期
 
-复用上文已安装的 `e47bab4b` Core，维护程序固定为 `9b2abd1e`。在仅有回环网络的隔离 shell 内执行，使用上一轮同登记绑定的隔离 `last-gateway.json`，以及已有 Space 依赖中的 `playwright/index.mjs`。回执和操作者证书留在原私有目录。以下路径变量均指隔离制品或测试依赖。
+复用上文已安装的 `e47bab4b` Core。用 `git show 9b2abd1e:packaging/portable/maintenance/maintain.py` 提取当时的维护文件到 `$short_stall_payload`。在仅有回环网络的隔离 shell 内执行，使用上一轮同登记绑定的隔离 `last-gateway.json`，以及已有 Space 依赖中的 `playwright/index.mjs`。回执和操作者证书留在原私有目录。以下路径变量均指隔离制品或测试依赖。
 
 ```sh
 "$installed_core/.venv/bin/python" -B -I tools/nana_first_life_android_v2/maintenance_portable_history_probe.py \
-  --bundle "$installed_core" --maintenance packaging/portable/maintenance/maintain.py \
+  --bundle "$installed_core" --maintenance "$short_stall_payload" \
   --receipt "$previous_isolated_receipt" --stall-playwright "$playwright_entry"
 ```
 
@@ -43,7 +52,7 @@ printf '%s  %s\n' ec5234ee3a97d15391ede88e9a28d75cd699396b786ba89377aaf8cfa2765c
 
 ## 复验超过 Core 租约的挂起
 
-沿用上面的 Core、mTLS 和原隔离回执。当前候选维护程序的 SHA256 为 `40374d805a640858094eae4790b2b60db1e99bffdad97129848e6fd266f35bcf`。在上述命令末尾追加 `--lease-maintenance-sha256` 及该摘要。夹具观察原 Supervisor 状态和只读控制，保持自动监控未启用，等待租约实测过期后用 pidfd 撤销隔离挂起。
+沿用上面的 Core、mTLS 和原隔离回执。当前候选维护程序的 SHA256 为 `40374d805a640858094eae4790b2b60db1e99bffdad97129848e6fd266f35bcf`。在上述命令中将 `$short_stall_payload` 换成顶部提取的 `$payload`，在命令末尾追加 `--lease-maintenance-sha256` 及该摘要。夹具观察原 Supervisor 状态和只读控制，保持自动监控未启用，等待租约实测过期后用 pidfd 撤销隔离挂起。
 
 进程仍在且原租约过期时，先核对原进程、租约和未决回执。退出后以当前就绪信号为准，Supervisor 的历史 `RUNNING` 记录仍可能保留。若原宿主尚未恢复，在确认停机标记、磁盘和相关回执后，才由获准操作者使用现有管理路径。复验只取证，现场自动监控和授权启动链留待正式宿主。 [长挂起脱敏证据](../../../docs/nana_next_experience/evidence/maintenance-reconnect-receipt/portable-expired-lease.json)
 
