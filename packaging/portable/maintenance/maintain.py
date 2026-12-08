@@ -606,9 +606,11 @@ def page(facts, analysis=None, recovery=""):
         core_help = """<section aria-label="Core 已退出"><h2>Core 已退出</h2>
 <p>请先在原运行管理确认原 Supervisor 是否已经恢复，并核对未决回执。若同一主体仍停机且相关回执已经核实，由获准操作者按原宿主的启动流程处理。</p></section>"""
     elif core_control_unverified(facts):
-        core_help = """<section aria-label="Core 控制待核实"><h2>Core 控制待核实</h2>
+        next_step = ("原宿主要求保持停机，请核对原 STOP 回执。获准解除停机后，"
+                     if facts.get("stop_latch") is True else "")
+        core_help = f"""<section aria-label="Core 控制待核实"><h2>Core 控制待核实</h2>
 <p>网关可达。请在原宿主核对 Core 进程、控制通道和已有回执。回执待核验时，先确认实际结果。</p>
-<p>控制恢复响应后，用一条测试消息核实。确认旧进程已退出后，由获准操作者通过原运行管理启动同一主体。</p></section>"""
+<p>{next_step}等待新的观测确认 Core 就绪，再看「当前试聊」。</p></section>"""
     observed_at = facts.get("observed_at")
     if facts.get("observation_stale"):
         sampling = f"观测已过期，当前状态待核实。最后完成采样 · {esc(observed_at)}"

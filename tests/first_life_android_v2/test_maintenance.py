@@ -79,6 +79,22 @@ def test_exited_owner_start_guidance_requires_current_host_evidence(maintenance)
         assert guide not in maintenance.page({**facts, **missing_or_blocked})
 
 
+def test_unverified_core_control_waits_for_current_evidence_before_chat_or_start(maintenance, tmp_path):
+    args = options(state=tmp_path, gateway_unit="nana-gateway.service")
+    facts = {"gateway": "REACHABLE", "ingress": "REACHABLE", "runtime": "LIVE_CONTROL_UNVERIFIED",
+             "disk_low": False, "model_configured": False,
+             "domains": dict.fromkeys(maintenance.DOMAINS, "UNKNOWN")}
+    for stop in (True, False, None):
+        current = {**facts, "stop_latch": stop}
+        panel = maintenance.recovery_panel(args, "fixture-confirmation", None, current)
+        view = maintenance.page(current, recovery=panel)
+        assert "等待新的观测确认 Core 就绪" in view
+        assert ("原宿主要求保持停机，请核对原 STOP 回执" in view) == (stop is True)
+        assert "确认旧进程已退出后" not in view
+        assert "可在原 Nana Space 试发一条消息" not in view
+        assert "<button disabled>提交一次网关恢复</button>" in view
+
+
 def test_inspector_placeholders_and_ids_do_not_become_maintenance_evidence(maintenance):
     from nana_core.life.inspector import InspectorItem
 

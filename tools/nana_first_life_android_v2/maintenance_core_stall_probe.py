@@ -177,7 +177,8 @@ def run(bundle, maintenance, work):
                 assert re.search(r"^State:\s+T", Path(f"/proc/{pid}/status").read_text(), re.M)
                 assert bootstrap()["owner_epoch"] == before["owner_epoch"] and bff.poll() is None
                 code, page = panel("/")
-                assert code == 200 and "Core 控制待核实" in page and "确认旧进程已退出后" in page
+                assert code == 200 and "Core 控制待核实" in page and "等待新的观测确认 Core 就绪" in page
+                assert "确认旧进程已退出后" not in page
                 assert "<button disabled>提交一次网关恢复</button>" in page
                 confirm = re.search(r'name="confirmation" value="([A-Za-z0-9_-]+)"', page)[1]
                 assert panel("/recover", "POST", urlencode({"confirmation": confirm}))[0] == 303
