@@ -185,7 +185,10 @@ export function ModelCenter({
         <section className="v3-card" aria-label="安全凭据绑定">
           <h3>在手机上安全连接模型</h3>
           <p className="v3-muted">凭据通过原生安全输入框直接交给可信宿主，网页不会接触密钥。绑定后需通过已有管理入口明确应用，付费授权与额度保持独立。</p>
-          <p className="v3-inline-note" role="status">{vault?.persistent ? `宿主加密保险库 · revision ${vault.revision} · 正常服务重启可恢复绑定` : "尚未确认持久保险库；仅内存绑定在服务重启后需要重新录入"}</p>
+          <p className="v3-inline-note" role="status">{vault?.persistent
+            ? `宿主加密保险库 · revision ${vault.revision} · 正常服务重启可恢复绑定`
+            : vault ? "尚未确认持久保险库；仅内存绑定在服务重启后需要重新录入"
+              : "宿主凭据状态待核验。可刷新状态重新读取。"}</p>
           {view.providers.filter(p => p.locality === "REMOTE" && p.revision !== undefined).map(p => (
             <div className="v3-actions" key={p.id}>
             <span className="v3-chip">{p.name} · {secretLabels[credentials.find(x => x.id === p.id)?.state as keyof typeof secretLabels] || "凭据状态待核实"}</span>

@@ -675,9 +675,13 @@ export function LiveSpace() {
       } else setNotificationInbox(null);
       if (requestedPage === "models" && b.capabilities.durable_provider_binding === true
         && Array.isArray(object(b.data).roles) && (object(b.data).roles as unknown[]).includes("HOST_ADMIN")) {
-        const credentials = await client.current.providerCredentials();
+        const credentials = await client.current.providerCredentials().catch(error => {
+          // A transient credential read cannot invalidate the saved settings projection.
+          if (!isConnectionReadFailure(error)) throw error;
+          return null;
+        });
         if (version !== sessionVersion.current || pageVersion !== routeVersion.current || seq !== readVersion.current) return;
-        setCredentialStatus(credentials.data);
+        setCredentialStatus(credentials?.data ?? null);
       } else setCredentialStatus(null);
       if (requestedPage === "models" && b.capabilities.provider_runtime_configuration === true
         && Array.isArray(object(b.data).roles) && (object(b.data).roles as unknown[]).includes("HOST_ADMIN")) {

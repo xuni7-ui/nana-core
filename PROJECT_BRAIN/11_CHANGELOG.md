@@ -4825,3 +4825,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-07｜B Space S1/S2 记忆重连穿透。固定 Web `bd44acdc` 与 Core `e47bab4b`，用原隔离 HTTPS BFF 和原快照读锁验证一条链路。390px Chromium 中同主体、谱系和 owner epoch 成功重连，原记忆 GET 超时，页面明确待核实。释放读锁后，原 CURRENT 投影仅返回获准 PUBLIC 记录，旧 PROJECT 记录未重现。浏览器只提交初始会话认证，恢复零写，原操作账本和相关记录数保持，模型与外部操作均为零。 [单链路复验](../docs/nana_next_experience/evidence/space-memory-reconnect/README.md)
 
 - 2026-12-07｜B Space Web 封存。固定 `1e172153` 与 Core `e47bab4b`，原锁离线一次构建。窄屏返回已在旧包，补进默认模型回执指路与记忆重连。干净解包后 390px 通过原 HTTPS BFF 比对 HTML 与 LiveSpace 摘要，仅验记忆重连恢复，获准 PUBLIC 记录恢复、旧 PROJECT 未重现。恢复零写入、零模型调用。正式宿主、签名和真机保持待验。 [归档摘要与复验](../docs/nana_next_experience/evidence/space-web-1e172153/README.md)
+
+- 2026-12-08 UTC｜B Space 已保存模型的凭据状态读取。基线 `aebd80c9` 整页刷新时，模型配置已从原宿主读回，但凭据状态回包中断会清空配置投影。现仅对暂时的凭据连接读取失败保留同次已核验的配置，凭据标为待核验并可用原刷新入口重读。390px Chromium 配 `4b490d53` 原隔离 HTTPS BFF、本机保险库和原生桥替身的前后对照通过。同一合成模型行在失败和恢复后均可见，恢复读回已保存状态，配置与 Vault 投影一致。密钥未进入页面或浏览器存储，恢复零写、零模型调用。TypeScript 通过，封存 Web 仍对应 `1e172153`。
