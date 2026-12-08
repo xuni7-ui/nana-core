@@ -2324,6 +2324,55 @@ test('SYNTHETIC provider presets: both editors fill known endpoints and manual r
   await noHorizontalOverflow(page);
 });
 
+
+test("Mobile advanced provider preset switches drop the previous saved target", async ({page}) => {
+  const state = await installMock(page);
+  state.capabilities = {provider_configuration_write: true};
+  const savedId = "provider.saved";
+  const savedAddress = "https://saved-provider.invalid/v1";
+  const draftAddress = "https://unsaved-provider.invalid/v1";
+  const savedSettings = {
+    ...providerSettings,
+    providers: [{...providerSettings.providers[0], provider_profile_id: savedId, base_url: savedAddress}],
+    models: [{...providerSettings.models[0], provider_profile_id: savedId}],
+  };
+  await page.route(`**${API}views/settings`, route => route.fulfill({json: envelope(state, {
+    ...viewData(state, "settings"), provider_settings: savedSettings,
+  })}));
+  await page.setViewportSize({width: 390, height: 480});
+  await open(page, "models");
+  await page.getByRole("button", {name: "添加供应商草稿", exact: true}).click();
+  const form = page.getByRole("region", {name: "供应商配置草稿", exact: true});
+  const preset = form.getByRole("combobox", {name: "供应商预设", exact: true});
+  const address = form.getByLabel("已确认的 Base URL", {exact: true});
+  const model = form.getByLabel("远端 Model ID", {exact: true});
+  const providerId = form.getByLabel("供应商配置 ID", {exact: true});
+  const modelId = form.getByLabel("模型配置 ID", {exact: true});
+  const register = form.getByRole("button", {name: "注册模型配置", exact: true});
+  await preset.selectOption("deepseek");
+  await address.fill(draftAddress);
+  await model.fill("synthetic.unsaved-model");
+  await providerId.fill(savedId);
+  await modelId.fill("model.draft");
+  await expect(address).toHaveValue(savedAddress);
+  await expect(register).toBeEnabled();
+
+  await preset.selectOption("anthropic");
+  await expect.soft(address).toHaveValue("https://api.anthropic.com/v1");
+  await expect.soft(providerId).toBeEmpty();
+  await expect.soft(modelId).toBeEmpty();
+  await expect.soft(register).toBeDisabled();
+  await expect.soft(form).toContainText("切换预设会清空未保存的表单和配置 ID");
+
+  await preset.selectOption("deepseek");
+  await expect.soft(address).toHaveValue("https://api.deepseek.com");
+  await expect(model).not.toHaveValue("synthetic.unsaved-model");
+  await expect(register).toBeDisabled();
+  await providerId.fill(savedId);
+  await expect(address).toHaveValue(savedAddress);
+  expect(state.requests.filter(request => request.method !== "GET")).toEqual([]);
+});
+
 for (const scenario of ['SAVED','LOST_ACK','REJECTED','ANTHROPIC','QWEN'] as const) test(`SYNTHETIC model setup: numeric UUID ${scenario}`, async ({page}) => {
   const lostAck=scenario==='LOST_ACK';
   const rejected=scenario==='REJECTED';

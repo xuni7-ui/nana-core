@@ -114,6 +114,13 @@ export function ModelCenter({
     }
   };
   const [validation, setValidation] = useState<string[]>([]);
+  const resetProviderDraft = (presetId?: string) => {
+    setDraft(newProviderDraft(presetId));
+    setProviderId("");
+    setModelId("");
+    setProposal("");
+    setValidation([]);
+  };
   const [candidateReview, setCandidateReview] = useState<{
     id: string; revision: number; state: string; error?: string; blockedReason?: string;
   }>();
@@ -263,16 +270,14 @@ export function ModelCenter({
           <div className="v3-card-heading">
             <div>
               <span className="v3-eyebrow">LOCAL DRAFT</span>
-              <h3>{existingProvider ? "配置现有供应商的模型" : "准备一个新的模型资源"}</h3>
+              <h3>{existingProvider ? `为已保存的 ${existingProvider.name} 配置模型` : "新供应商草稿"}</h3>
             </div>
             <button
               className="icon-button"
               aria-label="关闭供应商草稿"
               onClick={() => {
                 setEditor(false);
-                setDraft(newProviderDraft());
-                setProposal("");
-                setValidation([]);
+                resetProviderDraft();
               }}
             >
               <X size={19} />
@@ -282,6 +287,9 @@ export function ModelCenter({
             {existingProvider
               ? "保存模型只更新模型配置，已有 API Key 会保留。更换地址请用模型向导新建供应商，再单独绑定凭据。"
               : "先填写供应商和模型的配置。API Key 通过模型向导的安全窗口单独绑定。"}
+          </p>
+          <p id="provider-preset-scope" className="v3-muted">
+            切换预设会清空未保存的表单和配置 ID。宿主已保存的供应商、模型及 API Key 保留。
           </p>
           <div className="v3-form-grid">
             <label>
@@ -309,11 +317,8 @@ export function ModelCenter({
               供应商预设
               <select
                 value={draft.preset}
-                onChange={(e) => {
-                  setDraft(newProviderDraft(e.target.value));
-                  setProposal("");
-                  setValidation([]);
-                }}
+                aria-describedby="provider-preset-scope"
+                onChange={(e) => resetProviderDraft(e.target.value)}
               >
                 {providerPresets.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -493,11 +498,7 @@ export function ModelCenter({
             </button>
             <button
               className="button"
-              onClick={() => {
-                setDraft(newProviderDraft());
-                setProposal("");
-                setValidation([]);
-              }}
+              onClick={() => resetProviderDraft()}
             >
               重置草稿
             </button>
@@ -858,10 +859,8 @@ export function ModelCenter({
                     className="v3-preset"
                     key={p.id}
                     onClick={() => {
-                      setDraft(newProviderDraft(p.id));
+                      resetProviderDraft(p.id);
                       setEditor(true);
-                      setProposal("");
-                      setValidation([]);
                     }}
                   >
                     <Bot size={18} />
