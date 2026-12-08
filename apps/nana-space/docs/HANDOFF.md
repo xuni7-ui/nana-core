@@ -3,6 +3,8 @@
 - **换账号接续。** 从 `dev/b-pr42-space-handoff` 独立检出。固定产品源码为 `d4c44d13`。共同生活原网关回执保留在 `9e87ec50`，原 PR #42 的 `c4a88cac` 用于历史对照。 [固定产品源码](https://github.com/xuni7-ui/nana-core/tree/d4c44d131ca9f9c66d93e0d3991cee2e96fdc6b1) · [原 PR](https://github.com/xuni7-ui/nana-core/pull/42)
 - **可交付 Web。** 当前归档为 `d4c44d13` 配 Core `e47bab4b`。包含凭据状态读取中断、过期候选预检和多端确认冲突三项修复。新目录解包经原 HTTPS 网关核对静态摘要及一次多端冲突路径。 [固定复建及验收](../../../docs/nana_next_experience/evidence/space-web-d4c44d13/README.md) · [上一批归档](../../../docs/nana_next_experience/evidence/space-web-1e172153/README.md)
 
+- **聊天中文输入源码增量。** 390px Chromium 合成事件复现了组合中触发表单提交和结束组合后收到带 IME 标记的 Enter，旧版清空未完成的草稿。现只允许通过发送按钮或非 IME 的 Ctrl/Cmd+Enter 提交。复验选中并替换原拼音段，前半句和焦点保持，明确发送后只有一条完整中文消息。复验入口为 `v3.spec.ts` 中的 `preserves the Chinese draft until an explicit send`。本增量已入分支，Web 归档及 APK 沿用现有版本，Android 系统输入法待真机核验。
+
 - **模型向导地址纠错。** 在基线 `b573b262` 的 390px 浏览器中，提交带 `/chat/completions` 的 HTTPS 地址会锁定输入框，宿主写入为零。现用原校验在锁定前提示原因。原隔离 HTTPS 网关与受控手机桥验证通过：错误输入仍可编辑，零写入、零绑定。原地修正后只保存一次供应商、绑定一次合成凭据、检查一次受控目录、保存一次模型，并从原设置 API 读回模型。无外部模型调用，手机设备资格沿用原状态。
 
 - **Web 会话到期后恢复未提交的模型草稿。** 基线 `41ea561d` 在原 HTTPS 网关返回 401 并重新登录后丢失未提交的模型名和地址。现仅在同一标签页内存保留，原宿主、主体、代际和隐私范围仍匹配且仍有配置授权时才恢复。390px 隔离浏览器实测独立会话看不到草稿，原标签页恢复时零写入，手动保存只产生原供应商与模型各一笔写入，旧默认路由保持，配置从原 API 读回。已提交步骤沿用原回执。TypeScript 检查通过。

@@ -1319,6 +1319,55 @@ test("Daily chat: message area owns the screen and options remain reachable", as
   }
 });
 
+for (const confirmation of ["form submit during composition", "IME Enter after compositionend"] as const) {
+  test(`Daily chat: ${confirmation} preserves the Chinese draft until an explicit send`, async ({page}) => {
+    const state = await installMock(page);
+    await open(page, "chat");
+    await page.setViewportSize({width: 390, height: 480});
+    const composer = page.getByLabel("输入消息", {exact: true});
+    const send = page.getByRole("button", {name: "发送", exact: true});
+    const prefix = "我想输入";
+    const unfinished = prefix + "pin";
+    const complete = prefix + "拼音";
+    await composer.fill(unfinished);
+    await expect(send).toBeEnabled();
+
+    await composer.evaluate((element, scenario) => {
+      const input = element as HTMLTextAreaElement;
+      input.dispatchEvent(new CompositionEvent("compositionstart", {bubbles: true}));
+      if (scenario === "form submit during composition") {
+        input.form!.requestSubmit();
+        input.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true, data: "拼音"}));
+      } else {
+        input.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true, data: "拼音"}));
+        const confirm = new KeyboardEvent("keydown", {
+          key: "Enter", ctrlKey: true, keyCode: 229, bubbles: true, cancelable: true,
+        });
+        if (confirm.keyCode !== 229 || confirm.isComposing) throw new Error("Invalid IME event fixture");
+        input.dispatchEvent(confirm);
+      }
+    }, confirmation);
+    await expect(composer).toHaveValue(unfinished);
+    await expect(composer).toBeFocused();
+    expect(state.messageBodies ?? []).toHaveLength(0);
+
+    // Replace only the unfinished syllable through the browser's input path.
+    await composer.evaluate((element, start) => {
+      const input = element as HTMLTextAreaElement;
+      input.setSelectionRange(start, input.value.length);
+    }, prefix.length);
+    await page.keyboard.insertText("拼音");
+    await expect(composer).toHaveValue(complete);
+    if (confirmation === "IME Enter after compositionend") await composer.press("Control+Enter");
+    else await send.click();
+    await expect(page.locator(".live-reply")).toContainText(PRIVATE_MARKER);
+    expect(state.requests.filter(request => request.method === "POST")).toEqual([
+      {method: "POST", path: "messages"},
+    ]);
+    expect(state.messageBodies?.map(({text}) => text)).toEqual([complete]);
+  });
+}
+
 test("Daily chat: a transient read failure preserves an editable draft without dispatch", async ({page}) => {
   const state = await installMock(page);
   await open(page);

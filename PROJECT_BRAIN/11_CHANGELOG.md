@@ -4833,3 +4833,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-08 UTC｜B Space 已预检模型的多端确认。[实测] 用固定 Core/原 HTTPS BFF `4b490d53`、390px Chromium 原生桥替身及两个独立授权的隔离客户端复现。`bf9a9f72` 发出旧确认时，另一端先保存配置，原网关在登记前返回 HTTP 409 `REVISION_CONFLICT`，原请求回执查无记录，默认模型仍为原值，但旧页面误挂待核验。修复后明确本次未切换，读回上方已保存默认，清除这一笔已拒绝请求的待核验入口，无自动预检或重试。对照验证在点确认前已更新时零切换 POST，在 POST 发出前更新时仅一次被拒绝的切换 POST。两次均保留另一端配置与原默认，候选仍保存，零推理。目录为合成替身，实际预检、版本拒绝和配置读取走原服务。定向 `preflight-confirm-conflict` 与 TypeScript 通过。范围为源码候选，Web 归档及 APK 沿用。
 
 - 2026-12-08 UTC｜B Space 模型配置 Web 合批交接。固定 `d4c44d13` 配 `e47bab4b`，涵盖 `4c28666a`、`bf9a9f72` 和 `d4c44d13`。原锁离线构建一次，新目录解开 Web 与 Core，319 项 Core 摘要通过。390px Chromium 经原 HTTPS 网关核对 HTML、LiveSpace 字节和唯一一次旧默认确认请求的 409 拒绝。原默认及候选均保留，零重复写入或推理。原生桥与目录使用合成夹具，APK 沿用。 [摘要、复建与回执](../docs/nana_next_experience/evidence/space-web-d4c44d13/README.md)
+
+- 2026-12-08 UTC｜B Space 中文组合确认。[实测] `be1d14eb` 在 390×480 Chromium 的原聊天入口，组合中触发表单提交，或在 compositionend 后收到 isComposing=false、键码 229 的 Enter 快捷事件，两个合成用例均复现了拼音草稿被清空。现阻断隐式表单发送，保留显式按钮和普通快捷键，组合态或仍带 IME 标记的按键不调用原发送链。相同定向用例保留焦点和草稿，替换拼音段后分别通过按钮及 Ctrl+Enter 仅提交一次完整中文消息并显示受控原格式回执。相邻断线草稿用例和 TypeScript 通过。无真实账号、模型或 Android 输入法验证，Web 归档和 APK 沿用。

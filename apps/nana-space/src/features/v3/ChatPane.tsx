@@ -184,6 +184,10 @@ export function ChatPane({
   const file = useRef<HTMLInputElement>(null),
     image = useRef<HTMLInputElement>(null);
   const scopeAllowed = !personal || canUsePersonal;
+  const canSend = allowed && scopeAllowed && (!busy || canQueue) && Boolean(draft.trim());
+  const sendDraft = () => {
+    if (canSend && !composing.current) send(remember, personal ? "PERSONAL" : "PROJECT");
+  };
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [waitingSeconds, setWaitingSeconds] = useState(0);
   const pending = [...turns].reverse().find(t => t.state === "REQUESTED");
@@ -443,15 +447,7 @@ export function ChatPane({
             </button>
           </div>
         )}
-        <form
-          className="live-composer v3-composer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!allowed || !scopeAllowed || (busy && !canQueue) || !draft.trim()) return;
-            send(remember, personal ? "PERSONAL" : "PROJECT");
-
-          }}
-        >
+        <form className="live-composer v3-composer" onSubmit={(e) => e.preventDefault()}>
           <textarea
             ref={composer}
             aria-label="输入消息"
@@ -468,16 +464,11 @@ export function ChatPane({
               composing.current = false;
             }}
             onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                (e.ctrlKey || e.metaKey) &&
-                !e.nativeEvent.isComposing &&
-                !composing.current
-              ) {
+              // The IME commit key can arrive after compositionend with isComposing already false.
+              if (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
-                if (!allowed || !scopeAllowed || (busy && !canQueue) || !draft.trim()) return;
-                send(remember, personal ? "PERSONAL" : "PROJECT");
-
+                sendDraft();
               }
             }}
           />
@@ -510,8 +501,10 @@ export function ChatPane({
             <span className="v3-char-count">{draft.length}/2048</span>
             <button
               className="v3-send"
+              type="button"
               aria-label="发送"
-              disabled={(busy && !canQueue) || !allowed || !scopeAllowed || !draft.trim()}
+              disabled={!canSend}
+              onClick={sendDraft}
               onPointerDown={(event) => {
                 // Keep an active touch keyboard while the send check runs.
                 if (event.pointerType === "touch" && document.activeElement === composer.current)
