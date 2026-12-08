@@ -254,13 +254,21 @@ const reasons: Record<string, string> = {
   PAIRING_DENIED:
     "配对码无效、过期或已使用。请在管理端核验设备状态，必要时生成新码。",
 };
-function explain(e: unknown) {
+function explain(e: unknown, context?: "password-login") {
   const code =
     e instanceof V2Error
       ? e.code
       : e instanceof Error
         ? e.message
         : "REQUEST_UNKNOWN";
+  if (context === "password-login") {
+    if (code === "SESSION_DENIED")
+      return "登录未通过。请核对服务器口令，或向管理员获取当前口令。";
+    if (code === "SESSION_REQUIRED" || code === "SESSION_REVOKED")
+      return "登录会话已失效。请重新输入当前口令后登录。";
+    if (["UNKNOWN_VERIFY_ONLY", "CONNECTION_LOST", "NETWORK_OR_EXECUTION_UNKNOWN"].includes(code))
+      return "未能确认登录结果。请检查网络和服务器地址，恢复后再手动登录。";
+  }
   return (
     reasons[code] ||
     `未完成：${/^[A-Z_]{1,96}$/.test(code) ? code : "连接或结果未知"}`
@@ -482,7 +490,7 @@ export function LiveSpace() {
     document.title = productName;
     return () => { document.title = previous; };
   }, [productName]);
-  const fail = useCallback((e: unknown, keepUnsentDraft = false) => {
+  const fail = useCallback((e: unknown, keepUnsentDraft = false, message = explain(e)) => {
     const binding = current.current;
     const webSessionError = !isNative() && binding !== null && e instanceof V2Error ? e.code : undefined;
     const expiredWeb = webSessionError === "SESSION_REVOKED" || webSessionError === "SESSION_REQUIRED";
@@ -492,7 +500,7 @@ export function LiveSpace() {
     if (binding && expiredWeb && !modelSetupProgress.current?.submitted && editedModelSetupDraft.current && privacy.current) {
       expiredModelSetupDraft.current = {draft: editedModelSetupDraft.current, binding, watermark: privacy.current};
     }
-    setError(explain(e));
+    setError(message);
     setSnapshot(null);
     setPairOffer("");
     offerVersion.current++;
@@ -957,7 +965,7 @@ export function LiveSpace() {
         if (isNative()) go("chat");
       }
     } catch (e) {
-      fail(e);
+      fail(e, false, explain(e, usePairCode ? undefined : "password-login"));
     } finally {
       setPassword("");
       setCode("");
