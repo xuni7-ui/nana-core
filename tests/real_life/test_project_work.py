@@ -215,7 +215,8 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         assert (proof['verdict'], lesson['record_id']) == ('SUCCESS', lessons['MD_OUTLINE_3'])
 
 
-def test_failed_outline_reoffers_only_with_a_fitting_learned_method(tmp_path):
+@pytest.mark.parametrize("case", ["newer-fitting", "newer-unfitting", "suspended-after-offer"])
+def test_failed_outline_reoffers_only_with_a_fitting_learned_method(tmp_path, monkeypatch, case):
     from nana_core.continuity.project_work.documents import document_learning_spec, expected_outline
     from nana_core.continuity.project_work.service import capture, post
     from nana_core.continuity.subject.opportunities import ConcernCue
@@ -257,23 +258,42 @@ def test_failed_outline_reoffers_only_with_a_fitting_learned_method(tmp_path):
                            and choice[1] == method)
             return runtime.work.open_learning.strategy(spec.domain, 'project-work')[0]
 
-        learn(specs[0], 'MD_OUTLINE_2')
-        for _ in range(12):
-            clock.advance(1_000_000)
-            runtime.step()
-        assert work.goal_for(target.material_id) == failed
-        assert runtime.store.all('actions') == actions_before
-        assert not runtime.store.db.execute(
-            "SELECT 1 FROM subject_events WHERE source_key GLOB 'development.open.review.*'"
-        ).fetchone()
+        if case != 'newer-fitting':
+            # Delay the review until both independent courses are available.
+            with monkeypatch.context() as patch:
+                patch.setattr(runtime.work.agency, 'learning_opportunity', lambda entity_id: None)
+                fitting = learn(specs[1], 'MD_OUTLINE_3')
+                learn(specs[0], 'MD_OUTLINE_2')
+        else:
+            learn(specs[0], 'MD_OUTLINE_2')
+            for _ in range(12):
+                clock.advance(1_000_000)
+                runtime.step()
+            assert work.goal_for(target.material_id) == failed
+            assert runtime.store.all('actions') == actions_before
+            assert not runtime.store.db.execute(
+                "SELECT 1 FROM subject_events WHERE source_key GLOB 'development.open.review.*'"
+            ).fetchone()
+            fitting = learn(specs[1], 'MD_OUTLINE_3')
 
-        fitting = learn(specs[1], 'MD_OUTLINE_3')
         lesson = runtime.store.db.execute('SELECT * FROM lessons WHERE record_id=?', (fitting,)).fetchone()
         experience = runtime.store.one('experiences', lesson['experience_id'])
         offer = runtime.work.agency.learning_opportunity(runtime.config.entity_id)
         assert offer is not None
         assert offer.input.goal_review.cause_memory_id == experience['result_memory_id']
         assert offer.input.goal_review.goal_id == failed['goal_id']
+        if case == 'suspended-after-offer':
+            from nana_core.continuity.learning import ExperienceService
+
+            queue_id = runtime.submit(offer)
+            ExperienceService(runtime.store, runtime.authority).suspend(lesson['lesson_id'], runtime.authority)
+            work.run_until(lambda: runtime.store.one('runtime_queue', queue_id)['state'] == 'IGNORED')
+            assert work.goal_for(target.material_id) == failed
+            assert runtime.store.all('actions') == actions_before
+            assert runtime.work.open_learning.strategy('markdown-outline', 'project-work')[1] == 'MD_OUTLINE_2'
+            assert not runtime.store.all('cognitive_requests')
+            return
+
         work.run_until(lambda: work.goal_for(target.material_id)['state'] == 'COMPLETED')
         cycle = runtime.store.db.execute(
             'SELECT c.* FROM subject_cycles c JOIN subject_events e USING(subject_event_id) WHERE e.source_key=?',

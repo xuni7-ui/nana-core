@@ -194,10 +194,15 @@ class SubjectLoop:
                              and not (event.goal_review or event.reflection_experience_id))
         if (self.store.schema_target >= 12 and event.task_class is not None and lesson_privacy
                 and event.goal_step is None and not standalone_course):
-            from ..open_agency.learning import method_strategies
-            selected = next(method_strategies(
-                self.records, event.task_class, event.scope, lesson_privacy, allowed_methods=methods
-            ), None)
+            from ..open_agency.learning import LEARNING_REVIEW_PREFIXES, method_strategies, review_method_strategy
+            prefix = LEARNING_REVIEW_PREFIXES.get(event.domain)
+            if (event.goal_review and event.goal_review.purpose == 'REPLAN' and event.origin == 'SELF_WAKE'
+                    and prefix and event.source_key.startswith(prefix)):
+                selected = review_method_strategy(self.records, event, lesson_privacy, allowed_methods=methods)
+            else:
+                selected = next(method_strategies(
+                    self.records, event.task_class, event.scope, lesson_privacy, allowed_methods=methods
+                ), None)
             if selected is not None:
                 lesson_id, record_id, selected_method = selected
                 lesson_ids.append(lesson_id)

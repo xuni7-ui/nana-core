@@ -188,6 +188,7 @@ class OpenAgencyService(AgencyService):
         from ...presence.contracts import RuntimeEvent,Cause
         from ..subject.contracts import SubjectInput
         from ..agency_contracts import GoalReviewRef
+        from .learning import LEARNING_REVIEW_PREFIXES
         preferred_methods = getattr(self.realization.kernel.capability, 'preferred_methods_for', None)
         for goal in self.store.db.execute("SELECT * FROM goals WHERE state IN ('FAILED','BLOCKED') ORDER BY priority DESC,last_served_us LIMIT 16"):
             meta=json.loads(goal['body_json']);head=self.store.one('continuity_records',meta.get('plan_record_id'))
@@ -209,11 +210,11 @@ class OpenAgencyService(AgencyService):
                 )
             if not method_step.get('strategy_selectable') or method_step['capability'] not in {'world.compute', 'world.skill'}:
                 continue
-            domain=method_step.get('task_domain') or goal['template']
+            task_domain=method_step.get('task_domain') or goal['template']
             # The result becomes a source of the revised plan. Use the same
             # resource fit as Planner before offering it as a reason to review.
             allowed = preferred_methods(method_step['resource']) if preferred_methods else ()
-            strategy = self.learning.strategy(domain, head['scope'], max_privacy_class=head['privacy_class'],
+            strategy = self.learning.strategy(task_domain, head['scope'], max_privacy_class=head['privacy_class'],
                                               allowed_methods=allowed)
             if not strategy or strategy[0] in plan['strategy_ids']:continue
             lesson=self.store.db.execute('SELECT * FROM lessons WHERE record_id=?',(strategy[0],)).fetchone()
@@ -225,15 +226,15 @@ class OpenAgencyService(AgencyService):
             if project and head['privacy_class'] not in {'PUBLIC','PROJECT'}:
                 # As with private plan steps, review the retained source in
                 # the subject's own wake path without downgrading its scope.
-                domain, namespace = 'SOURCED_LIFE', 'local.open.review.'
+                domain = 'SOURCED_LIFE'
             elif project:
-                domain, namespace = 'DEVELOPMENT_MATERIAL', 'development.open.review.'
+                domain = 'DEVELOPMENT_MATERIAL'
             else:
-                domain, namespace = 'SYNTHETIC_ONLY', 'synthetic.open.review.'
-            key=namespace+digest([goal['goal_id'],goal['version'],strategy[0]])
+                domain = 'SYNTHETIC_ONLY'
+            key=LEARNING_REVIEW_PREFIXES[domain]+digest([goal['goal_id'],goal['version'],strategy[0]])
             if self.store.db.execute('SELECT 1 FROM subject_events WHERE source_key=?',(key,)).fetchone():continue
             ref=GoalReviewRef(goal_id=goal['goal_id'],version=goal['version'],cause_memory_id=mid)
-            inp=SubjectInput(domain=domain,source_key=key,kind='WAKE',origin='SELF_WAKE',entity_id=entity_id,scope=head['scope'],observed_at_us=self.store.clock.utc_now_us(),source_memory_ids=(mid,),task_class=goal['template'],privacy_class=head['privacy_class'],goal_review=ref)
+            inp=SubjectInput(domain=domain,source_key=key,kind='WAKE',origin='SELF_WAKE',entity_id=entity_id,scope=head['scope'],observed_at_us=self.store.clock.utc_now_us(),source_memory_ids=(mid,),task_class=task_domain,privacy_class=head['privacy_class'],goal_review=ref)
             return RuntimeEvent(event_type='GOAL_EVENT',trigger='GOAL_TRIGGER',input=inp,causes=(Cause(kind='EXPERIENCE',reference_id=exp['experience_id']),),due_at_us=self.store.clock.utc_now_us(),priority=2)
         return None
 

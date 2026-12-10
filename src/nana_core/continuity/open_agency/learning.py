@@ -18,6 +18,11 @@ STAGES = ("OBSERVE", "VALUE", "HYPOTHESIZE", "BASELINE", "PRACTICE", "EVALUATE",
 PROJECT_SOURCE_DOMAINS = {"python-api", "markdown-outline"}
 OWNED_TASK_DOMAINS = {"owned-document", "owned-form"}
 PRIVATE_ORIGIN_CLOSED = "learning.private-origin-closed"
+LEARNING_REVIEW_PREFIXES = {
+    "SOURCED_LIFE": "local.open.review.",
+    "DEVELOPMENT_MATERIAL": "development.open.review.",
+    "SYNTHETIC_ONLY": "synthetic.open.review.",
+}
 
 
 def evaluation_input_key(domain, data):
@@ -160,7 +165,7 @@ class IndependentEvaluator:
         }
 
 
-def method_strategies(records, domain, scope, privacy, *, allowed_methods=()):
+def method_strategies(records, domain, scope, privacy, *, allowed_methods=(), lesson_record_id=None):
     """Yield currently supported method lessons in the order C and Planner use."""
     if not privacy:
         return
@@ -174,6 +179,9 @@ def method_strategies(records, domain, scope, privacy, *, allowed_methods=()):
             "IN (SELECT value FROM json_each(?)) "
         )
         params = (*params, canonical(allowed_methods))
+    if lesson_record_id is not None:
+        method_filter += "AND l.record_id=? "
+        params = (*params, lesson_record_id)
     supported = 0
     for lesson_id, record_id in records.store.db.execute(
         "SELECT l.lesson_id,l.record_id FROM lessons l JOIN continuity_records h ON h.record_id=l.record_id "
@@ -196,6 +204,29 @@ def method_strategies(records, domain, scope, privacy, *, allowed_methods=()):
             supported += 1
             if supported == 16:
                 return
+
+
+def review_method_strategy(records, event, privacy, *, allowed_methods=()):
+    """Recover the exact qualified lesson that caused the pending review."""
+    review = event.goal_review
+    prefix = LEARNING_REVIEW_PREFIXES[event.domain]
+    if review.cause_memory_id not in event.source_memory_ids:
+        raise CoreError("LEARNING_GOAL_REVIEW_SOURCE_STALE")
+    for record_id, task_class in records.store.db.execute(
+        "SELECT l.record_id,l.task_class FROM lessons l JOIN experiences e ON e.experience_id=l.experience_id "
+        "JOIN continuity_records r ON r.record_id=l.record_id "
+        "WHERE l.state='ACTIVE' AND r.scope=? AND e.result_memory_id=?",
+        (event.scope, review.cause_memory_id),
+    ):
+        if event.source_key == prefix + digest([review.goal_id, review.version, record_id]):
+            selected = next(method_strategies(
+                records, task_class, event.scope, privacy,
+                allowed_methods=allowed_methods, lesson_record_id=record_id,
+            ), None)
+            if selected is not None:
+                return selected
+            break
+    raise CoreError("LEARNING_GOAL_REVIEW_SOURCE_STALE")
 
 
 class LearningService:
