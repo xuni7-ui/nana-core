@@ -57,6 +57,55 @@ def test_hierarchical_37_steps_original_c_kernel_and_same_owner_restart(tmp_path
         assert not r.store.db.execute('PRAGMA foreign_key_check').fetchall()
 
 
+@pytest.mark.parametrize('paused_domain', ['language', 'numbers'])
+def test_plan_depends_only_on_lessons_used_by_its_selected_steps(tmp_path, paused_domain):
+    from nana_core.continuity.learning import ExperienceService
+    from nana_core.continuity.records import RecordService
+    from tests.open_autonomy.test_learning import language_learning, number_learning, start_learning
+
+    obj = objective()
+    words = ['First', 'Second']
+    alternate = (
+        Operator(operator_id='fallback.compute', capability='world.compute', resource='synthetic://fallback/compute',
+                 produces=('fallback.ready',), args={'method':'SPLIT_SPACE','data':'First\tSecond'},
+                 expected_digest=digest(words), strategy_selectable=True, task_domain='language', cost=8),
+        Operator(operator_id='fallback.publish', capability='world.publish', resource='synthetic://fallback/publish',
+                 requires=('fallback.ready',), produces=('published',), args={'input_from':'fallback.compute'},
+                 expected_digest=digest(words), cost=8),
+    )
+    obj = obj.model_copy(update={'operators': (*obj.operators, *alternate)})
+    with fresh(tmp_path/'state'/'self.db') as runtime:
+        port = configure(runtime, tmp_path/'world'/'chosen.fixture.json', (obj,))
+        port.seed_observation(obj.operators[0].resource, [1.2, 2.3])
+        numbers, language = number_learning(), language_learning()
+        runtime.work.configure_open_learning((numbers, language))
+        start_learning(runtime, numbers, 'arithmetic-study')
+        start_learning(runtime, language, 'language-study')
+        active = {row['task_class']: row for row in runtime.store.all('lessons')}
+        assert set(active) == {'numbers', 'language'}
+
+        send(runtime, 'alternative-branches', (cue(runtime, obj),))
+        runtime.step()
+        goal, = runtime.store.all('goals')
+        plan_id = json.loads(goal['body_json'])['plan_record_id']
+        plan = RecordService(runtime.store).read(plan_id)['payload']
+        assert [step['operator_id'] for step in plan['steps']] == ['inspect','compute','publish']
+        paused = active[paused_domain]['lesson_id']
+        ExperienceService(runtime.store, runtime.authority).suspend(paused, runtime.authority)
+        advance(runtime, 6)
+
+        assert runtime.store.one('lessons', paused)['state'] == 'SUSPENDED'
+        assert plan['strategy_ids'] == [active['numbers']['record_id']]
+        if paused_domain == 'language':
+            assert runtime.store.one('goals', goal['goal_id'])['state'] == 'COMPLETED'
+            assert port._load()['resources'][obj.operators[2].resource]['data'] == 3.5
+            actions = runtime.store.all('actions')
+            assert len(actions) == 3 and not any('fallback' in action['resource'] for action in actions)
+        else:
+            assert runtime.store.one('goals', goal['goal_id'])['state'] == 'BLOCKED'
+            assert not runtime.store.all('actions')
+
+
 def test_group_barriers_cycle_and_duplicated_members_fail_closed():
     obj=objective()
     group=TaskGroup(group_id='group.all',members=('inspect','compute','publish'))

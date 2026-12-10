@@ -59,7 +59,7 @@ class OpenAgencyService(AgencyService):
 
     def _plan(self,obj,rid,*,completed=(),checkpoint_facts=()):
         # A reviewed learned strategy changes method choice, not capabilities/Grant.
-        strategy_ids=[]
+        learned_by_operator = {}
         if self.learning and any(op.strategy_selectable and op.capability=='world.compute' for op in obj.operators):
             privacy = self.store.one('continuity_records', rid)['privacy_class']
             operators=[]
@@ -80,7 +80,7 @@ class OpenAgencyService(AgencyService):
                         op = op.model_copy(update={'args': {**op.args, 'method': allowed[0]}})
                     operators.append(op);continue
                 op=op.model_copy(update={'args':{**op.args,'method':strategy[1]}})
-                strategy_ids.append(strategy[0])
+                learned_by_operator[op.operator_id] = strategy[0]
                 lookup=getattr(kernel.capability,'skill_for',None)
                 skill=lookup(strategy[1]) if lookup and not op.resource.endswith('/private-inventory') else None
                 if skill:
@@ -94,7 +94,6 @@ class OpenAgencyService(AgencyService):
                         skill = None
                 if skill:
                     op=op.model_copy(update={'capability':'world.skill','args':{k:v for k,v in {**op.args,'skill_record_id':skill}.items() if k!='method'}})
-                    strategy_ids.append(skill)
                 operators.append(op)
             obj=obj.model_copy(update={'operators':tuple(operators)})
         world_revision=digest(obj.model_dump(mode='json'))
@@ -102,6 +101,9 @@ class OpenAgencyService(AgencyService):
         request=PlannerInput(objective=obj,source_record_id=rid,world_revision=world_revision,completed_operator_ids=completed,checkpoint_facts=checkpoint_facts)
         proposal=self.policy.planner.plan(request)
         steps=validate_plan(request,proposal,self.registry)
+        # Only the validated steps can make the plan depend on learned methods.
+        strategy_ids = [learned_by_operator[step.operator_id] for step in steps
+                        if step.operator_id in learned_by_operator]
         for rid in proposal.source_record_ids:
             head=self.records.read(rid)
             if head['record_kind']!='COGNITION_PROPOSAL' or head['scope']!=obj.scope or head['privacy_class'] not in self.subject.privacy_classes or not self.records.current_support(rid) or tuple(head['payload']['reply']['proposal']['plan_operator_ids'])!=proposal.operator_ids:raise CoreError('PLAN_COGNITION_SOURCE_MISMATCH')
@@ -112,7 +114,7 @@ class OpenAgencyService(AgencyService):
                 rid=step.args['skill_record_id'];head=self.records.read(rid)
                 if head['record_kind']!='CODE_SKILL' or head['scope']!=obj.scope or head['privacy_class'] not in self.subject.privacy_classes or head['payload']['state']!='ACTIVE' or not self.records.current_support(rid):raise CoreError('SKILL_SOURCE_RETIRED')
                 strategy_ids.append(rid)
-        return obj,steps,strategy_ids
+        return obj,steps,list(dict.fromkeys(strategy_ids))
 
     def adopt(self,cycle):
         if not cycle.goal_candidate_id or not cycle.proposed_program_id or not cycle.evaluation or cycle.evaluation.normative!='ENDORSED':return None
