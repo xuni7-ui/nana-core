@@ -75,6 +75,7 @@ class ConcernCue(DTO):
     program_id: str | None = Field(default=None,pattern=r'^[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9._-]{0,95}$')
     topic_key: str = Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
     possible_behaviors: tuple[Behavior, ...] = Field(default=(),max_length=8)
+    allowed_methods: tuple[str,...] = Field(default=(),max_length=8)
     required_preference_id: str | None = None
     prohibited_behaviors: tuple[Behavior, ...] = Field(default=(),max_length=16)
     resource_ref: str | None = Field(default=None,pattern=r'^synthetic://[a-zA-Z0-9/._:-]{1,200}$')
@@ -94,6 +95,7 @@ class ConcernCue(DTO):
     def compatible_wire(self,handler):
         value=handler(self)
         if self.private_intent_ref is None:value.pop('private_intent_ref',None)
+        if not self.allowed_methods:value.pop('allowed_methods',None)
         if self.learning_value is None:value.pop('learning_value',None)
         if self.share_assessment is None:value.pop('share_assessment',None)
         if self.opportunity_assessment is None:value.pop('opportunity_assessment',None)

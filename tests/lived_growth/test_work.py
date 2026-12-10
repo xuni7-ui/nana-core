@@ -228,6 +228,15 @@ def test_learned_outline_only_transfers_to_fitting_approved_private_documents(tm
             plan = records.read(json.loads(goal['body_json'])['plan_record_id'])
             assert plan['privacy_class'] == ('PERSONAL' if material.private_analysis else 'PROJECT')
             assert plan['payload']['strategy_ids'] == ([learned] if material != private_deep else [])
+            namespace = 'local.project.' if material.private_analysis else 'development.project.'
+            key = namespace + 'request.' + app.work.objects[material.material_id].objective_id
+            event = runtime.store.db.execute('SELECT * FROM subject_events WHERE source_key=?', (key,)).fetchone()
+            choice = runtime.store.db.execute('SELECT * FROM subject_cycles WHERE subject_event_id=?', (event['subject_event_id'],)).fetchone()
+            decision = runtime.subject.result(choice)
+            if material == private_deep:
+                assert decision.judgment.selected_method is None and not decision.judgment.lesson_ids
+            else:
+                assert decision.judgment.selected_method == selected
             compute, = runtime.store.db.execute("SELECT * FROM actions WHERE goal_id=? AND capability='world.compute'",
                                                  (goal['goal_id'],))
             kernel = runtime.work.agency.realization.kernel
@@ -247,6 +256,17 @@ def test_learned_outline_only_transfers_to_fitting_approved_private_documents(tm
                                privacy_classes=('PROJECT', 'PERSONAL')) is not None
                 assert project(runtime.store, assessment['assessment_id'], scope='project-work',
                                privacy_classes=('PROJECT',)) is None
+
+        for material in (private_fit, private_deep):
+            key = 'local.project.request.' + app.work.objects[material.material_id].objective_id
+            event = runtime.store.db.execute('SELECT record_id FROM subject_events WHERE source_key=?', (key,)).fetchone()
+            request = records.read(event['record_id'])['payload']['input']
+            bound, = request['constraint_memory_ids']
+            cue_id, = request['source_memory_ids']
+            assert bound != cue_id
+            assert records.memory.read(bound)['privacy_class'] == 'PERSONAL'
+            assert 'allowed_methods' not in json.loads(records.memory.read(cue_id)['text'])
+            app.work.request(material.material_id)  # Repeating an acknowledged request keeps the original receipt.
 
         reports = [(json.loads(path.read_text())['source_path']) for path in (home / 'reports').glob('*.json')]
         assert reports == [public_fit.relative_path]

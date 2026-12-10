@@ -85,6 +85,20 @@ def post(runtime, key, mids, *, task_class="python-api", private=False, **kwargs
         causes=(Cause(kind='MEMORY',reference_id=mids[0]),),due_at_us=runtime.clock.utc_now_us()))
 
 
+def _private_project_cue(runtime, key, cue, parent, *, predicate=None):
+    memory = runtime.work.agency.records.memory
+    prior = runtime.store.db.execute("SELECT payload_artifact_id,state,observed_time_us FROM continuity_evidence "
+        "WHERE source_namespace='recorded.subject.concern' AND source_reference=?", (key,)).fetchone()
+    if prior and prior['state'] != 'AVAILABLE':
+        raise CoreError('SOURCE_DELETED')
+    text = json.loads(runtime.store.artifact(prior['payload_artifact_id']))['text'] if prior else cue.model_dump_json()
+    evidence = memory.capture(EvidenceInput(provenance=Provenance(domain='SELF_COGNITION',
+        source_namespace='recorded.subject.concern', source_reference=key, source_kind='MODEL_DERIVATION'),
+        text=text, privacy_class='PERSONAL', observed_time_us=prior['observed_time_us'] if prior else runtime.clock.utc_now_us()))
+    return memory.add(MemoryCandidate(entity_id=runtime.config.entity_id, scope='project-work', memory_type=MemoryType.PROSPECTIVE,
+        epistemic_kind='INFERENCE', source_evidence_id=evidence, text=text, derived_from=(parent,), predicate_key=predicate))
+
+
 def source_objective(material, expected, *, suffix='request',motivation_source='PROJECT_COMPLETION'):
     key=material.material_id; program='project.'+key+('-private-' if material.private_analysis else '-')+suffix
     domain='python-api' if material.task_type=='PYTHON_API' else 'markdown-outline'
@@ -288,25 +302,21 @@ class ProjectWork:
         root_key = ('private-input:' if material.private_analysis else 'input:') + material_id
         root=capture(r,root_key,root_data)
         cue=ConcernCue(cue_kind='OPEN_LOOP',topic_key=obj.objective_id,motivation_source=obj.motivation_source,program_id=obj.objective_id)
+        compute_resource=next(op.resource for op in obj.operators if op.capability=='world.compute')
+        allowed=self.port.preferred_methods_for(compute_resource)
+        constraints=()
         if material.private_analysis:
-            memory = self.runtime.work.agency.records.memory
-            source_key = 'private-project.' + obj.objective_id
-            prior = r.store.db.execute("SELECT observed_time_us FROM continuity_evidence "
-                "WHERE source_namespace='recorded.subject.concern' AND source_reference=?", (source_key,)).fetchone()
-            text = cue.model_dump_json()
-            evidence = memory.capture(EvidenceInput(provenance=Provenance(domain='SELF_COGNITION',
-                source_namespace='recorded.subject.concern', source_reference=source_key, source_kind='MODEL_DERIVATION'),
-                text=text, privacy_class='PERSONAL', observed_time_us=prior[0] if prior else r.clock.utc_now_us()))
-            mid = memory.add(MemoryCandidate(entity_id=r.config.entity_id, scope='project-work', memory_type=MemoryType.PROSPECTIVE,
-                epistemic_kind='INFERENCE', source_evidence_id=evidence, text=text, derived_from=(root,), predicate_key='concern.'+obj.objective_id))
+            mid = _private_project_cue(r, 'private-project.'+obj.objective_id, cue, root,
+                                       predicate='concern.'+obj.objective_id)
+            if allowed:
+                fit = cue.model_copy(update={'allowed_methods': allowed})
+                constraints = (_private_project_cue(r, 'private-project-method-fit.'+obj.objective_id, fit, mid),)
         else:
             mid=capture(r,'request:'+obj.objective_id,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',parents=(root,),predicate='concern.'+obj.objective_id)
-        constraints = ()
-        allowed = self.port.preferred_methods_for(f'project://{material_id}/inventory')
-        learning = r.work.open_learning
-        if allowed and learning and learning.strategy(obj.task_domain, obj.scope, max_privacy_class='PROJECT'):
-            constraints = (capture(r, 'method-fit:'+obj.objective_id, {'allowed_methods': allowed},
-                                   kind='MODEL_DERIVATION', parents=(root,)),)
+            learning=r.work.open_learning
+            if allowed and learning and learning.strategy(obj.task_domain, obj.scope, max_privacy_class='PROJECT'):
+                constraints=(capture(r,'method-fit:'+obj.objective_id,{'allowed_methods':allowed},
+                                     kind='MODEL_DERIVATION',parents=(root,)),)
         post(r,'request.'+obj.objective_id,(mid,),task_class=obj.task_domain,private=material.private_analysis,
              constraint_memory_ids=constraints)
         return root
