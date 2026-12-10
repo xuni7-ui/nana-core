@@ -612,6 +612,56 @@ def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
         assert not platform["sent"] and not app.runtime.store.all("actions")
 
 
+@pytest.mark.parametrize("context_budget", [8192, 32768])
+def test_long_group_correction_chain_keeps_the_latest_source_without_inventing_a_quote(tmp_path, context_budget):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / "life"
+    initialize(home, max_autonomous_materials=0, provider_calls_per_day=28,
+               provider_context_tokens=context_budget, surface_bindings=(binding(),))
+    question = "What is the latest handoff in the quoted thread?"
+    old = "The handoff is at location 1."
+    updates = [f"Correction: the handoff is at location {number}." for number in range(2, 8)]
+
+    def meaning(call):
+        text = call["role_input"]["dialogue"]["text"]
+        return {"kind": "CORRECTION" if text.startswith("Correction:") else "CHAT"}
+
+    with (counterpart() as (url, platform),
+          relay(home, "CHAT", meaning_builder=meaning, context_limit=32768) as (router, calls),
+          LifeApplication(home, router=router) as app):
+        app.pause()
+        link = transport(url, request_limit=24)
+        author = QQIngress(app, link, "qq.platform", "43", target_kind="group", target_id="77")
+        reader = QQIngress(app, link, "qq.platform", "44", target_kind="group", target_id="77")
+        texts = [old, *updates, question]
+        for mid, text in enumerate(texts, 1):
+            sender = 44 if text == question else 43
+            quote = 1 if text == question else mid - 1
+            segments = [{"type": "reply", "data": {"id": str(quote)}}] if quote else []
+            platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": 77,
+                "time": mid, "sender": {"user_id": sender}, "message": [*segments, {"type": "text", "data": {"text": text}}]}
+
+        root = author.receive(1)
+        corrections = [author.receive(mid) for mid in range(2, 8)]
+        assert all(entry["mode"] == "CORRECTION" for entry in corrections)
+        result = reader.receive(8)
+        assert result["render_state"] == "UNVERIFIED_MODEL_WORDING", result
+        assert [call["cognitive_role"] for call in calls[-2:]] == ["INTERPRET", "SOCIAL"]
+        for call in calls[-2:]:
+            dialogue = call["role_input"]["dialogue"]
+            turns = dialogue["recent_turns"]
+            assert dialogue["recent_history_truncated"]
+            assert len(turns) == (2 if context_budget == 8192 else 6)
+            assert turns[0]["message_memory_id"] == root["message_memory_id"]
+            assert turns[-1]["message_memory_id"] == corrections[-1]["message_memory_id"]
+            assert turns[0]["group_message"]["message_ref"] == dialogue["group_message"]["quoted_recent_message_ref"]
+            assert "quoted_recent_message_ref" not in turns[1]["group_message"]
+            for parent, child in zip(turns[1:], turns[2:]):
+                assert child["group_message"]["quoted_recent_message_ref"] == parent["group_message"]["message_ref"]
+        assert not result["external_delivery"] and not platform["sent"] and not app.runtime.store.all("actions")
+
+
 def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
     from tests.independent_life.test_dialogue import relay
 

@@ -317,8 +317,12 @@ class LifeApplication:
                     message=turn.group_message
                     parent=paths.get(message.quote_candidate_ref)
                     if (not message.is_correction or message.author_ref!=quoted.group_message.author_ref
-                            or not parent or len(parent)>=_OPTIONAL_DIALOGUE_WINDOW or not current_turn(turn)):
+                            or not parent or not current_turn(turn)):
                         continue
+                    if len(parent) == _OPTIONAL_DIALOGUE_WINDOW:
+                        # Keep the directly quoted turn and the newest end of
+                        # the verified chain. Missing links remain unresolved.
+                        parent = (parent[0], *parent[2:])
                     quote_path=(*parent,turn)
                     paths[message.message_ref]=quote_path
                 # Keep an ordinary reply's direct parent. For a correction,
@@ -396,6 +400,13 @@ class LifeApplication:
             linked=[turn for turn in recent if pinned(turn) or turn.message_memory_id in quote_parent_ids]
             if len(required)<len(linked)<len(recent):windows.append(linked)
         if len(required)<len(recent):windows.append(required)
+        if len(quote_path)>2:
+            # A long correction can exhaust the budget even after removing
+            # unrelated history. Retain both ends without inventing an edge.
+            endpoints = {quote_path[0].message_memory_id, quote_path[-1].message_memory_id}
+            focused = [turn for turn in recent if turn.message_memory_id in endpoints or turn.message_memory_id in reply_sources]
+            if len(focused)<len(required) and endpoints<={turn.message_memory_id for turn in focused}:
+                windows.append(focused)
         for index,turns in enumerate(windows):
             try:
                 request=prepare(turns, require_recall_note=focused_recall and index==0 and len(windows)>1)
