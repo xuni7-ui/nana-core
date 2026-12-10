@@ -318,6 +318,7 @@ def test_isolated_same_owner_continuation_reorganizes_only_unsent_draft(tmp_path
                 if enabled:
                     assert a['text'] is None and a['render_state']=='DEFERRED_TO_CONTINUATION'
                     assert b['text']=='A deliberately synthetic language response'
+                    assert calls[-2]['role_input']['dialogue']['unanswered_memory_ids']==[a['message_memory_id']]
                     render=calls[-1]['role_input']['dialogue']
                     assert render['communication_purpose']['respond_to_memory_ids']==[a['message_memory_id'],b['message_memory_id']]
                     assert not any(t['speaker']=='ASSISTANT' and t['message_memory_id']==a['message_memory_id'] for t in render['recent_turns'])

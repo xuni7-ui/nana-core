@@ -157,6 +157,7 @@ class DialogueContext(DTO):
     retain_shared_life:bool=False
     conversation_decision:ConversationDecision|None=None
     recent_turns:tuple[DialogueTurn,...]=Field(default=(),max_length=12)
+    unanswered_memory_ids:tuple[str,...]=Field(default=(),max_length=3)
     message_memory_id:str
     topic:str=Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
     privacy_class:Literal['PUBLIC','PROJECT','PERSONAL']
@@ -173,6 +174,8 @@ class DialogueContext(DTO):
         value = handler(self)
         if self.communication_purpose is None:
             value.pop('communication_purpose', None)
+        if not self.unanswered_memory_ids:
+            value.pop('unanswered_memory_ids', None)
         if self.recipient_context is None:
             value.pop('recipient_context', None)
         if self.group_message is None:

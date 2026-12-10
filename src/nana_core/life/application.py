@@ -263,12 +263,12 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=()):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
             if PRIVACY_RANK[classification]>PRIVACY_RANK[privacy]:raise CoreError('DIALOGUE_JUDGMENT_PRIVACY_DENIED')
-        reply_sources=(mid,)
+        reply_sources=(*unanswered,mid)
         if cycle:
             event=self.runtime.store.one('subject_events',cycle.event_id)
             if event['record_id']:
@@ -356,6 +356,9 @@ class LifeApplication:
             history_sources.update(sources)
             picked.append((index,turn))
         recent=[turn for _,turn in sorted(picked)]
+        pending=set(reply_sources)-{mid}
+        if not pending<={turn.message_memory_id for turn in recent if turn.speaker=='USER'}:
+            raise CoreError('DIALOGUE_CONTINUATION_CONTEXT_UNAVAILABLE')
         if cycle and cycle.context_fit.mode=='PROJECT_STATUS':
             project_status_query=True
         elif project_status_query is None:
@@ -378,7 +381,8 @@ class LifeApplication:
                     return message.model_copy(update={'quoted_recent_message_ref':ref if ref in shown else None})
                 outgoing_group=bind_quote(group_message)
                 turns=[turn.model_copy(update={'group_message':bind_quote(turn.group_message)}) for turn in turns]
-            volatile={'dialogue':window.model_copy(update={'text':text,'recent_turns':tuple(turns),'group_message':outgoing_group}).model_dump(mode='json')}
+            volatile={'dialogue':window.model_copy(update={'text':text,'recent_turns':tuple(turns),'group_message':outgoing_group,
+                'unanswered_memory_ids':unanswered}).model_dump(mode='json')}
             sources=tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity,*(t.message_memory_id for t in turns))))
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),
@@ -397,7 +401,7 @@ class LifeApplication:
                 request=prepare(turns, require_recall_note=focused_recall and index==0 and len(windows)>1)
                 break
             except CoreError as exc:
-                if (index+1==len(windows) or (group_message is None and not focused_recall)
+                if (index+1==len(windows) or (group_message is None and not focused_recall and not pending)
                         or exc.code not in {
                             'INSUFFICIENT_CONTEXT_BUDGET','PERSON_SELF_CONTEXT_BUDGET',
                             'COGNITION_SOURCE_OUTSIDE_CONTEXT_BUDGET','MODEL_REQUEST_TOKEN_BUDGET',
@@ -460,7 +464,7 @@ class LifeApplication:
             if kind=='UNCLEAR' and _plain_group_acknowledgement(_group_message,text):
                 kind='CHAT'
                 raise CoreError('LOCAL_GROUP_ACKNOWLEDGEMENT')
-            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query)
+            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None

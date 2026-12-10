@@ -21,6 +21,10 @@
 
 [实测] 更早的 `0507cb3` 红灯原始日志为 136 通过、1 失败、1 警告，唯一失败也是后来修订的 `LEARNING_PRACTICE_FAILED` 断言。`0dbece8` 相对已通过的 `2f9b383` 只改账本。相对本地同源包 `ee54923`，现役 Core 仍有 `58f228d` 的工具适用性与 `a71a07b` 的可选分享裁决两项运行源码差异，各自定向源码证据已保留。恢复构建资格后以 `2f9b383` 为可复验固定源码，一次合批核对两项包内行为。现场资格仍按页首授权与实际资源推进。 [较早失败作业](https://github.com/xuni7-ui/nana-core/actions/runs/47931080421/job/147020310045)
 
+## 当前 S2→S5→S6 连发依据在原 C 裁决前生效
+
+[实测] 基线 `cf57d79`。此前生成阶段能凭原 C 的 `respond_to_memory_ids` 区分待答消息，理解阶段只有普通历史，预算不足时不能保证先保留这轮前句。现把原连发及在途草稿的待答输入标为 `unanswered_memory_ids`，仅进入 INTERPRET 的临时输入。原认知请求核对同一接收范围、用户来源及先后顺序，原 S2 依赖仍用于撤回校验。预算不足先舍去普通历史，缺失待答正文时停止该次联合认知。固定的原 C 裁决及生成阶段继续沿原 `CommunicationPurpose`。三段连发仍为三次理解、一次生成。日期更正影响原 C 回忆选择，运行中的同一客户端补充仍能合并未发送草稿，长消息待答正文完整，跨接收对象拒绝通过。四项原入口对照、一个实时 IPC 对照，以及最终两项边界复验通过。最后日志 SHA-256 `0f37410cd3c77c0cbba2d357c56a9178895bfe943af44a36f5860f0f4c17fda1`。仅合成回环受控，包内、真人与真实模型资格沿原接续。 [连发](../../tests/first_life_android_v2/test_conversation_sequence.py#L20) [运行中续话](../../tests/first_life_android_v2/test_continuous_inputs.py#L285)
+
 ## 当前 S3→S6 分享复审保留不可见依据的不确定性
 
 [实测] 基线 `5330e5c`。休息来源为 PERSONAL 时，PROJECT 可选分享原本正确暂缓，但把不可见的依据记成了已知休息。现直接继承原边界回执 `BOUNDARY_COVERAGE_UNKNOWN`，封闭选择不变，当前判断不取得私人依据。可见休息、回来后恢复分享的对照通过。基线 1 失败、定向 2 通过，无模型请求或动作。 [用例](../../tests/person_self/test_rest_and_attribution.py#L113)

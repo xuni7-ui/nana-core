@@ -40,6 +40,11 @@ def test_unanswered_sequence_has_individual_c_and_one_source_bound_reply(tmp_pat
         assert not any(t.get('text_truncated',False) for t in dialogue['recent_turns'])
         assert all(t['speaker']=='USER' for t in dialogue['recent_turns'])
         assert all(set(mids[:i+1])<=set(calls[i]['source_context_refs']) for i in range(3))
+        for i,call in enumerate(calls[:3]):
+            interpretation=call['role_input']['dialogue']
+            assert interpretation.get('unanswered_memory_ids',[])==mids[:i]
+            assert [turn['message_memory_id'] for turn in interpretation['recent_turns']]==mids[:i]
+        assert 'unanswered_memory_ids' not in dialogue
         assert app.runtime.store.db.execute("SELECT count(*) FROM subject_events WHERE source_key LIKE 'local.surface.%'").fetchone()[0]==3
         assert len(set(r['cycle_id'] for r in inputs))==3
         assert app.runtime.identity_id==binding.subject_id
@@ -52,6 +57,7 @@ def test_unanswered_sequence_has_individual_c_and_one_source_bound_reply(tmp_pat
             'binding_id':'nana.space','event_id':'after-sequence','thread_id':'same-recipient',
             'text':'SYNTHETIC separate later question','privacy_class':'PROJECT'}})
         assert calls[-1]['role_input']['dialogue']['communication_purpose']['respond_to_memory_ids']==[later['message_memory_id']]
+        assert 'unanswered_memory_ids' not in calls[-2]['role_input']['dialogue']
         assert len(calls)==6
         assert not app.runtime.store.all('actions') and not app.runtime.store.all('grants')
         assert not app.runtime.store.db.execute("SELECT 1 FROM artifacts WHERE instr(CAST(payload AS TEXT),'SYNTHETIC part')>0").fetchone()
@@ -87,9 +93,12 @@ def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,
     clock = VirtualClock(int(midnight.timestamp()) * 1_000_000)
 
     def meaning(request):
-        text = request['role_input']['dialogue']['text']
+        dialogue = request['role_input']['dialogue']
+        text = dialogue['text']
         if text == 'What did I save yesterday?':
             clock.advance(2_000_000)
+        elif text != 'Today.' and not dialogue.get('unanswered_memory_ids'):
+            return {'kind': 'UNCLEAR'}
         return {'recall_saved_note': True}
 
     with (relay(home,'CHAT',meaning_builder=meaning,renderer=render_from_supplied_sources,

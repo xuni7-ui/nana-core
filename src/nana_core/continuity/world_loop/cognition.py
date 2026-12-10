@@ -283,6 +283,9 @@ class OpenAIJSONTransport:
             from ..extensions import is_qq_group
             if request.cognitive_role=='INTERPRET' and not is_qq_group(recipient.get('platform'),recipient.get('conversation_id')):
                 inner_hint += ' For direct questions about a saved user note, use CHAT and set recall_saved_note true.'
+            if body['role_input']['dialogue'].get('unanswered_memory_ids'):
+                inner_hint += (' Interpret the marked unanswered user turns in order together with dialogue.text.'
+                    ' They are parts of the current request. A later correction takes precedence; other turns are history.')
             if body['role_input']['dialogue'].get('group_message'):
                 inner_hint += (' Group message aliases distinguish the verified author, quoted recent message, and platform mentions.'
                     ' A mention does not establish the intended addressee or a personal relationship.'
@@ -595,8 +598,18 @@ class CognitionSession:
                 if set(role_input)!={'dialogue'} or volatile_input is None:raise CoreError('DIALOGUE_TRANSIENT_REQUIRED')
                 descriptor=DialogueContext.model_validate_json(canonical(role_input['dialogue']))
                 actual=DialogueContext.model_validate_json(canonical(volatile_input['dialogue']))
-                if set(volatile_input)!={'dialogue'} or descriptor.text is not None or descriptor.recent_turns or descriptor.group_message is not None or not actual.text or actual.model_copy(update={'text':None,'recent_turns':(),'group_message':None})!=descriptor or descriptor.message_memory_id not in source_ids or descriptor.phase!=('INTERPRET' if role=='INTERPRET' else 'RENDER'):raise CoreError('DIALOGUE_SOURCE_BINDING_INVALID')
+                stored=actual.model_copy(update={'text':None,'recent_turns':(),'group_message':None,'unanswered_memory_ids':()})
+                if set(volatile_input)!={'dialogue'} or not actual.text or stored!=descriptor or descriptor.message_memory_id not in source_ids or descriptor.phase!=('INTERPRET' if role=='INTERPRET' else 'RENDER'):raise CoreError('DIALOGUE_SOURCE_BINDING_INVALID')
                 group_message=actual.group_message
+                unanswered=actual.unanswered_memory_ids
+                if unanswered:
+                    earlier=tuple(turn.message_memory_id for turn in actual.recent_turns
+                                  if turn.speaker=='USER' and turn.message_memory_id in unanswered)
+                    if (role!='INTERPRET' or group_message is not None or earlier!=unanswered
+                            or descriptor.message_memory_id in unanswered
+                            or len(set(unanswered))!=len(unanswered)
+                            or tuple(source_ids[:len(unanswered)+1])!=(descriptor.message_memory_id,*unanswered)):
+                        raise CoreError('DIALOGUE_CONTINUATION_SOURCE_MISMATCH')
                 if group_message is not None:
                     from ..extensions import is_qq_group
                     recipient=descriptor.recipient_context
