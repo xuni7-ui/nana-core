@@ -4921,3 +4921,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-10｜A 日期澄清与课程复审同源安装。[实测] 固定 `caee6dc`，单次构建、新槽离线及四项增量包内通过，162 个 Core 模块均来自安装槽。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-日期澄清与课程复审同源安装)
 
 - 2026-12-10｜S8→S6 计划依赖按已选步骤收敛。[实测] 暂停未选课后保持已选计划及实际结果，暂停已选课仍保护动作。基线 1 失败，定向 8 通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8s6-计划只依赖实际选中的方法)
+
+- 2026-12-10｜A 计划方法依赖同源安装。[实测] 固定 `ba95ef7` 新槽离线，两项包内通过，101 个 Core 模块来自安装槽。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-计划方法依赖同源安装)
