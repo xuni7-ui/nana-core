@@ -866,6 +866,7 @@ def test_plain_proposal_learns_from_its_independent_tokenization_failure(tmp_pat
     )
     later = initial.model_copy(update={
         'learning_key': 'learn.split-unseen-text',
+        'hypotheses': (*initial.hypotheses, 'IDENTITY'),
         'evaluation': (LearningCase(case_id='list-heldout', context='catalog', data='aurora\u3000band',
                                     expected=['aurora', 'band']),),
         'transfer': (LearningCase(case_id='list-transfer', context='inventory', data='quiet\tcomet',
@@ -905,7 +906,7 @@ def test_plain_proposal_learns_from_its_independent_tokenization_failure(tmp_pat
         start_learning(runtime, later, 'split-new-source')
         qualified, body = latest(runtime)
         assert (qualified['state'], body['selected_method']) == ('DONE', alternative)
-        assert choices == [(alternative,)]
+        assert choices == [(alternative, 'IDENTITY')]
         assert body['learning_strategy_counterexample_ids'] == [failed['record_id']]
         assert body['results']['EVALUATE']['cases'][0]['actual'] == ['aurora', 'band']
         assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
@@ -916,14 +917,15 @@ def test_plain_proposal_learns_from_its_independent_tokenization_failure(tmp_pat
         runtime.work.configure_open_learning((rollback,), proposer=proposer)
         start_learning(runtime, rollback, 'split-withdrawal')
         rejected, body = latest(runtime)
-        assert choices == [(alternative,), (old_method, alternative)]
+        assert choices == [(alternative, 'IDENTITY'), (old_method, alternative, 'IDENTITY')]
         assert (rejected['state'], body['selected_method']) == ('BLOCKED', old_method)
         assert not body['results']['EVALUATE']['all_passed']
         assert not runtime.store.all('cognitive_requests') and not runtime.store.all('actions')
 
 
-def test_inactive_qualification_sources_do_not_hide_current_counterexample_after_restart(tmp_path):
+def test_inactive_qualification_sources_do_not_hide_current_counterexample_after_restart(tmp_path, monkeypatch):
     from nana_core.continuity.open_agency.learning import LearningSpec
+    from nana_core.continuity.open_life import meta_learning
     from nana_core.presence.runtime import NanaRuntime
 
     path = tmp_path / 'self.db'
@@ -952,7 +954,12 @@ def test_inactive_qualification_sources_do_not_hide_current_counterexample_after
                     data=evaluation_text, expected=f'delta-{index}'),),
             })
             runtime.work.configure_open_learning((trial,))
-            source = start_learning(runtime, trial, f'catalog-{index}')
+            with monkeypatch.context() as previous_writer:
+                if not index:
+                    generate_key = meta_learning.transfer_counterexample_key
+                    previous_writer.setattr(meta_learning, 'transfer_counterexample_key',
+                        lambda problem, method, scope, **_: generate_key(problem, method, scope, legacy=True))
+                source = start_learning(runtime, trial, f'catalog-{index}')
             job = runtime.store.db.execute(
                 "SELECT * FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1"
             ).fetchone()

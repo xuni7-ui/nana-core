@@ -10,27 +10,34 @@ TRANSFER_COUNTEREXAMPLE_NAMESPACE = 'learning.strategy.transfer-counterexample'
 EVALUATION_COUNTEREXAMPLE_NAMESPACE = 'learning.strategy.evaluation-counterexample'
 
 
-def transfer_counterexample_key(problem, method, scope):
+def transfer_counterexample_key(problem, method, scope, *, legacy=False):
     baseline, hypotheses, examples = problem.experiment_material()
-    return digest([scope, problem.domain, baseline, sorted(hypotheses), sorted(examples), method])
+    if legacy:
+        return digest([scope, problem.domain, baseline, sorted(hypotheses), sorted(examples), method])
+    # Independent failure belongs to the method on this problem. Offering more
+    # alternatives does not change its inputs or turn it back into a viable pick.
+    return digest([scope, problem.domain, baseline, sorted(examples), method])
 
 
 def recent_qualification_counterexample(store, problem, method, *, scope, privacy):
     if not privacy:
         return None
     key = transfer_counterexample_key(problem, method, scope)
+    legacy = transfer_counterexample_key(problem, method, scope, legacy=True)
     marks = ','.join('?' for _ in privacy)
     # A correction or suppression can make support stale while leaving the
     # blocked job and its record active. Stop at the first current match in
-    # this exact indexed key range, even if newer matching sources are stale.
+    # these exact indexed key ranges, even if newer matching sources are stale.
     rows = store.db.execute(
+        "WITH ranges(lo,hi) AS (VALUES(?,?),(?,?)) "
         "SELECT r.record_id FROM events e JOIN jobs j ON j.job_id=json_extract(e.data_json,'$.data.work_id') "
         "JOIN continuity_records r ON r.record_id=j.record_id "
-        "WHERE e.source_namespace IN (?,?) AND e.source_key>=? AND e.source_key<? "
+        "JOIN ranges ON e.source_key>=ranges.lo AND e.source_key<ranges.hi "
+        "WHERE e.source_namespace IN (?,?) "
         "AND j.work_kind='LEARNING' AND j.state='BLOCKED' AND r.lifecycle='ACTIVE' AND r.scope=? "
         f"AND r.privacy_class IN ({marks}) ORDER BY e.seq DESC",
-        (TRANSFER_COUNTEREXAMPLE_NAMESPACE, EVALUATION_COUNTEREXAMPLE_NAMESPACE,
-         key + ':', key + ';', scope, *privacy),
+        (key + ':', key + ';', legacy + ':', legacy + ';',
+         TRANSFER_COUNTEREXAMPLE_NAMESPACE, EVALUATION_COUNTEREXAMPLE_NAMESPACE, scope, *privacy),
     )
     records = RecordService(store)
     return next((row['record_id'] for row in rows if records.current_support(row['record_id'])), None)
