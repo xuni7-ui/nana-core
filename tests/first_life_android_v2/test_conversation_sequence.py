@@ -134,6 +134,46 @@ def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,
         assert not app.runtime.store.all('actions')
 
 
+def test_unanswered_inputs_jointly_disambiguate_a_saved_note(tmp_path):
+    from nana_core.life.memory_notes import save
+    from tests.independent_life.test_note_recall import supplied_notes, render_from_supplied_sources
+
+    home,_,_=owned(tmp_path);setup(home)
+    preface='I have a question about my MIRROR note.'
+    qualifier='For ALPHA, what did I save?'
+
+    def meaning(request):
+        dialogue=request['role_input']['dialogue']
+        if dialogue['text']==qualifier and dialogue.get('unanswered_memory_ids'):
+            return {'recall_saved_note': True,'recall_query_terms': ['MIRROR','ALPHA']}
+        return {}
+
+    with (relay(home,'CHAT',meaning_builder=meaning,renderer=render_from_supplied_sources) as (router,calls),
+          LifeApplication(home,router=router) as app):
+        app.pause()
+        wanted=save(app,text='SYNTHETIC MIRROR for ALPHA uses the KESTREL handoff.',
+                    privacy='PROJECT',request_id='sequence.namesake.alpha')['memory_id']
+        other=save(app,text='SYNTHETIC MIRROR for BRAVO uses the FINCH handoff.',
+                   privacy='PROJECT',request_id='sequence.namesake.bravo')['memory_id']
+
+        def ask(key):
+            request=sequence()
+            request['observations']=request['observations'][:2]
+            for index,(item,text) in enumerate(zip(request['observations'],(preface,qualifier),strict=True)):
+                item.update(event_id=f'{key}-{index}',text=text)
+            result=dispatch(app,request)
+            assert result['coalesced'] and result['results'][0]['render_state']=='DEFERRED_TO_CONTINUATION'
+            return result['results'][-1]
+
+        assert ask('before-withdrawal')['judgment']=='WATCH'
+        assert [note['memory_id'] for note in supplied_notes(calls[-1])]==[wanted]
+        app.forget(wanted)
+        assert ask('after-withdrawal')['judgment']=='ASK'
+        assert not supplied_notes(calls[-1]) and other not in calls[-1]['source_context_refs']
+        assert [call['cognitive_role'] for call in calls]==['INTERPRET','INTERPRET','SOCIAL']*2
+        assert not app.runtime.store.all('actions')
+
+
 @pytest.mark.parametrize('field,value',[('thread_id','other'),('privacy_class','PUBLIC'),('topic','other')])
 def test_sequence_cannot_mix_recipient_or_source_scope(tmp_path,field,value):
     home,_,_=owned(tmp_path)

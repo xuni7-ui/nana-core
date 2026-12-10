@@ -481,37 +481,41 @@ class LifeApplication:
             from ..continuity.world_loop.cognition import allowed_for_request
             from .memory_notes import note_recording_window
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
-            window=note_recording_window(text,self.config.timezone,observed_at_us=observed_at_us)
-            if window is None and _respond_to and recipient_context is not None:
-                # Apply date edits in receipt order within the pending reply.
-                # Each relative day is anchored to the input that states it.
+            earlier=[]
+            if _respond_to and recipient_context is not None:
                 for turn in self._recent:
                     if (turn.message_memory_id not in _respond_to or turn.speaker != 'USER'
                             or turn.recipient_context != recipient_context or turn.topic != topic
                             or turn.privacy_class != privacy or turn.group_message is not None):
                         continue
                     try:
-                        source = memory.read(turn.message_memory_id)
+                        source=memory.read(turn.message_memory_id)
                     except CoreError as exc:
                         if exc.code not in {'MEMORY_UNAVAILABLE','MEMORY_NOT_CURRENT','EVIDENCE_UNAVAILABLE'}:
                             raise
                         continue
-                    if (source['entity_id'] != r.config.entity_id or source['scope'] != r.config.scopes[0]
-                            or source['privacy_class'] != privacy):
-                        continue
-                    revision=note_recording_window(turn.text,self.config.timezone,
-                        observed_at_us=source['observed_time_us'],continuation=window is not None)
+                    if (source['entity_id']==r.config.entity_id and source['scope']==r.config.scopes[0]
+                            and source['privacy_class']==privacy):
+                        earlier.append((turn.text,source['observed_time_us']))
+            window=note_recording_window(text,self.config.timezone,observed_at_us=observed_at_us)
+            if window is None and earlier:
+                # Apply date edits in receipt order within the pending reply.
+                # Each relative day is anchored to the input that states it.
+                for fragment,received_at in earlier:
+                    revision=note_recording_window(fragment,self.config.timezone,
+                        observed_at_us=received_at,continuation=window is not None)
                     if revision is not None:
                         window=revision
                 if window is not None:
                     revision=note_recording_window(text,self.config.timezone,observed_at_us=observed_at_us,continuation=True)
                     if revision is not None:
                         window=revision
-            # Joint literal evidence can distinguish namesakes when the user
-            # actually stated those terms. Inferred hints keep their old path.
+            # A qualifier can occur in another part of this input. Ordinary
+            # history and inferred hints cannot promote a joint literal match.
             literal_terms={term.casefold() for term in recall_query_terms}
-            current_text=text.casefold()
-            prefer_joint_terms=len(literal_terms)>1 and all(term in current_text for term in literal_terms)
+            input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier))
+            prefer_joint_terms=len(literal_terms)>1 and all(
+                any(term in fragment for fragment in input_fragments) for term in literal_terms)
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
                 (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=window,
                 prefer_joint_terms=prefer_joint_terms)
