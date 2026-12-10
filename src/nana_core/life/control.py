@@ -8,6 +8,7 @@ model. QQ/Bili submissions remain explicitly development shadow observations.
 import json
 import os
 import re
+import select
 import socket
 import stat
 import struct
@@ -292,9 +293,7 @@ class ControlServer:
         self.progress_callback = lambda: self.poll(urgent_only=True)
         app.runtime.control_progress = self.progress_callback
         self.active_observation=None
-        self.unanswered=()
-        self.unanswered_context=None
-        self.unanswered_target=None
+        self.unanswered_by_connection: dict[socket.socket, tuple[str, ...]] = {}
         self.continuation_target=None
         self.previous_continuation=getattr(app,'dialogue_continuation_pending',None)
         self.continuation_callback=self._continuation_pending
@@ -320,28 +319,32 @@ class ControlServer:
         active=self.active_observation
         if (surface.session_id!=active.binding_id or surface.conversation_id!=active.thread_id
                 or topic!=active.topic or privacy!=active.privacy_class):return False
-        conn,request,deadline,_=self.pending_inputs[0]
-        if time.monotonic()>=deadline or self.app.runtime.stop_requested:return False
-        import select
-        if select.select([conn],[],[],0)[0]:return False  # disconnected/extra bytes: do not defer for it
-        try:
-            following,binding=self.app.surfaces.validate_observation(
-                SurfaceObservation.model_validate_json(json.dumps(request['observation'])))
-        except (CoreError,ValueError):return False
-        # The new input still enters original C. A literal rest/stop can then
-        # withhold the previous unsent draft; it must not force that draft out.
-        compatible=(binding.mode=='DEVELOPMENT_SHADOW_NO_SEND'
-            and self._conversation_context(active)==self._conversation_context(following)
-            and not active.retain_shared_life and not following.retain_shared_life
-            and active.approved_summary is None and following.approved_summary is None)
-        if compatible:
-            from ..storage import digest
-            from ..continuity.surfaces import source_key
-            candidate=surface.model_copy(update={'source_event_key':digest([following.binding_id,following.event_id])})
+        if self.app.runtime.stop_requested or active.approved_summary is not None:
+            return False
+        from ..storage import digest
+        from ..continuity.surfaces import source_key
+        context = self._conversation_context(active)
+        for conn, request, deadline, _ in self.pending_inputs:
+            if time.monotonic() >= deadline or select.select([conn], [], [], 0)[0]:
+                continue  # An expired, disconnected or malformed client cannot absorb a draft.
+            try:
+                following, binding = self.app.surfaces.validate_observation(
+                    SurfaceObservation.model_validate_json(json.dumps(request['observation'])))
+            except (CoreError, ValueError):
+                continue
+            if (binding.mode != 'DEVELOPMENT_SHADOW_NO_SEND'
+                    or self._conversation_context(following) != context
+                    or following.retain_shared_life or following.approved_summary is not None):
+                continue
+            candidate = surface.model_copy(update={'source_event_key': digest([following.binding_id, following.event_id])})
             if self.app.runtime.store.db.execute('SELECT 1 FROM subject_events WHERE source_key=?',
-                    (source_key(candidate),)).fetchone():return False
-            self.continuation_target=(following.binding_id,following.event_id)
-        return compatible
+                    (source_key(candidate),)).fetchone():
+                continue
+            # Preserve dispatch order. Only this waiting connection inherits
+            # the unfinished input, even while other conversations dispatch.
+            self.continuation_target = conn
+            return True
+        return False
 
     def poll(self, *, urgent_only=False):
         queued = False
@@ -355,6 +358,7 @@ class ControlServer:
                 conn, _ = self.socket.accept()
             except BlockingIOError:
                 return False
+        respond_to = self.unanswered_by_connection.pop(conn, ())
         try:
             conn.settimeout(0.2)
             try:
@@ -381,7 +385,6 @@ class ControlServer:
                         raise CoreError('CLOUD_QUEUED_PRE_DISPATCH_EXPIRED')
                     # A closed waiting client has not authorized detached work.
                     # Never consume extra bytes or enter Core for that request.
-                    import select
                     if select.select([conn], [], [], 0)[0]:
                         if not conn.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT):
                             return True
@@ -420,29 +423,20 @@ class ControlServer:
                             except OSError:live[0]=False
                         self.app.response_sink=progress
                         req={**req,'operation':'surface'}
-                    respond_to=()
-                    if self.coalesce_continuations and type(req) is dict and req.get('operation')=='surface':
+                    surface_request = self.coalesce_continuations and type(req) is dict and req.get('operation') == 'surface'
+                    if surface_request:
                         self.active_observation=SurfaceObservation.model_validate_json(json.dumps(req['observation']))
-                        context=self._conversation_context(self.active_observation)
-                        target=(self.active_observation.binding_id,self.active_observation.event_id)
-                        if context==self.unanswered_context and target==self.unanswered_target:respond_to=self.unanswered
-                        else:self.unanswered=();self.unanswered_context=None;self.unanswered_target=None
                         self.continuation_target=None
                     result = dispatch(self.app, req, observed_at_us=observed_at_us,respond_to=respond_to)
-                    if self.coalesce_continuations and type(req) is dict and req.get('operation')=='surface':
-                        if result.get('render_state')=='DEFERRED_TO_CONTINUATION':
-                            self.unanswered=(*respond_to,result['message_memory_id'])
-                            self.unanswered_context=self._conversation_context(self.active_observation)
-                            self.unanswered_target=self.continuation_target
-                        else:self.unanswered=();self.unanswered_context=None;self.unanswered_target=None
+                    if (surface_request and self.continuation_target is not None
+                            and result.get('render_state') == 'DEFERRED_TO_CONTINUATION'):
+                        self.unanswered_by_connection[self.continuation_target] = (*respond_to, result['message_memory_id'])
                     response = {"ok": True, "result": result}
                 finally:
                     self.active_observation=old_active
                     self.app.response_sink=old_sink
                     if getattr(self.app,'session',None):self.app.session.draft_sink=old_sink
             except (CoreError, ValueError, OSError, TypeError, KeyError, RecursionError) as exc:
-                if self.coalesce_continuations and type(req) is dict and req.get('operation') in {'surface','surface-stream'}:
-                    self.unanswered=();self.unanswered_context=None;self.unanswered_target=None
                 response = {"ok": False, "code": exc.code if isinstance(exc, CoreError) else "CLOUD_REQUEST_REJECTED"}
             try:
                 conn.sendall((json.dumps(response, ensure_ascii=False) + "\n").encode())
@@ -456,7 +450,7 @@ class ControlServer:
     def close(self):
         if getattr(self.app,'dialogue_continuation_pending',None) is self.continuation_callback:
             self.app.dialogue_continuation_pending=self.previous_continuation
-        self.unanswered=();self.unanswered_context=None;self.unanswered_target=None
+        self.unanswered_by_connection.clear()
         if getattr(self.app.runtime, "control_progress", None) is self.progress_callback:
             self.app.runtime.control_progress = self.previous_progress
         while self.pending_inputs:

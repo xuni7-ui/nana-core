@@ -367,6 +367,51 @@ def test_isolated_draft_keeps_contexts_separate_and_honors_new_rest(tmp_path,bou
     assert state['actions']==0 and not state['unknown']
 
 
+def test_independent_input_does_not_hide_a_queued_same_thread_correction(tmp_path):
+    home, _, _ = owned(tmp_path)
+    setup(home)
+    first_text = 'SYNTHETIC The appointment is on Friday.'
+    other_text = 'SYNTHETIC A separate conversation.'
+    correction = 'SYNTHETIC I meant Saturday.'
+    blocked, release = threading.Event(), threading.Event()
+
+    def meaning(request):
+        if request['role_input']['dialogue']['text'] == first_text:
+            blocked.set()
+            assert release.wait(5)
+        return {}
+
+    clients = []
+    with (relay(home, 'CHAT', meaning_builder=meaning) as (router, calls),
+          running_owner(home, router, coalesce_continuations=True) as state):
+        clients.append(launch(home, message('root', first_text, thread_id='appointment')))
+        try:
+            assert blocked.wait(3)
+            clients.append(launch(home, message('other', other_text, thread_id='unrelated')))
+            wait_pending(state['control'], 1)
+            clients.append(launch(home, message('correction', correction, thread_id='appointment')))
+            wait_pending(state['control'], 2)
+            release.set()
+            for _, done, _ in clients:
+                assert done.wait(5)
+            replies = [client['response'] for client, _, _ in clients]
+            assert all(reply['ok'] for reply in replies), replies
+            root, other, follow = (reply['result'] for reply in replies)
+            assert root['render_state'] == 'DEFERRED_TO_CONTINUATION' and root['text'] is None
+            assert other['respond_to_memory_ids'] == [other['message_memory_id']]
+            assert follow['respond_to_memory_ids'] == [root['message_memory_id'], follow['message_memory_id']]
+            understand = [call['role_input']['dialogue'] for call in calls if call['cognitive_role'] == 'INTERPRET']
+            assert [item['text'] for item in understand] == [first_text, other_text, correction]
+            assert first_text not in [turn['text'] for turn in understand[1]['recent_turns']]
+            assert other_text not in [turn['text'] for turn in understand[2]['recent_turns']]
+            assert len(calls) == 5
+        finally:
+            release.set()
+            for _, _, worker in clients:
+                worker.join(5)
+    assert state['actions'] == 0 and state['surface_events'] == 3
+
+
 def test_isolated_draft_is_not_discarded_for_an_already_reviewed_input(tmp_path):
     home,_,_=owned(tmp_path);setup(home)
     release=threading.Event();release.set();prefix=threading.Event();threads=[]
