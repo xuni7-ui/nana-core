@@ -72,6 +72,9 @@ def test_unanswered_sequence_has_individual_c_and_one_source_bound_reply(tmp_pat
     (('Not yesterday.',),'unclear'),
     pytest.param(('Actually, 2026-11-15.', 'Just the ORION note, please.'), 'today', id='calendar-correction'),
     pytest.param(('不是2026年11月14日。',), 'unclear', id='calendar-rejection'),
+    pytest.param(('What did I save on 2026-11-14 or save on 2026-11-15?',), 'unclear', id='calendar-alternatives'),
+    pytest.param(('What did I save today or save yesterday?',), 'unclear', id='relative-alternatives'),
+    pytest.param(('What did I save today or save on 2026-11-14?',), 'unclear', id='mixed-alternatives'),
 ])
 def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,followups,expected):
     from datetime import datetime, timezone

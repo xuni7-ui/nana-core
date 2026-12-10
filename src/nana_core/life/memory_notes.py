@@ -53,7 +53,7 @@ def _explicit_recording_span(text, first, last):
             and _DATE_BEFORE_SAVE.match(suffix) is not None)
 
 
-def _relative_recording_offset(text):
+def _relative_recording_offsets(text):
     offsets = {
         1 if match.group() == "昨天" else 0
         for match in _RELATIVE_DAY_BEFORE_SAVE.finditer(text)
@@ -61,7 +61,7 @@ def _relative_recording_offset(text):
     }
     offsets.update(1 if match.group(1).lower() == "yesterday" else 0
                    for match in _RELATIVE_DAY_AFTER_SAVE.finditer(text))
-    return next(iter(offsets)) if len(offsets) == 1 else None
+    return offsets
 
 
 def _date_fields(text):
@@ -84,12 +84,12 @@ def note_recording_window(text, timezone, *, observed_at_us=None, continuation=F
         dates = {fields for match, fields in matches
                  if _DATE_BEFORE_SAVE.match(text[match.end():match.end()+24])
                  or _DATE_AFTER_SAVE.search(text[max(0, match.start()-32):match.start()])}
-        if not dates and observed_at_us is not None:
-            offset = _relative_recording_offset(text)
+        if observed_at_us is not None:
+            offsets = _relative_recording_offsets(text)
             fragment = None
-            if offset is None and continuation:
+            if not dates and not offsets and continuation:
                 fragment = _CONTINUED_DAY.fullmatch(text) or _CONTINUED_DAY_NEGATIVE_FIRST.fullmatch(text)
-            if offset is not None or fragment:
+            if offsets or fragment:
                 try:
                     observed = EPOCH + timedelta(microseconds=observed_at_us)
                     today = observed.astimezone(ZoneInfo(timezone)).date()
@@ -100,14 +100,17 @@ def note_recording_window(text, timezone, *, observed_at_us=None, continuation=F
                         fields = _continued_date_fields(day, today)
                         if excluded and fields == _continued_date_fields(excluded, today):
                             return (0, 0)
+                        dates.add(fields)
                     else:
-                        recording_day = today - timedelta(days=offset)
-                        fields = (recording_day.year, recording_day.month, recording_day.day)
-                    dates.add(fields)
+                        for offset in offsets:
+                            recording_day = today - timedelta(days=offset)
+                            dates.add((recording_day.year, recording_day.month, recording_day.day))
                 except (ValueError, OverflowError):
                     return (0, 0)
-        if len(dates) != 1:
+        if not dates:
             return None
+        if len(dates) > 1:
+            return (0, 0)
         first = last = next(iter(dates))
     if first > last:
         return (0, 0)
