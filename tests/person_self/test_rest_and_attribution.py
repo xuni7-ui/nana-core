@@ -110,6 +110,19 @@ def test_next_optional_share_reconsiders_a_recipient_rest_request(tmp_path):
         assert not runtime.store.all('actions') and not runtime.store.all('cognitive_requests')
 
 
+def test_optional_share_preserves_uncertainty_when_recipient_boundary_is_unreadable(tmp_path):
+    home=tmp_path/'life';initialize(home)
+    with LifeApplication(home,clock=VirtualClock()) as app:
+        app.pause()
+        rest=app.chat('我先休息了',privacy='PERSONAL',message_id='private-rest')
+        cycle=social_cycle(app,'project-share',optional=True)
+        assert cycle.intention.behavior=='STAY_SILENT' and not cycle.context_fit.allow_delivery
+        assert cycle.context_fit.reason=='BOUNDARY_COVERAGE_UNKNOWN'
+        assert rest['message_memory_id'] not in cycle.context_fit.source_memory_ids
+        assert rest['message_memory_id'] not in cycle.intention.source_ids
+        assert not app.runtime.store.all('cognitive_requests') and not app.runtime.store.all('actions')
+
+
 def test_model_cannot_close_global_rest_and_new_direct_dialogue_still_works(tmp_path):
     home=tmp_path/'life'; initialize(home)
     with relay(home,'DECLINE_DELIVERY') as (router,requests), LifeApplication(home,clock=VirtualClock(),router=router) as app:

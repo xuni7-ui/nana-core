@@ -136,11 +136,11 @@ def assess(store,event,source,*,topic,privacy_classes,optional_share=False):
             # worth thinking about or whether to answer a new direct request.
             from ..memory import PRIVACY_RANK
             visible=tuple(p for p in privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
-            resting,rest_refs,_=depth_boundary(store,event.entity_id,event.scope,REST_DELIVERY_TOPIC,visible)
+            resting,rest_refs,rest_reason=depth_boundary(store,event.entity_id,event.scope,REST_DELIVERY_TOPIC,visible)
             if resting:
                 delivery_closed=True
                 refs=tuple(dict.fromkeys((*refs,*rest_refs)))
-                reason='Current recipient rest defers optional sharing'
+                reason=rest_reason
     if signal and signal.kind in {'DECLINE_DEPTH','DECLINE_DELIVERY'} and signal.basis=='EXPLICIT':closed=True
     mode=signal.kind if signal else 'INDEPENDENT'
     proposal_refs=()
