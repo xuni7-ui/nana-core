@@ -215,7 +215,7 @@ def test_project_work_uses_a_fitting_verified_outline_method_after_reopen(tmp_pa
         assert (proof['verdict'], lesson['record_id']) == ('SUCCESS', lessons['MD_OUTLINE_3'])
 
 
-@pytest.mark.parametrize("case", ["newer-fitting", "newer-unfitting", "suspended-after-offer"])
+@pytest.mark.parametrize("case", ["newer-fitting", "newer-unfitting", "suspended-after-offer", "newer-fitting-after-offer"])
 def test_failed_outline_reoffers_only_with_a_fitting_learned_method(tmp_path, monkeypatch, case):
     from nana_core.continuity.project_work.documents import document_learning_spec, expected_outline
     from nana_core.continuity.project_work.service import capture, post
@@ -234,7 +234,7 @@ def test_failed_outline_reoffers_only_with_a_fitting_learned_method(tmp_path, mo
         document_learning_spec(*(read_material(repo, material(f'{split}-{depth}', depth))
                                   for split in ('practice', 'heldout', 'transfer')))
         .model_copy(update={'learning_key': f'learn.recovery-depth-{depth}'})
-        for depth in (2, 3)
+        for depth in (2, 3, 4) if depth < 4 or case == 'newer-fitting-after-offer'
     )
     clock = VirtualClock()
     with open_project_runtime(tmp_path / 'subject' / 'state.db', clock) as runtime:
@@ -282,6 +282,12 @@ def test_failed_outline_reoffers_only_with_a_fitting_learned_method(tmp_path, mo
         assert offer is not None
         assert offer.input.goal_review.cause_memory_id == experience['result_memory_id']
         assert offer.input.goal_review.goal_id == failed['goal_id']
+        if case == 'newer-fitting-after-offer':
+            with monkeypatch.context() as patch:
+                patch.setattr(runtime.work.agency, 'learning_opportunity', lambda entity_id: None)
+                newer = learn(specs[2], 'MD_OUTLINE_4')
+            assert newer != fitting
+            runtime.submit(offer)
         if case == 'suspended-after-offer':
             from nana_core.continuity.learning import ExperienceService
 

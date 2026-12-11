@@ -61,9 +61,18 @@ class LivingWork:
                     and cycle.intention.behavior in {None,'LEARN','CONTINUE_PROJECT'}):
                 ref=event.goal_review
                 if self.runtime.store.db.execute("SELECT 1 FROM events WHERE source_namespace='open.plan-review-deferred' AND source_key=?",(cycle.cycle_id,)).fetchone():return {'goal_id':ref.goal_id,'replan':'CURRENT_STATE_REVIEW_REQUIRED'}
-                try:self.agency.revise(ref.goal_id,expected_version=ref.version,cause_memory_id=ref.cause_memory_id,authority=self.runtime.authority)
+                from ..continuity.open_agency.learning import is_learning_goal_review
+                reviewed = {'learning_review': (event, cycle.judgment)} if is_learning_goal_review(event) else {}
+                try:
+                    self.agency.revise(ref.goal_id, expected_version=ref.version,
+                        cause_memory_id=ref.cause_memory_id, authority=self.runtime.authority, **reviewed)
                 except CoreError as exc:
-                    if exc.code not in {'CHECKPOINT_CURRENT_EFFECT_UNCERTAIN','CHECKPOINT_DESCRIPTION_CHANGED','CHECKPOINT_EFFECT_REVIEW_REQUIRED','CHECKPOINT_INPUT_REVIEW_REQUIRED','CHECKPOINT_SUPPORT_UNAVAILABLE'}:raise
+                    if exc.code not in {
+                            'CHECKPOINT_CURRENT_EFFECT_UNCERTAIN', 'CHECKPOINT_DESCRIPTION_CHANGED',
+                            'CHECKPOINT_EFFECT_REVIEW_REQUIRED', 'CHECKPOINT_INPUT_REVIEW_REQUIRED',
+                            'CHECKPOINT_SUPPORT_UNAVAILABLE', 'CHECKPOINT_LEARNING_REVIEW_REQUIRED',
+                            'LEARNING_GOAL_REVIEW_SOURCE_STALE'}:
+                        raise
                     # A changed independent check is an expected plan boundary,
                     # not an owner crash or permission to repeat old effects.
                     with self.runtime.store.transaction('open.plan_review_deferred',{'goal_id':ref.goal_id,'cycle_id':cycle.cycle_id,'reason':exc.code,'judgment_unchanged':True},source_namespace='open.plan-review-deferred',source_key=cycle.cycle_id) as tx:

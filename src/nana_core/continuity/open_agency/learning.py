@@ -206,6 +206,12 @@ def method_strategies(records, domain, scope, privacy, *, allowed_methods=(), le
                 return
 
 
+def is_learning_goal_review(event):
+    prefix = LEARNING_REVIEW_PREFIXES.get(event.domain)
+    return bool(event.goal_review and event.goal_review.purpose == 'REPLAN' and event.origin == 'SELF_WAKE'
+                and prefix and event.source_key.startswith(prefix))
+
+
 def review_method_strategy(records, event, privacy, *, allowed_methods=()):
     """Recover the exact qualified lesson that caused the pending review."""
     review = event.goal_review
@@ -967,18 +973,18 @@ class LearningService:
         ) as tx:
             tx.update("jobs", work_id, state="WAITING", revision=job["revision"] + 1)
 
-    def strategy(self, domain, scope, *, max_privacy_class=None, allowed_methods=()):
+    def strategy(self, domain, scope, *, max_privacy_class=None, allowed_methods=(), lesson_record_id=None):
         return next(self.strategies(domain, scope, max_privacy_class=max_privacy_class,
-                                    allowed_methods=allowed_methods), None)
+                                    allowed_methods=allowed_methods, lesson_record_id=lesson_record_id), None)
 
-    def strategies(self, domain, scope, *, max_privacy_class=None, allowed_methods=()):
+    def strategies(self, domain, scope, *, max_privacy_class=None, allowed_methods=(), lesson_record_id=None):
         if scope not in self.scopes:
             raise CoreError("LEARNING_SCOPE_DENIED")
         privacy = self.privacy
         if max_privacy_class is not None:
             privacy = tuple(p for p in privacy if PRIVACY_RANK[p] <= PRIVACY_RANK[max_privacy_class])
         for _, record_id, method in method_strategies(self.records, domain, scope, privacy,
-                                                     allowed_methods=allowed_methods):
+                                                     allowed_methods=allowed_methods, lesson_record_id=lesson_record_id):
             yield record_id, method
 
     def monitor(self, lesson_id, cases, *, authority):

@@ -49,6 +49,22 @@ def open_step_view(store,reference,*,scope,privacy_classes):
     compute_method=op.args.get('method') if op.capability=='world.compute' else None
     return PlanStepView(reference=reference,goal_id=goal['goal_id'],plan_id=plan['plan_id'],target=op.target(),record_id=head['record_id'],source_memory_ids=records.support(head['record_id']),task_class=plan['task_class'],compute_method=compute_method)
 
+
+def _learning_review_step(goal, plan, work):
+    if goal['state'] not in {'FAILED', 'BLOCKED'} or plan.get('format') != 'OPEN_PLAN_V1':
+        return None
+    # Failed quality is recorded after cursor advancement. A failed publish
+    # can recover from the declared step that prepared its input.
+    cursor = max(0, work['cursor'] - 1) if goal['state'] == 'FAILED' else work['cursor']
+    step = plan['steps'][min(cursor, len(plan['steps']) - 1)]
+    if goal['state'] == 'FAILED' and step['capability'] == 'world.publish' and step['args'].get('input_from'):
+        producer = step['args']['input_from']
+        step = next((op for op in plan['steps'][:cursor] if op['operator_id'] == producer), step)
+    if step.get('strategy_selectable') and step['capability'] in {'world.compute', 'world.skill'}:
+        return step
+    return None
+
+
 class OpenAgencyService(AgencyService):
     def __init__(self,store,subject,authority,policy,port,*,step_interval_us=1000000):
         if store.schema_target<12 or type(policy) is not OpenGoalPolicy or subject.store is not store:raise CoreError('OPEN_AGENCY_SCHEMA_REQUIRED')
@@ -57,7 +73,7 @@ class OpenAgencyService(AgencyService):
         self.realization=GovernedRealization(store,port,authority,registry=self.registry);self.interval=step_interval_us
         self.learning=None;self.delivery=None
 
-    def _plan(self,obj,rid,*,completed=(),checkpoint_facts=()):
+    def _plan(self,obj,rid,*,completed=(),checkpoint_facts=(),reviewed_learning=None):
         # A reviewed learned strategy changes method choice, not capabilities/Grant.
         learned_by_operator = {}
         if self.learning and any(op.strategy_selectable and op.capability=='world.compute' for op in obj.operators):
@@ -70,9 +86,12 @@ class OpenAgencyService(AgencyService):
                     operators.append(op);continue
                 allowed = preferred_methods(op.resource) if preferred_methods else ()
                 domain = op.task_domain or obj.task_domain
+                lesson_record_id = reviewed_learning[1] if reviewed_learning and reviewed_learning[0] == op.operator_id else None
                 strategy = self.learning.strategy(domain, obj.scope, max_privacy_class=privacy,
-                                                  allowed_methods=allowed)
+                                                  allowed_methods=allowed, lesson_record_id=lesson_record_id)
                 if strategy is None:
+                    if lesson_record_id is not None:
+                        raise CoreError('CHECKPOINT_LEARNING_REVIEW_REQUIRED')
                     if (allowed and op.args.get('method') not in allowed
                             and self.learning.strategy(domain, obj.scope, max_privacy_class=privacy)):
                         # Known source requirements rule out the learned method.
@@ -101,6 +120,9 @@ class OpenAgencyService(AgencyService):
         request=PlannerInput(objective=obj,source_record_id=rid,world_revision=world_revision,completed_operator_ids=completed,checkpoint_facts=checkpoint_facts)
         proposal=self.policy.planner.plan(request)
         steps=validate_plan(request,proposal,self.registry)
+        if reviewed_learning and not any(
+                (step.operator_id, learned_by_operator.get(step.operator_id)) == reviewed_learning for step in steps):
+            raise CoreError('CHECKPOINT_LEARNING_REVIEW_REQUIRED')
         # Only the validated steps can make the plan depend on learned methods.
         strategy_ids = [learned_by_operator[step.operator_id] for step in steps
                         if step.operator_id in learned_by_operator]
@@ -197,20 +219,8 @@ class OpenAgencyService(AgencyService):
             if not head or head['scope'] not in self.subject.scopes or not self.subject.visible(head['record_id'],head['scope']):continue
             plan=self.records.read(head['record_id'])['payload']
             work=self.store.one('jobs',meta['work_id'])
-            if plan.get('format')!='OPEN_PLAN_V1':continue
-            # Failed quality is recorded after cursor advancement. Select the
-            # failing primitive, not the next unrelated Hand's domain.
-            cursor=max(0,work['cursor']-1) if goal['state']=='FAILED' else work['cursor']
-            failed=plan['steps'][min(cursor,len(plan['steps'])-1)]
-            method_step = failed
-            if (goal['state'] == 'FAILED' and failed['capability'] == 'world.publish'
-                    and (producer_id := failed['args'].get('input_from'))):
-                # A verified submission can fail quality because of the
-                # prepared input it consumed. Only follow that declared edge.
-                method_step = next(
-                    (op for op in plan['steps'][:cursor] if op['operator_id'] == producer_id), failed
-                )
-            if not method_step.get('strategy_selectable') or method_step['capability'] not in {'world.compute', 'world.skill'}:
+            method_step = _learning_review_step(goal, plan, work)
+            if method_step is None:
                 continue
             task_domain=method_step.get('task_domain') or goal['template']
             # The result becomes a source of the revised plan. Use the same
@@ -393,7 +403,7 @@ class OpenAgencyService(AgencyService):
             tx.update('goals',goal_id,state=state,version=goal['version']+1)
             tx.update('jobs',work['job_id'],state='PAUSED' if state=='SUSPENDED' else 'WAITING' if state=='ACTIVE' else 'CANCELLED',revision=work['revision']+1,updated_at_us=self.store.clock.utc_now_us())
 
-    def revise(self,goal_id,*,expected_version,cause_memory_id,authority):
+    def revise(self,goal_id,*,expected_version,cause_memory_id,authority,learning_review=None):
         """Fresh supported world/strategy change: new plan, never a retry of UNKNOWN."""
         if authority is not self._authority:raise CoreError('UNAUTHENTICATED_OPERATOR')
         revision_key=goal_id+':'+str(expected_version)+':'+cause_memory_id
@@ -406,11 +416,27 @@ class OpenAgencyService(AgencyService):
         # that exact effect first. Fresh planning cannot silently duplicate it.
         if self.store.db.execute("SELECT 1 FROM actions a WHERE a.goal_id=? AND a.state='SUCCEEDED' AND NOT EXISTS (SELECT 1 FROM events e WHERE e.source_namespace='living.goal-step' AND json_extract(e.data_json,'$.data.action_id')=a.action_id) LIMIT 1",(goal_id,)).fetchone():raise CoreError('RECONCILE_COMPLETED_EFFECT_FIRST')
         if cause['scope']!=old['scope'] or cause['authority']!='DIRECT' or cause['observed_time_us']<work['updated_at_us']:raise CoreError('FRESH_RECONSIDERATION_SOURCE_REQUIRED')
+        reviewed_learning = None
+        if learning_review is not None:
+            from .learning import review_method_strategy
+            review_event, judgment = learning_review
+            ref = review_event.goal_review
+            if (ref.goal_id, ref.version, ref.cause_memory_id) != (goal_id, expected_version, cause_memory_id):
+                raise CoreError('CHECKPOINT_LEARNING_REVIEW_REQUIRED')
+            step = _learning_review_step(goal, old['payload'], work)
+            if step is None:
+                raise CoreError('CHECKPOINT_LEARNING_REVIEW_REQUIRED')
+            privacy = tuple(p for p in self.subject.privacy_classes if PRIVACY_RANK[p] <= PRIVACY_RANK[old['privacy_class']])
+            lesson, record, method = review_method_strategy(self.records, review_event, privacy)
+            if lesson not in judgment.lesson_ids or method != judgment.selected_method:
+                raise CoreError('CHECKPOINT_LEARNING_REVIEW_REQUIRED')
+            reviewed_learning = (step['operator_id'], record)
         obj=self.policy.get(old['payload']['program']['program_id'])
         from .checkpoints import checked_prefix
         completed,facts,outputs,checks=checked_prefix(self,work,old['payload'],obj)
         checkpoint={'completed_operator_ids':completed,'facts':facts,'outputs':outputs,'checks':checks,'grants_authority':False} if completed else None
-        obj,steps,strategies=self._plan(obj,work['record_id'],completed=completed,checkpoint_facts=facts if completed else ())
+        obj,steps,strategies=self._plan(obj,work['record_id'],completed=completed,checkpoint_facts=facts if completed else (),
+                                        reviewed_learning=reviewed_learning)
         prefix='step-'+work['job_id']+'-'
         superseded=self.store.db.execute("SELECT * FROM subject_intentions WHERE scope=? AND kind='ACTION_PROPOSAL' AND state='PENDING' AND slot_key>=? AND slot_key<?",(old['scope'],prefix,prefix+'\uffff')).fetchall()
         with self.store.transaction('open.goal_replanned',{'goal_id':goal_id,'cause_memory_id':cause_memory_id,'superseded_step_intentions':[row['intention_id'] for row in superseded],'non_execution_reason':'PLAN_SUPERSEDED_NOT_SUBJECT_RESTRAINED'},source_namespace='open.goal-replan',source_key=revision_key) as tx:
