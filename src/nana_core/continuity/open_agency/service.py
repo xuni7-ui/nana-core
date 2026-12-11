@@ -218,7 +218,7 @@ class OpenAgencyService(AgencyService):
         # evidence. The per-step resource fit and live support checks still follow.
         candidates = self.store.db.execute("""
             WITH method_results AS (
-                SELECT r.scope, l.task_class, max(m.observed_time_us) AS latest_result_us
+                SELECT r.scope, r.privacy_class, l.task_class, max(m.observed_time_us) AS latest_result_us
                 FROM lessons l
                 JOIN continuity_records r ON r.record_id=l.record_id
                 JOIN artifacts a ON a.artifact_id=r.payload_artifact_id
@@ -229,25 +229,37 @@ class OpenAgencyService(AgencyService):
                   AND r.privacy_class IN (SELECT value FROM json_each(:privacy))
                   AND CASE WHEN json_valid(CAST(a.payload AS TEXT))
                     THEN json_extract(CAST(a.payload AS TEXT),'$.rule.kind') END='METHOD_SELECTION'
-                GROUP BY r.scope, l.task_class
+                GROUP BY r.scope, r.privacy_class, l.task_class
+            ), failed_plans AS (
+                SELECT g.goal_id, p.scope, p.privacy_class, w.updated_at_us,
+                       max(0, w.cursor - CASE WHEN g.state='FAILED' THEN 1 ELSE 0 END) AS failed_cursor,
+                       CASE WHEN json_valid(CAST(a.payload AS TEXT))
+                         THEN json_extract(CAST(a.payload AS TEXT),'$.steps') END AS steps
+                FROM goals g
+                JOIN jobs w ON w.job_id=json_extract(g.body_json,'$.work_id')
+                JOIN continuity_records p ON p.record_id=json_extract(g.body_json,'$.plan_record_id')
+                JOIN artifacts a ON a.artifact_id=p.payload_artifact_id
+                WHERE g.state IN ('FAILED','BLOCKED') AND p.lifecycle='ACTIVE'
+                  AND p.privacy_class IN (SELECT value FROM json_each(:privacy))
             )
-            SELECT g.* FROM goals g
-            JOIN jobs w ON w.job_id=json_extract(g.body_json,'$.work_id')
-            JOIN continuity_records p ON p.record_id=json_extract(g.body_json,'$.plan_record_id')
-            JOIN artifacts a ON a.artifact_id=p.payload_artifact_id
-            WHERE g.state IN ('FAILED','BLOCKED') AND p.lifecycle='ACTIVE'
-              AND p.privacy_class IN (SELECT value FROM json_each(:privacy))
-              AND EXISTS (
+            SELECT g.* FROM goals g JOIN failed_plans p ON p.goal_id=g.goal_id
+            WHERE EXISTS (
                 SELECT 1 FROM method_results m
-                JOIN json_each(CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN CAST(a.payload AS TEXT) END,
-                               '$.steps') step
-                WHERE m.scope=p.scope AND m.latest_result_us>=w.updated_at_us
+                JOIN json_each(p.steps) failed ON failed.key=min(p.failed_cursor,json_array_length(p.steps)-1)
+                JOIN json_each(p.steps) step ON step.key=failed.key OR (
+                    g.state='FAILED' AND json_extract(failed.value,'$.capability')='world.publish'
+                    AND step.key<p.failed_cursor
+                    AND json_extract(step.value,'$.operator_id')=json_extract(failed.value,'$.args.input_from')
+                )
+                WHERE m.scope=p.scope AND m.latest_result_us>=p.updated_at_us
+                  AND json_extract(:rank,'$.'||m.privacy_class)<=json_extract(:rank,'$.'||p.privacy_class)
                   AND json_extract(step.value,'$.strategy_selectable')=1
                   AND json_extract(step.value,'$.capability') IN ('world.compute','world.skill')
                   AND coalesce(json_extract(step.value,'$.task_domain'),g.template)=m.task_class
               )
             ORDER BY g.priority DESC,g.last_served_us,g.goal_id LIMIT 16
-        """, {'scopes':canonical(self.subject.scopes),'privacy':canonical(self.subject.privacy_classes)})
+        """, {'scopes':canonical(self.subject.scopes),'privacy':canonical(self.subject.privacy_classes),
+              'rank':canonical(PRIVACY_RANK)})
         for goal in candidates:
             meta=json.loads(goal['body_json']);head=self.store.one('continuity_records',meta.get('plan_record_id'))
             if not head or head['scope'] not in self.subject.scopes or not self.subject.visible(head['record_id'],head['scope']):continue

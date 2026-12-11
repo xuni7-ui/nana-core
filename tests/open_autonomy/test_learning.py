@@ -179,29 +179,53 @@ def test_learning_heldout_transfer_changes_actual_later_plan_and_judgment(tmp_pa
         assert ls.strategy('numbers','lab') is None
 
 
-def test_old_failures_in_other_domains_do_not_hide_a_goal_with_fresh_learning(tmp_path):
+@pytest.mark.parametrize("background", ["other-domain", "wrong-step", "hidden-lesson"])
+def test_old_unrelated_failures_do_not_hide_a_goal_with_fresh_learning(tmp_path, background):
     spec = number_learning()
-    unrelated = tuple(objective(f'archive.old{index}', method='NAIVE_SUM', task_domain='unrelated')
-                      for index in range(16))
+    earlier = []
+    for index in range(16):
+        if background == 'wrong-step':
+            old = objective(f'archive.old{index}')
+            inspect, compute, publish = old.operators
+            # This failure comes from publishing the observation, not from
+            # the independently successful, learnable compute step.
+            publish = publish.model_copy(update={'args': {'input_from': 'inspect'}})
+            old = old.model_copy(update={'operators': (inspect, compute, publish)})
+        else:
+            domain = 'unrelated' if background == 'other-domain' else 'numbers'
+            old = objective(f'archive.old{index}', method='NAIVE_SUM', task_domain=domain)
+        earlier.append(old)
     actionable = objective('archive.actionable', method='NAIVE_SUM')
 
     with fresh(tmp_path/'state'/'self.db') as runtime:
-        port = configure(runtime, tmp_path/'world'/'pending.fixture.json', (*unrelated, actionable))
+        port = configure(runtime, tmp_path/'world'/'pending.fixture.json', (*earlier, actionable))
         runtime.work.configure_open_learning((spec,))
-        for obj in (*unrelated, actionable):
+        for obj in (*earlier, actionable):
             port.seed_observation(obj.operators[0].resource, [1.2, 2.3])
-            send(runtime, obj.objective_id, (cue(runtime, obj),))
+            if background == 'hidden-lesson' and obj != actionable:
+                cue_body = ConcernCue(cue_kind='OPEN_LOOP', motivation_source=obj.motivation_source,
+                    topic_key=obj.objective_id, program_id=obj.objective_id)
+                source = capture(runtime, obj.objective_id, cue_body.model_dump_json(),
+                    predicate='concern.'+obj.objective_id, privacy='PUBLIC')
+                send(runtime, obj.objective_id, (source,), privacy_class='PUBLIC')
+            else:
+                send(runtime, obj.objective_id, (cue(runtime, obj),))
             runtime.step()
             advance(runtime, 4)
         history = runtime.store.all('goals')
         assert len(history) == 17 and all(goal['state'] == 'FAILED' for goal in history)
-        waiting, = (goal for goal in history if goal['template'] == 'numbers')
-        untouched = {goal['goal_id']: goal for goal in history if goal['template'] == 'unrelated'}
+        waiting_id, = runtime.store.db.execute(
+            'SELECT goal_id FROM actions WHERE resource=?', (actionable.operators[0].resource,),
+        ).fetchone()
+        untouched = {goal['goal_id']: goal for goal in history if goal['goal_id'] != waiting_id}
+        if background == 'hidden-lesson':
+            assert all(runtime.store.one('continuity_records', json.loads(goal['body_json'])['plan_record_id'])
+                       ['privacy_class'] == 'PUBLIC' for goal in untouched.values())
 
         start_learning(runtime, spec, 'independent-numbers-course')
         assert runtime.work.open_learning.strategy('numbers', 'lab')[1] == 'NUMERIC_SUM'
         advance(runtime, 6)
-        assert runtime.store.one('goals', waiting['goal_id'])['state'] == 'COMPLETED'
+        assert runtime.store.one('goals', waiting_id)['state'] == 'COMPLETED'
         assert port._load()['resources'][actionable.operators[2].resource]['data'] == 3.5
         assert all(runtime.store.one('goals', gid) == goal for gid, goal in untouched.items())
         assert len(runtime.store.db.execute(

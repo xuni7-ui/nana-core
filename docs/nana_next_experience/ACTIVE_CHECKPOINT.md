@@ -21,11 +21,15 @@
 
 [实测] 更早的 `0507cb3` 红灯原始日志为 136 通过、1 失败、1 警告，唯一失败也是后来修订的 `LEARNING_PRACTICE_FAILED` 断言。`0dbece8` 相对已通过的 `2f9b383` 只改账本。相对本地同源包 `ee54923`，现役 Core 仍有 `58f228d` 的工具适用性与 `a71a07b` 的可选分享裁决两项运行源码差异，各自定向源码证据已保留。恢复构建资格后以 `2f9b383` 为可复验固定源码，一次合批核对两项包内行为。现场资格仍按页首授权与实际资源推进。 [较早失败作业](https://github.com/xuni7-ui/nana-core/actions/runs/47931080421/job/147020310045)
 
+## 当前 S8→S6 复审窗口按失败步骤和课程隐私筛选
+
+[实测] 基线 `b9edde9`。原 16 个候选窗口在两种情况下仍被同领域的旧失败占满。其一，旧任务的可学习计算已成功，失败的发布实际使用另一个观测输入。其二，旧 PUBLIC 计划读不到可用于当前 PERSONAL 任务的课程。现在窗口之前按原失败步骤或发布实际声明的输入步骤，并按计划可用隐私等级筛选课程。原 D 的工具适用、原 C 选择和原 Kernel 独立核验不变。两个新反例均从目标滞留失败变为仅对应目标复审完成，16 个旧目标及原回执保持。跨领域旧任务、跨课程排队、表单和检查点对照通过，共 12 项。基线与最终日志 SHA-256 `9f7bb08da16a8d23694d473f171a019cf8fb61abfcda8901d0d5eae5bbc1fbeb`、`8ce835a9f213c6c0a18f920429ff3843a52d87dbb54245eca8228c1c4dfca41a`、`c9f81ec5eb7eaea260fbaf837f4a680b555519df732c10528712b97ec309f21b`。 [定向用例](../../tests/open_autonomy/test_learning.py#L182)
+
 ## 当前 A 话题边界隐私与确认语同源安装
 
 [实测] 固定 `091abee7285e4bc4e79315dbce22bd310db791ea`，沿 `8bafc87` 原三个功能选项和同一离线锁一次构建。313 文件、18,107,314 字节，包 SHA-256 `a5bdac648dde64c97ee74b52f20eca3ea010472f6b224606291589c38b07e78d`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要、空槽离线安装、无主体预检通过。两个改动运行文件逐字匹配固定源码，138 个已加载 Core 模块全来自安装槽。
 
-三个包内用例通过。较低隐私级按适用范围保持话题边界，私密来源无引用；迟到返回在当前休息状态不可见时只留下输入回执。三个隔离 Store 零模型调用、Kernel 动作及外发。日志及 JUnit SHA-256 分别为 `fcf05a291722d9fe86ebac78801ce296ceda8070cf215fbaaa0b1bc1c8e3f855`、`5314f4f34d6496d4bba406710ccc18cd17a2256ca3c625448d9c1792f169b370`。本地候选与探针位于 `/dev/shm/ng.EkPdH0`。目录失效后沿 `8bafc87` 原锁与本节固定源码重建，复验下两节所链用例。 [固定源码](https://github.com/xuni7-ui/nana-core/commit/091abee7285e4bc4e79315dbce22bd310db791ea) [同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/48840963372)
+三个包内用例通过。较低隐私级按适用范围保持话题边界，私密来源无引用；迟到返回在当前休息状态不可见时只留下输入回执。三个隔离 Store 零模型调用、Kernel 动作及外发。日志及 JUnit SHA-256 分别为 `fcf05a291722d9fe86ebac78801ce296ceda8070cf215fbaaa0b1bc1c8e3f855`、`5314f4f34d6496d4bba406710ccc18cd17a2256ca3c625448d9c1792f169b370`。本地候选与探针位于 `/dev/shm/ng.EkPdH0`。目录失效后沿 `8bafc87` 原锁与本节固定源码重建，复验下两节所链用例。 [固定源码](https://github.com/xuni7-ui/nana-core/commit/091abee7285e4bc4e79315dbce22bd310db791ea) [通过的同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/48840963372)
 
 ## 当前 S3→S6 不可见的当前边界不生成过时确认
 
