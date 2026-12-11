@@ -61,10 +61,15 @@ def depth_boundary(store,entity_id,scope,topic,privacy_classes,*,purpose="DELIVE
     group_lane=bool(surface and is_qq_group(surface.platform,surface.conversation_id))
     filter_sql=f"{platform}=? AND {thread}=? AND json_extract({payload},'$.input.surface.session_id')=?" if group_lane else private_lane
     filter_args=(surface.platform,surface.conversation_id,surface.session_id) if group_lane else ()
+    # A delayed report must not supersede a newer explicit boundary.
+    event_time = (f"coalesce(json_extract({payload},'$.input.occurred_at_us'),"
+                  f"json_extract({payload},'$.input.surface.occurred_at_us'),"
+                  f"json_extract({payload},'$.input.observed_at_us'),r.created_at_us)")
     def ledger(axis, lane=filter_sql, args=filter_args):
         rows=store.db.execute(
             "SELECT r.* FROM continuity_records r LEFT JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
-            "WHERE r.record_kind='SUBJECT_EVENT' AND r.target_id=? AND r.lifecycle='ACTIVE' AND "+lane+" ORDER BY r.rowid DESC LIMIT 33",
+            "WHERE r.record_kind='SUBJECT_EVENT' AND r.target_id=? AND r.lifecycle='ACTIVE' AND "+lane
+            +f" ORDER BY {event_time} DESC,r.rowid DESC LIMIT 33",
             (boundary_key(entity_id,scope,topic,purpose=axis),*args),
         ).fetchall()
         for row in rows:

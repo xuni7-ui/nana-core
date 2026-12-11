@@ -110,6 +110,39 @@ def test_next_optional_share_reconsiders_a_recipient_rest_request(tmp_path):
         assert not runtime.store.all('actions') and not runtime.store.all('cognitive_requests')
 
 
+def test_delayed_return_does_not_override_more_recent_rest_across_surfaces(tmp_path):
+    from nana_core.life.config import load_config, update_config
+    from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
+
+    home = tmp_path/'life'
+    initialize(home)
+    config = load_config(home)
+    bindings = tuple(SurfaceBinding(binding_id=key, platform='cloud.local', surface='chat.direct', adapter='shadow.local')
+                     for key in ('nana.space', 'nana.mobile'))
+    update_config(home, config.model_copy(update={'revision':config.revision+1, 'surface_bindings':bindings}),
+                  expected_revision=config.revision)
+    clock = VirtualClock()
+    clock.advance(60_000_000)
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        rest_time = clock.utc_now_us()
+        sleep = app.surfaces.receive(SurfaceObservation(binding_id='nana.space', event_id='sleep-recent',
+            text='我先休息了', occurred_at_us=rest_time))
+        clock.advance(2_000_000)
+        app.surfaces.receive(SurfaceObservation(binding_id='nana.mobile', event_id='return-older',
+            text='我回来了', occurred_at_us=rest_time-1_000_000))
+
+        cycle = social_cycle(app, 'between-live-boundaries', optional=True)
+        assert cycle.intention.behavior == 'STAY_SILENT'
+        assert sleep['message_memory_id'] in cycle.intention.source_ids
+
+        clock.advance(2_000_000)
+        app.surfaces.receive(SurfaceObservation(binding_id='nana.mobile', event_id='return-recent',
+            text='我回来了', occurred_at_us=clock.utc_now_us()))
+        assert social_cycle(app, 'after-live-return', optional=True).intention.behavior == 'SOCIALIZE'
+        assert not app.runtime.store.all('actions') and not app.runtime.store.all('cognitive_requests')
+
+
 def test_optional_share_preserves_uncertainty_when_recipient_boundary_is_unreadable(tmp_path):
     home=tmp_path/'life';initialize(home)
     with LifeApplication(home,clock=VirtualClock()) as app:
