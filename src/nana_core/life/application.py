@@ -547,9 +547,9 @@ class LifeApplication:
         if rest:
             opposite_boundary = ('EXPLICIT_TOPIC_REOPEN_DELIVERY' if rest=='DECLINE_DELIVERY'
                                  else 'EXPLICIT_TOPIC_DECLINE_DELIVERY')
-            # C still records a delayed report, but its acknowledgement must
-            # not represent a superseded rest state as current.
-            observed_only |= cycle.context_fit.reason == opposite_boundary
+            # Keep the input receipt even when the current rest state is
+            # different or unavailable at this interaction's privacy level.
+            observed_only |= cycle.context_fit.reason in {opposite_boundary, 'BOUNDARY_COVERAGE_UNKNOWN'}
         if observed_only:
             render_state='C_CHOSE_SILENCE'
         def deferred_result():

@@ -111,14 +111,16 @@ def test_next_optional_share_reconsiders_a_recipient_rest_request(tmp_path):
         assert not runtime.store.all('actions') and not runtime.store.all('cognitive_requests')
 
 
-def test_delayed_return_does_not_override_more_recent_rest_across_surfaces(tmp_path):
+@pytest.mark.parametrize("rest_privacy", ["PROJECT", "PERSONAL"])
+def test_delayed_return_does_not_override_more_recent_rest_across_surfaces(tmp_path, rest_privacy):
     from nana_core.life.config import load_config, update_config
     from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
 
     home = tmp_path/'life'
     initialize(home)
     config = load_config(home)
-    bindings = tuple(SurfaceBinding(binding_id=key, platform='cloud.local', surface='chat.direct', adapter='shadow.local')
+    bindings = tuple(SurfaceBinding(binding_id=key, platform='cloud.local', surface='chat.direct', adapter='shadow.local',
+                                    permitted_privacy=('PUBLIC','PROJECT','PERSONAL'))
                      for key in ('nana.space', 'nana.mobile'))
     update_config(home, config.model_copy(update={'revision':config.revision+1, 'surface_bindings':bindings}),
                   expected_revision=config.revision)
@@ -128,7 +130,7 @@ def test_delayed_return_does_not_override_more_recent_rest_across_surfaces(tmp_p
         app.pause()
         rest_time = clock.utc_now_us()
         sleep = app.surfaces.receive(SurfaceObservation(binding_id='nana.space', event_id='sleep-recent',
-            text='我先休息了', occurred_at_us=rest_time))
+            text='我先休息了', occurred_at_us=rest_time, privacy_class=rest_privacy))
         clock.advance(2_000_000)
         delayed_return = app.surfaces.receive(SurfaceObservation(binding_id='nana.mobile', event_id='return-older',
             text='我回来了', occurred_at_us=rest_time-1_000_000))
@@ -136,7 +138,7 @@ def test_delayed_return_does_not_override_more_recent_rest_across_surfaces(tmp_p
 
         cycle = social_cycle(app, 'between-live-boundaries', optional=True)
         assert cycle.intention.behavior == 'STAY_SILENT'
-        assert sleep['message_memory_id'] in cycle.intention.source_ids
+        assert (sleep['message_memory_id'] in cycle.intention.source_ids) == (rest_privacy=='PROJECT')
 
         clock.advance(2_000_000)
         current_return = app.surfaces.receive(SurfaceObservation(binding_id='nana.mobile', event_id='return-recent',
