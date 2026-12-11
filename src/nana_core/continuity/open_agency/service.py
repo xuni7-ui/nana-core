@@ -214,7 +214,41 @@ class OpenAgencyService(AgencyService):
         from ..agency_contracts import GoalReviewRef
         from .learning import LEARNING_REVIEW_PREFIXES
         preferred_methods = getattr(self.realization.kernel.capability, 'preferred_methods_for', None)
-        for goal in self.store.db.execute("SELECT * FROM goals WHERE state IN ('FAILED','BLOCKED') ORDER BY priority DESC,last_served_us LIMIT 16"):
+        # Spend the existing review window on goals with potentially usable new
+        # evidence. The per-step resource fit and live support checks still follow.
+        candidates = self.store.db.execute("""
+            WITH method_results AS (
+                SELECT r.scope, l.task_class, max(m.observed_time_us) AS latest_result_us
+                FROM lessons l
+                JOIN continuity_records r ON r.record_id=l.record_id
+                JOIN artifacts a ON a.artifact_id=r.payload_artifact_id
+                JOIN experiences e ON e.experience_id=l.experience_id
+                JOIN memories m ON m.memory_id=e.result_memory_id
+                WHERE l.state='ACTIVE' AND r.lifecycle='ACTIVE' AND m.lifecycle='ACTIVE'
+                  AND r.scope IN (SELECT value FROM json_each(:scopes))
+                  AND r.privacy_class IN (SELECT value FROM json_each(:privacy))
+                  AND CASE WHEN json_valid(CAST(a.payload AS TEXT))
+                    THEN json_extract(CAST(a.payload AS TEXT),'$.rule.kind') END='METHOD_SELECTION'
+                GROUP BY r.scope, l.task_class
+            )
+            SELECT g.* FROM goals g
+            JOIN jobs w ON w.job_id=json_extract(g.body_json,'$.work_id')
+            JOIN continuity_records p ON p.record_id=json_extract(g.body_json,'$.plan_record_id')
+            JOIN artifacts a ON a.artifact_id=p.payload_artifact_id
+            WHERE g.state IN ('FAILED','BLOCKED') AND p.lifecycle='ACTIVE'
+              AND p.privacy_class IN (SELECT value FROM json_each(:privacy))
+              AND EXISTS (
+                SELECT 1 FROM method_results m
+                JOIN json_each(CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN CAST(a.payload AS TEXT) END,
+                               '$.steps') step
+                WHERE m.scope=p.scope AND m.latest_result_us>=w.updated_at_us
+                  AND json_extract(step.value,'$.strategy_selectable')=1
+                  AND json_extract(step.value,'$.capability') IN ('world.compute','world.skill')
+                  AND coalesce(json_extract(step.value,'$.task_domain'),g.template)=m.task_class
+              )
+            ORDER BY g.priority DESC,g.last_served_us,g.goal_id LIMIT 16
+        """, {'scopes':canonical(self.subject.scopes),'privacy':canonical(self.subject.privacy_classes)})
+        for goal in candidates:
             meta=json.loads(goal['body_json']);head=self.store.one('continuity_records',meta.get('plan_record_id'))
             if not head or head['scope'] not in self.subject.scopes or not self.subject.visible(head['record_id'],head['scope']):continue
             plan=self.records.read(head['record_id'])['payload']

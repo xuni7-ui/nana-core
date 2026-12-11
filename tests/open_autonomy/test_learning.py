@@ -179,6 +179,36 @@ def test_learning_heldout_transfer_changes_actual_later_plan_and_judgment(tmp_pa
         assert ls.strategy('numbers','lab') is None
 
 
+def test_old_failures_in_other_domains_do_not_hide_a_goal_with_fresh_learning(tmp_path):
+    spec = number_learning()
+    unrelated = tuple(objective(f'archive.old{index}', method='NAIVE_SUM', task_domain='unrelated')
+                      for index in range(16))
+    actionable = objective('archive.actionable', method='NAIVE_SUM')
+
+    with fresh(tmp_path/'state'/'self.db') as runtime:
+        port = configure(runtime, tmp_path/'world'/'pending.fixture.json', (*unrelated, actionable))
+        runtime.work.configure_open_learning((spec,))
+        for obj in (*unrelated, actionable):
+            port.seed_observation(obj.operators[0].resource, [1.2, 2.3])
+            send(runtime, obj.objective_id, (cue(runtime, obj),))
+            runtime.step()
+            advance(runtime, 4)
+        history = runtime.store.all('goals')
+        assert len(history) == 17 and all(goal['state'] == 'FAILED' for goal in history)
+        waiting, = (goal for goal in history if goal['template'] == 'numbers')
+        untouched = {goal['goal_id']: goal for goal in history if goal['template'] == 'unrelated'}
+
+        start_learning(runtime, spec, 'independent-numbers-course')
+        assert runtime.work.open_learning.strategy('numbers', 'lab')[1] == 'NUMERIC_SUM'
+        advance(runtime, 6)
+        assert runtime.store.one('goals', waiting['goal_id'])['state'] == 'COMPLETED'
+        assert port._load()['resources'][actionable.operators[2].resource]['data'] == 3.5
+        assert all(runtime.store.one('goals', gid) == goal for gid, goal in untouched.items())
+        assert len(runtime.store.db.execute(
+            "SELECT 1 FROM events WHERE kind='open.goal_replanned'"
+        ).fetchall()) == 1
+
+
 def test_passing_holdouts_cannot_qualify_a_method_with_a_known_practice_failure(tmp_path):
     spec = LearningSpec(learning_key='learn.receipt-words', domain='receipt-words', baseline_method='IDENTITY',
         hypotheses=('SPLIT_SPACE',),
