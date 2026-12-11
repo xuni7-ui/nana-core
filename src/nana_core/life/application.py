@@ -456,9 +456,10 @@ class LifeApplication:
         memory=MemoryService(r.store);reference='message:'+digest(event_key)
         from ..continuity.contracts import PENDING_LOCAL_RECEIPT
         body=PENDING_LOCAL_RECEIPT
-        old=r.store.db.execute("SELECT observed_time_us FROM continuity_evidence WHERE source_namespace='recorded.local.message' AND source_reference=?",(reference,)).fetchone()
-        observed_at_us=old[0] if old else surface.observed_at_us if surface else r.clock.utc_now_us()
-        eid=memory.capture(EvidenceInput(provenance=Provenance(domain='LOCAL_INTERACTION_METADATA',source_namespace='recorded.local.message',source_reference=reference,source_kind='DIRECT_OBSERVATION'),text=body,privacy_class=privacy,observed_time_us=observed_at_us))
+        old=r.store.db.execute("SELECT observed_time_us,event_time_us FROM continuity_evidence WHERE source_namespace='recorded.local.message' AND source_reference=?",(reference,)).fetchone()
+        observed_at_us=old['observed_time_us'] if old else surface.observed_at_us if surface else r.clock.utc_now_us()
+        occurred_at_us=old['event_time_us'] if old else surface.occurred_at_us if surface else None
+        eid=memory.capture(EvidenceInput(provenance=Provenance(domain='LOCAL_INTERACTION_METADATA',source_namespace='recorded.local.message',source_reference=reference,source_kind='DIRECT_OBSERVATION'),text=body,privacy_class=privacy,observed_time_us=observed_at_us,event_time_us=occurred_at_us))
         mid=memory.add(MemoryCandidate(entity_id=r.config.entity_id,scope=r.config.scopes[0],memory_type=MemoryType.EPISODIC,epistemic_kind='OBSERVATION',source_evidence_id=eid,text=body,derived_from=tuple(support_memory_ids)))
         if retain_shared_life:
             from ..continuity.person_self import retain_input
@@ -507,18 +508,20 @@ class LifeApplication:
                         continue
                     if (source['entity_id']==r.config.entity_id and source['scope']==r.config.scopes[0]
                             and source['privacy_class']==privacy):
-                        earlier.append((turn.text,source['observed_time_us']))
-            window=note_recording_window(text,self.config.timezone,observed_at_us=observed_at_us)
+                        stated_at=source['event_time_us']
+                        earlier.append((turn.text,source['observed_time_us'] if stated_at is None else stated_at))
+            stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
+            window=note_recording_window(text,self.config.timezone,observed_at_us=stated_at)
             if window is None and earlier:
                 # Apply date edits in receipt order within the pending reply.
-                # Each relative day is anchored to the input that states it.
-                for fragment,received_at in earlier:
+                # Resolve relative days using the time of each statement.
+                for fragment,fragment_time in earlier:
                     revision=note_recording_window(fragment,self.config.timezone,
-                        observed_at_us=received_at,continuation=window is not None)
+                        observed_at_us=fragment_time,continuation=window is not None)
                     if revision is not None:
                         window=revision
                 if window is not None:
-                    revision=note_recording_window(text,self.config.timezone,observed_at_us=observed_at_us,continuation=True)
+                    revision=note_recording_window(text,self.config.timezone,observed_at_us=stated_at,continuation=True)
                     if revision is not None:
                         window=revision
             # A qualifier can occur in another part of this input. Ordinary

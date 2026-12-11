@@ -63,20 +63,21 @@ def test_unanswered_sequence_has_individual_c_and_one_source_bound_reply(tmp_pat
         assert not app.runtime.store.db.execute("SELECT 1 FROM artifacts WHERE instr(CAST(payload AS TEXT),'SYNTHETIC part')>0").fetchone()
 
 
-@pytest.mark.parametrize(('followups','expected'),[
-    (('Just the ORION note, please.',),'yesterday'),
-    (('What ORION note did I save today?',),'today'),
-    (('Not yesterday, today.',),'today'),
-    (('今天，不是昨天。',),'today'),
-    (('Actually, today.','Just the ORION note, please.'),'today'),
-    (('Not yesterday.',),'unclear'),
-    pytest.param(('Actually, 2026-11-15.', 'Just the ORION note, please.'), 'today', id='calendar-correction'),
-    pytest.param(('不是2026年11月14日。',), 'unclear', id='calendar-rejection'),
-    pytest.param(('What did I save on 2026-11-14 or save on 2026-11-15?',), 'unclear', id='calendar-alternatives'),
-    pytest.param(('What did I save today or save yesterday?',), 'unclear', id='relative-alternatives'),
-    pytest.param(('What did I save today or save on 2026-11-14?',), 'unclear', id='mixed-alternatives'),
+@pytest.mark.parametrize(('followups','expected','delayed_root'),[
+    (('Just the ORION note, please.',),'yesterday',False),
+    (('What ORION note did I save today?',),'today',False),
+    (('Not yesterday, today.',),'today',False),
+    (('今天，不是昨天。',),'today',False),
+    (('Actually, today.','Just the ORION note, please.'),'today',False),
+    (('Not yesterday.',),'unclear',False),
+    pytest.param(('Actually, 2026-11-15.', 'Just the ORION note, please.'), 'today', False, id='calendar-correction'),
+    pytest.param(('不是2026年11月14日。',), 'unclear', False, id='calendar-rejection'),
+    pytest.param(('What did I save on 2026-11-14 or save on 2026-11-15?',), 'unclear', False, id='calendar-alternatives'),
+    pytest.param(('What did I save today or save yesterday?',), 'unclear', False, id='relative-alternatives'),
+    pytest.param(('What did I save today or save on 2026-11-14?',), 'unclear', False, id='mixed-alternatives'),
+    pytest.param(('Just the ORION note, please.',), 'yesterday', True, id='delayed-root'),
 ])
-def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,followups,expected):
+def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,followups,expected,delayed_root):
     from datetime import datetime, timezone
     from nana_core.life.surfaces import SurfaceBinding
     from nana_core.life.config import load_config, update_config
@@ -93,12 +94,14 @@ def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,
                                                    'surface_bindings':(binding,)}),
                   expected_revision=config.revision)
     midnight = datetime(2026, 11, 14, 15, 59, 59, tzinfo=timezone.utc)
-    clock = VirtualClock(int(midnight.timestamp()) * 1_000_000)
+    prior_day = int(midnight.timestamp()) * 1_000_000
+    clock = VirtualClock(prior_day)
+    initial_question = 'What did I save today?' if delayed_root else 'What did I save yesterday?'
 
     def meaning(request):
         dialogue = request['role_input']['dialogue']
         text = dialogue['text']
-        if text == 'What did I save yesterday?':
+        if text == initial_question:
             clock.advance(2_000_000)
         elif text != 'Today.' and not dialogue.get('unanswered_memory_ids'):
             return {'kind': 'UNCLEAR'}
@@ -115,7 +118,9 @@ def test_date_scope_from_an_unanswered_input_survives_its_continuation(tmp_path,
                        request_id='sequence.note.later')['memory_id']
         subject_id = app.runtime.identity_id
         request = sequence()
-        texts = ('What did I save yesterday?',*followups)
+        texts = (initial_question,*followups)
+        if delayed_root:
+            request['observations'][0]['occurred_at_us'] = prior_day
         request['observations'] = request['observations'][:len(texts)]
         for item,text in zip(request['observations'],texts,strict=True):
             item['text'] = text
