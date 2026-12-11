@@ -4945,3 +4945,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-11｜S3→S6 话题约束以本轮隐私可见范围提供依据。[实测] PROJECT 不引入 PERSONAL 拒绝的来源，原解除、各阶段区别与同级明确依据保留，31 项通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s3s6-话题约束按本轮隐私范围提供依据)
 
 - 2026-12-11｜S3→S6 状态不可见时迟到休息或返回保持输入回执和安静。[实测] 旧返回无正文，当前返回仍确认，26 项相关通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s3s6-不可见的当前边界不生成过时确认)
+
+- 2026-12-11｜A 话题边界隐私与确认语同源安装。[实测] 固定 `091abee` 单次构建、新槽离线和三项包内通过，138 个 Core 模块来自安装槽。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-话题边界隐私与确认语同源安装)
