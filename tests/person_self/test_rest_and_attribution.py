@@ -129,16 +129,21 @@ def test_delayed_return_does_not_override_more_recent_rest_across_surfaces(tmp_p
         sleep = app.surfaces.receive(SurfaceObservation(binding_id='nana.space', event_id='sleep-recent',
             text='我先休息了', occurred_at_us=rest_time))
         clock.advance(2_000_000)
-        app.surfaces.receive(SurfaceObservation(binding_id='nana.mobile', event_id='return-older',
+        delayed_return = app.surfaces.receive(SurfaceObservation(binding_id='nana.mobile', event_id='return-older',
             text='我回来了', occurred_at_us=rest_time-1_000_000))
+        assert delayed_return['text'] is None
 
         cycle = social_cycle(app, 'between-live-boundaries', optional=True)
         assert cycle.intention.behavior == 'STAY_SILENT'
         assert sleep['message_memory_id'] in cycle.intention.source_ids
 
         clock.advance(2_000_000)
-        app.surfaces.receive(SurfaceObservation(binding_id='nana.mobile', event_id='return-recent',
+        current_return = app.surfaces.receive(SurfaceObservation(binding_id='nana.mobile', event_id='return-recent',
             text='我回来了', occurred_at_us=clock.utc_now_us()))
+        assert current_return['text'] == '欢迎回来。'
+        delayed_rest = app.surfaces.receive(SurfaceObservation(binding_id='nana.space', event_id='sleep-delayed',
+            text='我先休息了', occurred_at_us=rest_time))
+        assert delayed_rest['text'] is None
         assert social_cycle(app, 'after-live-return', optional=True).intention.behavior == 'SOCIALIZE'
         assert not app.runtime.store.all('actions') and not app.runtime.store.all('cognitive_requests')
 

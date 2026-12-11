@@ -541,6 +541,12 @@ class LifeApplication:
         cycle=outcome['cycle'];draft=None;render_state='NOT_RUN';render_rid=None;wording_generated=False
         observed_only=(cycle.intention.kind=='NO_ACTION' and cycle.intention.behavior in _QUIET_BEHAVIORS
             and not explicit_boundary)
+        if rest:
+            opposite_boundary = ('EXPLICIT_TOPIC_REOPEN_DELIVERY' if rest=='DECLINE_DELIVERY'
+                                 else 'EXPLICIT_TOPIC_DECLINE_DELIVERY')
+            # C still records a delayed report, but its acknowledgement must
+            # not represent a superseded rest state as current.
+            observed_only |= cycle.context_fit.reason == opposite_boundary
         if observed_only:
             render_state='C_CHOSE_SILENCE'
         def deferred_result():
