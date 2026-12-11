@@ -4949,3 +4949,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-11｜A 话题边界隐私与确认语同源安装。[实测] 固定 `091abee` 单次构建、新槽离线和三项包内通过，138 个 Core 模块来自安装槽。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-话题边界隐私与确认语同源安装)
 
 - 2026-12-11｜S8→S6 复审窗口检查真实失败步骤和课程隐私。[实测] 无关步骤失败或不可读课程不遮挡适用目标，两种基线失败，12 项定向通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8s6-复审窗口按失败步骤和课程隐私筛选)
+
+- 2026-12-11｜A 失败步骤与课程隐私同源安装。[实测] 固定 `cbb3a3b` 一次构建、新槽离线与两个反例包内通过，103 个 Core 模块来自安装槽。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-失败步骤与课程隐私同源安装)
