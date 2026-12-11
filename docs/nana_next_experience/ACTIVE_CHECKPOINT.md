@@ -21,11 +21,15 @@
 
 [实测] 更早的 `0507cb3` 红灯原始日志为 136 通过、1 失败、1 警告，唯一失败也是后来修订的 `LEARNING_PRACTICE_FAILED` 断言。`0dbece8` 相对已通过的 `2f9b383` 只改账本。相对本地同源包 `ee54923`，现役 Core 仍有 `58f228d` 的工具适用性与 `a71a07b` 的可选分享裁决两项运行源码差异，各自定向源码证据已保留。恢复构建资格后以 `2f9b383` 为可复验固定源码，一次合批核对两项包内行为。现场资格仍按页首授权与实际资源推进。 [较早失败作业](https://github.com/xuni7-ui/nana-core/actions/runs/47931080421/job/147020310045)
 
+## 当前 S3→S6 话题约束按本轮隐私范围提供依据
+
+[实测] 基线 `9619d84`。PERSONAL 级的拒绝讨论与拒绝深入处理都限制同一人的后续 PROJECT 选择，旧版却把私密来源带进 PROJECT 裁决。现复用原可见范围与边界覆盖不明回执，继续尊重约束，较低隐私级中不取私密来源或具体理由。拒绝讨论仍允许独立思考，拒绝深入处理仍约束认知，同级裁决保留原明确依据。两个基线反例失败，修复后 31 项通过，包括旧休息时序、撤回和跨群隔离。首次验证的同级对照误用了开发材料入口，改回已有私下 WAKE 入口后通过。基线及最终日志 SHA-256 `c6aba171a597081bd7b6fc10c252f437ba777d2c606db6d8d82b5c5cca9b59b3`、`da9bf1ec4e8597f12a30895afb5786d245bd537b6de65376e055b8372ae23b4c`。新改动尚未进入下节便携包。 [定向用例](../../tests/person_self/test_rest_and_attribution.py#L151)
+
 ## 当前 A 相对日期与迟到边界回执同源安装
 
 [实测] 固定 `8bafc877f2dabc74e19236f1a0439aee371cb91c`，沿 `4263fcb` 原三个功能选项和同一离线锁一次构建。313 文件、18,107,321 字节，包 SHA-256 `b1e28a8125787331929070a3e08bf1db029845e0540cabd4f6b4aa942c8e56a0`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要、空槽离线安装、无主体预检通过。改动运行模块逐字匹配固定源码，152 个已加载 Core 模块全部来自安装槽。
 
-两项包内通过。待答链中跨午夜延迟的「今天」只引用原日笔记，两个入口的迟到休息与返回只保留输入回执。两个隔离 Store 共 5 次合成回环，零 Kernel 动作、真实模型与外发。日志及 JUnit SHA-256 分别为 `c91ccb2aea28a9e4dd9daf00fdea7ddf98d00a8fe85f9c622417b51dfdefa32b`、`3e6fa0fd0bcd3b8ab73d940293a36261036fc028d0f60c26f54c73c1df9cad8f`。候选与探针在 `/dev/shm/nf.YKAhmr`，目录失效时按 `4263fcb` 原锁及本节固定源码复建，复验下两节。 [固定源码](https://github.com/xuni7-ui/nana-core/commit/8bafc877f2dabc74e19236f1a0439aee371cb91c)
+两项包内通过。待答链中跨午夜延迟的「今天」只引用原日笔记，两个入口的迟到休息与返回只保留输入回执。两个隔离 Store 共 5 次合成回环，零 Kernel 动作、真实模型与外发。日志及 JUnit SHA-256 分别为 `c91ccb2aea28a9e4dd9daf00fdea7ddf98d00a8fe85f9c622417b51dfdefa32b`、`3e6fa0fd0bcd3b8ab73d940293a36261036fc028d0f60c26f54c73c1df9cad8f`。候选与探针在 `/dev/shm/nf.YKAhmr`，目录失效时按 `4263fcb` 原锁及本节固定源码复建，复验下两节。 [固定源码](https://github.com/xuni7-ui/nana-core/commit/8bafc877f2dabc74e19236f1a0439aee371cb91c) [通过的同源源码 CI](https://github.com/xuni7-ui/nana-core/actions/runs/48781559864)
 
 ## 当前 S2→S5 连发的相对日期按每句发生时间解释
 

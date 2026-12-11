@@ -36,16 +36,17 @@ def test_first_person_boundaries_remain_explicit(text,expected):
     assert meaning.kind==expected and meaning.basis=='LITERAL_SPAN'
 
 
-def social_cycle(app,key,*,optional=False):
+def social_cycle(app,key,*,optional=False,privacy="PROJECT"):
     r=app.runtime
     cue=ConcernCue(cue_kind='DISCOVERY',topic_key='independent-interest',
         motivation_source='RELATIONSHIP',availability='AVAILABLE',
         possible_behaviors=('SOCIALIZE','STAY_SILENT') if optional else ('SOCIALIZE',),
         share_assessment=ShareAssessment(relational_relevance='RELEVANT') if optional else None)
     mid=capture(r,key,cue.model_dump_json(),predicate='concern.independent-interest')
-    return r.subject.run(SubjectInput(domain='DEVELOPMENT_MATERIAL',source_key='development.rest.'+key,
+    domain, prefix = ('SOURCED_LIFE', 'local.rest.') if privacy=='PERSONAL' else ('DEVELOPMENT_MATERIAL', 'development.rest.')
+    return r.subject.run(SubjectInput(domain=domain,source_key=prefix+key,
         kind='WAKE',origin='SELF_WAKE',entity_id=r.config.entity_id,scope=r.config.scopes[0],
-        privacy_class='PROJECT',observed_at_us=r.clock.utc_now_us(),source_memory_ids=(mid,)))
+        privacy_class=privacy,observed_at_us=r.clock.utc_now_us(),source_memory_ids=(mid,)))
 
 
 def test_rest_is_delivery_only_survives_restart_and_rechecks_old_admission(tmp_path):
@@ -145,6 +146,31 @@ def test_delayed_return_does_not_override_more_recent_rest_across_surfaces(tmp_p
             text='我先休息了', occurred_at_us=rest_time))
         assert delayed_rest['text'] is None
         assert social_cycle(app, 'after-live-return', optional=True).intention.behavior == 'SOCIALIZE'
+        assert not app.runtime.store.all('actions') and not app.runtime.store.all('cognitive_requests')
+
+
+@pytest.mark.parametrize(('phrase','reason','may_think'), [
+    ('我先不聊这个了', 'EXPLICIT_TOPIC_DECLINE_DELIVERY', True),
+    ('不要研究这个数据', 'EXPLICIT_TOPIC_DECLINE_DEPTH', False),
+])
+def test_project_choice_respects_restricted_topic_boundaries_without_using_their_sources(
+        tmp_path, phrase, reason, may_think):
+    home = tmp_path/'life'
+    initialize(home)
+    with LifeApplication(home, clock=VirtualClock()) as app:
+        app.pause()
+        restricted = app.chat(phrase, topic='independent-interest', privacy='PERSONAL', message_id='restricted-topic')
+        current = social_cycle(app, 'project-current', optional=True)
+        assert current.intention.behavior == 'STAY_SILENT'
+        assert not current.context_fit.allow_delivery and current.context_fit.allow_deepening == may_think
+        assert restricted['message_memory_id'] not in current.context_fit.source_memory_ids
+        assert restricted['message_memory_id'] not in current.intention.source_ids
+        assert current.context_fit.reason == 'BOUNDARY_COVERAGE_UNKNOWN'
+
+        owned = social_cycle(app, 'private-current', optional=True, privacy='PERSONAL')
+        assert owned.intention.behavior == 'STAY_SILENT'
+        assert owned.context_fit.reason == reason
+        assert restricted['message_memory_id'] in owned.context_fit.source_memory_ids
         assert not app.runtime.store.all('actions') and not app.runtime.store.all('cognitive_requests')
 
 

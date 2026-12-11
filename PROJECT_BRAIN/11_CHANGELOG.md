@@ -4941,3 +4941,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-11｜S2→S5 待答消息按各自有源发生时间解释相对日期。[实测] 午夜前的「今天」延迟到下一天仍只采用原日笔记，缺省使用旧观察时间，16 项定向通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s5-连发的相对日期按每句发生时间解释)
 
 - 2026-12-11｜A 相对日期与迟到边界回执同源安装。[实测] 固定 `8bafc87` 单次构建及新槽离线，两项包内通过，152 个 Core 模块来自安装槽。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-相对日期与迟到边界回执同源安装)
+
+- 2026-12-11｜S3→S6 话题约束以本轮隐私可见范围提供依据。[实测] PROJECT 不引入 PERSONAL 拒绝的来源，原解除、各阶段区别与同级明确依据保留，31 项通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s3s6-话题约束按本轮隐私范围提供依据)
