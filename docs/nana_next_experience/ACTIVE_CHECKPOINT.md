@@ -73,6 +73,10 @@
 
 [实测] 固定 `e78e5a832974a9a73e2a8b096b9ed0f92fb45d0e`，沿用 1f1b4fa 三特性、轮包与同一 requirements.lock。313 文件，本地包 SHA-256 `5336a58b9b9fbd550f9c038d4bd87138d4bb04a1b1a810c53ad4d7d13a0d90ea`。按摘要解入空槽、离线安装、preflight 通过（无 owner，无真实模型绑定）。包内 -I 运行 5 项通过，152 个运行模块来自安装目录，另 2 个实验夹具沿用同 SHA 源码。复验用下列原测试名配合上次隔离入口：`test_retained_exchange_uses_one_copy_until_restart`、`test_restart_keeps_latest_correction_with_a_long_conversation_lineage`、`test_private_preference_does_not_disable_dialogue_in_another_scope`、`test_budget_raised_after_restart_requires_a_fresh_choice_before_proposing`、`test_shared_note_query_waits_for_independent_inputs`。五个独立合成场景合计 16 次本地受控认知请求，零实际外发。未发包，真实模型、真机、平台、自然跨日与正式 C05/C06 仍待验。
 
+## 当前 S2→S5 默认预算下跨入口摘要接续
+
+[实测] `e78e5a8` 沿用原未完事项追问，32768 降至默认 8192，8 条历史摘要全被要求常驻，INTERPRET 在请求前报 INSUFFICIENT_CONTEXT_BUDGET。现保留首条（当前问题命中的摘要优先）、用户输入及未答来源，其余按原范围和发生顺序交 ContextAssembler 在预算内选取。两档都先回答原约定，更正并撤回后只用新约定，追问各 1 INTERPRET + 1 SOCIAL。已装 e78e5a8 同时查明旧跨端用例漏看 recent_turns，现按整份请求验证原入口恰一份原文与来源，另一入口零原文。13 项离线通过，未测真实 Token。[复验](../../tests/cloud_life/test_surfaces.py#L54)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

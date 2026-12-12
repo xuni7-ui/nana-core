@@ -50,12 +50,13 @@ def test_recent_sources_only_considers_approved_summaries_for_the_topic(tmp_path
   app.forget(current)
   assert recent_sources(app,'shared','PROJECT')==()
 
-def test_private_followup_prefers_the_current_named_summary_over_recent_chatter(tmp_path):
+@pytest.mark.parametrize("budget", [8192, 32768])
+def test_private_followup_prefers_the_current_named_summary_over_recent_chatter(tmp_path, budget):
     from nana_core.presence.authority import VirtualClock
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / 'life'
-    initialize(home, max_autonomous_materials=0, surface_bindings=bindings(), provider_context_tokens=32768)
+    initialize(home, max_autonomous_materials=0, surface_bindings=bindings(), provider_context_tokens=budget)
     clock = VirtualClock()
     term = 'MIRROR-HANDOFF'
     old_summary = f'{term} still open. Deliver before the ORCHID deadline.'
@@ -82,7 +83,7 @@ def test_private_followup_prefers_the_current_named_summary_over_recent_chatter(
             return 'ORCHID'
         return 'SYNTHETIC no sourced deadline'
 
-    with (relay(home, 'CHAT', recall_query_terms=(term,), renderer=render, context_limit=32768) as (router, requests),
+    with (relay(home, 'CHAT', recall_query_terms=(term,), renderer=render, context_limit=budget) as (router, requests),
           LifeApplication(home, clock=clock, router=router) as app):
         app.pause()
 
@@ -91,6 +92,12 @@ def test_private_followup_prefers_the_current_named_summary_over_recent_chatter(
             result = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
                 thread_id='private-work', topic='shared', text=f'Back to {term}, what deadline still applies?'))
             assert [call['cognitive_role'] for call in requests[before:]] == ['INTERPRET', 'SOCIAL']
+            for call in requests[before:]:
+                context = json.loads(call['context_json'])
+                assert context['manifest']['input_tokens'] <= context['manifest']['input_limit']
+                assert any(block['kind'] == 'PERSON_SELF' for block in context['blocks'])
+                visible = {mid for block in context['blocks'] for mid in block['source_memory_ids']}
+                assert set(call['source_context_refs']) == visible
             assert not result['external_social_send']
             return result, requests[-1]
 
@@ -197,10 +204,15 @@ def test_cross_surface_context_reuses_approved_summary_without_echoing_raw_excha
   app.surfaces.receive(obs('bili.shadow','other-recipient',text='SYNTHETIC different recipient asks about the topic'))
   second=calls[-2:]
   assert len(second)==2 and all(allowed in frame['context_json'] for frame in second)
-  assert all(raw not in frame['context_json'] for frame in second)
+  assert all(raw not in json.dumps(frame) for frame in second)
   assert all(first['message_memory_id'] not in frame['source_context_refs'] for frame in second)
   app.surfaces.receive(obs('qq.shadow','original-recipient',text='SYNTHETIC original recipient follows up'))
-  assert any(raw in frame['context_json'] for frame in calls[-2:])
+  assert len(calls)==6
+  for frame in calls[-2:]:
+   assert first['message_memory_id'] in frame['source_context_refs']
+   # An exact scoped turn already carries the wording. Count both surfaces
+   # of the request so a missing turn or a second retained copy fails.
+   assert json.dumps(frame).count(raw)==1
 
 def test_shadow_policy_cannot_create_binding_authority_or_private_ingress(tmp_path):
  home=tmp_path/'life';initialize(home,max_autonomous_materials=0,surface_bindings=bindings())

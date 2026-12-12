@@ -434,10 +434,13 @@ class LifeApplication:
                 turns=[turn.model_copy(update={'group_message':bind_quote(turn.group_message)}) for turn in turns]
             volatile={'dialogue':window.model_copy(update={'text':text,'recent_turns':tuple(turns),'group_message':outgoing_group,
                 'unanswered_memory_ids':unanswered}).model_dump(mode='json')}
-            sources=tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity,*(t.message_memory_id for t in turns))))
+            # Keep the focused (otherwise newest) approved summary and all
+            # pending turns. Other summaries compete for remaining context.
+            sources=tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity[:1],*(t.message_memory_id for t in turns))))
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),
-                saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget)
+                saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
+                summary_candidates=continuity[1:])
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
         required=[turn for turn in recent if pinned(turn)]
         windows=[recent]

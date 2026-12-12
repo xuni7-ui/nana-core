@@ -275,7 +275,7 @@ class ContextAssembler:
         self.counter = counter or ConservativeCounter()
         self._issued = deque(maxlen=64)  # hashes only, never a plaintext context cache
 
-    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=(), dialogue_support=None):
+    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=(), dialogue_support=None, summary_candidates=()):
         if not set(request.scopes) <= set(policy.allowed_scopes):
             raise CoreError("CONTEXT_SCOPE_DENIED")
         lesson_request=request
@@ -351,12 +351,22 @@ class ContextAssembler:
                         memories.append(row)
                     if len(platform_ids)>=4:
                         break
-        if len(required_memory_ids)>16:raise CoreError('CONTEXT_REQUIRED_SOURCE_BOUND')
-        for mid in required_memory_ids:
+        if summary_candidates and (not conversation_topic or group or not pinned_only or source_only):
+            raise CoreError('CONTEXT_REQUIRED_SOURCE_DENIED')
+        ranked_summaries = {mid: index for index, mid in enumerate(summary_candidates)}
+        inputs = (*required_memory_ids, *ranked_summaries)
+        if len(inputs)>16:raise CoreError('CONTEXT_REQUIRED_SOURCE_BOUND')
+        for mid in inputs:
             head=self.store.one('memories',mid)
             if not head or head['scope'] not in request.scopes or head['privacy_class'] not in privacy or head['entity_id'] not in {request.entity_id,identity.identity_id}:
                 raise CoreError('CONTEXT_REQUIRED_SOURCE_DENIED')
             row=memory_service.read(mid)
+            if mid in ranked_summaries:
+                origin = row['source_provenance']
+                if (origin.get('coverage') != 'SUMMARY' or origin.get('source_namespace') not in {
+                        'recorded.project.surface-summary', 'recorded.conversation.input'}
+                        or json.loads(row['text']).get('topic') != conversation_topic):
+                    raise CoreError('CONTEXT_REQUIRED_SOURCE_DENIED')
             if not any(m['memory_id']==mid for m in memories):memories.append(row)
         retrieval_total = memory_service.query_count(**memory_query)
         self._retrieval = (len(memories), retrieval_total)
@@ -520,6 +530,10 @@ class ContextAssembler:
         conflicts = {}
         now = self.store.clock.utc_now_us()
         def memory_score(row):
+            if row['memory_id'] in ranked_summaries:
+                # Below sourced self and targeted note recall. Keep the
+                # caller's event-time ordering, including late deliveries.
+                return 974.0 - ranked_summaries[row['memory_id']]
             text = row["text"].casefold()
             relevance = sum(t.casefold() in text for t in request.query_terms)
             occurrence = row["event_time_us"] if row["event_time_us"] is not None else row["ingested_time_us"]
@@ -789,7 +803,7 @@ class ContextAssembler:
         if pinned_only:
             # Dialogue gets explicit verified facts plus existing filtered self/
             # relation projections; never the whole unrelated source corpus.
-            candidates=[(score,block) for score,block in candidates if (block.kind in {'MEMORY','UNRESOLVED_CONFLICT'} and set(block.source_memory_ids)&(set(required_memory_ids)|note_ids|platform_ids)) or block.kind in {'RELATIONSHIP_LINKS','SUBJECT_INFLUENCE','RELATIONAL_SUBJECT','PRIVATE_INTENT_STATE','PERSON_SELF','LIVED_LANGUAGE','LANGUAGE_EXAMPLES','MEMORY_USE_GUIDANCE','CONSOLIDATED_RECALL','COMMUNICATION_STRATEGY','COMMUNICATION_FEEDBACK'} or (private_record_ids and block.kind=='PRIVATE_INTERNAL_STATE')]
+            candidates=[(score,block) for score,block in candidates if (block.kind in {'MEMORY','UNRESOLVED_CONFLICT'} and set(block.source_memory_ids)&(set(inputs)|note_ids|platform_ids)) or block.kind in {'RELATIONSHIP_LINKS','SUBJECT_INFLUENCE','RELATIONAL_SUBJECT','PRIVATE_INTENT_STATE','PERSON_SELF','LIVED_LANGUAGE','LANGUAGE_EXAMPLES','MEMORY_USE_GUIDANCE','CONSOLIDATED_RECALL','COMMUNICATION_STRATEGY','COMMUNICATION_FEEDBACK'} or (private_record_ids and block.kind=='PRIVATE_INTERNAL_STATE')]
         if source_only:
             # Media processors receive only the pinned, policy-filtered source,
             # never unrelated relationship, project or memory context.

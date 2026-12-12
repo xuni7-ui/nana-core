@@ -462,12 +462,12 @@ class CognitionSession:
         if route_snapshot is not None and type(route_snapshot) is not RouteSnapshot:raise CoreError('ROUTE_SNAPSHOT_REQUIRED')
         self.route_snapshot,self._route_guard=route_snapshot,route_guard
         if not 1<=max_calls_per_day<=128:raise CoreError("COGNITION_QUOTA_BOUND")
-    def prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False):
+    def prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False,summary_candidates=()):
         previous=self.assembler.counter
         try:
             return self._prepare(key,role,source_ids,budget=budget,goal_id=goal_id,capabilities=capabilities,
                 role_input=role_input,volatile_input=volatile_input,pinned_only=pinned_only,query_terms=query_terms,subject_frame=subject_frame,
-                saved_note_selection=saved_note_selection,require_recall_note=require_recall_note)
+                saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,summary_candidates=summary_candidates)
         finally:
             # A framing callback briefly sees owner-local unretained input. Never
             # leave its closure as an assembler/long-lived plaintext cache.
@@ -479,7 +479,7 @@ class CognitionSession:
         try:return self._prepare(key,role,source_ids,**options,_preview=True)
         finally:self.assembler.counter=previous
 
-    def _prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False,_preview=False):
+    def _prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False,summary_candidates=(),_preview=False):
         if saved_note_selection is not None and (role!='SOCIAL' or not (role_input or {}).get('dialogue')):
             raise CoreError('DIALOGUE_NOTE_SELECTION_ROLE_REQUIRED')
         if require_recall_note and (saved_note_selection is None or len(saved_note_selection[0])!=1):
@@ -591,7 +591,8 @@ class CognitionSession:
                 privacy_classes=allowed_for_request(self.transport,self.policy,role_input))
         subject_task_class=volatile_input['subject_cognition']['task_class'] if subject_frame is not None and role_input['subject_cognition'].get('focus')=='VOLATILE' else None
         context=self.assembler.assemble(req,self.policy,capabilities=capabilities,limitations=('NO_AUTHORITY_IN_MODEL_OUTPUT',),required_memory_ids=source_ids,source_only=role=='MEDIA',pinned_only=pinned_only or bool(role_input and role_input.get('dialogue')),require_current_state=bool(role_input and role_input.get('dialogue',{}).get('project_status_query')),conversation_topic=role_input.get('dialogue',{}).get('topic') if role_input else None,recipient_context=role_input.get('dialogue',{}).get('recipient_context') if role_input else None,private_record_ids=private_refs,subject_frame=subject_frame,subject_task_class=subject_task_class,saved_note_selection=saved_note_selection,recent_turns=recent_turns,
-            dialogue_support={**history_support,**dict.fromkeys(source_ids,True)} if role_input.get('dialogue') else None)
+            summary_candidates=summary_candidates,
+            dialogue_support={**history_support,**dict.fromkeys((*source_ids,*summary_candidates),True)} if role_input.get('dialogue') else None)
         if role_input and role_input.get('dialogue') and self.store.schema_target>=13 and not any(b.kind=='PERSON_SELF' for b in context.blocks):raise CoreError('PERSON_SELF_CONTEXT_BUDGET')
         if require_recall_note and not any(b.kind=='MEMORY' and saved_note_selection[0][0] in b.source_memory_ids
                                            for b in context.blocks):
