@@ -385,6 +385,13 @@ class NanaRuntime:
             self.queue.cause_memories(
                 tuple(Cause.model_validate_json(canonical(x)) for x in json.loads(row["cause_json"])), event.scope
             )
+            if event.goal_review:
+                from ..continuity.open_agency.learning import is_learning_goal_review
+                if is_learning_goal_review(event):
+                    agency = self.work.agency if self.work else None
+                    current = getattr(agency, 'learning_review_current', None)
+                    if not current or not current(event.goal_review, event.scope):
+                        raise CoreError('LEARNING_GOAL_REVIEW_SOURCE_STALE')
             if self._duplicate_unfinished_topic_check(row, event):
                 reason = 'UNFINISHED_TOPIC_ALREADY_OFFERED'
                 self.queue.finish(row, 'IGNORED', reason)

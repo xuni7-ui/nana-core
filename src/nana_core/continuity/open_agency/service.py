@@ -36,6 +36,10 @@ class OpenGoalPolicy:
         if key not in self.objectives:raise CoreError('OFFLINE_PROGRAM_NOT_REVIEWED')
         return self.objectives[key]
 
+    def matches_plan(self, plan):
+        objective = self.objectives.get(plan['program']['program_id'])
+        return objective is not None and digest(objective.model_dump(mode='json')) == plan['policy_digest']
+
 
 def open_step_view(store,reference,*,scope,privacy_classes):
     records=RecordService(store);work=store.one('jobs',reference.work_id)
@@ -207,6 +211,16 @@ class OpenAgencyService(AgencyService):
             return GoalStepRef(work_id=row['job_id'],revision=row['revision'],cursor=row['cursor'])
         return None
 
+    def learning_review_current(self, review, scope):
+        """A queued review can outlive the host's approved project manifest."""
+        goal = self.store.one('goals', review.goal_id)
+        if not goal or goal['version'] != review.version or goal['state'] not in {'FAILED', 'BLOCKED'}:
+            return False
+        plan_id = json.loads(goal['body_json'])['plan_record_id']
+        if not self.subject.visible(plan_id, scope):
+            return False
+        return self.policy.matches_plan(self.records.read(plan_id)['payload'])
+
     def learning_opportunity(self,entity_id):
         if not self.learning:return None
         from ...presence.contracts import RuntimeEvent,Cause
@@ -241,6 +255,9 @@ class OpenAgencyService(AgencyService):
                 JOIN artifacts a ON a.artifact_id=p.payload_artifact_id
                 WHERE g.state IN ('FAILED','BLOCKED') AND p.lifecycle='ACTIVE'
                   AND p.privacy_class IN (SELECT value FROM json_each(:privacy))
+                  AND CASE WHEN json_valid(CAST(a.payload AS TEXT))
+                    THEN json_extract(CAST(a.payload AS TEXT),'$.program.program_id') END
+                    IN (SELECT value FROM json_each(:programs))
             )
             SELECT g.* FROM goals g JOIN failed_plans p ON p.goal_id=g.goal_id
             WHERE EXISTS (
@@ -259,11 +276,13 @@ class OpenAgencyService(AgencyService):
               )
             ORDER BY g.priority DESC,g.last_served_us,g.goal_id LIMIT 16
         """, {'scopes':canonical(self.subject.scopes),'privacy':canonical(self.subject.privacy_classes),
-              'rank':canonical(PRIVACY_RANK)})
+              'rank':canonical(PRIVACY_RANK), 'programs':canonical(tuple(self.policy.objectives))})
         for goal in candidates:
             meta=json.loads(goal['body_json']);head=self.store.one('continuity_records',meta.get('plan_record_id'))
             if not head or head['scope'] not in self.subject.scopes or not self.subject.visible(head['record_id'],head['scope']):continue
             plan=self.records.read(head['record_id'])['payload']
+            if not self.policy.matches_plan(plan):
+                continue
             work=self.store.one('jobs',meta['work_id'])
             method_step = _learning_review_step(goal, plan, work)
             if method_step is None:
@@ -304,7 +323,7 @@ class OpenAgencyService(AgencyService):
         head=self.store.one('continuity_records',work['record_id'])
         view=open_step_view(self.store,reference,scope=head['scope'],privacy_classes=self.subject.privacy_classes)
         plan=self.records.read(work['record_id'])['payload']
-        if digest(self.policy.get(plan['program']['program_id']).model_dump(mode='json'))!=plan['policy_digest']:return self._park(work,view,'POLICY_CHANGED')
+        if not self.policy.matches_plan(plan):return self._park(work,view,'POLICY_CHANGED')
         source=self.store.one('subject_events',cycle.event_id)
         if self.records.read(source['record_id'])['payload']['input'].get('goal_step')!=reference.model_dump(mode='json'):raise CoreError('GOAL_STEP_CYCLE_MISMATCH')
         if not cycle.intention_id or not cycle.evaluation or cycle.evaluation.normative!='ENDORSED' or cycle.realization_target!=view.target:return self._park(work,view,'SUBJECT_DEFERRED')
@@ -470,7 +489,7 @@ class OpenAgencyService(AgencyService):
             if (ref.goal_id, ref.version, ref.cause_memory_id) != (goal_id, expected_version, cause_memory_id):
                 raise CoreError('CHECKPOINT_LEARNING_REVIEW_REQUIRED')
             step = _learning_review_step(goal, old['payload'], work)
-            if step is None:
+            if step is None or not self.policy.matches_plan(old['payload']):
                 raise CoreError('CHECKPOINT_LEARNING_REVIEW_REQUIRED')
             privacy = tuple(p for p in self.subject.privacy_classes if PRIVACY_RANK[p] <= PRIVACY_RANK[old['privacy_class']])
             lesson, record, method = review_method_strategy(self.records, review_event, privacy)

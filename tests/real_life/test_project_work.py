@@ -316,8 +316,8 @@ def test_failed_outline_reoffers_only_with_a_fitting_learned_method(tmp_path, mo
         assert not runtime.store.all('cognitive_requests')
 
 
-@pytest.mark.parametrize('replace_manifest', [False, True], ids=['same-manifest', 'replaced-manifest'])
-def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path, replace_manifest):
+@pytest.mark.parametrize('manifest', ['same-manifest', 'replaced-manifest', 'replaced-after-offer'])
+def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path, manifest):
     from nana_core.continuity.project_work.service import capture, post
     from nana_core.continuity.subject.opportunities import ConcernCue
 
@@ -346,6 +346,7 @@ def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path
 
     assert original.sha256 == renamed.sha256 and original.material_id != renamed.material_id
     materials = (original, renamed, unseen)
+    replace_manifest = manifest != 'same-manifest'
     with open_project_runtime(state, clock) as runtime:
         initial = (original,) if replace_manifest else materials
         work = ProjectWork(runtime, repo, initial, reports, spec, grant=True)
@@ -359,6 +360,10 @@ def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path
                          predicate='concern.qualify-project-api')
         post(runtime, 'qualify-project-api', (source,), task_class=spec.domain)
         work.run_until(lambda: runtime.work.open_learning.strategy(spec.domain, 'project-work') is not None)
+        offer = runtime.work.agency.learning_opportunity(runtime.config.entity_id)
+        assert offer.input.goal_review.goal_id == work.goal_for(original.material_id)['goal_id']
+        if manifest == 'replaced-after-offer':
+            queued = runtime.submit(offer)
 
     with open_project_runtime(state, clock) as runtime:
         current = (renamed, unseen) if replace_manifest else materials
@@ -366,6 +371,13 @@ def test_renamed_prior_project_attempt_does_not_count_as_fresh_transfer(tmp_path
         assert runtime.identity_id == identity
         if replace_manifest:
             assert original.material_id not in work.port.materials
+            if manifest == 'replaced-after-offer':
+                work.run_until(lambda: runtime.store.one('runtime_queue', queued)['state'] == 'IGNORED')
+                row = runtime.store.one('runtime_queue', queued)
+                assert not runtime.store.db.execute(
+                    'SELECT 1 FROM subject_cycles WHERE subject_event_id=?', (row['subject_event_id'],)
+                ).fetchone()
+            assert runtime.work.agency.learning_opportunity(runtime.config.entity_id) is None
         assert finish(work, renamed) == 'COMPLETED'
         assert finish(work, unseen) == 'COMPLETED'
         proof = work.assess_later_use()
