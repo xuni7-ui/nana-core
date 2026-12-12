@@ -163,6 +163,8 @@ def test_unanswered_inputs_jointly_disambiguate_a_saved_note(tmp_path):
                     privacy='PROJECT',request_id='sequence.namesake.alpha')['memory_id']
         other=save(app,text='SYNTHETIC MIRROR for BRAVO uses the FINCH handoff.',
                    privacy='PROJECT',request_id='sequence.namesake.bravo')['memory_id']
+        same_qualifier=save(app,text='SYNTHETIC The ALPHA garden calendar has its own deadline.',
+                            privacy='PROJECT',request_id='sequence.namesake.calendar')['memory_id']
 
         def ask(key):
             request=sequence()
@@ -177,7 +179,8 @@ def test_unanswered_inputs_jointly_disambiguate_a_saved_note(tmp_path):
         assert [note['memory_id'] for note in supplied_notes(calls[-1])]==[wanted]
         app.forget(wanted)
         assert ask('after-withdrawal')['judgment']=='ASK'
-        assert not supplied_notes(calls[-1]) and other not in calls[-1]['source_context_refs']
+        assert not supplied_notes(calls[-1])
+        assert not {other, same_qualifier} & set(calls[-1]['source_context_refs'])
         assert [call['cognitive_role'] for call in calls]==['INTERPRET','INTERPRET','SOCIAL']*2
         assert not app.runtime.store.all('actions')
 

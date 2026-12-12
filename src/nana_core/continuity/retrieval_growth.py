@@ -153,7 +153,7 @@ class NoteRetrievalEvaluator:
             return rows
         return self._normalized_lookup(method,terms,snapshot)
 
-    def _normalized_lookup(self, method, terms, snapshot):
+    def _normalized_lookup(self, method, terms, snapshot, *, require_all_terms=False):
         """Trusted caller already checked literal priority at this safe point.
 
         No cached miss, user flag or persisted result; ordinary evaluator entry
@@ -163,22 +163,19 @@ class NoteRetrievalEvaluator:
             raise CoreError("NOTE_STRATEGY_INPUT_BOUND")
         if method == "IDENTITY":return []
         folded = [t.casefold() if method == "CASEFOLD" else unicodedata.normalize("NFKC", t).casefold() for t in terms]
+        match = all if require_all_terms else any
         result = []
         for row in reversed(snapshot["notes"]):
             if method == "CASEFOLD":
-                matched = any(t in transform("CASEFOLD", row["text"]) for t in folded)
+                searchable = transform("CASEFOLD", row["text"])
             elif method == 'NFKC_CASEFOLD':
                 # Notes already have their own exact text bound; do not apply
                 # world.compute's JSON-envelope byte bound to a source read.
-                matched = any(t in nfkc_casefold(row['text']) for t in folded)
+                searchable = nfkc_casefold(row['text'])
             else:
-                words = [t.casefold() for t in transform("UNICODE_WORDS", row["text"])]
-                matched = (
-                    any(t in words for t in folded)
-                    if method == "UNICODE_WORDS"
-                    else any(t in transform("JOIN", words) for t in folded)
-                )
-            if matched:
+                words = [word.casefold() for word in transform("UNICODE_WORDS", row["text"])]
+                searchable = words if method == "UNICODE_WORDS" else transform("JOIN", words)
+            if match(term in searchable for term in folded):
                 result.append(row)
             if len(result) == 4:
                 break
@@ -273,7 +270,7 @@ def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
 
 
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
-                                 event_window_us=None):
+                                 event_window_us=None, require_all_terms=False):
     """The owner has already tested literal recall at this safe point."""
     evaluator = NoteRetrievalEvaluator(store, entity_id, scopes, privacy_classes)
     bound_hit = False
@@ -293,7 +290,8 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                     raise
                 exceeded = capacity
                 continue
-            rows = evaluator._normalized_lookup(method, terms, snapshot)
+            rows = evaluator._normalized_lookup(method, terms, snapshot,
+                                                require_all_terms=require_all_terms)
             if rows:
                 return rows, (lesson,)
             # A checked method found no matches. Extra methods adjudicate

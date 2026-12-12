@@ -736,3 +736,34 @@ def test_render_reuses_its_literal_miss_before_qualified_normalized_lookup(tmp_p
         assert len(calls)==1,calls
         assert [r['cognitive_role'] for r in requests]==['INTERPRET','SOCIAL','INTERPRET','SOCIAL']
         assert not app.runtime.store.all('actions')
+
+
+def test_qualified_note_recall_keeps_all_explicit_terms(tmp_path):
+    home = tmp_path/'home'
+    clock = VirtualClock()
+    initialize(home, active=0)
+    with LifeApplication(home, clock=clock) as app:
+        notes(app)
+        app.runtime.work.note_retrieval_growth.slice('project-work')
+        advance(app)
+        method = selected(app)
+        assert method[1] == 'UNICODE_WORDS'
+        joint, only_name, only_project = notes(
+            app, ('ＡＬＴＡＩＲ ＭＩＲＲＯＲ', 'ＡＬＴＡＩＲ', 'ＭＩＲＲＯＲ'), prefix='held-out-joint',
+        )
+
+    with (relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('ALTAIR','MIRROR'),
+                meaning_builder=lambda _: {'recall_saved_note': True}) as (router, requests),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        text = 'What note did I save about ALTAIR and MIRROR?'
+        reply = app.chat(text, privacy='PROJECT', message_id='joint-lookup')
+        assert reply['judgment'] == 'WATCH'
+        assert [note['memory_id'] for note in supplied_notes(requests[-1])] == [joint]
+        app.forget(joint)
+        assert selected(app) == method
+        reply = app.chat(text, privacy='PROJECT', message_id='joint-withdrawn')
+        assert reply['judgment'] == 'ASK'
+        assert not supplied_notes(requests[-1])
+        assert not {only_name, only_project} & set(requests[-1]['source_context_refs'])
+        assert len(requests) == 4 and not app.runtime.store.all('actions')
