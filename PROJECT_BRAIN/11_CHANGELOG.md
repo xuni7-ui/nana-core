@@ -4953,3 +4953,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-11｜A 失败步骤与课程隐私同源安装。[实测] 固定 `cbb3a3b` 一次构建、新槽离线与两个反例包内通过，103 个 Core 模块来自安装槽。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-失败步骤与课程隐私同源安装)
 
 - 2026-12-12｜S2→S5→S8 笔记召回沿用全部明确限定。[实测] 字面和合格规范化两路都只供应完整匹配，撤回后用原澄清。两个基线失败，9 项定向通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s5s8-笔记召回保留全部明确限定)
+
+- 2026-12-12｜A 笔记召回全部限定同源安装。[实测] 固定 `3986ac5` 新槽离线及两项包内通过，156 个 Core 模块来自安装槽。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-笔记召回全部限定同源安装)
