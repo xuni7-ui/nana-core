@@ -404,3 +404,57 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert app.shared.notification_inbox(privacy=('PUBLIC',))['items'] == []
         assert app.shared.inbox(privacy=('PUBLIC',))['items'][0]['cycle_id'] == cycle.cycle_id
         assert not store.all('actions') and not store.all('grants')
+
+
+def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path):
+    from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
+    from nana_core.continuity.world_loop.harness import provider_harness
+    from nana_core.life.bilibili import BilibiliSourceAdapter, PublicReading
+    from nana_core.life.surfaces import SurfaceObservation
+    from nana_core.presence.authority import VirtualClock
+    from nana_core.presence.contracts import SECOND
+
+    home = tmp_path / 'life'
+    clock = VirtualClock()
+    space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
+    initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=(space,))
+    bvid = 'BV1t55v6DE2v'
+
+    def propose(request):
+        return StructuredProposal(interpretation='Compare the observed subtitles only.',
+            source_refs=request.primary_source_refs, interests=(InterestProposal(topic=topic,
+            motivation_source='SOCIAL_CONNECTION', source_memory_ids=request.primary_source_refs,
+            interpretation='I wonder whether to discuss that passage.', expected_value='HIGH',
+            possible_behaviors=('SOCIALIZE', 'STAY_SILENT')),))
+
+    with LifeApplication(home, clock=clock) as app, provider_harness(proposer=propose) as (transport, _):
+        r = app.runtime
+        adapter = BilibiliSourceAdapter(app)
+        session = CognitionSession(r, transport, app.policy)
+        mid = adapter.ingest(PublicReading(bvid, 'VIDEO_READING', clock.utc_now_us(),
+            {'bvid': bvid, 'subtitle_segments': [{'text': 'Observed passage'}],
+             'coverage': 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
+        shared, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='together',
+            topic='night-sky', text='我们一起看了片段', approved_summary=f'我们讨论了 {bvid} 的字幕。',
+            summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
+
+        for topic, choice in [('other', 'STAY_SILENT'), ('night-sky', 'SOCIALIZE')]:
+            clock.advance(6 * SECOND)
+            req = session.prepare('video.' + topic, 'INTERPRET', (mid,), pinned_only=True)
+            proposal = session.execute(req)['record_id']
+            adapter.apply_proposal(mid, session, proposal, enqueue=False)
+            offer = app.shared.opportunity()
+            assert offer['video_discussion_opportunity'] == topic and not offer['watched']
+            for _ in range(8):
+                r.step()
+                q = r.store.one('runtime_queue', offer['queue_id'])
+                if q['state'] == 'DONE':
+                    break
+            cycle = r.subject.result(r.store.one('subject_cycles', q['cycle_id']))
+            assert cycle.intention.behavior == choice
+            app.shared.reconcile()
+        item, = app.shared.inbox(privacy=('PROJECT',))['items']
+        assert item['topic'] == 'night-sky' and item['delivery'] == 'NONE'
+        assert not r.store.all('actions') and not r.store.all('grants')
+        app.forget(shared)
+        assert not app.shared.inbox(privacy=('PROJECT',))['items']

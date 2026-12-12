@@ -4,6 +4,8 @@ Every candidate is rebuilt from current original Experience/support. Finite,
 idempotent opportunities are not lessons, relationship facts or another will.
 """
 import json
+import re
+from itertools import chain
 from ..contracts import CoreError
 from ..storage import canonical,digest
 from ..continuity.records import RecordService
@@ -157,6 +159,77 @@ class SharedPresence:
             return {'shared_candidate_record_id':rid,'not_delivered':True,'original_judgment_preserved':True}
         return None
 
+    def _video_topics(self, now):
+        """A current wish to discuss interpreted material, not a viewing or delivery claim."""
+        from .surfaces import recent_sources
+        from ..continuity.world_loop.concern_source import binding
+
+        app = self.app
+        r = app.runtime
+        if not app.config.shared_presence or r.work.world or "PROJECT" not in app.policy.readable_privacy:
+            return  # WorldLoop, when present, already owns concern admission.
+        records = RecordService(r.store)
+        rows = r.store.db.execute(
+            "SELECT c.* FROM open_concerns c JOIN continuity_records h ON h.record_id=c.record_id "
+            "WHERE c.state='INTEREST' AND c.next_review_us<=? AND c.updated_at_us>=? "
+            "AND h.scope=? AND h.lifecycle='ACTIVE' AND h.privacy_class IN ('PUBLIC','PROJECT') "
+            "ORDER BY c.updated_at_us DESC LIMIT 16", (now, now-3*DAY, r.config.scopes[0]))
+        for row in rows:
+            try:
+                head = records.read(row["record_id"])
+                idea = head["payload"]
+                if (head["privacy_class"] not in app.policy.readable_privacy
+                        or idea["motivation_source"] != "SOCIAL_CONNECTION" or idea["objective"] or idea["skill_task"]
+                        or "SOCIALIZE" not in idea["possible_behaviors"] or idea["expected_value"] == "LOW"):
+                    continue
+                derived = r.store.db.execute(
+                    "SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id "
+                    "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=? "
+                    "AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED')",
+                    ("open-life:bilibili-model:" + idea["proposal_record_id"],)).fetchone()
+                if not derived:
+                    continue
+                readings = r.store.db.execute(
+                    "SELECT m.memory_id FROM memory_dependencies d JOIN memories m ON m.memory_id=d.parent_id "
+                    "JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+                    "WHERE d.memory_id=? AND d.parent_kind='MEMORY' "
+                    "AND d.parent_id IN (SELECT value FROM json_each(?)) "
+                    "AND e.source_namespace IN ('recorded.project.bilibili','recorded.bilibili.public')",
+                    (derived[0], canonical(idea["source_memory_ids"]))).fetchall()
+                if len(readings) != 1:
+                    continue
+                video = json.loads(records.memory.read(readings[0][0])["text"])
+                data = video["data"]
+                bvid = data.get("bvid", "")
+                if (video["kind"] != "VIDEO_READING" or type(bvid) is not str or not re.fullmatch(r"BV[A-Za-z0-9]{10}", bvid)
+                        or not (data.get("subtitle_segments") or data.get("visual_frames"))):
+                    continue
+                topic = idea["topic"]
+                occurrence = "video." + digest([bvid, topic])
+                if self._considered(occurrence) or not records.current_support(row["record_id"]):
+                    continue
+                # A direct interpretation may already have admitted this concern.
+                key = binding(r.store, row)[0]
+                if r.store.db.execute("SELECT 1 FROM subject_events WHERE source_key=?", (key,)).fetchone():
+                    continue
+                if depth_boundary(r.store, r.config.entity_id, head["scope"], topic, app.policy.readable_privacy)[0]:
+                    continue
+                # The same video in a consented discussion supplies relevance only.
+                # A title, a different topic or the existence of a phone binding cannot.
+                discussion = next((mid for mid in recent_sources(app, topic, "PROJECT", literal_focus=bvid)
+                                   if re.search(r"(?<![A-Za-z0-9])" + bvid + r"(?![A-Za-z0-9])",
+                                                json.loads(records.memory.read(mid)["text"])["summary"])), None)
+                yield {"video_occurrence": occurrence, "topic": topic, "scope": head["scope"], "privacy_class": "PROJECT",
+                       "source_memory_ids": (derived[0],) + ((discussion,) if discussion else ()),
+                       "relational_relevance": "RELEVANT" if discussion else "LOW"}
+            except (CoreError, ValueError):
+                continue
+
+    def _considered(self, occurrence):
+        return self.app.runtime.store.db.execute(
+            "SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.material' "
+            "AND source_reference=?", ('shared-experience:' + occurrence,)).fetchone() is not None
+
     def opportunity(self):
         app=self.app;r=app.runtime;s=r.store;now=r.clock.utc_now_us()
         reconciled=self.reconcile()
@@ -168,10 +241,12 @@ class SharedPresence:
         if s.db.execute("SELECT 1 FROM goals WHERE state='ACTIVE' LIMIT 1").fetchone():return None
         day=now//DAY;prefix='development.shared.'+str(day)+'.'
         if s.db.execute('SELECT count(*) FROM subject_events WHERE source_key LIKE ?',(prefix+'%',)).fetchone()[0]>=8:return None
-        for c in self.candidates():
+        for c in chain(self.candidates(), self._video_topics(now)):
             if c['privacy_class'] not in {'PUBLIC','PROJECT'}:continue
-            ref='shared-experience:'+c['experience_id']
-            if s.db.execute("SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.material' AND source_reference=?",(ref,)).fetchone():continue
+            video = c.get("video_occurrence")
+            occurrence = video or c["experience_id"]
+            if not video and self._considered(occurrence):continue
+            ref='shared-experience:'+occurrence
             cue=ConcernCue(cue_kind='DISCOVERY',topic_key=c['topic'],motivation_source='SOCIAL_CONNECTION',
                 possible_behaviors=('SOCIALIZE','STAY_SILENT'),resource_class='ORDINARY',
                 behavior_domain='COMPANIONSHIP')
@@ -181,24 +256,27 @@ class SharedPresence:
             from ..continuity.autonomy.relationships import relationship_influence
             from ..continuity.memory import PRIVACY_RANK
             visible=tuple(p for p in r.config.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[c['privacy_class']])
-            influence=relationship_influence(s,r.config.entity_id,scope=c['scope'],privacy_classes=visible)
+            influence=None if video else relationship_influence(s,r.config.entity_id,scope=c['scope'],privacy_classes=visible)
             # A boundary or conflict is relationship evidence, but on its own
             # it cannot make this otherwise routine outcome worth sharing.
             shared_refs=tuple(dict.fromkeys((*influence.familiarity.support_refs,
-                                             *influence.shared_commitment_relevance.support_refs)))
+                                             *influence.shared_commitment_relevance.support_refs))) if influence else ()
             records=RecordService(s)
             relationship_sources=tuple(m for rid in shared_refs for m in records.support(rid))
             # Temporary recipient readiness is checked separately for delivery.
             support=tuple(dict.fromkeys((*c['source_memory_ids'],*relationship_sources)))
             if len(support)>32:continue
             designated=self._private_binding(c['scope'], r.config.entity_id, 'PROJECT') is not None
-            share=ShareAssessment(relational_relevance='RELEVANT' if shared_refs or designated else 'LOW',affect_relevance='RELEVANT' if c['outcome']=='FAILURE' else 'LOW')
+            share=ShareAssessment(relational_relevance=c.get('relational_relevance','RELEVANT' if shared_refs or designated else 'LOW'),
+                                  affect_relevance='RELEVANT' if c.get('outcome')=='FAILURE' else 'LOW')
             cue=cue.model_copy(update={'share_assessment':share})
             mid=capture(r,ref,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',
                 parents=support,predicate='concern.'+c['topic'])
-            event=SubjectInput(domain='DEVELOPMENT_MATERIAL',source_key=prefix+digest(c['experience_id']),kind='WAKE',origin='SELF_WAKE',entity_id=r.config.entity_id,scope=c['scope'],privacy_class='PROJECT',observed_at_us=now,source_memory_ids=(mid,))
+            event=SubjectInput(domain='DEVELOPMENT_MATERIAL',source_key=prefix+digest(occurrence),kind='WAKE',origin='SELF_WAKE',entity_id=r.config.entity_id,scope=c['scope'],privacy_class='PROJECT',observed_at_us=now,source_memory_ids=(mid,))
             qid=r.submit(RuntimeEvent(event_type='RELATIONSHIP_EVENT',trigger='RELATIONSHIP_TRIGGER',input=event,causes=(Cause(kind='MEMORY',reference_id=mid),),due_at_us=now))
-            return {'shared_experience_opportunity':c['experience_id'],'queue_id':qid,'not_delivery':True}
+            if video:
+                return {'video_discussion_opportunity':c['topic'],'queue_id':qid,'not_delivery':True,'watched':False}
+            return {'shared_experience_opportunity':occurrence,'queue_id':qid,'not_delivery':True}
         from .conversation_opportunity import opportunity
         return opportunity(app)
     def review(self,cycle_id,binding_id):

@@ -105,6 +105,10 @@
 
 Space `POST /api/nana-space/v2/memories/notes` 可给有标题与正文的 PROJECT 笔记显式附 `recall_cue`，沿原同意、管理角色和撤回链。回执 `SAVED_NOT_QUALIFIED`。原维护机会先测字面漏取，再从最早两条明确对应归纳带变量的查询到标题变换，方法只读，不进入 world.compute。原 C 可不选，原 G 对另外两条有源样本独立评价、迁移。`tests/independent_life/test_retrieval_growth.py::test_explicit_cues_induce_a_new_title_mapping_and_original_g_retires_it` 实测三条不发课，基线 0 命中，重启学成后从未标注的白鹭排班取回周日傍晚，反证到达即阻止误用，原 G 暂停方法，原字面仍有效。含 HTTP 反馈、日期、隐私共 3.48s，学习无模型请求，回复两次本地模拟。当前只支持单个可变片段和唯一标题，尚未验开放语义、真实模型学习前后对照及实际费用。`275f88c` 的 CI 49025386940 在契约差异检查失败，本批按 `python -m tools.nana_first_life_android_v2.schema` 同步两个接口的原生成文件，无产品界面改动。
 
+## 当前 A 共同讨论影响视频分享选择
+
+`BilibiliLife` 的 `apply_proposal(enqueue=False)` 原来留下兴趣但没有进入本地共同生活队列。现由原 SharedPresence 读取仍有效、明确想交流且有字幕或帧的材料，原 C 决定去留。`tests/living_release_v4/test_shared_projection.py` 受控 6 过 3.31s，同一主体同一片段换话题为 STAY_SILENT，命中同一话题与视频 ID 的获准摘要才 SOCIALIZE，撤回后候选消失。没有新增推理往返、授权或发送，`delivery=NONE`，不表示已完整观看。真实模型、平台、真人反馈及跨日未验。上一批 `b08cc5d` CI 49026131190 成功。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
