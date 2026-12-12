@@ -65,6 +65,10 @@
 
 [实测] `01473b7` 首次按既有关注明确 LEARN，成本上限不足时无作业但意图仍 PENDING，恢复后同一关注只能 DEFERRED。现与满额共用原暂缓入口，首次未开课不占位，恢复后经新的 C 选择才启动。已合入同一跨重启验证，与并发名额对照 2 项通过，无外发。 [复验](../../tests/vision_first/test_growth.py#L50)
 
+## 当前 S2→S8 同一个检索问题不能充当留出样本
+
+[实测] `bd82c4f` 三份不同笔记都有 Ｃ＋＋，原维护 slice 把相同查询分给练习、评估、迁移，LearningSpec 抛 held-out inputs required。现在同一快照内相同查询只执行一次，逐条保留来源，在分组时排除重复及共享空白反例。三份笔记只检查不开课，增加两个独立问题后原 C/G 学成 NFKC_CASEFOLD，零模型请求。原检索学习与文本档两文件 44 项通过。[复验](../../tests/independent_life/test_retrieval_text_profile.py#L25)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

@@ -13,7 +13,7 @@ from nana_core.life.application import LifeApplication
 from nana_core.life.memory_notes import save
 from nana_core.presence.authority import VirtualClock
 from .conftest import initialize
-from .test_retrieval_growth import advance, selected
+from .test_retrieval_growth import advance, notes, selected
 from .test_retrieval_growth_expanded import initialize_expanded, fillers
 from .test_dialogue import relay
 from .test_note_recall import supplied_notes, render_from_supplied_sources
@@ -21,6 +21,30 @@ from .test_note_recall import supplied_notes, render_from_supplied_sources
 SCOPE='project-work'
 TRAIN=('SYNTHETIC ＭＩＳＴ  ＧＡＲＤＥＮ','SYNTHETIC ＯＲＢＩＴ  ＭＵＳＩＣ','SYNTHETIC ＣＥＤＡＲ  ＰＩＣＮＩＣ')
 FROZEN=Path(__file__).resolve().parents[2]/'tools/nana_next_experience/qualification/note_query_diversity_v1.json'
+
+
+def test_shared_note_query_waits_for_independent_inputs(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    with LifeApplication(home, clock=VirtualClock()) as app:
+        growth = app.runtime.work.note_retrieval_growth
+        notes(app, ("Ｃ＋＋ a", "Ｃ＋＋ b", "Ｃ＋＋ c"))
+        queries = []
+        lookup = growth.evaluator.lookup
+
+        def observe(method, terms, snapshot):
+            queries.append((method, terms))
+            return lookup(method, terms, snapshot)
+
+        monkeypatch.setattr(growth.evaluator, "lookup", observe)
+        assert growth.slice(SCOPE) == {"note_retrieval": "CHECKED", "queue_id": None}
+        assert queries.count(("IDENTITY", ("c++",))) == 1
+        assert not any(spec.domain == "retrieval.notes" for spec in growth.service().specs.values())
+        notes(app, ("Ｇ＋＋", "Ｆ＋＋"), prefix="independent")
+        assert growth.slice(SCOPE)["note_retrieval"] == "OFFERED_TO_C"
+        advance(app)
+        assert selected(app)[1] == "NFKC_CASEFOLD"
+        assert not app.runtime.store.all("cognitive_requests")
 
 
 @pytest.mark.parametrize('boundary', ['resume', 'crowded', 'paused', 'dropped', 'expired', 'withdrawn'])

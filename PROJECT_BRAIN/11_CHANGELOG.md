@@ -4983,3 +4983,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜S8 预算收紧时保留检查点，恢复时原子消费新选择。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8-重启后按现行预算继续学习)
 
 - 2026-12-12｜S8 未获预算的初次学习选择释放关注位，不再阻塞下次选择。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8-首次选课超预算释放原关注位)
+
+- 2026-12-12｜S2→S8 修正共享检索题导致原维护中断的问题，保留原 G 留出条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s8-同一个检索问题不能充当留出样本)

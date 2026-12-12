@@ -838,16 +838,29 @@ class NoteRetrievalGrowth:
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes, profile=profile)
         gaps = []
         checked = []
+        observations = {}
+        study_inputs = set()
         if candidates is None:
             candidates = probes(snapshot, partial=selected is not None and not whole_tokens, whole_tokens=whole_tokens)
+        method = selected[1] if selected else "IDENTITY"
         for mid, terms in candidates:
-            method = selected[1] if selected else "IDENTITY"
-            expected = self.evaluator.oracle(snapshot, terms)
-            literal = self.evaluator.lookup('IDENTITY', terms, snapshot)
-            actual_rows = literal or self.evaluator._normalized_lookup(method, terms, snapshot)
-            actual = sorted(n["memory_id"] for n in actual_rows)
+            # Same snapshot and method. Keep each source for later-use evidence,
+            # but execute an identical query only once during this review.
+            terms = tuple(terms)
+            if terms not in observations:
+                expected = self.evaluator.oracle(snapshot, terms)
+                literal = self.evaluator.lookup('IDENTITY', terms, snapshot)
+                actual_rows = literal or self.evaluator._normalized_lookup(method, terms, snapshot)
+                observations[terms] = expected, sorted(n["memory_id"] for n in actual_rows), bool(literal)
+            expected, actual, literal = observations[terms]
             checked.append((mid, terms, expected, actual, literal))
             if actual != expected and expected and mid not in {gap[0] for gap in gaps}:
+                # Different notes can yield the same probe or share the spacing
+                # near-miss in study_cases. Never split one family across G's holdouts.
+                family = tuple(" ".join(term.casefold().split()) for term in terms)
+                if family in study_inputs:
+                    continue
+                study_inputs.add(family)
                 gaps.append((mid, terms, expected, actual))
                 if len(gaps) == 3:
                     break
@@ -896,7 +909,6 @@ class NoteRetrievalGrowth:
             if len(service.specs) >= 16:
                 return {"note_retrieval": "DEFER", "reason": "LEARNING_POLICY_BOUND"}
             _, first_terms, expected, observed = gaps[0]
-            method = selected[1] if selected else "IDENTITY"
             spec = LearningSpec(
                 learning_key=learning_key,
                 domain=DOMAIN,
