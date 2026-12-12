@@ -5,7 +5,7 @@ from nana_core.continuity.subject.context_fit import InteractionSignal
 from nana_core.life.application import LifeApplication
 
 
-def speech(app,key,text,privacy='PROJECT'):
+def speech(app,key,text,privacy='PROJECT',*,sources=()):
     r=app.runtime
     mid=retain_input(r.store,entity_id='project-user',scope='project-work',text=text,privacy=privacy,message_id=key)
     cycle=r.subject.run(SubjectInput(domain='LOCAL_INTERACTION',source_key='local.soft-window.'+key,
@@ -13,11 +13,37 @@ def speech(app,key,text,privacy='PROJECT'):
         observed_at_us=r.clock.utc_now_us(),text='Local input reviewed meaning: CHAT',source_memory_ids=(mid,),
         interaction_signal=InteractionSignal(kind='CHAT',topic_key='daily',basis='EXPLICIT')))
     retain_exchange(r.store,entity_id='project-user',scope='project-work',topic='daily',user_memory_id=mid,
-        text='SYNTHETIC reported response, not a verified world fact',cycle=cycle)
+        text='SYNTHETIC reported response, not a verified world fact',cycle=cycle,source_memory_ids=sources)
     if cycle.intention_id:
         old=r.store.one('subject_intentions',cycle.intention_id)
         r.subject.transition_intention(cycle.intention_id,expected_revision=old['revision'],state='DROPPED')
     return mid
+
+
+def test_restart_keeps_latest_correction_with_a_long_conversation_lineage(app):
+    from tests.independent_life.test_dialogue import relay
+    from nana_core.continuity.records import RecordService
+    home,clock=app.home,app.clock
+    old=speech(app,'local.chat.initial','SYNTHETIC ferry departs at six')
+    prior=[retain_input(app.runtime.store,entity_id='project-user',scope='project-work',
+        text=f'SYNTHETIC other conversation {i}',privacy='PROJECT',message_id=f'local.chat.other.{i}')
+        for i in range(32)]
+    corrected=speech(app,'local.chat.updated','SYNTHETIC correction: ferry departs at nine',sources=[old,*prior])
+    app.close()
+    with relay(home,'CHAT') as (router,requests), LifeApplication(home,clock=clock,router=router) as restored:
+        restored.pause()
+        reply=restored.chat('when does the ferry leave?',privacy='PROJECT',retain_shared_life=True)
+        assert len(requests)==2
+        for request in requests:
+            assert 'ferry departs at nine' in request['context_json']
+            assert corrected in request['source_context_refs']
+            assert not set(prior).intersection(request['source_context_refs'])
+        assert set(prior)<=set(RecordService(restored.runtime.store).support(reply['exchange_record_id']))
+        restored.forget(prior[0])
+        restored.chat('is the correction available?',privacy='PROJECT')
+        assert len(requests)==4
+        for request in requests[2:]:
+            assert 'ferry departs at nine' not in str(request)
 
 
 def test_relevant_three_day_old_speech_survives_restart_recent_chatter_and_budget_excerpt(app):

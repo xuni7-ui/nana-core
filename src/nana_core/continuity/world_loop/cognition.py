@@ -82,6 +82,7 @@ class InterestProposal(DTO):
 from .semantic_contracts import MediaSemantics
 
 from ...life.dialogue_contracts import DialogueMeaning,DialogueDraft,DialogueContext
+from ..person_self import is_dialogue_origin
 
 from ..cognition import CognitiveProposal,validate_cognitive_proposal
 
@@ -541,8 +542,8 @@ class CognitionSession:
             actual=DialogueContext.model_validate_json(canonical(volatile_input['dialogue']))
             stored=actual.model_copy(update={'text':None,'recent_turns':(),'group_message':None,'unanswered_memory_ids':()})
             if set(volatile_input)!={'dialogue'} or not actual.text or stored!=descriptor or descriptor.message_memory_id not in source_ids or descriptor.phase!=('INTERPRET' if role=='INTERPRET' else 'RENDER'):raise CoreError('DIALOGUE_SOURCE_BINDING_INVALID')
-            # Receipt IDs track withdrawal locally. They contain no claim for
-            # the model and must not crowd out the turns they protect.
+            # Each displayed message has its own ID. Inherited turn IDs
+            # track withdrawal locally, without crowding out the latest reply.
             visible=[]
             for turn in actual.recent_turns:
                 for mid in turn.support_memory_ids:
@@ -552,7 +553,7 @@ class CognitionSession:
                     if (m['scope'] not in r.config.scopes or m['privacy_class'] not in allowed_for_role(self.transport,self.policy)
                             or PRIVACY_RANK[m['privacy_class']]>PRIVACY_RANK[actual.privacy_class]):
                         raise CoreError('DIALOGUE_HISTORY_PRIVACY_DENIED')
-                    history_support[mid]=m['source_provenance']['source_namespace']!='recorded.local.message'
+                    history_support[mid]=not is_dialogue_origin(m['source_provenance'])
                 visible.append(turn.model_copy(update={'support_memory_ids':tuple(
                     mid for mid in turn.support_memory_ids if history_support[mid])}))
             recent_turns=tuple(visible)
@@ -589,7 +590,8 @@ class CognitionSession:
             private_refs=r.subject.dialogue_private_refs(scope=dialogue_scope,topic=role_input['dialogue']['topic'],
                 privacy_classes=allowed_for_request(self.transport,self.policy,role_input))
         subject_task_class=volatile_input['subject_cognition']['task_class'] if subject_frame is not None and role_input['subject_cognition'].get('focus')=='VOLATILE' else None
-        context=self.assembler.assemble(req,self.policy,capabilities=capabilities,limitations=('NO_AUTHORITY_IN_MODEL_OUTPUT',),required_memory_ids=source_ids,source_only=role=='MEDIA',pinned_only=pinned_only or bool(role_input and role_input.get('dialogue')),require_current_state=bool(role_input and role_input.get('dialogue',{}).get('project_status_query')),conversation_topic=role_input.get('dialogue',{}).get('topic') if role_input else None,recipient_context=role_input.get('dialogue',{}).get('recipient_context') if role_input else None,private_record_ids=private_refs,subject_frame=subject_frame,subject_task_class=subject_task_class,saved_note_selection=saved_note_selection,recent_turns=recent_turns)
+        context=self.assembler.assemble(req,self.policy,capabilities=capabilities,limitations=('NO_AUTHORITY_IN_MODEL_OUTPUT',),required_memory_ids=source_ids,source_only=role=='MEDIA',pinned_only=pinned_only or bool(role_input and role_input.get('dialogue')),require_current_state=bool(role_input and role_input.get('dialogue',{}).get('project_status_query')),conversation_topic=role_input.get('dialogue',{}).get('topic') if role_input else None,recipient_context=role_input.get('dialogue',{}).get('recipient_context') if role_input else None,private_record_ids=private_refs,subject_frame=subject_frame,subject_task_class=subject_task_class,saved_note_selection=saved_note_selection,recent_turns=recent_turns,
+            dialogue_support={**history_support,**dict.fromkeys(source_ids,True)} if role_input.get('dialogue') else None)
         if role_input and role_input.get('dialogue') and self.store.schema_target>=13 and not any(b.kind=='PERSON_SELF' for b in context.blocks):raise CoreError('PERSON_SELF_CONTEXT_BUDGET')
         if require_recall_note and not any(b.kind=='MEMORY' and saved_note_selection[0][0] in b.source_memory_ids
                                            for b in context.blocks):

@@ -179,6 +179,14 @@ def commit(store, tx, event, decision, cycle_record_id):
                    records=(cycle_record_id,), supersedes=old[0] if old and store.one('continuity_records', old[0])['lifecycle'] != 'DELETED' else None)
 
 
+
+def is_dialogue_origin(provenance):
+    """Direct turns have their own message ID. Keep inherited IDs locally."""
+    return (provenance['source_namespace']=='recorded.local.message' or
+            (provenance['source_namespace']=='recorded.conversation.input'
+             and provenance['source_kind']=='USER_STATEMENT'
+             and provenance['source_reference'].startswith(('local.chat.', 'local.surface.'))))
+
 def retain_input(store, *, entity_id, scope, text, privacy, message_id, observed_at_us=None):
     """Explicit per-turn opt-in only; default dialogue remains transient."""
     memory = MemoryService(store)
@@ -216,7 +224,7 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
             memories=tuple(dict.fromkeys((user_memory_id, *source_memory_ids))), records=(cycle.record_id,))
 
 
-def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None):
+def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None, dialogue_support=None):
     """Rebuild the self from existing authority; no serialized second self."""
     from .subject.projections import project_self
     from .relational.projections import self_narrative
@@ -282,8 +290,23 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
             omitted.append('LIVED_EPISODE_SOURCE_HORIZON');continue
         refs.append(episode['record_id']);mids.update(support);kept_episodes.append(episode)
     kept_exchanges=[]
+    # The request depends on each exchange record, including its full ancestry.
+    # Only direct messages need citation IDs. Don't displace a recent correction
+    # with an older answer just because the newer record has more ancestors.
+    lineage=set(dialogue_support or ())
+    ancestors={mid for mid,visible in (dialogue_support or {}).items() if not visible}
     for exchange in exchanges:
         support=set(records.support(exchange['record_id']))
+        if dialogue_support is not None:
+            if len(lineage|support)>64:
+                omitted.append('RECENT_EXCHANGE_SOURCE_HORIZON')
+                continue
+            for mid in support-lineage:
+                source=records.memory.metadata(mid)
+                if source['privacy_class'] in privacy and is_dialogue_origin(source['source_provenance']):
+                    ancestors.add(mid)
+            lineage.update(support)
+            support.difference_update(ancestors-{exchange['payload']['user_memory_id']})
         if len(mids|support)>32:
             omitted.append('RECENT_EXCHANGE_SOURCE_HORIZON');continue
         refs.append(exchange['record_id']);mids.update(support);kept_exchanges.append(exchange)

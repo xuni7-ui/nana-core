@@ -27,6 +27,7 @@ from ..presence.contracts import RuntimeConfig,LivingRuntimeConfig,RuntimeEvent,
 from ..presence.projections import runtime_projection
 from .config import home_path,load_config
 from .dialogue_contracts import DialogueContext,CommunicationPurpose,DialogueRecipient
+from ..continuity.person_self import is_dialogue_origin
 
 _BOUNDARY_SIGNALS = {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}
 _GROUP_ACKNOWLEDGEMENTS = {'好','好的','收到','明白','明白了','了解','了解了','ok','okay','got it','noted','ack'}
@@ -332,15 +333,15 @@ class LifeApplication:
             candidates = [(sequence,turn) for sequence,(_,turn) in enumerate(ordered)]
         memory=MemoryService(self.runtime.store)
         checked={}
-        receipts=set()
+        dialogue_origins=set()
         def current_turn(turn):
             for source in (turn.message_memory_id,*turn.support_memory_ids):
                 if source not in checked:
                     try:
                         m=memory.metadata(source)
                         checked[source]=PRIVACY_RANK[m['privacy_class']]<=PRIVACY_RANK[privacy]
-                        if m['source_provenance']['source_namespace']=='recorded.local.message':
-                            receipts.add(source)
+                        if is_dialogue_origin(m['source_provenance']):
+                            dialogue_origins.add(source)
                     except CoreError:
                         checked[source]=False
                 if not checked[source]:return False
@@ -400,7 +401,7 @@ class LifeApplication:
             if not current_turn(turn):continue
             # The local withdrawal closure is distinct from visible evidence.
             combined=history_sources|sources
-            if len(combined|{mid})>64 or len(combined-receipts)>16:
+            if len(combined|{mid})>64 or len(combined-dialogue_origins)>16:
                 truncated=True
                 continue
             history_sources.update(sources)

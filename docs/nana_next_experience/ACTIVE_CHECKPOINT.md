@@ -45,6 +45,10 @@
 
 [实测] 同一输入与默认预算对照已安装 `1f1b4fa`，原 INTERPRET/SOCIAL 各重复首轮用户原文 3 次、回答 2 次。原 ContextAssembler 现在按本次实际窗口、来源、角色、完整逐字匹配去重，保留记忆来源和言语性质，重启后无回指对象即恢复原摘录。两阶段各只出现一次，INTERPRET 重新容纳 SUBJECT_INFLUENCE，SOCIAL 重新容纳 RELATIONSHIP_LINKS。两次请求的用户消息 JSON 共 25930→25978 字节，代价是多 48 字节，未实测 Token 或费用。含中断、重启、历史召回和撤回 7 项定向通过。 [复验](../../tests/person_self/test_dialogue_integration.py#L78)
 
+## 当前 S2→S5 共同生活长聊重启后保留最新更正
+
+[实测] `af9496e` 下保留共同生活的连续短聊在第 34 轮丢失上一轮。仅改临时历史后，重启仍读到第 31、32 轮。现按原记录依赖区分对话祖先和直接引用，保留笔记、范围、32 个可见来源与 64 个历史依赖上限。34 轮同输入后重启，INTERPRET 与 SOCIAL 均读到第 33、34 轮。早期来源仍能撤回后续依赖，相关 6 项定向通过。该轨迹的 SOCIAL 仍有 `CURRENT_SELF_PERSONALITY_NARRATIVE_SOURCE_HORIZON`，另核当前主体投影。零真实模型、外发。 [复验](../../tests/person_self/test_soft_recent_window.py#L23)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
