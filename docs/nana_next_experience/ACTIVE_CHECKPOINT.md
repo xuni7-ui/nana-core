@@ -119,6 +119,10 @@ Space `POST /api/nana-space/v2/memories/notes` 可给有标题与正文的 PROJE
 
 原四个隔离入口 `tests/living_release_v4/test_platform_bridge.py::test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_live_source`、`tests/independent_life/test_retrieval_growth.py::test_explicit_cues_induce_a_new_title_mapping_and_original_g_retires_it`、`tests/living_release_v4/test_shared_projection.py::test_video_discussion_needs_matching_shared_context_without_claiming_delivery`、`tests/world_loop/test_living.py::test_source_bound_caption_tool_is_repaired_used_then_retired` 共 3.18s，重启换说法、反馈归纳与反证、共同讨论影响分享、技能修订复用退役均过。四个隔离用例分别使用临时 Store，合计 16 条受控认知请求、1 次本地隔离动作。JUnit SHA-256 `173b47a21d4306e772ea7cd400f0515f7ee187e6b1d390a0ec7609e9d304756f`。未验真实模型质量/成本、真实平台、手机、跨日与生产。
 
+## 当前 A Space 明确更正后 QQ 只读现行摘要
+
+以往要手动删除旧摘要，否则第二条仍会与第一条共同命中。现在 Space `messages` 可携带 `summary_correction_of` 指向同一管理主体、绑定、会话、话题、隐私及授权下的现行摘要，需再次明确授权。旧无归属摘要仍走原撤回。沿 MemoryService 修订并保留历史，原话留存不变。`test_private_context` 单条实际 HTTP 加 `test_platform_bridge` 单条隔离 OneBot 与恢复对照 4 过 5.15s，重启换说法只见北坡，跨会话更正拒绝，撤回后南坡不复活，群与陌生私聊均不见。补重试绑定后原两种时间恢复 2 过 0.21s。未增加模型调用，未验真机、真实模型与 QQ。沿用 `2ede447` 包，不含本次新接口。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

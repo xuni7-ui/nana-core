@@ -836,7 +836,9 @@ class GatewayService:
             "retain_shared_life": body.retain_shared_life,
         }
         if body.approved_summary is not None:
-            observation.update(approved_summary=body.approved_summary, summary_authorization=body.summary_authorization)
+            observation.update(approved_summary=body.approved_summary, summary_authorization=body.summary_authorization,
+                               summary_owner_ref=hashlib.sha256(principal.principal_id.encode()).hexdigest(),
+                               summary_correction_of=body.summary_correction_of)
         command = {"operation": "surface-stream" if progress is not None else "surface", "observation": observation}
         if len(json.dumps(command).encode()) >= LIMIT:
             raise ApiError("CORE_INPUT_BOUND", 413)
@@ -916,6 +918,10 @@ class GatewayService:
                         or row.get("raw_body_persisted") is not body.retain_shared_life):
                     raise ApiError("SURFACE_SUMMARY_UNVERIFIED", 503)
                 safe["summary_memory_ids"] = ids
+                if body.summary_correction_of is not None:
+                    if row.get("summary_correction_of") != body.summary_correction_of:
+                        raise ApiError("SURFACE_SUMMARY_UNVERIFIED", 503)
+                    safe["summary_correction_of"] = body.summary_correction_of
             # Older clients read absence as no reply binding. An empty list on
             # an individual receipt signaled malformed coalesced speech.
             if silence:

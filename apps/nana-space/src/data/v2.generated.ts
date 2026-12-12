@@ -176,6 +176,7 @@ export type MessageRequest = {
   "continuation_of"?: (string | null);
   "approved_summary"?: (string | null);
   "summary_authorization"?: ("EXPLICIT_PROJECT_SUMMARY" | "EXPLICIT_PERSONAL_SUMMARY" | null);
+  "summary_correction_of"?: (string | null);
 };
 
 export type MessageSequenceRequest = {

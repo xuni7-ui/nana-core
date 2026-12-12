@@ -49,6 +49,8 @@ class SurfaceObservation(DTO):
     retain_shared_life:bool=False
     approved_summary:str|None=Field(default=None,min_length=1,max_length=512)
     summary_authorization:Literal['NONE','EXPLICIT_PROJECT_SUMMARY','EXPLICIT_PERSONAL_SUMMARY']='NONE'
+    summary_owner_ref:str|None=Field(default=None,pattern=r'^[a-f0-9]{64}$')
+    summary_correction_of:str|None=Field(default=None,pattern=r'^[A-Za-z0-9._:-]{1,96}$')
 
 
 def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None,related_terms=()):
@@ -125,7 +127,40 @@ class SurfaceSession:
         if (o.retain_shared_life or o.approved_summary is not None) and o.privacy_class not in b.retention_classes():raise CoreError('SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED')
         if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.origin!='DEVELOPMENT_SHADOW':raise CoreError('SURFACE_ORIGIN_BINDING_MISMATCH')
         if o.approved_summary is not None and o.summary_authorization!=('EXPLICIT_PERSONAL_SUMMARY' if o.privacy_class=='PERSONAL' else 'EXPLICIT_PROJECT_SUMMARY'):raise CoreError('SURFACE_SUMMARY_NOT_AUTHORIZED')
+        if o.summary_correction_of and (not o.summary_owner_ref or not o.approved_summary):
+            raise CoreError('SURFACE_SUMMARY_NOT_AUTHORIZED')
         return o,b
+
+    @staticmethod
+    def _summary_family(memory, o, b, key, reference, namespace, when):
+        # Each independent statement starts its own family. Same topic or similar
+        # wording alone never gives one statement authority over another.
+        if not o.summary_owner_ref:
+            return None
+        scope = digest([o.summary_owner_ref, b.binding_id, o.thread_id, o.topic, o.privacy_class,
+                        b.personal_retention_consent_ref if o.privacy_class == 'PERSONAL' else None])
+        prefix = 'surface-summary.' + scope[:32] + '.'
+        if not o.summary_correction_of:
+            return prefix + key[:32]
+        try:
+            target = memory.metadata(o.summary_correction_of, include_inactive=True)
+            if target['assessment'] == 'SUPERSEDED':
+                # Retry after a crash between saving the correction and C.
+                prior = memory.metadata(target['superseded_by'])['source_provenance']
+                if (prior['source_namespace'], prior['source_reference']) != (namespace, reference):
+                    raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
+            elif target['assessment'] != 'CURRENT':
+                raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
+        except CoreError:
+            raise CoreError('SURFACE_SUMMARY_TARGET_DENIED') from None
+        if (target['lifecycle'] != 'ACTIVE' or target['entity_id'] != b.entity_id or target['scope'] != b.scope
+                or target['privacy_class'] != o.privacy_class or target['authority'] != 'DIRECT'
+                or target['source_provenance'].get('coverage') != 'SUMMARY'
+                or not (target['predicate_key'] or '').startswith(prefix)
+                or target['event_time_us'] is None or when is None or when < target['event_time_us']):
+            raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
+        return target['predicate_key']
+
     def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False):
         o,b=self.validate_observation(observation,reply_target=reply_target)
         if _group_message is not None:
@@ -160,22 +195,36 @@ class SurfaceSession:
             reference=('input:surface-summary:' if o.privacy_class=='PERSONAL' else 'summary:')+key
             namespace='recorded.conversation.input' if o.privacy_class=='PERSONAL' else 'recorded.project.surface-summary'
             old = r.store.db.execute(
-                "SELECT observed_time_us,event_time_us FROM continuity_evidence "
+                "SELECT evidence_id,observed_time_us,event_time_us FROM continuity_evidence "
                 "WHERE source_namespace=? AND source_reference=?", (namespace, reference)
             ).fetchone()
+            # Date an explicit Space statement at owner admission, not the
+            # event it describes. Undated observations from other adapters stay undated.
+            when = old['event_time_us'] if old else o.occurred_at_us
+            if not old and when is None and o.summary_owner_ref:
+                when = now
+            family = self._summary_family(memory, o, b, key, reference, namespace, when)
+            if old:
+                saved = r.store.db.execute(
+                    "SELECT predicate_key,correction_of FROM memories WHERE source_evidence_id=? LIMIT 1",
+                    (old['evidence_id'],)).fetchone()
+                if saved and tuple(saved) != (family, o.summary_correction_of):
+                    raise CoreError('SURFACE_EVENT_COLLISION')
             eid=memory.capture(EvidenceInput(provenance=Provenance(domain='CONSENTED_INTERACTION' if o.privacy_class=='PERSONAL' else 'DEVELOPMENT_PROJECT' if o.privacy_class=='PROJECT' else 'RECORDED_PUBLIC',
                 source_namespace=namespace,source_reference=reference,source_kind='USER_STATEMENT',coverage='SUMMARY'),
                 retention_consent_ref=reference if o.privacy_class=='PERSONAL' else None,
                 text=body,privacy_class=o.privacy_class,observed_time_us=old['observed_time_us'] if old else now,
-                event_time_us=old['event_time_us'] if old else o.occurred_at_us))
+                event_time_us=when))
             summary=(memory.add(MemoryCandidate(entity_id=b.entity_id,scope=b.scope,memory_type=MemoryType.EPISODIC,
-                epistemic_kind='STATEMENT',source_evidence_id=eid,text=body,confidence=.8)),)
+                epistemic_kind='STATEMENT',source_evidence_id=eid,text=body,confidence=.8,
+                predicate_key=family,correction_of=o.summary_correction_of)),)
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
             reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message,
             _qq_shared_summary=_qq_shared_summary)
         return {**result,'binding_id':b.binding_id,'source_key':canonical_key,'summary_memory_ids':summary,
             'state':'CORE_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='C_CHOSE_SILENCE' else 'SHADOW_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='DEFERRED_TO_CONTINUATION' else 'SHADOW_REPLY_CANDIDATE' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'CORE_REPLY_CANDIDATE',
+            **({'summary_correction_of':o.summary_correction_of} if o.summary_correction_of else {}),
             'platform_origin':o.origin,'delivered':False,'execution_authority':False}
 
     def receive_sequence(self,observations):

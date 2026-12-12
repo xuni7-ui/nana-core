@@ -130,7 +130,15 @@ def test_space_summary_only_uses_live_retention_and_can_be_withdrawn_after_resta
     service.supervisor.restart()
     assert not http(server, 'conversation/history', headers=headers)[1]['data']['items']
     assert any(m['memory_id'] == mid for m in http(server, 'views/memories', headers=headers)[1]['data']['memories'])
+    revision = dict(**message, summary_correction_of=mid)
+    revision['approved_summary'] = '改到周一去山里。'
+    request = {**base(service, 'summary-correction'), **revision}
+    corrected = http(server, 'messages', 'POST', request, headers)[1]['data']
+    assert corrected['state'] == 'VERIFIED', corrected
+    assert corrected['result']['summary_correction_of'] == mid
+    replacement, = corrected['result']['summary_memory_ids']
+    assert replacement != mid and not corrected['result']['raw_body_persisted']
     withdrawn = http(server, 'privacy/withdrawal', 'POST',
-                     {**base(service, 'forget-summary'), 'operation': 'WITHDRAW', 'target_id': mid}, headers)[1]
+                     {**base(service, 'forget-summary'), 'operation': 'WITHDRAW', 'target_id': replacement}, headers)[1]
     assert withdrawn['data']['state'] == 'VERIFIED', withdrawn
     assert http(server, 'receipts/summary-only', headers=headers)[1]['data']['result'] == {'state': 'BODY_WITHHELD_SOURCE_CHANGED'}

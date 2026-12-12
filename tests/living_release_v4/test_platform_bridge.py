@@ -1103,9 +1103,17 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
         with LifeApplication(home) as app:
             app.pause()
             subject = app.runtime.identity_id
+            first = dict(binding_id='cloud.cli', event_id='v2.earlier', text='不要存这句原文',
+                         approved_summary='观星集合地点是南坡。', summary_owner_ref='1'*64,
+                         summary_authorization='EXPLICIT_PROJECT_SUMMARY')
+            old, = dispatch(app, {'operation':'surface','observation':first})['summary_memory_ids']
+            with pytest.raises(CoreError, match='SURFACE_SUMMARY_TARGET_DENIED'):
+                dispatch(app, {'operation':'surface','observation':dict(first, event_id='v2.unrelated',
+                         thread_id='different', summary_correction_of=old)})
             for i in range(9):
                 saved = dispatch(app, {'operation': 'surface', 'observation': {
                     'binding_id': 'cloud.cli', 'event_id': f'v2.summary{i}', 'text': '不要存这句原文',
+                    'summary_owner_ref': '1'*64, 'summary_correction_of': old if not i else None,
                     'approved_summary': '观星集合地点是北坡。' if not i else f'其他讨论 {i}',
                     'summary_authorization': 'EXPLICIT_PROJECT_SUMMARY'}})
                 if not i:
@@ -1129,6 +1137,7 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
                 turns = calls[before:]
                 assert [c['cognitive_role'] for c in turns] == ['INTERPRET', 'SOCIAL']
                 assert all('不要存这句原文' not in c['context_json'] for c in turns)
+                assert all('南坡' not in c['context_json'] and old not in c['source_context_refs'] for c in turns)
                 return reply['text'], source in turns[-1]['source_context_refs']
 
             assert ask(11) == ('北坡', True)

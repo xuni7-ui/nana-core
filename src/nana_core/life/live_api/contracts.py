@@ -126,9 +126,11 @@ class MessageRequest(WriteRequest):
     approved_summary: str | None = Field(default=None, min_length=1, max_length=512, repr=False)
     summary_authorization: Literal["EXPLICIT_PROJECT_SUMMARY", "EXPLICIT_PERSONAL_SUMMARY"] | None = None
 
+    summary_correction_of: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,96}$")
+
     @model_validator(mode="after")
     def explicit_shared_summary(self):
-        if self.approved_summary is None and self.summary_authorization is None:
+        if self.approved_summary is None and self.summary_authorization is None and self.summary_correction_of is None:
             return self
         if (not self.approved_summary or not self.approved_summary.strip() or self.continuation_of
                 or self.privacy_class not in {"PERSONAL", "PROJECT"}
@@ -149,6 +151,8 @@ class MessageRequest(WriteRequest):
         if self.approved_summary is None:
             value.pop("approved_summary", None)
             value.pop("summary_authorization", None)
+        if self.summary_correction_of is None:
+            value.pop("summary_correction_of", None)
         return value
 
 
