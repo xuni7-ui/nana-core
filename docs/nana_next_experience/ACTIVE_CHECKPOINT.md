@@ -57,6 +57,10 @@
 
 [实测] `2c8a282` 原 chat 中同一 PROJECT 问句在第二次 PERSONAL 安静偏好形成后变成 `DIALOGUE_JUDGMENT_PRIVACY_DENIED`，原周期误带两个私人 ASSERTION_SIGNAL。现在原 C 为日常对话按本轮隐私范围选择偏好和社交动机，复用课程和私念同一隐私集合。PROJECT→PERSONAL→PROJECT 三次均完成原两阶段，只有中间周期绑定偏好，外侧请求不带其来源。受限话题仍不得分享，原学习选法保留。4 项定向通过，无新增模型阶段，零真实外发。 [复验](../../tests/person_self/test_social_tendency_competition.py#L12)
 
+## 当前 S8 重启后按现行预算继续学习
+
+[实测] `818a578` 在 VALUE 后重启、将原 G 单课估计成本上限从 1 收紧到 0，仍调用提议器进入 BASELINE。仅补暂停后第二次中断仍能重放旧决定恢复。现于 HYPOTHESIZE 执行前复核同一上限，沿原 BLOCKED 暂存，不抹游标。恢复须有未消费的选择，原私人问题仍核对当下来源，作业恢复与选择完成同事务。预算恢复或旧决定重放均无调用，新选择后原作业仅提议一次，独立迁移通过。名额、话题与私人起因相关定向共 7 项通过。合成成本门槛，无付费或真实外发。 [复验](../../tests/vision_first/test_growth.py#L50)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

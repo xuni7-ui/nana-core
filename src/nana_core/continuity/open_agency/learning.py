@@ -15,6 +15,7 @@ from ..learning import ExperienceService
 from .world import ComputeArgs, METHOD_INPUT_REJECTION_CODES, transform, bounded_data
 
 STAGES = ("OBSERVE", "VALUE", "HYPOTHESIZE", "BASELINE", "PRACTICE", "EVALUATE", "TRANSFER", "CONSOLIDATE", "MONITOR")
+PAUSE_FLAGS = ("context_paused", "private_origin_paused", "budget_paused")
 PROJECT_SOURCE_DOMAINS = {"python-api", "markdown-outline"}
 OWNED_TASK_DOMAINS = {"owned-document", "owned-form"}
 PRIVATE_ORIGIN_CLOSED = "learning.private-origin-closed"
@@ -423,7 +424,7 @@ class LearningService:
                 continue
             if job["state"] == "BLOCKED":
                 body = self.records.read(job["record_id"])["payload"]
-                paused = body.get("context_paused") or body.get("private_origin_paused")
+                paused = any(body.get(flag) for flag in PAUSE_FLAGS)
                 if paused and body.get("origin_private_thought_ref") and not self._private_origin(body, event.scope):
                     closed_origins.append(job)
                     continue
@@ -437,14 +438,19 @@ class LearningService:
         reconsider = previous is not None and self._new_verified_gap(previous, experience, spec, event.scope)
         if previous and not reconsider:
             b = self.records.read(previous["record_id"])["payload"]
-            if previous["state"] == "BLOCKED" and (b.get("context_paused") or b.get("private_origin_paused")):
+            if previous["state"] == "BLOCKED" and any(b.get(flag) for flag in PAUSE_FLAGS):
+                # The job keeps its original occurrence key across resumes.
+                # A prior reconsideration must not authorize a later resume.
+                choice = self.store.one("subject_intentions", cycle.intention_id)
+                if not choice or choice["state"] != "PENDING":
+                    return None
                 binding = b.get("context_binding")
                 from ..subject.context_fit import depth_boundary
 
                 closed = binding and depth_boundary(
                     self.store, binding["entity_id"], event.scope, binding["topic"], self.privacy, purpose="COGNITION"
                 )[0]
-                if b.get("private_origin_paused"):
+                if b.get("origin_private_thought_ref"):
                     origin = self._private_origin(b, event.scope)
                     ref = event.private_thought_ref
                     closed = closed or not (cycle.intention.behavior == "LEARN" and origin and ref
@@ -452,7 +458,7 @@ class LearningService:
                 if not closed:
                     if not self._admit_learning(runtime, cycle):
                         return None
-                    resumed = {**b, **{flag: False for flag in ("context_paused", "private_origin_paused") if flag in b}}
+                    resumed = {**b, **{flag: False for flag in PAUSE_FLAGS if flag in b}}
                     with self.store.transaction(
                         "open.learning_context_reconsidered",
                         {"work_id": previous["job_id"], "cycle_id": cycle.cycle_id},
@@ -475,6 +481,9 @@ class LearningService:
                             state="WAITING",
                             revision=previous["revision"] + 1,
                         )
+                        tx.update("subject_intentions", choice["intention_id"],
+                                  state="COMPLETED", revision=choice["revision"] + 1)
+                    return previous["job_id"]
             i = self.store.one("subject_intentions", cycle.intention_id)
             if i and i["state"] == "PENDING":
                 with self.store.transaction("open.learning_already_selected", {"work_id": previous["job_id"]}) as tx:
@@ -574,7 +583,7 @@ class LearningService:
                 or head["lifecycle"] != "ACTIVE" or not self.records.current_support(head["record_id"])):
             return False
         body = self.records.read(previous["record_id"])["payload"]
-        if body.get("context_paused") or body.get("private_origin_paused") or body["spec"]["domain"] != spec.domain:
+        if any(body.get(flag) for flag in PAUSE_FLAGS) or body["spec"]["domain"] != spec.domain:
             return False
         # Another failure is not new learning material. Repeating unchanged
         # practice would reproduce the same suspended rule, qualify it on the
@@ -672,8 +681,11 @@ class LearningService:
         next_cursor = job["cursor"] + 1
         # Computation/validation happens BEFORE advancing cursor. An exception,
         # timeout or killed process leaves this exact stage pending on reopen.
-        if stage == "VALUE" and spec.estimated_cost_micro > self.ceiling:
-            return self._terminal(job, "BLOCKED", "LEARNING_COST_CEILING")
+        # VALUE and the proposer run at separate safe points. Reopening with
+        # a tighter budget must not spend the previous owner's allowance.
+        if stage in {"VALUE", "HYPOTHESIZE"} and spec.estimated_cost_micro > self.ceiling:
+            return self._pause_learning(job, head, body, flag="budget_paused",
+                                        reason="LEARNING_COST_CEILING", event="open.learning_budget_paused")
         if stage == "HYPOTHESIZE":
             from ..open_life.meta_learning import recent_qualification_counterexample, select
 

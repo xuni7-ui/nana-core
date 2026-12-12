@@ -47,6 +47,56 @@ def test_learning_proposer_cannot_see_heldout_and_closed_topic_pauses_work(tmp_p
         assert r.work.open_learning.strategy('numbers','world')
 
 
+def test_budget_raised_after_restart_requires_a_fresh_choice_before_proposing(tmp_path):
+    clock=VirtualClock()
+    path=tmp_path/'subject/self.db'
+    spec=numeric_learning().model_copy(update={'estimated_cost_micro':1})
+    calls=[]
+    class Proposer:
+        def propose_method(self,problem):
+            calls.append(problem.learning_key)
+            return problem.hypotheses[0]
+    with open_runtime(path,clock) as r:
+        identity=r.identity_id
+        r.work.configure_open_learning((spec,),proposer=Proposer(),cost_ceiling_micro=1)
+        mid=cue(r,'want-learning',ConcernCue(cue_kind='OPEN_LOOP',topic_key='estimate',
+            motivation_source='CAPABILITY_GAP',possible_behaviors=('LEARN',),program_id=spec.learning_key))
+        post(r,'choose',(mid,))
+        r.step()
+        learning=r.work.open_learning
+        assert learning.slice()['stage']=='OBSERVE'
+        assert learning.slice()['stage']=='VALUE'
+        job=learning.next_job()
+    with open_runtime(path,clock) as r:
+        assert r.identity_id==identity
+        r.work.configure_open_learning((spec,),proposer=Proposer(),cost_ceiling_micro=0)
+        result=r.work.open_learning.slice()
+        assert not calls, result
+        assert result['reason']=='LEARNING_COST_CEILING'
+        paused=r.store.one('jobs',job['job_id'])
+        assert paused['state']=='BLOCKED' and paused['cursor']==job['cursor']
+        r.work.configure_open_learning((spec,),proposer=Proposer(),cost_ceiling_micro=1)
+        learning=r.work.open_learning
+        assert learning.slice() is None and not calls
+        post(r,'reconsider',(mid,))
+        reconsidered=r.step()['cycle']
+        assert learning.next_job()['job_id']==job['job_id']
+        # A second interruption cannot reuse the already consumed choice.
+        r.work.configure_open_learning((spec,),proposer=Proposer(),cost_ceiling_micro=0)
+        assert r.work.open_learning.slice()['reason']=='LEARNING_COST_CEILING'
+        r.work.configure_open_learning((spec,),proposer=Proposer(),cost_ceiling_micro=1)
+        learning=r.work.open_learning
+        event=r.queue.input(r.store.db.execute(
+            "SELECT * FROM runtime_queue WHERE source_key='synthetic.vf2.reconsider'").fetchone())
+        r.work.after_cycle(reconsidered,event)
+        assert learning.next_job() is None and not calls
+        post(r,'fresh',(mid,))
+        r.step()
+        assert learning.slice()['stage']=='HYPOTHESIZE'
+        advance(r,clock,12)
+        assert calls==[spec.learning_key] and learning.strategy('numbers','world')[1]=='NUMERIC_SUM'
+
+
 def test_reopened_interest_waits_for_capacity_and_a_fresh_choice(tmp_path):
     from nana_core.continuity.open_agency.fixtures import language_learning
 

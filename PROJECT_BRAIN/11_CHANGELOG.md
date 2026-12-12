@@ -4979,3 +4979,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜S3→S6 修复长来源更正之后主体状态被挤掉，仅收敛原投影。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s3s6-长聊表达保留原主体状态)
 
 - 2026-12-12｜S3→S6 私人偏好保持在可用范围，项目日常回答不再被误阻断。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s3s6s7-私人偏好不阻断其他范围的日常回答)
+
+- 2026-12-12｜S8 预算收紧时保留检查点，恢复时原子消费新选择。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8-重启后按现行预算继续学习)
