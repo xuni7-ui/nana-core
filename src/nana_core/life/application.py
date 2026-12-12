@@ -294,6 +294,16 @@ class LifeApplication:
             if group_message is not None and turn.group_message.scope_ref!=group_message.scope_ref:
                 continue
             candidates.append((index,turn))
+        if group_message is not None and candidates:
+            # Group attribution follows when statements happened. The local
+            # receipt history can contain a delayed copy of an older turn.
+            times = dict(self.runtime.store.db.execute(
+                "SELECT memory_id,coalesce(event_time_us,observed_time_us) FROM memories "
+                "WHERE memory_id IN (SELECT value FROM json_each(?))",
+                (canonical([turn.message_memory_id for _,turn in candidates]),),
+            ))
+            candidates.sort(key=lambda item: (times.get(item[1].message_memory_id, 0), item[0]))
+            candidates = [(sequence,turn) for sequence,(_,turn) in enumerate(candidates)]
         memory=MemoryService(self.runtime.store)
         def current_turn(turn):
             try:
