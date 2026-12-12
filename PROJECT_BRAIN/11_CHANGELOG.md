@@ -4963,3 +4963,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜A 群聊乱序更正同源安装。[实测] 固定 `9a4a6a7`，新槽离线安装，跨秒和同秒用例包内通过，145 个 Core 模块全部从安装槽加载。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊乱序更正同源安装)
 
 - 2026-12-12｜S8→S6 排除已离开清单的复审，避免旧任务消耗一次 C 决定。两例复现，9 项通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8s6-项目切换后按现行清单复审)
+
+- 2026-12-12｜S8 恢复课程遵守当前容量，满额时释放 C 的关注位置。受控重放与新选择等 10 项通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8s6-恢复学习尊重名额和新的自主选择)

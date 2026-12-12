@@ -47,6 +47,54 @@ def test_learning_proposer_cannot_see_heldout_and_closed_topic_pauses_work(tmp_p
         assert r.work.open_learning.strategy('numbers','world')
 
 
+def test_reopened_interest_waits_for_capacity_and_a_fresh_choice(tmp_path):
+    from nana_core.continuity.open_agency.fixtures import language_learning
+
+    clock = VirtualClock()
+    with open_runtime(tmp_path/'subject/self.db', clock) as r:
+        numbers, language = numeric_learning(), language_learning()
+        r.work.configure_open_learning((numbers, language), max_pending=1)
+        learning = r.work.open_learning
+
+        def interest(spec):
+            origin = source(r, spec.domain, {'gap': spec.domain})
+            return cue(r, 'want-' + spec.domain, ConcernCue(
+                cue_kind='OPEN_LOOP', topic_key=spec.domain, motivation_source='CAPABILITY_GAP',
+                possible_behaviors=('LEARN',), program_id=spec.learning_key), parents=(origin,))
+
+        first = interest(numbers)
+        post(r, 'estimate', (first,))
+        r.step()
+        assert learning.slice()['stage'] == 'OBSERVE'
+        r.subject.run(interaction(r, 'pause', 'DECLINE_DEPTH', numbers.domain))
+        paused = learning.slice()
+        assert paused['reason'] == 'CONTEXT_TOPIC_CLOSED'
+        saved = r.store.one('jobs', paused['work_id'])
+        post(r, 'read-captions', (interest(language),))
+        r.step()
+        assert learning.next_job()['job_id'] != saved['job_id']
+        r.subject.run(interaction(r, 'resume', 'REOPEN', numbers.domain))
+        post(r, 'want-both', (first,))
+        choice = r.step()['cycle']
+        assert choice.intention.behavior == 'LEARN'
+        assert r.store.one('subject_intentions', choice.intention_id)['state'] == 'DEFERRED'
+        assert r.store.one('jobs', saved['job_id']) == saved
+        advance(r, clock, 16)
+        assert learning.strategy('language', 'world')[1] == 'UNICODE_WORDS'
+        event = r.queue.input(r.store.db.execute(
+            "SELECT * FROM runtime_queue WHERE source_key='synthetic.vf2.want-both'"
+        ).fetchone())
+        assert r.work.after_cycle(choice, event) is None
+        assert learning.next_job() is None and learning.strategy('numbers', 'world') is None
+        post(r, 'choose-again', (first,))
+        r.step()
+        assert learning.next_job()['job_id'] == saved['job_id']
+        assert learning.slice()['stage'] == 'VALUE'
+        advance(r, clock, 16)
+        assert learning.strategy('numbers', 'world')[1] == 'NUMERIC_SUM'
+        assert not r.store.all('cognitive_requests')
+
+
 def test_focus_input_preempts_pending_learning_slice_without_dropping_it(tmp_path):
     clock=VirtualClock()
     with open_runtime(tmp_path/'subject/self.db',clock) as r:

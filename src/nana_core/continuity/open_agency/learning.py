@@ -362,6 +362,10 @@ class LearningService:
         old = self.store.db.execute("SELECT * FROM jobs WHERE occurrence_key=?", ("learning:" + key,)).fetchone()
         if old:
             return old["job_id"]
+        if cycle.intention_id:
+            intention = self.store.one("subject_intentions", cycle.intention_id)
+            if intention and intention["state"] == "DEFERRED":
+                return None
         parents = (cycle.record_id, *((experience["record_id"],) if experience else ()))
         source_classes = []
         for parent_id in parents:
@@ -426,6 +430,8 @@ class LearningService:
                     closed = closed or not (cycle.intention.behavior == "LEARN" and origin and ref
                                            and origin[0] == ref.record_id and origin[1].activity_state == "ACTIVE")
                 if not closed:
+                    if not self._admit_learning(runtime, cycle):
+                        return None
                     resumed = {**b, **{flag: False for flag in ("context_paused", "private_origin_paused") if flag in b}}
                     with self.store.transaction(
                         "open.learning_context_reconsidered",
@@ -454,18 +460,8 @@ class LearningService:
                 with self.store.transaction("open.learning_already_selected", {"work_id": previous["job_id"]}) as tx:
                     tx.update("subject_intentions", i["intention_id"], state="COMPLETED", revision=i["revision"] + 1)
             return previous["job_id"]
-        # The admission count describes runnable or recoverable work. Keep
-        # inactive history without charging it to a current choice.
-        occupied = 0
-        for (record_id,) in self.store.db.execute(
-            "SELECT r.record_id FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
-            "WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
-            "AND r.lifecycle='ACTIVE'"
-        ):
-            if self.records.current_support(record_id, read_payload=False):
-                occupied += 1
-                if occupied >= self.max_pending:
-                    return None
+        if not self._admit_learning(runtime, cycle):
+            return None
         now = self.store.clock.utc_now_us()
         wid = uid()
         with self.store.transaction("open.learning_selected", {"work_id": wid, "cycle_id": cycle.cycle_id}) as tx:
@@ -519,6 +515,28 @@ class LearningService:
             if cycle.goal_candidate_id:
                 tx.update("subject_goal_candidates", cycle.goal_candidate_id, state="ADOPTED")
         return wid
+
+    def _admit_learning(self, runtime, cycle):
+        """Both new and resumed work share the limit on current, recoverable jobs."""
+        occupied = 0
+        for (record_id,) in self.store.db.execute(
+            "SELECT r.record_id FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
+            "WHERE j.work_kind='LEARNING' AND j.state IN ('WAITING','RUNNING','UNKNOWN') "
+            "AND r.lifecycle='ACTIVE'"
+        ):
+            if self.records.current_support(record_id, read_payload=False):
+                occupied += 1
+                if occupied >= self.max_pending:
+                    # A choice without a job must not occupy C's concern slot
+                    # and suppress its next decision after capacity recovers.
+                    if cycle.intention_id and cycle.intention.behavior == "LEARN":
+                        intent = self.store.one("subject_intentions", cycle.intention_id)
+                        if intent and intent["state"] == "PENDING":
+                            runtime.subject.transition_intention(
+                                cycle.intention_id, expected_revision=intent["revision"], state="DEFERRED"
+                            )
+                    return False
+        return True
 
     def _new_verified_gap(self, previous, experience, spec, scope):
         """Reconsideration is new C-endorsed work, never an UNKNOWN retry.
