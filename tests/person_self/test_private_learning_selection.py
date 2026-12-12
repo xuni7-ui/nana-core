@@ -432,6 +432,7 @@ def test_independent_later_g_use_reaches_the_same_question_after_its_own_revisio
 
 def test_coexisting_private_interests_choose_separate_original_courses_after_restart(tmp_path):
     from nana_core.continuity.cognition import AnalyticalFixturePort
+    from nana_core.continuity.learning import ExperienceService
     from nana_core.continuity.project_work.service import material_for
     from nana_core.continuity.subject import SubjectInput
     from nana_core.continuity.subject.opportunities import PrivateIntentRef
@@ -468,15 +469,18 @@ def test_coexisting_private_interests_choose_separate_original_courses_after_res
             _, key = interests[current]
             calls.append((current, key))
             value = json.loads(AnalyticalFixturePort().propose(request))
+            self.appraisal = appraisal
+            if options[key].get('qualified_method'):
+                value.update(preferred_behavior='REFLECT', proposed_operations=['DRAFT'])
+                return json.dumps(value)
             value.update(preferred_behavior='LEARN', proposed_operations=['DRAFT'],
                          learning_program_ref={
                              'learning_key': key, 'spec_digest': options[key]['spec_digest'],
                          })
             return json.dumps(value)
 
-    def learn(app, topic):
+    def consideration(app, topic, suffix=''):
         runtime = app.runtime
-        learning = runtime.work.open_learning
         questions = {item.topic: (rid, item) for rid, item in
                      candidates(runtime.store, 'project-work', ('PROJECT',))
                      if item.category == 'PRIVATE_QUESTION'}
@@ -484,13 +488,21 @@ def test_coexisting_private_interests_choose_separate_original_courses_after_res
         rid, thought = questions[topic]
         reference = PrivateIntentRef(record_id=rid, intent_id=thought.intent_id,
                                      revision=thought.revision)
-        event = SubjectInput(source_key='synthetic.private-study.' + topic, kind='WAKE',
+        event = SubjectInput(source_key='synthetic.private-study.' + topic + suffix, kind='WAKE',
                              origin='SELF_WAKE', entity_id='project-user', scope='project-work',
                              privacy_class='PROJECT', observed_at_us=clock.utc_now_us(),
                              source_memory_ids=runtime.subject.records.support(rid),
                              private_thought_ref=reference)
-        cycle = runtime.subject.cognize(event, model=ChooseFromInterest(),
+        return event
+
+    def learn(app, topic):
+        runtime = app.runtime
+        learning = runtime.work.open_learning
+        event = consideration(app, topic)
+        port = ChooseFromInterest()
+        cycle = runtime.subject.cognize(event, model=port,
                                        authority=runtime.authority, policy=app.policy)
+        assert all('qualified_method' not in option for option in port.appraisal['learning_programs'])
         key = interests[topic][1]
         assert cycle.intention.behavior == 'LEARN' and cycle.proposed_program_id == key
         runtime.work.after_cycle(cycle, event)
@@ -504,7 +516,7 @@ def test_coexisting_private_interests_choose_separate_original_courses_after_res
         assert job['state'] == 'DONE'
         body = learning.records.read(job['record_id'])['payload']
         assert body['spec']['learning_key'] == key
-        assert body['origin_private_thought_ref'] == reference.model_dump(mode='json')
+        assert body['origin_private_thought_ref'] == event.private_thought_ref.model_dump(mode='json')
         assert body['context_binding'] == {'entity_id': 'project-user', 'topic': topic}
         assert body['results']['EVALUATE']['all_passed'] and body['results']['TRANSFER']['all_passed']
         return job['job_id']
@@ -526,6 +538,24 @@ def test_coexisting_private_interests_choose_separate_original_courses_after_res
                 if job['work_kind'] == 'LEARNING'} == {first: 'DONE', second: 'DONE'}
         assert calls == [('source-curiosity', 'learn.python-api'),
                          ('reading-curiosity', 'learn.markdown-outline')]
+        runtime = app.runtime
+        review = consideration(app, 'source-curiosity', '-later')
+        port = ChooseFromInterest()
+        choice = runtime.subject.cognize(review, model=port, authority=runtime.authority, policy=app.policy)
+        assert choice.intention.behavior == 'REFLECT' and not choice.proposed_program_id
+        lesson, = [row for row in store.all('lessons') if row['task_class'] == 'python-api']
+        options = {option['learning_key']: option for option in port.appraisal['learning_programs']}
+        assert options['learn.python-api']['qualified_method'] == {
+            'record_id': lesson['record_id'], 'method': 'PYTHON_AST_API',
+        }
+        assert lesson['record_id'] in port.appraisal['source_record_ids']
+        assert 'qualified_method' not in options['learn.markdown-outline']
+        runtime.work.after_cycle(choice, review)
+        assert len([job for job in store.all('jobs') if job['work_kind'] == 'LEARNING']) == 2
+        ExperienceService(store, runtime.authority).suspend(lesson['lesson_id'], runtime.authority)
+        later = consideration(app, 'source-curiosity', '-suspended')
+        frame = runtime.subject.situation(later, {'record_id': None})
+        assert all(option.qualified_method is None for option in frame.learning_programs)
         assert not store.all('cognitive_requests') and not store.all('actions') and not store.all('grants')
 
 

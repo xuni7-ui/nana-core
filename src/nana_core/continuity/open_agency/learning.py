@@ -294,7 +294,7 @@ class LearningService:
         affordable = {key: spec for key, spec in self.specs.items() if spec.estimated_cost_micro <= self.ceiling}
         if not affordable:
             return ()
-        from ..subject.opportunities import LearningProgramOption, UnresolvedLearningAttempt
+        from ..subject.opportunities import LearningProgramOption, QualifiedLearningMethod, UnresolvedLearningAttempt
 
         def current(mid):
             row=self.store.one('memories',mid)
@@ -307,32 +307,52 @@ class LearningService:
                 return False
             return True
 
-        unresolved = {}
-        permitted = tuple(p for p in self.privacy if p in privacy_classes)
-        if private_intent_id and permitted:
-            marks = ','.join('?' for _ in permitted)
-            # UNKNOWN still occupies original G's pending-work bound. Only
-            # project a current checkpoint tied to this same private intent.
-            for row in self.store.db.execute(
-                "SELECT r.record_id,r.target_id FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
-                "WHERE j.work_kind='LEARNING' AND j.state='UNKNOWN' AND r.record_kind='OPEN_LEARNING' "
-                "AND r.scope=? AND r.lifecycle='ACTIVE' "
-                f"AND r.privacy_class IN ({marks}) ORDER BY j.rowid DESC",
-                (scope, *permitted),
-            ):
-                key, rid = row['target_id'], row['record_id']
-                if key not in affordable or key in unresolved or not self.records.current_support(rid, read_payload=False):
-                    continue
-                body = self.records.read(rid)['payload']
-                origin = body.get('origin_private_thought_ref') or {}
-                if origin.get('intent_id') == private_intent_id:
-                    unresolved[key] = UnresolvedLearningAttempt(record_id=rid, stage=body['stage'])
         sources = {key: self.source_memory_ids_by_program.get(key, self._shared_source_memory_ids)
                    for key in affordable}
         eligible_sources = {mid for mid in {mid for ids in sources.values() for mid in ids} if current(mid)}
-        return tuple(LearningProgramOption(learning_key=s.learning_key,domain=s.domain,spec_digest=digest(s.model_dump(mode='json')),
-            unresolved_attempt=unresolved.get(s.learning_key))
-            for s in affordable.values() if eligible_sources.issuperset(sources[s.learning_key]))
+        digests = {key: digest(spec.model_dump(mode='json')) for key, spec in affordable.items()
+                   if eligible_sources.issuperset(sources[key])}
+        if not digests:
+            return ()
+        unresolved = {}
+        qualified = {}
+        permitted = tuple(p for p in self.privacy if p in privacy_classes)
+        if private_intent_id and permitted:
+            marks = ','.join('?' for _ in permitted)
+            # Only the private question that selected this course may see its
+            # outcome. DONE alone cannot establish that a method is still valid.
+            for row in self.store.db.execute(
+                "SELECT j.state,r.record_id,r.target_id FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
+                "JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+                "WHERE j.work_kind='LEARNING' AND j.state IN ('UNKNOWN','DONE') AND r.record_kind='OPEN_LEARNING' "
+                "AND r.scope=? AND r.lifecycle='ACTIVE' "
+                f"AND r.privacy_class IN ({marks}) AND r.target_id IN (SELECT value FROM json_each(?)) "
+                "AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN "
+                "json_extract(CAST(a.payload AS TEXT),'$.origin_private_thought_ref.intent_id') END=? "
+                "ORDER BY j.rowid DESC",
+                (scope, *permitted, canonical(tuple(digests)), private_intent_id),
+            ):
+                key, rid = row['target_id'], row['record_id']
+                if key in unresolved or key in qualified or not self.records.current_support(rid, read_payload=False):
+                    continue
+                body = self.records.read(rid)['payload']
+                if row['state'] == 'UNKNOWN':
+                    unresolved[key] = UnresolvedLearningAttempt(record_id=rid, stage=body['stage'])
+                    continue
+                spec = affordable[key]
+                if digest(body['spec']) != digests[key] or not body.get('lesson_id'):
+                    continue
+                lesson = self.store.one('lessons', body['lesson_id'])
+                if not lesson:
+                    continue
+                selected = next(method_strategies(self.records, spec.domain, scope, permitted,
+                                                  lesson_record_id=lesson['record_id']), None)
+                if selected:
+                    qualified[key] = QualifiedLearningMethod(record_id=selected[1], method=selected[2])
+        return tuple(LearningProgramOption(
+            learning_key=key, domain=affordable[key].domain, spec_digest=spec_digest,
+            unresolved_attempt=unresolved.get(key), qualified_method=qualified.get(key),
+        ) for key, spec_digest in digests.items())
 
     def after_cycle(self, runtime, cycle, event):
         if event.scope not in self.scopes:

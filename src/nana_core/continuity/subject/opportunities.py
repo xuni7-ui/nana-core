@@ -28,15 +28,24 @@ class UnresolvedLearningAttempt(DTO):
     state: Literal['UNKNOWN'] = 'UNKNOWN'
 
 
+class QualifiedLearningMethod(DTO):
+    """Current independent evidence for a course, without its private material."""
+    record_id: str
+    method: str
+
+
 class LearningProgramOption(LearningProgramRef):
     domain:str=Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
     unresolved_attempt: UnresolvedLearningAttempt | None = None
+    qualified_method: QualifiedLearningMethod | None = None
 
     @model_serializer(mode='wrap')
     def compatible_wire(self, handler):
         value = handler(self)
         if self.unresolved_attempt is None:
             value.pop('unresolved_attempt', None)
+        if self.qualified_method is None:
+            value.pop('qualified_method', None)
         return value
 
 
