@@ -5007,3 +5007,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜共同讨论来源进入视频分享取舍，撤回后候选失效，未交付外部消息。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同讨论影响视频分享选择)
 
 - 2026-12-12｜原 C 可按问题来源进入隔离工具开发，保留独立验收与停止复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-按真实问题来源接入开放变换)
+
+- 2026-12-12｜2ede447 跨端回读与成长合批安装通过，限受控本地。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端回读与成长合批安装)
