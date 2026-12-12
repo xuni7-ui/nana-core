@@ -695,7 +695,8 @@ def test_hourly_budget_recovery_only_enrolls_current_private_learning_choice(tmp
 
 
 
-def test_current_private_choice_uses_unknown_learning_evidence_without_retry(tmp_path, monkeypatch):
+@pytest.mark.parametrize('outcome', ['UNKNOWN', 'BLOCKED'])
+def test_current_private_choice_uses_learning_outcome_without_retry(tmp_path, monkeypatch, outcome):
     from nana_core.continuity.cognition import AnalyticalFixturePort
     from nana_core.continuity.subject import SubjectInput
     from nana_core.continuity.subject.opportunities import PrivateIntentRef
@@ -717,12 +718,20 @@ def test_current_private_choice_uses_unknown_learning_evidence_without_retry(tmp
             option, = self.frame['learning_programs']
             proposal = json.loads(AnalyticalFixturePort().propose(request))
             proposal.update(proposed_operations=['DRAFT'])
-            if option.get('unresolved_attempt', {}).get('state') == 'UNKNOWN':
+            if option.get('unresolved_attempt', {}).get('reason') == 'LEARNING_PRACTICE_FAILED':
+                proposal.update(preferred_behavior='REFLECT')
+            elif option.get('unresolved_attempt', {}).get('state') == 'UNKNOWN':
                 proposal.update(preferred_behavior='REST')
             else:
                 proposal.update(preferred_behavior='LEARN', learning_program_ref={
                     field: option[field] for field in ('learning_key', 'spec_digest')})
             return json.dumps(proposal)
+
+    def configure(runtime):
+        if outcome == 'BLOCKED':
+            # Returning the unchanged source cannot produce a public API inventory.
+            specs = runtime.work.open_learning.specs
+            specs['learn.python-api'] = specs['learn.python-api'].model_copy(update={'hypotheses': ('IDENTITY',)})
 
     def consideration(app, key, topic):
         runtime = app.runtime
@@ -742,6 +751,7 @@ def test_current_private_choice_uses_unknown_learning_evidence_without_retry(tmp
         form(app, key='unrelated-questions', text='SYNTHETIC What Python naming suits a notebook?',
              topic='notebook-curiosity', kind='private_question')
         runtime = app.runtime
+        configure(runtime)
         identity = runtime.identity_id
         original = consideration(app, 'start', topic)
         first = runtime.subject.cognize(original, model=ChooseWithCurrentEvidence(),
@@ -755,25 +765,31 @@ def test_current_private_choice_uses_unknown_learning_evidence_without_retry(tmp
         def timeout_on_held_out(method, cases):
             if method in spec.hypotheses and cases == spec.evaluation:
                 evaluations.append('independent-evaluate')
-                raise TimeoutError()
+                if outcome == 'UNKNOWN':
+                    raise TimeoutError()
             return evaluate(method, cases)
 
         monkeypatch.setattr(learning.evaluator, 'evaluate', timeout_on_held_out)
         app.pause(False)
         for _ in range(10):
             activity = runtime.work.maintenance_slice()
-            if activity and activity.get('reason') == 'LEARNING_UNKNOWN_REVIEW_REQUIRED':
+            if activity and activity.get('reason') in {'LEARNING_UNKNOWN_REVIEW_REQUIRED', 'LEARNING_PRACTICE_FAILED'}:
                 break
-        unknown = runtime.store.one('jobs', work_id)
-        parked = learning.records.read(unknown['record_id'])['payload']
-        assert unknown['state'] == 'UNKNOWN' and parked['stage'] == 'EVALUATE'
-        assert parked['results']['PRACTICE']['all_passed'] and 'EVALUATE' not in parked['results']
+        attempt = runtime.store.one('jobs', work_id)
+        parked = learning.records.read(attempt['record_id'])['payload']
+        stage = 'EVALUATE' if outcome == 'UNKNOWN' else 'CONSOLIDATE'
+        assert attempt['state'] == outcome and parked['stage'] == stage
+        if outcome == 'UNKNOWN':
+            assert parked['results']['PRACTICE']['all_passed'] and 'EVALUATE' not in parked['results']
+        else:
+            assert not parked['results']['PRACTICE']['all_passed']
         assert parked['lesson_id'] is None and not runtime.store.all('lessons')
         assert evaluations == ['independent-evaluate']
         app.pause()
 
     with LifeApplication(home, clock=clock) as app:
         runtime = app.runtime
+        configure(runtime)
         assert runtime.identity_id == identity
         unrelated = consideration(app, 'unrelated', 'notebook-curiosity')
         unrelated_course, = runtime.subject.situation(unrelated, {'record_id': None}).learning_programs
@@ -782,19 +798,21 @@ def test_current_private_choice_uses_unknown_learning_evidence_without_retry(tmp
         review = consideration(app, 'review', topic)
         port = ChooseWithCurrentEvidence()
         choice = runtime.subject.cognize(review, model=port, authority=runtime.authority, policy=app.policy)
-        assert choice.intention.behavior == 'REST' and not choice.proposed_program_id
+        expected = 'REST' if outcome == 'UNKNOWN' else 'REFLECT'
+        assert choice.intention.behavior == expected and not choice.proposed_program_id
         option, = port.frame['learning_programs']
         assert option['unresolved_attempt'] == {
-            'state': 'UNKNOWN', 'stage': 'EVALUATE', 'record_id': unknown['record_id'],
+            'state': outcome, 'stage': stage, 'record_id': attempt['record_id'],
+            **({'reason': 'LEARNING_PRACTICE_FAILED'} if outcome == 'BLOCKED' else {}),
         }
-        assert unknown['record_id'] in port.frame['source_record_ids']
+        assert attempt['record_id'] in port.frame['source_record_ids']
         runtime.work.after_cycle(choice, review)
         app.pause(False)
         for _ in range(4):
             clock.advance(2 * SECOND)
             runtime.refresh_attention()
             app.tick()
-        assert runtime.store.one('jobs', work_id) == unknown
+        assert runtime.store.one('jobs', work_id) == attempt
         assert [job['job_id'] for job in runtime.store.all('jobs') if job['work_kind'] == 'LEARNING'] == [work_id]
         assert runtime.work.open_learning.next_job() is None
         assert not runtime.store.all('lessons') and not runtime.store.all('strategy_assessments')

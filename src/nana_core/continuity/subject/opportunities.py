@@ -25,7 +25,15 @@ class UnresolvedLearningAttempt(DTO):
     """Current G checkpoint for the selected interest. It certifies no method."""
     record_id: str
     stage: str
-    state: Literal['UNKNOWN'] = 'UNKNOWN'
+    state: Literal['UNKNOWN', 'BLOCKED'] = 'UNKNOWN'
+    reason: str | None = None
+
+    @model_serializer(mode='wrap')
+    def compatible_wire(self, handler):
+        value = handler(self)
+        if self.reason is None:
+            value.pop('reason', None)
+        return value
 
 
 class QualifiedLearningMethod(DTO):

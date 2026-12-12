@@ -4991,3 +4991,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜默认预算内恢复跨入口未完事项追问，保留原来源和接收范围。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s5-默认预算下跨入口摘要接续)
 
 - 2026-12-12｜S8 区分基线确定不适用与实际超时，避免阻塞其他学习。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8-不适用的基线不占用未知恢复名额)
+
+- 2026-12-12｜S8→S6 同一私人问题重启后能区分已知失败与未知结果，原 C 保留选择。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8s6-已知失败回到发起问题)

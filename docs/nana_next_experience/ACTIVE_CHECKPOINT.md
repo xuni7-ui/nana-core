@@ -81,6 +81,10 @@
 
 [实测] `dc7c940` 同一主体唯一学习名额中，原求和基线收到表达式文本，确定拒绝后仍留在 UNKNOWN 游标 3，另一次有源分词选择无法启动。现在只将已知输入拒绝按 LEARNING_BASELINE_INPUT_INAPPLICABLE 停在原游标，既不发课也不记录候选反证。下一次独立选择正常学成 UNICODE_WORDS。与超时保持 UNKNOWN、迁移拒绝仍留反证三项通过，零外发。[复验](../../tests/open_autonomy/test_learning.py#L448)
 
+## 当前 S8→S6 已知失败回到发起问题
+
+[实测] `6aa0285` 受控私人问题选择 Python API 学习，把原文件原样返回的候选练习失败，再启动后同问题看不见原结论，仍选 LEARN。现原 G 终止时沿原记录修订保留失败原因，按问题、范围、现行来源及课程摘要回到原 C，暂停不当失败。受控选择器读到 PRACTICE_FAILED 后选择 REFLECT，超时仍 UNKNOWN→REST，另一疑问看不到回执。无新作业、模型请求或行动。私人学习、反证及预算相关 33 项通过，不代表真实模型会自主选反思。[复验](../../tests/person_self/test_private_learning_selection.py#L698)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

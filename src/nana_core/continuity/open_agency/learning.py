@@ -325,7 +325,7 @@ class LearningService:
             for row in self.store.db.execute(
                 "SELECT j.state,r.record_id,r.target_id FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
                 "JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
-                "WHERE j.work_kind='LEARNING' AND j.state IN ('UNKNOWN','DONE') AND r.record_kind='OPEN_LEARNING' "
+                "WHERE j.work_kind='LEARNING' AND j.state IN ('UNKNOWN','BLOCKED','DONE') AND r.record_kind='OPEN_LEARNING' "
                 "AND r.scope=? AND r.lifecycle='ACTIVE' "
                 f"AND r.privacy_class IN ({marks}) AND r.target_id IN (SELECT value FROM json_each(?)) "
                 "AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN "
@@ -341,7 +341,17 @@ class LearningService:
                     unresolved[key] = UnresolvedLearningAttempt(record_id=rid, stage=body['stage'])
                     continue
                 spec = affordable[key]
-                if digest(body['spec']) != digests[key] or not body.get('lesson_id'):
+                if digest(body['spec']) != digests[key]:
+                    continue
+                if row['state'] == 'BLOCKED':
+                    # A capacity/context pause can still be resumed by C. Only
+                    # a terminal attempt tells the question its method fell short.
+                    if not any(body.get(flag) for flag in PAUSE_FLAGS):
+                        unresolved[key] = UnresolvedLearningAttempt(
+                            record_id=rid, stage=body['stage'], state='BLOCKED', reason=body.get('reason')
+                        )
+                    continue
+                if not body.get('lesson_id'):
                     continue
                 lesson = self.store.one('lessons', body['lesson_id'])
                 if not lesson:
@@ -996,11 +1006,12 @@ class LearningService:
         with self.store.transaction("open.learning_parked", {"work_id": job["job_id"], "reason": reason},
                 source_namespace=source_namespace, source_key=source_key) as tx:
             changes = {"state": state, "revision": job["revision"] + 1}
-            if counterexamples:
-                record_id = job["record_id"]
-                previous = self.records.read(record_id)
-                payload = {**previous["payload"], "reason": reason,
-                           "learning_strategy_counterexample_ids": counterexamples}
+            record_id = job["record_id"]
+            previous = self.records.read(record_id) if state == "BLOCKED" else None
+            if previous and (counterexamples or previous["payload"].get("origin_private_thought_ref")):
+                payload = {**previous["payload"], "reason": reason}
+                if counterexamples:
+                    payload["learning_strategy_counterexample_ids"] = counterexamples
                 changes["record_id"] = self.records.create(
                     tx, kind="OPEN_LEARNING", scope=previous["scope"], payload=payload,
                     records=(record_id, *counterexamples), supersedes=record_id, target_id=previous["target_id"],
