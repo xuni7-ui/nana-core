@@ -5,6 +5,7 @@ No model response or summary counts as a successful trial.
 """
 
 import json
+import re
 from typing import Literal, Any, Protocol
 from pydantic import Field, model_validator, model_serializer
 from ...contracts import DTO, CoreError
@@ -100,6 +101,9 @@ class LearningSpec(DTO):
             bounded_data(c.data)
             bounded_data(c.expected)
         for method in (self.baseline_method, *self.hypotheses):
+            # Generated retrieval programs are data-only, never world.compute operators.
+            if self.domain == "retrieval.notes" and re.fullmatch(r"NOTE_MAP_[0-9a-f]{48}", method):
+                continue
             ComputeArgs(method=method)
         return self
 

@@ -133,7 +133,16 @@ def screen(text):
         raise CoreError("MEMORY_NOTE_CREDENTIAL_DENIED") from None
 
 
-def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=None, request_digest=None):
+def validate_recall_cue(cue, text, privacy):
+    title, _, body = text.partition("\n")
+    if (privacy != "PROJECT" or type(cue) is not str or not 2 <= len(cue) <= 64
+            or not cue.isprintable() or cue != cue.strip() or not body.strip()
+            or not 2 <= len(title.strip()) <= 64):
+        raise CoreError("MEMORY_NOTE_RECALL_CUE_INVALID")
+    screen(cue)
+
+
+def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=None, request_digest=None, recall_cue=None):
     r = app.runtime
     r.lease.assert_current()
     memory = MemoryService(r.store)
@@ -163,6 +172,10 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
     if target_id is not None and (type(target_id) is not str or not 1 <= len(target_id) <= 96):
         raise CoreError("MEMORY_NOTE_CORRECTION_TARGET_DENIED")
     screen(text)
+    if recall_cue is not None:
+        validate_recall_cue(recall_cue, text, privacy)
+        if not request_digest:
+            raise CoreError("MEMORY_NOTE_REQUEST_REQUIRED")
     reference = "note:" + digest(request_id)
     old = r.store.db.execute(
         "SELECT * FROM continuity_evidence WHERE source_namespace='recorded.conversation.input' AND source_reference=?",
@@ -191,7 +204,7 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
             # Do not recreate a superseded/withdrawn result on a duplicate.
             if existing["lifecycle"] != "ACTIVE" or existing["assessment"] != "CURRENT":
                 raise CoreError("MEMORY_NOTE_SOURCE_RETIRED")
-            return _finish(r, existing["memory_id"], target_id, request_id, request_digest)
+            return _finish(r, existing["memory_id"], target_id, request_id, request_digest, recall_cue)
     predicate = "user-note." + digest(reference)
     if target_id is not None:
         header = r.store.one("memories", target_id)
@@ -233,10 +246,10 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
             correction_of=target_id,
         )
     )
-    return _finish(r, mid, target_id, request_id, request_digest)
+    return _finish(r, mid, target_id, request_id, request_digest, recall_cue)
 
 
-def _finish(runtime, mid, target, request_id, request_digest):
+def _finish(runtime, mid, target, request_id, request_digest, recall_cue):
     """A sourced commit proof, not a second ledger or an invented experience.
 
     It can independently reconcile a lost transport reply. If a crash happens
@@ -253,6 +266,7 @@ def _finish(runtime, mid, target, request_id, request_digest):
         ).fetchone()
         payload = {
             "kind": "USER_MEMORY_NOTE_RECEIPT",
+            **({"recall_cue": recall_cue} if recall_cue is not None else {}),
             "request_id": request_id,
             "request_digest": request_digest,
             "memory_id": mid,
@@ -267,12 +281,13 @@ def _finish(runtime, mid, target, request_id, request_digest):
                 records.create(
                     tx, kind="RUNTIME_WORK", scope=note["scope"], payload=payload, memories=(mid,), target_id=key
                 )
-    return _receipt(mid, target)
+    return _receipt(mid, target, recall_cue)
 
 
-def _receipt(mid, target):
+def _receipt(mid, target, recall_cue=None):
     return {
         "state": "USER_NOTE_SAVED",
+        **({"recall_feedback": "SAVED_NOT_QUALIFIED"} if recall_cue else {}),
         "memory_id": mid,
         "correction_of": target,
         "provenance": "USER_PROVIDED_NOT_VERIFIED_FACT",

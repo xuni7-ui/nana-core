@@ -2395,6 +2395,20 @@
             ],
             "default": null,
             "title": "Target Id"
+          },
+          "recall_cue": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Recall Cue"
           }
         },
         "required": [
@@ -2515,6 +2529,36 @@
             ],
             "default": null,
             "title": "Continuation Of"
+          },
+          "approved_summary": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Approved Summary"
+          },
+          "summary_authorization": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EXPLICIT_PROJECT_SUMMARY",
+                  "EXPLICIT_PERSONAL_SUMMARY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Summary Authorization"
           }
         },
         "required": [

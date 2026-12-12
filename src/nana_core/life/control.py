@@ -99,9 +99,9 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
             raise CoreError('CLOUD_DISK_GUARD')
         return app.platforms.bilibili_notifications(request['channel_id'])
     if op=='platform-status' and set(request)=={'operation'}:return app.platforms.view()
-    if op=='memory-note' and set(request)=={'operation','text','privacy','request_id','target_id','surface_binding_id','request_digest'}:
+    if op=='memory-note' and set(request)-{'recall_cue'}=={'operation','text','privacy','request_id','target_id','surface_binding_id','request_digest'}:
         from .memory_notes import save
-        return save(app,text=request['text'],privacy=request['privacy'],request_id=request['request_id'],target_id=request['target_id'],surface_binding_id=request['surface_binding_id'],request_digest=request['request_digest'])
+        return save(app,text=request['text'],privacy=request['privacy'],request_id=request['request_id'],target_id=request['target_id'],surface_binding_id=request['surface_binding_id'],request_digest=request['request_digest'],recall_cue=request.get('recall_cue'))
     if op=='platform-refresh' and set(request)=={'operation'}:return app.platforms.refresh()
     if op in {"legacy-import-batch", "legacy-withdraw"}:
         from ..migration.archive_ingress import ArchiveImportService, private_document

@@ -767,3 +767,56 @@ def test_qualified_note_recall_keeps_all_explicit_terms(tmp_path):
         assert not supplied_notes(requests[-1])
         assert not {only_name, only_project} & set(requests[-1]['source_context_refs'])
         assert len(requests) == 4 and not app.runtime.store.all('actions')
+
+
+def test_explicit_cues_induce_a_new_title_mapping_and_original_g_retires_it(tmp_path):
+    from nana_core.continuity.context import search_saved_notes
+    from nana_core.life.control import dispatch
+
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def teach(app, name, title=None):
+        return dispatch(app, {'operation': 'memory-note', 'privacy': 'PROJECT', 'surface_binding_id': None,
+            'request_id': name.encode().hex(), 'request_digest': digest(name), 'target_id': None,
+            'text': (title or '排班·' + name) + '\n星期三', 'recall_cue': name + '组值班'})['memory_id']
+
+    def find(app, term):
+        r = app.runtime
+        return search_saved_notes(r.store, r.authority, r.config.entity_id, r.config.scopes, ('PROJECT',), (term,))[0]
+
+    with LifeApplication(home, clock=clock) as app:
+        identity = app.runtime.identity_id
+        growth = app.runtime.work.note_retrieval_growth
+        for name in ('晨星', '林海', '远山'):
+            teach(app, name)
+        assert not find(app, '晨星组值班')
+        growth.slice('project-work')
+        assert not app.runtime.store.all('jobs')
+        teach(app, '小溪')
+        assert growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+        app.runtime.step()
+    with LifeApplication(home, clock=clock) as app:
+        advance(app)
+        lesson, method = selected(app)
+        assert method.startswith('NOTE_MAP_')
+        job, = app.runtime.store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
+        results = RecordService(app.runtime.store).read(job[0])['payload']['results']
+        assert results['BASELINE']['passed'] == 0 and results['PRACTICE']['passed'] == 2
+        assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+        assert not app.runtime.store.all('cognitive_requests')
+        unseen = save(app, text='排班·白鹭\n周日傍晚', privacy='PROJECT', request_id='new.note')['memory_id']
+    with (relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('白鹭组值班',))
+          as (router, calls), LifeApplication(home, clock=clock, router=router) as app):
+        assert app.runtime.identity_id == identity
+        answer = app.chat('白鹭组值班是什么时候？', privacy='PROJECT', message_id='unseen')
+        assert '周日傍晚' in answer['text'] and len(calls) == 2
+        assert [n['memory_id'] for n in supplied_notes(calls[-1])] == [unseen]
+        assert not find(app, '白鹭组会议')
+        teach(app, '白鹭', '代班·白鹭')
+        assert not find(app, '白鹭组值班')
+        app.runtime.work.note_retrieval_growth.slice('project-work')
+        assert selected(app) is None
+        assert app.runtime.store.db.execute("SELECT state FROM lessons WHERE record_id=?", (lesson,)).fetchone()[0] == 'SUSPENDED'
+        assert not find(app, '晨星组值班') and find(app, '排班·晨星')

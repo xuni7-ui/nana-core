@@ -286,3 +286,13 @@ def test_archived_lost_reply_reconciles_from_original_core_after_gateway_and_own
     assert result["state"] == "VERIFIED" and result["result"]["memory_id"] == calls[0]
     repeated = http(server, "memories/notes", "POST", request, headers)[1]["data"]
     assert repeated["state"] == "VERIFIED" and len(calls) == 1
+
+
+def test_opt_in_project_recall_feedback_is_bound_to_the_note_request(running):
+    server, service = running
+    headers = login(server, service)
+    request = note(service, 'with-cue', '排班·星河\n星期二', recall_cue='星河组值班')
+    assert http(server, 'memories/notes', 'POST', {**request, 'privacy_class': 'PERSONAL'}, headers)[0] == 400
+    status, result, _ = http(server, 'memories/notes', 'POST', request, headers)
+    assert status == 200 and result['data']['result']['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+    assert http(server, 'memories/notes', 'POST', {**request, 'recall_cue': '新说法'}, headers)[0] == 409

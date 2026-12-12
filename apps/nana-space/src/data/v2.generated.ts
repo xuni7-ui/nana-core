@@ -153,6 +153,7 @@ export type MemoryNoteRequest = {
   "privacy_class": "PUBLIC" | "PROJECT" | "PERSONAL";
   "consent": true;
   "target_id"?: (string | null);
+  "recall_cue"?: (string | null);
 };
 
 export type MemoryUseFeedback = {
@@ -173,6 +174,8 @@ export type MessageRequest = {
   "require_model"?: boolean;
   "retain_shared_life"?: boolean;
   "continuation_of"?: (string | null);
+  "approved_summary"?: (string | null);
+  "summary_authorization"?: ("EXPLICIT_PROJECT_SUMMARY" | "EXPLICIT_PERSONAL_SUMMARY" | null);
 };
 
 export type MessageSequenceRequest = {

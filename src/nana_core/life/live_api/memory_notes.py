@@ -1,7 +1,7 @@
 """Authenticated explicit note retention through the existing single Core IPC."""
 
 from typing import Literal
-from pydantic import Field, model_validator
+from pydantic import Field, model_serializer, model_validator
 from .contracts import WriteRequest, Role, ApiError
 from ..control import request as core_request
 
@@ -11,6 +11,16 @@ class MemoryNoteRequest(WriteRequest):
     privacy_class: Literal["PUBLIC", "PROJECT", "PERSONAL"]
     consent: Literal[True]
     target_id: str | None = Field(default=None, min_length=1, max_length=96)
+
+    # Explicit PROJECT feedback. Never infer or store a cue from ordinary chat.
+    recall_cue: str | None = Field(default=None, min_length=2, max_length=64, repr=False)
+
+    @model_serializer(mode="wrap")
+    def compatible_receipt(self, handler):
+        body = handler(self)
+        if self.recall_cue is None:
+            body.pop("recall_cue", None)
+        return body
 
     @model_validator(mode="before")
     @classmethod
@@ -24,8 +34,11 @@ class MemoryNoteRequest(WriteRequest):
 
             try:
                 screen(text)
+                if value.get("recall_cue") is not None:
+                    from ..memory_notes import validate_recall_cue
+                    validate_recall_cue(value["recall_cue"], text, value.get("privacy_class"))
             except CoreError:
-                raise ValueError("credential content is not a memory note") from None
+                raise ValueError("invalid memory note or retrieval feedback") from None
         return value
 
 
@@ -39,6 +52,7 @@ def save(service, principal, body):
     request_id = "v2-note." + digest([principal.principal_id, body.idempotency_key])
     command = {
         "operation": "memory-note",
+        **({"recall_cue": body.recall_cue} if body.recall_cue is not None else {}),
         "text": body.text,
         "privacy": body.privacy_class,
         "request_id": request_id,
@@ -186,7 +200,7 @@ def reconcile(service, key, principal, receipt):
         if current.state != Completion.UNKNOWN:
             return current
         service.ledger.transition(
-            key, Completion.VERIFIED, result=_receipt(body["memory_id"], body.get("correction_of"))
+            key, Completion.VERIFIED, result=_receipt(body["memory_id"], body.get("correction_of"), body.get("recall_cue"))
         )
         service.receipt_privacy[key] = service._privacy_watermark()
         service.receipt_scopes[key] = service.privacy_for(principal)

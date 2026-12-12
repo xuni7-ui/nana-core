@@ -2,8 +2,9 @@
 
 No new memory, planner, grant or runtime. The corpus is retained PROJECT/PUBLIC
 user statements; a successful lookup does not verify their content as truth.
-Candidate methods are finite Core primitives, checked against an independent
-normalized-substring oracle. Model-visible LearningProblem keeps heldouts out.
+Core primitives use an independent normalized-substring oracle. Explicit
+retrieval corrections can also teach a query-to-title mapping. The original
+LearningProblem keeps heldouts out.
 """
 
 import json
@@ -11,6 +12,7 @@ import re
 import sqlite3
 import time
 import unicodedata
+from difflib import SequenceMatcher
 
 from ..contracts import CoreError
 from ..storage import canonical, digest
@@ -31,7 +33,11 @@ TEXT_EVALUATORS = {16: "CORE_NOTE_RETRIEVAL_TEXT_V1_16", 32: "CORE_NOTE_RETRIEVA
 # Preserve the exact old candidate sets/order for pending and published V1/V2.
 # The frozen diverse comparison supplies a preferred candidate, never a lesson.
 TEXT_METHODS = ("IDENTITY", "NFKC_CASEFOLD", *METHODS[1:])
-QUALIFICATION_SCOPES = {EVALUATOR: SCOPE, EXPANDED_EVALUATOR: EXPANDED_SCOPE,
+CUE_EVALUATORS = {n: f"CORE_NOTE_CUE_V1_{n}" for n in TEXT_EVALUATORS}
+QUALIFICATION_SCOPES = {
+    **{profile: {"max_notes": limit, "query_shape": "EXPLICIT_CUE", "read_only": True}
+       for limit, profile in CUE_EVALUATORS.items()},
+    EVALUATOR: SCOPE, EXPANDED_EVALUATOR: EXPANDED_SCOPE,
     **{profile: {"max_notes": limit, "query_shape": "TEXT_2_64", "read_only": True}
        for limit, profile in TEXT_EVALUATORS.items()}}
 QUALIFICATION_METHODS = {EVALUATOR: METHODS, EXPANDED_EVALUATOR: METHODS,
@@ -54,10 +60,83 @@ def word_queries(terms):
 def query_allowed(profile, terms):
     if type(profile) is not str or profile not in QUALIFICATION_SCOPES:
         return False
+    if profile in CUE_EVALUATORS.values() and (not isinstance(terms, (tuple, list)) or len(terms) != 1):
+        return False
     if QUALIFICATION_SCOPES[profile]['query_shape'] == 'WORDLIKE':
         return word_queries(terms)
     return (type(terms) in (list, tuple) and 1 <= len(terms) <= 8
             and all(type(term) is str and 2 <= len(term) <= 64 for term in terms))
+
+
+def _cue_snapshot(store, snapshot):
+    """Join only current PROJECT notes to their own explicit, revocable feedback."""
+    refs = {"user-note-request:" + n["source_provenance"]["source_reference"][5:]: n
+            for n in snapshot["notes"] if n["privacy_class"] == "PROJECT"}
+    if not refs:
+        return None
+    records = RecordService(store)
+    cues = {}
+    for key, rid in store.db.execute(
+        "SELECT r.target_id,r.record_id FROM continuity_records r JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+        "WHERE r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.scope=? AND r.privacy_class='PROJECT' "
+        "AND r.target_id IN (SELECT value FROM json_each(?)) AND json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text'",
+        (snapshot["scope"], canonical(tuple(refs))),
+    ):
+        if not records.current_support(rid):
+            continue
+        body = records.read(rid)["payload"]
+        if body.get("kind") == "USER_MEMORY_NOTE_RECEIPT" and body["memory_id"] == refs[key]["memory_id"]:
+            cues[body["memory_id"]] = body["recall_cue"]
+    if not cues:
+        return None
+    examples = [(n["memory_id"], cues[n["memory_id"]], n["text"].partition("\n")[0].strip())
+                for n in snapshot["notes"] if n["memory_id"] in cues]
+    return {**snapshot, "cues": examples, "stamp": digest([snapshot["stamp"], examples]),
+            "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
+
+
+def induce_title_map(practice):
+    """Infer a shared variable and its surrounding text from two corrections only."""
+    if len(practice) != 2:
+        return None
+    rules, variables = set(), set()
+    for _, cue, title in practice:
+        match = SequenceMatcher(None, cue, title, autojunk=False).find_longest_match()
+        variable = cue[match.a:match.a + match.size]
+        if match.size < 2 or not variable.isalnum() or cue.count(variable) != 1 or title.count(variable) != 1:
+            return None
+        left, _, right = cue.partition(variable)
+        before, _, after = title.partition(variable)
+        if not (left or right) or not (before or after) or (left, right) == (before, after):
+            return None
+        rules.add((left, right, before, after))
+        variables.add(variable)
+    return rules.pop() if len(rules) == 1 and len(variables) == 2 else None
+
+
+def _cue_method(rule):
+    return "NOTE_MAP_" + digest(rule)[:48] if rule else None
+
+
+def _mapped_title(rule, cue):
+    left, right, before, after = rule
+    if cue.startswith(left) and cue.endswith(right):
+        variable = cue[len(left):len(cue)-len(right)]
+        if len(variable) >= 2 and variable.isalnum():
+            return before + variable + after
+    return None
+
+
+def _allowed_method(profile, method):
+    if profile in CUE_EVALUATORS.values():
+        return method == "IDENTITY" or bool(re.fullmatch(r"NOTE_MAP_[0-9a-f]{48}", method))
+    return method in QUALIFICATION_METHODS.get(profile, ())
+
+
+def _valid_hypotheses(profile, hypotheses):
+    if profile in CUE_EVALUATORS.values():
+        return len(hypotheses) == 1 and hypotheses[0] != "IDENTITY" and _allowed_method(profile, hypotheses[0])
+    return hypotheses == QUALIFICATION_METHODS[profile][1:]
 
 
 class NoteRetrievalEvaluator:
@@ -116,8 +195,10 @@ class NoteRetrievalEvaluator:
                     for r in notes
                 ]
             )
-            return {"scope": scope, "stamp": stamp, "notes": notes, "max_notes": max_notes,
-                    **({'profile': profile} if profile in TEXT_EVALUATORS.values() else {})}
+            snapshot = {"scope": scope, "stamp": stamp, "notes": notes, "max_notes": max_notes}
+            if profile in CUE_EVALUATORS.values():
+                return _cue_snapshot(self.store, snapshot) or {**snapshot, "profile": profile, "cues": []}
+            return {**snapshot, **({'profile': profile} if profile in TEXT_EVALUATORS.values() else {})}
         except sqlite3.OperationalError as exc:
             if "interrupt" in str(exc).lower():
                 raise CoreError("NOTE_RECALL_TIME_BOUND") from None
@@ -128,6 +209,9 @@ class NoteRetrievalEvaluator:
     @staticmethod
     def oracle(snapshot, terms):
         """Independent spec: old literal matches first, then NFKC substring."""
+        if "cues" in snapshot:
+            # Read the intended note from the independent human label, never from the rewrite.
+            return sorted(mid for mid, cue, _ in snapshot["cues"] if tuple(terms) == (cue,))
         literal = [
             r
             for r in reversed(snapshot["notes"])
@@ -144,7 +228,7 @@ class NoteRetrievalEvaluator:
         return sorted(r["memory_id"] for r in matches[:4])
 
     def lookup(self, method, terms, snapshot):
-        if method not in QUALIFICATION_METHODS.get(snapshot_evaluator(snapshot), ()) or not query_allowed(snapshot_evaluator(snapshot), terms):
+        if not _allowed_method(snapshot_evaluator(snapshot), method) or not query_allowed(snapshot_evaluator(snapshot), terms):
             raise CoreError("NOTE_STRATEGY_INPUT_BOUND")
         rows = MemoryService(self.store).literal_notes(
             entity_ids=(self.entity_id,), scopes=(snapshot["scope"],), privacy_classes=self.privacy, terms=tuple(terms)
@@ -159,9 +243,17 @@ class NoteRetrievalEvaluator:
         No cached miss, user flag or persisted result; ordinary evaluator entry
         still runs the original literal query before invoking this primitive.
         """
-        if method not in QUALIFICATION_METHODS.get(snapshot_evaluator(snapshot), ()) or not query_allowed(snapshot_evaluator(snapshot), terms):
+        if not _allowed_method(snapshot_evaluator(snapshot), method) or not query_allowed(snapshot_evaluator(snapshot), terms):
             raise CoreError("NOTE_STRATEGY_INPUT_BOUND")
         if method == "IDENTITY":return []
+        if "cues" in snapshot:
+            rule = induce_title_map(snapshot["cues"][:2])
+            if not rule or method != _cue_method(rule):
+                return []
+            title = _mapped_title(rule, terms[0])
+            hits = [n for n in snapshot["notes"] if n["privacy_class"] == "PROJECT"
+                    and n["text"].partition("\n")[0].strip() == title]
+            return hits if len(hits) == 1 else []
         folded = [t.casefold() if method == "CASEFOLD" else unicodedata.normalize("NFKC", t).casefold() for t in terms]
         match = all if require_all_terms else any
         result = []
@@ -257,7 +349,7 @@ def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
         profile = evaluated.get('evaluator')
         if (
             type(profile) is not str or profile not in QUALIFICATION_SCOPES
-            or method not in QUALIFICATION_METHODS[profile]
+            or not _allowed_method(profile, method)
         ):
             continue
         if all(
@@ -276,7 +368,10 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
     bound_hit = False
     for scope in scopes:
         exceeded = 0
+        normalized_checked = False
         for lesson, method, profile in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
+            if normalized_checked and profile not in CUE_EVALUATORS.values():
+                continue
             capacity = QUALIFICATION_SCOPES[profile]['max_notes']
             if capacity <= exceeded or not query_allowed(profile, terms):
                 continue
@@ -292,13 +387,18 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 continue
             rows = evaluator._normalized_lookup(method, terms, snapshot,
                                                 require_all_terms=require_all_terms)
+            if profile in CUE_EVALUATORS.values():
+                # Never use a stale guess against a new explicit correction, even before maintenance.
+                declared = evaluator.oracle(snapshot, terms)
+                if rows and (not declared or declared == [rows[0]["memory_id"]]):
+                    return rows, (lesson,)
+                continue
             if rows:
                 return rows, (lesson,)
-            # A checked method found no matches. Extra methods adjudicate
-            # applicability only and cannot turn this into a positive recall.
-            break
-        else:
-            bound_hit = bound_hit or bool(exceeded)
+            # One checked normalizer is sufficient. A learned cue is a distinct
+            # retrieval purpose and must not be shadowed by the normalizer.
+            normalized_checked = True
+        bound_hit = bound_hit or bool(exceeded and not normalized_checked)
     if bound_hit:
         raise CoreError('NOTE_STRATEGY_SCOPE_BOUND')
     return [], ()
@@ -471,7 +571,7 @@ class NoteRetrievalGrowth:
                 spec.learning_key != row["target_id"]
                 or spec.domain != DOMAIN
                 or spec.hypothesis_policy != "PRACTICE_COMPARE"
-                or spec.hypotheses != QUALIFICATION_METHODS[body['kind']][1:]
+                or not _valid_hypotheses(body['kind'], spec.hypotheses)
                 or any(type(case.data) is not dict or case.data.get('kind') != body['kind'] for case in (*spec.practice, *spec.evaluation, *spec.transfer))
                 or spec.baseline_method != "IDENTITY"
                 or spec.estimated_cost_micro != 0
@@ -595,7 +695,8 @@ class NoteRetrievalGrowth:
                 context_memory_ids=parents,
                 scope=snapshot["scope"],
                 task_class=DOMAIN,
-                decision="Check actual retained-note lookup against independent source normalization",
+                decision=("Check retrieval against explicit project note associations" if "cues" in snapshot
+                          else "Check actual retained-note lookup against independent source normalization"),
                 result_memory_id=result,
                 verification_memory_id=verification,
             )
@@ -693,6 +794,17 @@ class NoteRetrievalGrowth:
             raise
         if len(snapshot["notes"]) < 3:
             return None  # no independent practice/evaluation/transfer yet
+        feedback = _cue_snapshot(r.store, snapshot)
+        if feedback and len(feedback['cues']) >= 4:
+            # Only the first two chronological corrections can shape the program.
+            # Later independent user associations are reserved for G.
+            rule = induce_title_map(feedback['cues'][:2])
+            if rule:
+                eligible = [(mid, (cue,)) for mid, cue, _ in feedback['cues'] if _mapped_title(rule, cue)]
+                if len(eligible) >= 4:
+                    review = self._review(feedback, candidates=eligible)
+                    if review and review["note_retrieval"] != "CHECKED":
+                        return review
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)
         profile = qualified_query_profile(r.store, selected) if selected else None
         candidates = tuple(text_probes(snapshot))
@@ -811,7 +923,8 @@ class NoteRetrievalGrowth:
         r = self.runtime
         scope = snapshot['scope']
         profile = snapshot_evaluator(snapshot)
-        key_parts = [r.config.entity_id, scope, snapshot["stamp"],
+        is_cue = profile in CUE_EVALUATORS.values()
+        key_parts = [r.config.entity_id, scope, digest(snapshot['cues']) if is_cue else snapshot["stamp"],
                      *([self.max_notes] if self.max_notes != MAX_NOTES else []),
                      *([profile] if profile in TEXT_EVALUATORS.values() else [])]
         # A whole-token follow-up has not explored prefixes. Keep its durable
@@ -862,7 +975,7 @@ class NoteRetrievalGrowth:
                     continue
                 study_inputs.add(family)
                 gaps.append((mid, terms, expected, actual))
-                if len(gaps) == 3:
+                if not is_cue and len(gaps) == 3:
                     break
         # Source changes cannot turn a timeout/unknown into a counterexample.
         # Only an actually executed discrepancy suspends an existing method.
@@ -889,48 +1002,60 @@ class NoteRetrievalGrowth:
                 if later and self.assess(selected, snapshot, later[0], "reuse." + key[:24],
                                          observed=later[1], review_key=key) is None:
                     return {'note_retrieval':'DEFER', 'reason':'NOTE_STRATEGY_EXECUTION_MISMATCH'}
-        study = None
-        if len(gaps) >= 3:
-            from .open_agency.learning import LearningSpec
-
-            service = self.service()
-            # Registry holds executable configurations, not authoritative history.
-            # Do not evict another domain or an unfinished/UNKNOWN study.
-            for old in tuple(service.specs):
-                if (
-                    old.startswith("learn.note-retrieval.")
-                    and not r.store.db.execute(
-                        "SELECT 1 FROM jobs j JOIN continuity_records c ON c.record_id=j.record_id "
-                        "WHERE c.target_id=? AND j.state NOT IN ('DONE','CANCELLED')",
-                        (old,),
-                    ).fetchone()
-                ):
-                    service.specs.pop(old)
-            if len(service.specs) >= 16:
-                return {"note_retrieval": "DEFER", "reason": "LEARNING_POLICY_BOUND"}
-            _, first_terms, expected, observed = gaps[0]
-            spec = LearningSpec(
-                learning_key=learning_key,
-                domain=DOMAIN,
-                baseline_method="IDENTITY",
-                hypotheses=QUALIFICATION_METHODS[profile][1:],
-                hypothesis_policy="PRACTICE_COMPARE",
-                practice=study_cases(snapshot, first_terms, "practice"),
-                evaluation=study_cases(snapshot, gaps[1][1], "evaluation"),
-                transfer=study_cases(snapshot, gaps[2][1], "transfer"),
+        if is_cue:
+            # No cherry-picking new holdouts or re-proposing after counterevidence.
+            if (selected or not 4 <= len(checked) <= 11 or len(gaps) != len(checked)
+                    or any(literal or expected != [mid] for mid, _, expected, _, literal in checked)):
+                return self._finish_review(snapshot, key, len(gaps), None)
+            method_id = _cue_method(induce_title_map(snapshot['cues'][:2]))
+            hypotheses = (method_id,)
+            practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:2]))
+            evaluation = (case_for(snapshot, gaps[2][1], "evaluation"),)
+            transfer = tuple(case_for(snapshot, row[1], f'transfer-{i}') for i, row in enumerate(gaps[3:]))
+        elif len(gaps) >= 3:
+            hypotheses = QUALIFICATION_METHODS[profile][1:]
+            practice = study_cases(snapshot, gaps[0][1], "practice")
+            evaluation = study_cases(snapshot, gaps[1][1], "evaluation")
+            transfer = study_cases(snapshot, gaps[2][1], "transfer")
+        else:
+            return self._finish_review(snapshot, key, len(gaps), None)
+        from .open_agency.learning import LearningSpec
+        service = self.service()
+        # Registry holds executable configurations, not authoritative history.
+        # Do not evict another domain or an unfinished/UNKNOWN study.
+        for old in tuple(service.specs):
+            if (
+                old.startswith("learn.note-retrieval.")
+                and not r.store.db.execute(
+                    "SELECT 1 FROM jobs j JOIN continuity_records c ON c.record_id=j.record_id "
+                    "WHERE c.target_id=? AND j.state NOT IN ('DONE','CANCELLED')",
+                    (old,),
+                ).fetchone()
+            ):
+                service.specs.pop(old)
+        if len(service.specs) >= 16:
+            return {"note_retrieval": "DEFER", "reason": "LEARNING_POLICY_BOUND"}
+        _, first_terms, expected, observed = gaps[0]
+        spec = LearningSpec(
+            learning_key=learning_key,
+            domain=DOMAIN,
+            baseline_method="IDENTITY",
+            hypotheses=hypotheses,
+            hypothesis_policy="PRACTICE_COMPARE",
+            practice=practice, evaluation=evaluation, transfer=transfer,
+        )
+        service.specs[learning_key] = spec
+        # A cut before publishing the course leaves a real checked result.
+        # A retry for a different probe needs its own result and verifier.
+        proof_key = "gap." + digest([key, method, first_terms, expected, observed])
+        _, result, verification = self.experience(
+            snapshot, first_terms, method, proof_key, observation=(expected, observed),
+        )
+        with r.store.transaction("living.note_retrieval_spec") as tx:
+            RecordService(r.store).create(
+                tx, kind="RUNTIME_WORK", scope=scope, target_id=learning_key,
+                payload={"kind": profile, "entity_id": r.config.entity_id, "spec": spec.model_dump(mode="json")},
+                memories=(result, verification),
             )
-            service.specs[learning_key] = spec
-            # A cut before publishing the course leaves a real checked result.
-            # A retry for a different probe needs its own result and verifier.
-            proof_key = "gap." + digest([key, method, first_terms, expected, observed])
-            _, result, verification = self.experience(
-                snapshot, first_terms, method, proof_key, observation=(expected, observed),
-            )
-            with r.store.transaction("living.note_retrieval_spec") as tx:
-                RecordService(r.store).create(
-                    tx, kind="RUNTIME_WORK", scope=scope, target_id=learning_key,
-                    payload={"kind": profile, "entity_id": r.config.entity_id, "spec": spec.model_dump(mode="json")},
-                    memories=(result, verification),
-                )
-            study = self._offer_study(scope, key, learning_key, result, verification)
+        study = self._offer_study(scope, key, learning_key, result, verification)
         return self._finish_review(snapshot, key, len(gaps), study)

@@ -5001,3 +5001,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜迟到评价保留历史，当前选择沿用新意见。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s3s6-按反馈发生时间选择交流方式)
 
 - 2026-12-12｜Space 支持单独授权摘要。QQ 指定私聊可按原理解词回读，群和旁人隔离。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-space-与-qq-只留获准摘要并跨端换说法回读)
+
+- 2026-12-12｜从获准纠正归纳检索方法，原 G 独立验收和反证暂停。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8-从明确纠正归纳笔记检索方法)
