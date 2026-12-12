@@ -75,6 +75,35 @@ def test_default_transient_history_has_assistant_side_but_not_store(tmp_path):
         assert not app.runtime.store.db.execute("SELECT 1 FROM artifacts WHERE instr(CAST(payload AS TEXT),'PROJECT_TRANSIENT_CANARY')>0 OR instr(CAST(payload AS TEXT),'A deliberately synthetic language response')>0").fetchone()
 
 
+def test_retained_exchange_uses_one_copy_until_restart(tmp_path):
+    from tests.independent_life.conftest import initialize as initialize_dialogue
+    home=tmp_path/'home'
+    initialize_dialogue(home,active=0)
+    clock=VirtualClock()
+    statement='ALPHA-321 '+'weather '*75
+    answer='BETA-321 '+'sailing '*75
+    with relay(home,'CHAT',renderer=lambda request:answer) as (router,requests):
+        with LifeApplication(home,clock=clock,router=router) as app:
+            app.pause()
+            first=app.chat(statement,privacy='PROJECT',message_id='m1',retain_shared_life=True)
+            app.chat('which call?',privacy='PROJECT',message_id='m2',retain_shared_life=True)
+            assert len(requests)==4
+            for request in requests[2:]:
+                wire=json.dumps(request)
+                assert wire.count('ALPHA-321')==wire.count('BETA-321')==1
+                turns=request['role_input']['dialogue']['recent_turns']
+                assert [t['text'] for t in turns]==[statement,answer]
+                assert first['message_memory_id'] in request['source_context_refs']
+            blocks=json.loads(requests[2]['context_json'])['blocks']
+            assert any(b['kind']=='SUBJECT_INFLUENCE' for b in blocks)
+        with LifeApplication(home,clock=clock,router=router) as app:
+            app.chat('what about that?',privacy='PROJECT',message_id='m3')
+            assert len(requests)==6
+            for request in requests[-2:]:
+                assert request['role_input']['dialogue']['recent_turns']==[]
+                assert 'ALPHA-321' in request['context_json'] and 'BETA-321' in request['context_json']
+
+
 def test_withdrawal_removes_retained_exchange_from_restart_context(tmp_path):
     home=tmp_path/'home';initialize(home);clock=VirtualClock()
     with relay(home,'CHAT') as (router,requests):

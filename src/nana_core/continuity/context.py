@@ -275,7 +275,7 @@ class ContextAssembler:
         self.counter = counter or ConservativeCounter()
         self._issued = deque(maxlen=64)  # hashes only, never a plaintext context cache
 
-    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None):
+    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=()):
         if not set(request.scopes) <= set(policy.allowed_scopes):
             raise CoreError("CONTEXT_SCOPE_DENIED")
         lesson_request=request
@@ -544,10 +544,19 @@ class ContextAssembler:
             protected.update(growth.source_memory_ids)
             protected.update(subject_frame.source_memory_ids)
             for rid in subject_frame.source_record_ids:protected.update(RecordService(self.store).support(rid))
+        # Only the final, scoped turns of this exact request can replace
+        # wording. A retry with a smaller history rebuilds this map.
+        shown={(turn.message_memory_id, turn.speaker): turn.text for turn in recent_turns
+               if not turn.text_truncated and turn.message_memory_id in protected}
         def literal(item):
+            body={k:item[k] for k in ("memory_id", "memory_type", "epistemic_kind", "text",
+                "assessment", "confidence", "authority", "event_time_us", "observed_time_us", "ingested_time_us")}
+            if (shown.get((item['memory_id'],'USER'))==item['text']
+                    and len(item['text'].encode()) > len('"text_in_recent_turns":true')-len('"text":""')):
+                del body['text']
+                body['text_in_recent_turns']=True
             return ContextBlock(block_id="memory:" + item["memory_id"], kind="MEMORY",
-                data_json=canonical({k: item[k] for k in ("memory_id", "memory_type", "epistemic_kind", "text",
-                    "assessment", "confidence", "authority", "event_time_us", "observed_time_us", "ingested_time_us")}),
+                data_json=canonical(body),
                 source_memory_ids=(item["memory_id"],), source_event_ids=(item["event_id"],),
                 source_evidence_ids=(item["source_evidence_id"],))
         def prefer_compact(block,originals):
@@ -707,11 +716,11 @@ class ContextAssembler:
                 person=project(self.store,entity_id=relationship_entity,scope=scope,privacy=privacy,
                     topic=conversation_topic,query_terms=request.query_terms,exchange_audience=(relationship_entity,recipient_context))
                 candidates.append((980.0,ContextBlock(block_id='person-self:'+scope,kind='PERSON_SELF',
-                    data_json=canonical(compact(person,query_terms=request.query_terms)),source_record_ids=person['source_record_ids'],source_memory_ids=person['source_memory_ids'])))
+                    data_json=canonical(compact(person,query_terms=request.query_terms,shown=shown)),source_record_ids=person['source_record_ids'],source_memory_ids=person['source_memory_ids'])))
                 refs=person['stable_source_record_ids']
                 recall_refs=tuple(dict.fromkeys((*refs,*(person['exchange_source_records'][mid] for mid in person['preferred_exchange_memory_ids'][:1]))))
                 self_fallbacks['person-self:'+scope]=(
-                    ContextBlock(block_id='person-self:'+scope,kind='PERSON_SELF',data_json=canonical(recall_core(person,query_terms=request.query_terms)),source_record_ids=recall_refs,source_memory_ids=tuple(sorted({m for rid in recall_refs for m in RecordService(self.store).support(rid)}))),
+                    ContextBlock(block_id='person-self:'+scope,kind='PERSON_SELF',data_json=canonical(recall_core(person,query_terms=request.query_terms,shown=shown)),source_record_ids=recall_refs,source_memory_ids=tuple(sorted({m for rid in recall_refs for m in RecordService(self.store).support(rid)}))),
                     ContextBlock(block_id='person-self:'+scope,kind='PERSON_SELF',data_json=canonical(stable_core(person)),source_record_ids=refs,source_memory_ids=tuple(sorted({m for rid in refs for m in RecordService(self.store).support(rid)}))))
         if conversation_topic is not None and self.store.schema_target>=13:
             from .lived_language import context as language_context

@@ -533,6 +533,7 @@ class CognitionSession:
         current=tuple(current)
         world_stamp=self._world_stamp(r.config.scopes,allowed_for_request(self.transport,self.policy,role_input))
         history_support={}
+        recent_turns=()
         if role in {'INTERPRET','SOCIAL'} and 'dialogue' in role_input:
             from ..memory import PRIVACY_RANK
             if set(role_input)!={'dialogue'} or volatile_input is None:raise CoreError('DIALOGUE_TRANSIENT_REQUIRED')
@@ -554,7 +555,8 @@ class CognitionSession:
                     history_support[mid]=m['source_provenance']['source_namespace']!='recorded.local.message'
                 visible.append(turn.model_copy(update={'support_memory_ids':tuple(
                     mid for mid in turn.support_memory_ids if history_support[mid])}))
-            volatile_input={'dialogue':actual.model_copy(update={'recent_turns':tuple(visible)}).model_dump(mode='json')}
+            recent_turns=tuple(visible)
+            volatile_input={'dialogue':actual.model_copy(update={'recent_turns':recent_turns}).model_dump(mode='json')}
         def make_request(context_json):
             package=json.loads(context_json)
             source_refs=tuple(dict.fromkeys((*source_ids,*(m for block in package['blocks'] for m in block['source_memory_ids']))))
@@ -587,7 +589,7 @@ class CognitionSession:
             private_refs=r.subject.dialogue_private_refs(scope=dialogue_scope,topic=role_input['dialogue']['topic'],
                 privacy_classes=allowed_for_request(self.transport,self.policy,role_input))
         subject_task_class=volatile_input['subject_cognition']['task_class'] if subject_frame is not None and role_input['subject_cognition'].get('focus')=='VOLATILE' else None
-        context=self.assembler.assemble(req,self.policy,capabilities=capabilities,limitations=('NO_AUTHORITY_IN_MODEL_OUTPUT',),required_memory_ids=source_ids,source_only=role=='MEDIA',pinned_only=pinned_only or bool(role_input and role_input.get('dialogue')),require_current_state=bool(role_input and role_input.get('dialogue',{}).get('project_status_query')),conversation_topic=role_input.get('dialogue',{}).get('topic') if role_input else None,recipient_context=role_input.get('dialogue',{}).get('recipient_context') if role_input else None,private_record_ids=private_refs,subject_frame=subject_frame,subject_task_class=subject_task_class,saved_note_selection=saved_note_selection)
+        context=self.assembler.assemble(req,self.policy,capabilities=capabilities,limitations=('NO_AUTHORITY_IN_MODEL_OUTPUT',),required_memory_ids=source_ids,source_only=role=='MEDIA',pinned_only=pinned_only or bool(role_input and role_input.get('dialogue')),require_current_state=bool(role_input and role_input.get('dialogue',{}).get('project_status_query')),conversation_topic=role_input.get('dialogue',{}).get('topic') if role_input else None,recipient_context=role_input.get('dialogue',{}).get('recipient_context') if role_input else None,private_record_ids=private_refs,subject_frame=subject_frame,subject_task_class=subject_task_class,saved_note_selection=saved_note_selection,recent_turns=recent_turns)
         if role_input and role_input.get('dialogue') and self.store.schema_target>=13 and not any(b.kind=='PERSON_SELF' for b in context.blocks):raise CoreError('PERSON_SELF_CONTEXT_BUDGET')
         if require_recall_note and not any(b.kind=='MEMORY' and saved_note_selection[0][0] in b.source_memory_ids
                                            for b in context.blocks):

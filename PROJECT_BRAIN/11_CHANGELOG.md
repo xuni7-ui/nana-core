@@ -4971,3 +4971,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜S2→S5 长聊不再因收据挤占直接中断，保留原撤回依赖与语义来源。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s5-连续私聊保留最近问答和撤回链)
 
 - 2026-12-12｜A 固定 1f1b4fa 新槽离线安装和四条受控路径通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊与选择性学习合批安装)
+
+- 2026-12-12｜S2→S3→S5 去除同一请求内已完整显示的保留问答副本，恢复主体影响和关系上下文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s3s5-已保留问答按本次可见原文去重)

@@ -317,7 +317,7 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
             'as_of_us': store.clock.utc_now_us(), 'state_token': token, 'execution_authority': False}
 
 
-def compact(view, *, query_terms=()):
+def compact(view, *, query_terms=(), shown=None):
     """Small stable self first; the full read-only view remains inspectable."""
     conventions = [{'kind': item['decision']['proposal']['kind'], 'value': item['decision']['proposal']['value'],
                     'basis': item['confidence'], 'as_of_us': item['as_of_us']} for item in view['adopted_conventions']]
@@ -328,6 +328,11 @@ def compact(view, *, query_terms=()):
     excerpts=[]
     for record in selected:
         item={k:record[k] for k in ('epistemic_status','as_of_us')};spans={}
+        # Only reference the same exchange when both sides are present in full.
+        if (shown and shown.get((record['user_memory_id'],'USER'))==record['user_statement']
+                and shown.get((record['user_memory_id'],'ASSISTANT'))==record['assistant_utterance']):
+            excerpts.append({**item,'user_memory_id':record['user_memory_id'],'in_recent_turns':True})
+            continue
         for key in ('user_statement','assistant_utterance'):
             original=record[key];start=0
             matches=[m for t in terms if (m:=re.search(re.escape(t),original,re.IGNORECASE))]
@@ -356,11 +361,11 @@ def stable_core(view):
     return {**{k:value[k] for k in keys},'additional_self_context':'OMITTED_FOR_BUDGET_NOT_ABSENT'}
 
 
-def recall_core(view, *, query_terms=()):
+def recall_core(view, *, query_terms=(), shown=None):
     """Retain one relevant verbatim excerpt before optional current-state prose."""
     result=stable_core(view)
     preferred=view.get('preferred_exchange_memory_ids',())[:1]
-    detail=compact(view,query_terms=query_terms)
+    detail=compact(view,query_terms=query_terms,shown=shown)
     result['recent_exchanges']=[r for r in detail['recent_exchanges'] if r['user_memory_id'] in preferred]
     result['as_of_us']=view['as_of_us']
     return result
