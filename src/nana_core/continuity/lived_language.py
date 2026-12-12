@@ -101,6 +101,22 @@ def report_matches(sample, report):
     return source_report(LanguageSample.model_validate_json(canonical(sample)))==report
 
 
+def _current_reviews(samples):
+    """One judgment per occurrence within the existing audience and mode.
+
+    Rows arrive newest first, which breaks ties at the same observation time.
+    An unreviewed example cannot revise a decision.
+    """
+    current = {}
+    for row in samples:
+        sample = row['payload']['sample']
+        key = sample['provenance'], sample['review_target']
+        rank = (sample['human_judgment'] != 'UNREVIEWED', sample['observed_at_us'])
+        if key not in current or rank > current[key][0]:
+            current[key] = rank, row
+    return tuple(row for _, row in current.values())
+
+
 def learnable(store, scope, privacy, *, audience=None):
     records = RecordService(store)
     # Each evidence family retains the original 32-row window. Synthetic
@@ -113,14 +129,11 @@ def learnable(store, scope, privacy, *, audience=None):
     # and a human report cannot silently validate/suspend a fixture lesson.
     kinds = ('USER_PROVIDED_REVIEW','PROJECT_SYNTHETIC')
     support = {kind:{} for kind in kinds}; counters = {kind:[] for kind in kinds}
-    for row in samples:
+    for row in _current_reviews(samples):
         sample = LanguageSample.model_validate_json(canonical(row['payload']['sample']))
         if sample.human_judgment == 'UNREVIEWED':
             continue
         group = sample.provenance
-        # One occurrence contributes once, even if reviewed/replayed repeatedly.
-        if sample.review_target in support[group] or any(t == sample.review_target for t, _ in counters[group]):
-            continue
         if 'TOO_TERSE' in sample.reason_tags:
             counters[group].append((sample.review_target, row['record_id']))
         elif sample.human_judgment == 'REJECTED' and set(sample.reason_tags) & {'TOO_VERBOSE','META_SUMMARIZING','OVER_DISCLAIMER'}:
@@ -520,11 +533,11 @@ def context(store, *, scope, privacy, mode, audience=None):
     population=policy.get('evidence_level') if policy.get('rule') else None
     samples = ()
     if audience is not None:
-        samples = rows(store,'LIVED_LANGUAGE_SAMPLE',scope,privacy,target=mode,limit=16,
-                       sample_provenance=population,sample_audience=audience)[:2]
+        samples = _current_reviews(rows(store,'LIVED_LANGUAGE_SAMPLE',scope,privacy,target=mode,limit=16,
+                       sample_provenance=population,sample_audience=audience))[:2]
     if len(samples)<2:
-        samples += rows(store,'LIVED_LANGUAGE_SAMPLE',scope,privacy,target=mode,limit=16,
-                        sample_provenance=population)[:2-len(samples)]
+        samples += _current_reviews(rows(store,'LIVED_LANGUAGE_SAMPLE',scope,privacy,target=mode,limit=16,
+                        sample_provenance=population))[:2-len(samples)]
     examples=[]
     for row in samples:
         item=row['payload']['sample']

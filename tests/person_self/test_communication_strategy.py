@@ -212,6 +212,47 @@ def test_original_s8_expression_result_changes_later_method_and_unseen_topic_the
             assert len(requests)==8 and not app.runtime.store.all('actions') and not app.runtime.store.all('grants')
 
 
+def test_corrected_rating_removes_its_vote_before_an_unseen_conversation(tmp_path):
+    from .test_learning import record, activate, sample
+    from nana_core.continuity.lived_language import LanguageService
+
+    home = tmp_path / 'home'
+    initialize(home)
+    clock = VirtualClock()
+
+    def informed(request):
+        active = any(block['kind'] == 'LIVED_LANGUAGE' for block in json.loads(request['context_json'])['blocks'])
+        return {'communication_proposal': {'approach': 'CHAT', 'detail': 'BRIEF' if active else 'BALANCED'}}
+
+    with relay(home, 'CHAT', meaning_builder=informed, context_limit=16384) as (router, requests):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            record(app, 1)
+            _, eid = record(app, 2)
+            lesson = activate(app, eid)
+            app.chat('SYNTHETIC first topic', topic='first', privacy='PROJECT')
+            assert requests[-1]['role_input']['dialogue']['communication_purpose']['choice']['detail'] == 'BRIEF'
+            r = app.runtime
+            service = LanguageService(r.store, r.authority)
+            clock.advance(SECOND)
+            correction = sample(app, 3, target='synthetic-turn-1', tags=()).model_copy(update={
+                'human_judgment': 'ACCEPTED', 'exact_feedback': 'SYNTHETIC the detail was appropriate.'})
+            service.record(correction, scope='project-work', entity_id='project-user',
+                           privacy='PROJECT', authority=r.authority)
+            # A delayed copy of that earlier rating cannot undo the correction.
+            late = sample(app, 4, target='synthetic-turn-1').model_copy(update={
+                'observed_at_us': clock.utc_now_us() - SECOND, 'exact_feedback': 'SYNTHETIC stale rating'})
+            service.record(late, scope='project-work', entity_id='project-user', privacy='PROJECT', authority=r.authority)
+
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            app.chat('SYNTHETIC another topic', topic='second', privacy='PROJECT')
+            assert len(requests) == 4
+            assert requests[-1]['role_input']['dialogue']['communication_purpose']['choice']['detail'] == 'BALANCED'
+            assert all('SYNTHETIC stale rating' not in request['context_json'] for request in requests[-2:])
+            assert app.runtime.store.one('lessons', lesson)['state'] == 'ACTIVE'
+
+
 def reviews(request):
     return [json.loads(b['data_json']) for b in json.loads(request['context_json'])['blocks'] if b['kind']=='COMMUNICATION_FEEDBACK']
 
