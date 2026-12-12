@@ -74,6 +74,38 @@ def test_private_state_and_choice_survive_model_replacement_without_replaying_ol
     assert len(set(request_ids))==4
 
 
+def test_full_recent_window_keeps_sourced_interest_until_withdrawal(tmp_path):
+    from nana_core.continuity.contracts import PENDING_LOCAL_RECEIPT
+    from nana_core.life.config import load_config, update_config
+
+    home = tmp_path / 'home'
+    initialize(home)
+    cfg = load_config(home)
+    update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1,
+        'provider_context_tokens': 8192, 'provider_output_tokens': 1024}), expected_revision=cfg.revision)
+    with (relay(home, 'CHAT', meaning_builder=meaning, renderer=render, context_limit=8192) as (router, requests),
+          LifeApplication(home, clock=VirtualClock(), router=router) as app):
+        app.pause()
+        root, _ = seed(app)
+        sources = []
+        for i in range(4):
+            reply = app.chat(f'SYNTHETIC compare shape number {i}', topic='own-curiosity',
+                             privacy='PROJECT', message_id=f'turn-{i}')
+            sources.append(reply['message_memory_id'])
+            assert 'explore two possible connections' in reply['text']
+            assert PRIVATE in requests[-2]['context_json'] and PRIVATE not in json.dumps(requests[-1])
+        for request in requests[-2:]:
+            assert len(request['role_input']['dialogue']['recent_turns']) == 6
+            blocks = json.loads(request['context_json'])['blocks']
+            receipt, = [b for b in blocks if PENDING_LOCAL_RECEIPT in b['data_json']]
+            assert set(receipt['source_memory_ids']) == set(sources)
+            assert len(set(receipt['source_evidence_ids'])) == len(set(receipt['source_event_ids'])) == 4
+        app.forget(root)
+        after = app.chat('SYNTHETIC compare shape number 4', topic='own-curiosity', privacy='PROJECT')
+        assert after['text'] == 'SYNTHETIC: hello.' and len(requests) == 10
+        assert PRIVATE not in json.dumps(requests[-2:])
+
+
 def test_private_source_withdrawal_removes_influence_and_all_copied_core_bodies(tmp_path):
     home=tmp_path/'home';initialize(home)
     with relay(home,'CHAT',meaning_builder=meaning,renderer=render,context_limit=32768) as (router,requests),LifeApplication(home,clock=VirtualClock(),router=router) as app:

@@ -85,6 +85,10 @@
 
 [实测] `6aa0285` 受控私人问题选择 Python API 学习，把原文件原样返回的候选练习失败，再启动后同问题看不见原结论，仍选 LEARN。现原 G 终止时沿原记录修订保留失败原因，按问题、范围、现行来源及课程摘要回到原 C，暂停不当失败。受控选择器读到 PRACTICE_FAILED 后选择 REFLECT，超时仍 UNKNOWN→REST，另一疑问看不到回执。无新作业、模型请求或行动。私人学习、反证及预算相关 33 项通过，不代表真实模型会自主选反思。[复验](../../tests/person_self/test_private_learning_selection.py#L698)
 
+## 当前 S3→S5→S6 保留连续交谈中的兴趣依据
+
+[实测] `baffe8e` 默认 8192/1024 下，同一兴趣与话题在第三次询问时失去 PRIVATE_INTERNAL_STATE，受控选择由 EXPLORE 退为普通问候。现在原 ContextAssembler 仅对同实体、范围、隐私和语义相同的本地收件说明做一次展示，沿用原计数器择小，完整保留独立的消息、证据、事件及时间。四轮均能探索，第 4 轮仍见六条历史，私人原文不进 SOCIAL；撤回根来源后原选择消失。五轮共十次本地受控请求。与长聊、跨端摘要、群引文相关 13 项通过，未实测商业模型与费用。[复验](../../tests/person_self/test_inner_communication.py)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

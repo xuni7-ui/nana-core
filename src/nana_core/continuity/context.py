@@ -582,6 +582,39 @@ class ContextAssembler:
             return compact_cost<literal_cost
         memory_groups=_verification_groups(memories,protected) if growth is not None else [(row,[(row,None)]) for row in memories]
         references={};indexed=set()
+        if recent_turns and conversation_topic and pinned_only and not source_only:
+            # These local receipts repeat a fixed metadata notice. The actual
+            # speech and speaker bindings stay in the scoped dialogue turns.
+            from .contracts import PENDING_LOCAL_RECEIPT
+            receipts = {}
+            for row in memories:
+                origin = row['source_provenance']
+                if (row['memory_id'] in protected and row['text'] == PENDING_LOCAL_RECEIPT
+                        and origin['domain'] == 'LOCAL_INTERACTION_METADATA'
+                        and origin['source_namespace'] == 'recorded.local.message'
+                        and origin['source_kind'] == 'DIRECT_OBSERVATION'
+                        and row['assessment'] in {'CURRENT', 'UNASSESSED'}):
+                    key = tuple(row[k] for k in ('entity_id', 'scope', 'privacy_class', 'memory_type',
+                                                  'epistemic_kind', 'authority', 'assessment', 'confidence'))
+                    receipts.setdefault(key, []).append(row)
+            for items in receipts.values():
+                if len(items) < 2:
+                    continue
+                originals = [literal(item) for item in items]
+                body = json.loads(originals[0].data_json)
+                body['other_local_receipts'] = [
+                    {k: item[k] for k in ('memory_id', 'event_time_us', 'observed_time_us', 'ingested_time_us')}
+                    for item in items[1:]
+                ]
+                block = originals[0].model_copy(update={
+                    'data_json': canonical(body),
+                    'source_memory_ids': tuple(item['memory_id'] for item in items),
+                    'source_evidence_ids': tuple(item['source_evidence_id'] for item in items),
+                    'source_event_ids': tuple(item['event_id'] for item in items),
+                })
+                if prefer_compact(block, originals):
+                    indexed.update(block.source_memory_ids)
+                    candidates.append((memory_score(items[0]), block))
         for row,reports in memory_groups if growth is not None else ():
             if len(reports)!=1 or reports[0][1] is None:continue
             if any(term.casefold() in row['text'].casefold() for term in request.query_terms):continue
