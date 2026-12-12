@@ -445,6 +445,29 @@ def test_different_domain_and_timeout_does_not_advance_learning_cursor(tmp_path)
         job=r.store.db.execute("SELECT * FROM jobs WHERE work_kind='LEARNING'").fetchone()
         assert job['cursor']==3 and job['state']=='UNKNOWN' and not r.store.all('lessons')
 
+def test_incompatible_baseline_does_not_reserve_the_next_learning_slot(tmp_path):
+    numbers = number_learning()
+    mixed = numbers.model_copy(update={
+        'evaluation': (numbers.evaluation[0].model_copy(update={'data': '2.5 + 3.5'}),),
+    })
+    words = language_learning()
+    with fresh(tmp_path/'self.db', schema_target=13) as r:
+        r.work.configure_open_learning((mixed, words), max_pending=1)
+        start_learning(r, mixed, 'mixed-totals')
+        job, = [j for j in r.store.all('jobs') if j['work_kind'] == 'LEARNING']
+        assert job['state'] == 'BLOCKED' and job['cursor'] == 3
+        event = r.store.db.execute(
+            "SELECT data_json,source_namespace FROM events WHERE kind='open.learning_parked' "
+            "AND json_extract(data_json,'$.data.work_id')=?", (job['job_id'],)
+        ).fetchone()
+        assert json.loads(event['data_json'])['data']['reason'] == 'LEARNING_BASELINE_INPUT_INAPPLICABLE'
+        assert not event['source_namespace'] and not r.store.all('lessons')
+        start_learning(r, words, 'separate-notes')
+        assert r.work.open_learning.strategy('language', 'lab')[1] == 'UNICODE_WORDS'
+        assert r.store.one('jobs', job['job_id']) == job
+        assert not r.store.all('cognitive_requests')
+
+
 def test_erased_unknown_learning_does_not_block_independent_course_after_restart(tmp_path):
     from nana_core.continuity.open_agency.learning import IndependentEvaluator
 

@@ -77,6 +77,10 @@
 
 [实测] `e78e5a8` 沿用原未完事项追问，32768 降至默认 8192，8 条历史摘要全被要求常驻，INTERPRET 在请求前报 INSUFFICIENT_CONTEXT_BUDGET。现保留首条（当前问题命中的摘要优先）、用户输入及未答来源，其余按原范围和发生顺序交 ContextAssembler 在预算内选取。两档都先回答原约定，更正并撤回后只用新约定，追问各 1 INTERPRET + 1 SOCIAL。已装 e78e5a8 同时查明旧跨端用例漏看 recent_turns，现按整份请求验证原入口恰一份原文与来源，另一入口零原文。13 项离线通过，未测真实 Token。[复验](../../tests/cloud_life/test_surfaces.py#L54)
 
+## 当前 S8 不适用的基线不占用未知恢复名额
+
+[实测] `dc7c940` 同一主体唯一学习名额中，原求和基线收到表达式文本，确定拒绝后仍留在 UNKNOWN 游标 3，另一次有源分词选择无法启动。现在只将已知输入拒绝按 LEARNING_BASELINE_INPUT_INAPPLICABLE 停在原游标，既不发课也不记录候选反证。下一次独立选择正常学成 UNICODE_WORDS。与超时保持 UNKNOWN、迁移拒绝仍留反证三项通过，零外发。[复验](../../tests/open_autonomy/test_learning.py#L448)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

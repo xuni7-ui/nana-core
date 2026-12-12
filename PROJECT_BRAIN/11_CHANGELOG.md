@@ -4989,3 +4989,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜A 同源安装 e78e5a8，持续会话、隐私范围、预算恢复与独立学习五项受控通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-持续交谈与选择性学习合批安装)
 
 - 2026-12-12｜默认预算内恢复跨入口未完事项追问，保留原来源和接收范围。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s5-默认预算下跨入口摘要接续)
+
+- 2026-12-12｜S8 区分基线确定不适用与实际超时，避免阻塞其他学习。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8-不适用的基线不占用未知恢复名额)

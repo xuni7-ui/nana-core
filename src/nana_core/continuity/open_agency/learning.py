@@ -773,14 +773,18 @@ class LearningService:
             try:
                 new["results"][stage] = self.evaluator.evaluate(method, cases)
             except CoreError as exc:
-                if stage == 'BASELINE' or exc.code not in METHOD_INPUT_REJECTION_CODES:
+                if exc.code not in METHOD_INPUT_REJECTION_CODES:
                     raise
                 input_rejected = True
             # A correction during an independent check retires the question
             # before either a passing result or an input counterexample counts.
-            if independent and not self.records.current_support(rid, read_payload=False):
+            if (independent or input_rejected) and not self.records.current_support(rid, read_payload=False):
                 return self._terminal(job, "CANCELLED", "SOURCE_RETIRED")
             if input_rejected:
+                # An incompatible baseline cannot establish improvement or
+                # refute the nominated method. Only uncertain work needs recovery.
+                if stage == 'BASELINE':
+                    return self._terminal(job, 'BLOCKED', 'LEARNING_BASELINE_INPUT_INAPPLICABLE')
                 reason = 'LEARNING_METHOD_INPUT_INAPPLICABLE'
                 if independent:
                     return self._block_qualification(job, body, spec, head['scope'], stage, reason)
