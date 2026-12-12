@@ -375,7 +375,10 @@ class LearningService:
                         if option.domain == experience["task_class"]]
             if len(matching) == 1:
                 spec = matching[0]
-        if not spec or spec.estimated_cost_micro > self.ceiling:
+        if not spec:
+            return None
+        if spec.estimated_cost_micro > self.ceiling:
+            self._defer_unfunded_choice(runtime, cycle)
             return None
         if experience and experience["task_class"] != spec.domain:
             experience = None
@@ -545,6 +548,16 @@ class LearningService:
                 tx.update("subject_goal_candidates", cycle.goal_candidate_id, state="ADOPTED")
         return wid
 
+    def _defer_unfunded_choice(self, runtime, cycle):
+        # When G cannot start a job, release C's slot so a fresh decision
+        # can be made after the cost or concurrency limit recovers.
+        if cycle.intention_id and cycle.intention.behavior == "LEARN":
+            intent = self.store.one("subject_intentions", cycle.intention_id)
+            if intent and intent["state"] == "PENDING":
+                runtime.subject.transition_intention(
+                    cycle.intention_id, expected_revision=intent["revision"], state="DEFERRED"
+                )
+
     def _admit_learning(self, runtime, cycle):
         """Both new and resumed work share the limit on current, recoverable jobs."""
         occupied = 0
@@ -556,14 +569,7 @@ class LearningService:
             if self.records.current_support(record_id, read_payload=False):
                 occupied += 1
                 if occupied >= self.max_pending:
-                    # A choice without a job must not occupy C's concern slot
-                    # and suppress its next decision after capacity recovers.
-                    if cycle.intention_id and cycle.intention.behavior == "LEARN":
-                        intent = self.store.one("subject_intentions", cycle.intention_id)
-                        if intent and intent["state"] == "PENDING":
-                            runtime.subject.transition_intention(
-                                cycle.intention_id, expected_revision=intent["revision"], state="DEFERRED"
-                            )
+                    self._defer_unfunded_choice(runtime, cycle)
                     return False
         return True
 

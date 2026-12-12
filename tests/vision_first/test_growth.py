@@ -58,9 +58,14 @@ def test_budget_raised_after_restart_requires_a_fresh_choice_before_proposing(tm
             return problem.hypotheses[0]
     with open_runtime(path,clock) as r:
         identity=r.identity_id
-        r.work.configure_open_learning((spec,),proposer=Proposer(),cost_ceiling_micro=1)
+        r.work.configure_open_learning((spec,),proposer=Proposer(),cost_ceiling_micro=0)
         mid=cue(r,'want-learning',ConcernCue(cue_kind='OPEN_LOOP',topic_key='estimate',
             motivation_source='CAPABILITY_GAP',possible_behaviors=('LEARN',),program_id=spec.learning_key))
+        post(r,'unfunded',(mid,))
+        deferred=r.step()['cycle']
+        assert r.store.one('subject_intentions',deferred.intention_id)['state']=='DEFERRED'
+        assert r.work.open_learning.next_job() is None
+        r.work.configure_open_learning((spec,),proposer=Proposer(),cost_ceiling_micro=1)
         post(r,'choose',(mid,))
         r.step()
         learning=r.work.open_learning
