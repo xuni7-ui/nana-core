@@ -5011,3 +5011,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜2ede447 跨端回读与成长合批安装通过，限受控本地。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端回读与成长合批安装)
 
 - 2026-12-12｜Space 明确更正进入原记忆修订链，QQ 回读和撤回不再带回旧版本。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-明确更正后-qq-只读现行摘要)
+
+- 2026-12-12｜原 G 支持学习多字段顺序，记录日期约束答案，旧练习无需同日。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-换组合和日期仍能回忆)

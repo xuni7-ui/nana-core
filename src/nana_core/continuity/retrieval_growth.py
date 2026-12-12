@@ -95,10 +95,43 @@ def _cue_snapshot(store, snapshot):
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
 
 
+def _align_examples(first, second):
+    """Factor two practice strings into identical anchors and varying fields."""
+    anchors = ['']
+    fields = []
+    for tag, a, b, c, d in SequenceMatcher(None, first, second, autojunk=False).get_opcodes():
+        if tag == 'equal':
+            anchors[-1] += first[a:b]
+        elif tag == 'replace':
+            pair = first[a:b], second[c:d]
+            if any(len(value) < 2 or not value.isalnum() for value in pair):
+                return None
+            fields.append(pair)
+            anchors.append('')
+        else:
+            return None
+    if 2 <= len(fields) <= 3 and len(set(fields)) == len(fields):
+        return anchors, fields
+
+
 def induce_title_map(practice):
-    """Infer a shared variable and its surrounding text from two corrections only."""
+    """Discover field correspondence using only the two practice associations."""
     if len(practice) != 2:
         return None
+    simple = _single_title_map(practice)
+    if simple:
+        return simple
+    prompt = _align_examples(practice[0][1], practice[1][1])
+    title = _align_examples(practice[0][2], practice[1][2])
+    if prompt and title and set(prompt[1]) == set(title[1]):
+        positions = tuple(prompt[1].index(pair) for pair in title[1])
+        rule = (prompt[0], title[0], positions)
+        if all(_mapped_title(rule, cue) == name for _, cue, name in practice):
+            return rule
+
+
+def _single_title_map(practice):
+    # Retain the exact original encoding and digest for single-field lessons.
     rules, variables = set(), set()
     for _, cue, title in practice:
         match = SequenceMatcher(None, cue, title, autojunk=False).find_longest_match()
@@ -119,6 +152,22 @@ def _cue_method(rule):
 
 
 def _mapped_title(rule, cue):
+    if len(rule) == 3:
+        anchors, output, positions = rule
+        if not cue.startswith(anchors[0]) or not cue.endswith(anchors[-1]):
+            return None
+        remaining = cue[len(anchors[0]):len(cue)-len(anchors[-1])]
+        fields = []
+        for anchor in anchors[1:-1]:
+            # Multiple splits could exchange two people's roles. Abstain.
+            if not anchor or anchor not in remaining or remaining.find(anchor) != remaining.rfind(anchor):
+                return None
+            value, _, remaining = remaining.partition(anchor)
+            fields.append(value)
+        fields.append(remaining)
+        if any(len(v) < 2 or not v.isalnum() for v in fields):
+            return None
+        return output[0] + ''.join(fields[p] + suffix for p, suffix in zip(positions, output[1:]))
     left, right, before, after = rule
     if cue.startswith(left) and cue.endswith(right):
         variable = cue[len(left):len(cue)-len(right)]
@@ -379,11 +428,23 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 # The original literal lookup has already applied and validated
                 # this recording window. The lesson's capacity applies to the
                 # same requested candidates used by its normalized fallback.
-                snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile, event_window_us=event_window_us)
+                # Recording dates constrain the result, not when the method was
+                # learned. Keep practice evidence and later corrections available
+                # to the checker, never as extra candidate answers.
+                dated_cue = event_window_us is not None and profile in CUE_EVALUATORS.values()
+                snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile,
+                                              event_window_us=None if dated_cue else event_window_us)
+                if dated_cue:
+                    start, end = event_window_us
+                    snapshot['notes'] = [n for n in snapshot['notes']
+                                         if n['event_time_us'] is not None and start <= n['event_time_us'] < end]
             except CoreError as exc:
                 if exc.code != 'NOTE_STRATEGY_SCOPE_BOUND':
                     raise
-                exceeded = capacity
+                if dated_cue:
+                    bound_hit = True  # A narrower ordinary lookup may still fit.
+                else:
+                    exceeded = capacity
                 continue
             rows = evaluator._normalized_lookup(method, terms, snapshot,
                                                 require_all_terms=require_all_terms)

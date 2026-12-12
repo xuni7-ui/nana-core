@@ -123,6 +123,10 @@ Space `POST /api/nana-space/v2/memories/notes` 可给有标题与正文的 PROJE
 
 以往要手动删除旧摘要，否则第二条仍会与第一条共同命中。现在 Space `messages` 可携带 `summary_correction_of` 指向同一管理主体、绑定、会话、话题、隐私及授权下的现行摘要，需再次明确授权。旧无归属摘要仍走原撤回。沿 MemoryService 修订并保留历史，原话留存不变。`test_private_context` 单条实际 HTTP 加 `test_platform_bridge` 单条隔离 OneBot 与恢复对照 4 过 5.15s，重启换说法只见北坡，跨会话更正拒绝，撤回后南坡不复活，群与陌生私聊均不见。补重试绑定后原两种时间恢复 2 过 0.21s。未增加模型调用，未验真机、真实模型与 QQ。沿用 `2ede447` 包，不含本次新接口。
 
+## 当前 A S8 换组合和日期仍能回忆
+
+受控 `test_learned_recall_recombines_two_roles_under_a_recording_date` 在 `9c67445` 只得到 CHECKED，无法习得问题中两项可变信息与笔记标题的不同顺序。现沿原 G，仅从两条练习反馈学习不同角色的位置，存在多个切分时放弃，保留原单字段方法和摘要。独立核验与迁移后，重启、换日、无标签新组合经原 C 得到东站，未选同名旧记录或角色相反的笔记。原学习阶段零模型请求，回答仍为两次本地替身请求。含原单字段反证与日期对照 3 过 2.71s。限有界显式关联，尚非自由语义学习、真实模型或跨日验收。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

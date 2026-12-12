@@ -820,3 +820,37 @@ def test_explicit_cues_induce_a_new_title_mapping_and_original_g_retires_it(tmp_
         assert selected(app) is None
         assert app.runtime.store.db.execute("SELECT state FROM lessons WHERE record_id=?", (lesson,)).fetchone()[0] == 'SUSPENDED'
         assert not find(app, '晨星组值班') and find(app, '排班·晨星')
+
+
+def test_learned_recall_recombines_two_roles_under_a_recording_date(tmp_path):
+    from datetime import datetime, timezone
+    from nana_core.life.control import dispatch
+
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock(int(datetime(2026, 11, 14, 12, tzinfo=timezone.utc).timestamp()) * SECOND)
+    with LifeApplication(home, clock=clock) as app:
+        for i, (city, person) in enumerate([('南京','星野'),('杭州','山川'),('长沙','飞鸟'),('大理','浮云')]):
+            dispatch(app, {'operation':'memory-note','privacy':'PROJECT','surface_binding_id':None,
+                'request_id':f'location.{i}','request_digest':digest([city,person]),'target_id':None,
+                'text':f'接站·{person}@{city}\n以当天通知为准','recall_cue':f'{city}和{person}在哪里会合'})
+        growth = app.runtime.work.note_retrieval_growth
+        assert growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        lesson, method = selected(app)
+        assert method.startswith('NOTE_MAP_') and not app.runtime.store.all('cognitive_requests')
+        # Neither new combination has a cue or a training label.
+        save(app, text='接站·山川@南京\n旧码头', privacy='PROJECT', request_id='old')
+    clock.advance(86400 * SECOND)
+    with LifeApplication(home, clock=clock) as app:
+        expected = save(app, text='接站·山川@南京\n东站', privacy='PROJECT', request_id='current')['memory_id']
+        save(app, text='接站·南京@山川\n角色相反', privacy='PROJECT', request_id='reversed')
+    with (relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('南京和山川在哪里会合',),
+                meaning_builder=lambda _: {'recall_saved_note':True}) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        reply = app.chat('2026-11-15 记下的，南京和山川在哪里会合？',
+                         privacy='PROJECT', message_id='joint')
+        assert [n['memory_id'] for n in supplied_notes(calls[-1])] == [expected]
+        assert '东站' in reply['text'] and len(calls) == 2
+        assert lesson in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
