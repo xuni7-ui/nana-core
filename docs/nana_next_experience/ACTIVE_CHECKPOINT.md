@@ -49,6 +49,10 @@
 
 [实测] `af9496e` 下保留共同生活的连续短聊在第 34 轮丢失上一轮。仅改临时历史后，重启仍读到第 31、32 轮。现按原记录依赖区分对话祖先和直接引用，保留笔记、范围、32 个可见来源与 64 个历史依赖上限。34 轮同输入后重启，INTERPRET 与 SOCIAL 均读到第 33、34 轮。早期来源仍能撤回后续依赖，相关 6 项定向通过。该轨迹的 SOCIAL 仍有 `CURRENT_SELF_PERSONALITY_NARRATIVE_SOURCE_HORIZON`，另核当前主体投影。零真实模型、外发。 [复验](../../tests/person_self/test_soft_recent_window.py#L23)
 
+## 当前 S3→S6 长聊表达保留原主体状态
+
+[实测] `27232a3` 复现更正已恢复、但表达阶段原 `current_self.internal` 仅余 UNKNOWN。原投影现统一按完整父记录与直接来源取舍。已绑定的聊天祖先保留在原记录内，独立依据与引述本身仍需可见名额。相同长来源输入下 INTERPRET 与 SOCIAL 均保留原 social_drive，撤回祖先后旧回答移除。定向含原 80 轮角色、重启与中断保留对照共 5 项通过，零真实模型或外发。只证明原状态到达表达，真实自然度待验。 [复验](../../tests/person_self/test_soft_recent_window.py#L23)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

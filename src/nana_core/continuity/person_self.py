@@ -179,13 +179,13 @@ def commit(store, tx, event, decision, cycle_record_id):
                    records=(cycle_record_id,), supersedes=old[0] if old and store.one('continuity_records', old[0])['lifecycle'] != 'DELETED' else None)
 
 
-
 def is_dialogue_origin(provenance):
     """Direct turns have their own message ID. Keep inherited IDs locally."""
     return (provenance['source_namespace']=='recorded.local.message' or
             (provenance['source_namespace']=='recorded.conversation.input'
              and provenance['source_kind']=='USER_STATEMENT'
              and provenance['source_reference'].startswith(('local.chat.', 'local.surface.'))))
+
 
 def retain_input(store, *, entity_id, scope, text, privacy, message_id, observed_at_us=None):
     """Explicit per-turn opt-in only; default dialogue remains transient."""
@@ -276,40 +276,45 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
     stable=tuple(dict.fromkeys((*(r['record_id'] for r in adoption),*((anchor.source_record_id,) if anchor else ()))))
     refs=list(stable);mids={m for rid in stable for m in records.support(rid)};omitted=[]
     if len(mids)>32:raise CoreError('STABLE_SELF_SUPPORT_REQUIRES_REVIEW')
-    # Retained wording depends on all sources which could have informed it.
-    # Never cut those privacy dependencies to make it fit. Stop replaying an
-    # optional ancestral speech report before its lineage exhausts hot context.
-    current_support={*living.source_memory_ids,*(m for rid in living.source_record_ids for m in records.support(rid))}
-    keep_current=len(mids|current_support)<=32
-    if keep_current:refs.extend(living.source_record_ids);mids.update(current_support)
-    else:omitted.append('CURRENT_SELF_PERSONALITY_NARRATIVE_SOURCE_HORIZON')
+    # Keep the complete parent record for withdrawal. A conversation ancestor
+    # already bound through it need not consume a separate model citation.
+    # Unlinked sources and the statement being quoted always stay explicit.
+    lineage=set(dialogue_support or ())
+    visible=dict(dialogue_support or ())
+    def include(record_ids, direct=(), *, inherited=()):
+        linked={mid for rid in record_ids for mid in records.support(rid)}
+        exposed=set(direct)|(set(inherited)-linked)
+        if dialogue_support is None:
+            exposed.update(linked)
+        else:
+            if len(lineage|linked|exposed)>64:
+                return False
+            for mid in linked:
+                if mid not in visible:
+                    source=records.memory.metadata(mid)
+                    visible[mid]=(source['privacy_class'] not in privacy or
+                                  not is_dialogue_origin(source['source_provenance']))
+                if visible[mid]:
+                    exposed.add(mid)
+        if len(mids|exposed)>32:
+            return False
+        lineage.update(linked|exposed)
+        mids.update(exposed)
+        refs.extend(record_ids)
+        return True
+
+    keep_current=include(living.source_record_ids,inherited=living.source_memory_ids)
+    if not keep_current:omitted.append('CURRENT_SELF_PERSONALITY_NARRATIVE_SOURCE_HORIZON')
     kept_episodes=[]
     for episode in episodes:
-        support=set(records.support(episode['record_id']))
-        if len(mids|support)>32:
-            omitted.append('LIVED_EPISODE_SOURCE_HORIZON');continue
-        refs.append(episode['record_id']);mids.update(support);kept_episodes.append(episode)
+        if include((episode['record_id'],)):
+            kept_episodes.append(episode)
+        else:omitted.append('LIVED_EPISODE_SOURCE_HORIZON')
     kept_exchanges=[]
-    # The request depends on each exchange record, including its full ancestry.
-    # Only direct messages need citation IDs. Don't displace a recent correction
-    # with an older answer just because the newer record has more ancestors.
-    lineage=set(dialogue_support or ())
-    ancestors={mid for mid,visible in (dialogue_support or {}).items() if not visible}
     for exchange in exchanges:
-        support=set(records.support(exchange['record_id']))
-        if dialogue_support is not None:
-            if len(lineage|support)>64:
-                omitted.append('RECENT_EXCHANGE_SOURCE_HORIZON')
-                continue
-            for mid in support-lineage:
-                source=records.memory.metadata(mid)
-                if source['privacy_class'] in privacy and is_dialogue_origin(source['source_provenance']):
-                    ancestors.add(mid)
-            lineage.update(support)
-            support.difference_update(ancestors-{exchange['payload']['user_memory_id']})
-        if len(mids|support)>32:
-            omitted.append('RECENT_EXCHANGE_SOURCE_HORIZON');continue
-        refs.append(exchange['record_id']);mids.update(support);kept_exchanges.append(exchange)
+        if include((exchange['record_id'],),(exchange['payload']['user_memory_id'],)):
+            kept_exchanges.append(exchange)
+        else:omitted.append('RECENT_EXCHANGE_SOURCE_HORIZON')
     episodes=kept_episodes;exchanges=tuple(kept_exchanges)
     living_body=living.model_dump(mode='json');personality_body=personality.model_dump(mode='json');narrative_body=narrative.model_dump(mode='json')
     if not keep_current:

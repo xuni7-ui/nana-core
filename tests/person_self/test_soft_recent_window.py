@@ -21,6 +21,7 @@ def speech(app,key,text,privacy='PROJECT',*,sources=()):
 
 
 def test_restart_keeps_latest_correction_with_a_long_conversation_lineage(app):
+    import json
     from tests.independent_life.test_dialogue import relay
     from nana_core.continuity.records import RecordService
     home,clock=app.home,app.clock
@@ -38,6 +39,9 @@ def test_restart_keeps_latest_correction_with_a_long_conversation_lineage(app):
             assert 'ferry departs at nine' in request['context_json']
             assert corrected in request['source_context_refs']
             assert not set(prior).intersection(request['source_context_refs'])
+            person=next(json.loads(b['data_json']) for b in json.loads(request['context_json'])['blocks']
+                        if b['kind']=='PERSON_SELF')
+            assert 'social_drive' in person['current_self']['internal'], person['omitted_sections']
         assert set(prior)<=set(RecordService(restored.runtime.store).support(reply['exchange_record_id']))
         restored.forget(prior[0])
         restored.chat('is the correction available?',privacy='PROJECT')
