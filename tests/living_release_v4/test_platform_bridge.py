@@ -612,7 +612,8 @@ def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
         assert not platform["sent"] and not app.runtime.store.all("actions")
 
 
-def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(tmp_path):
+@pytest.mark.parametrize('same_second', [False, True])
+def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(tmp_path, same_second):
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path/'life'
@@ -632,10 +633,15 @@ def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(t
             return 'SYNTHETIC'
         quoted = frame['group_message']['quoted_recent_message_ref']
         original, = (turn for turn in frame['recent_turns'] if turn['group_message']['message_ref'] == quoted)
-        candidates = [turn['text'] for turn in frame['recent_turns']
-                      if turn['group_message'].get('quoted_recent_message_ref') == quoted
-                      and turn['group_message']['author_ref'] == original['group_message']['author_ref']]
-        return candidates[-1] if candidates else 'SYNTHETIC no current correction'
+        chain = {quoted}
+        current_text = 'SYNTHETIC no current correction'
+        for turn in frame['recent_turns']:
+            message = turn['group_message']
+            if (message.get('quoted_recent_message_ref') in chain
+                    and message['author_ref'] == original['group_message']['author_ref']):
+                chain.add(message['message_ref'])
+                current_text = turn['text']
+        return current_text
 
     with (counterpart() as (url, platform),
           relay(home, 'CHAT', meaning_builder=meaning, renderer=render, context_limit=32768) as (router, calls),
@@ -645,27 +651,32 @@ def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(t
         author = QQIngress(app, link, 'qq.platform', '43', target_kind='group', target_id='77')
         reader = QQIngress(app, link, 'qq.platform', '44', target_kind='group', target_id='77')
 
-        def incoming(mid, time, user_id, text, *, quote=False):
-            parts = [{'type': 'reply', 'data': {'id': '1'}}] if quote else []
+        def incoming(mid, time, user_id, text, *, quote=None):
+            parts = [{'type': 'reply', 'data': {'id': str(quote)}}] if quote is not None else []
             platform['messages'][mid] = {'message_id': mid, 'message_type': 'group', 'group_id': 77,
                 'time': time, 'sender': {'user_id': user_id}, 'message': [*parts, {'type': 'text', 'data': {'text': text}}]}
             return (author if user_id == 43 else reader).receive(mid)
 
         root = incoming(1, 1, 43, initial)
-        newest = incoming(2, 3, 43, current, quote=True)
-        stale = incoming(3, 2, 43, delayed, quote=True)
+        newest = incoming(2, 2 if same_second else 3, 43, current, quote=3 if same_second else 1)
+        stale = incoming(3, 2, 43, delayed, quote=1)
         assert newest['mode'] == stale['mode'] == 'CORRECTION'
         for mid in range(4, 11):
             assert incoming(mid, mid, 44, '收到。')['render_state'] == 'C_CHOSE_SILENCE'
 
-        answer = incoming(11, 11, 44, question, quote=True)
+        answer = incoming(11, 11, 44, question, quote=1)
         assert answer['text'] == current
         assert [call['cognitive_role'] for call in calls[-2:]] == ['INTERPRET', 'SOCIAL']
         for call in calls[-2:]:
             frame = call['role_input']['dialogue']
             turns = {turn['message_memory_id']: turn for turn in frame['recent_turns']}
             assert frame['group_message']['quoted_recent_message_ref'] == turns[root['message_memory_id']]['group_message']['message_ref']
-            assert newest['message_memory_id'] in turns and stale['message_memory_id'] not in turns
+            assert newest['message_memory_id'] in turns
+            if same_second:
+                parent = turns[stale['message_memory_id']]['group_message']
+                assert turns[newest['message_memory_id']]['group_message']['quoted_recent_message_ref'] == parent['message_ref']
+            else:
+                assert stale['message_memory_id'] not in turns
         assert not platform['sent'] and not app.runtime.store.all('actions')
 
 

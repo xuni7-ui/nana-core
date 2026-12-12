@@ -4,6 +4,8 @@ No parallel semantic loop: activity source only offers allowed materials; origin
 C judges, D queues, F executes, G learns. No automatic social delivery.
 """
 import json,time
+from graphlib import CycleError, TopologicalSorter
+from itertools import groupby
 from pathlib import Path
 from ..clock import Clock
 from ..contracts import CoreError
@@ -302,8 +304,32 @@ class LifeApplication:
                 "WHERE memory_id IN (SELECT value FROM json_each(?))",
                 (canonical([turn.message_memory_id for _,turn in candidates]),),
             ))
-            candidates.sort(key=lambda item: (times.get(item[1].message_memory_id, 0), item[0]))
-            candidates = [(sequence,turn) for sequence,(_,turn) in enumerate(candidates)]
+            def occurrence(item):
+                return times.get(item[1].message_memory_id, 0)
+
+            candidates.sort(key=occurrence)
+            ordered = []
+            for _, same_time in groupby(candidates, key=occurrence):
+                batch = dict(same_time)
+                if len(batch) > 1:
+                    # OneBot times have second precision. A same-author
+                    # correction gives a stronger ordering than arrival.
+                    refs = {turn.group_message.message_ref: (index, turn.group_message.author_ref)
+                            for index, turn in batch.items()}
+                    dependencies = {}
+                    for index, turn in batch.items():
+                        message = turn.group_message
+                        parent = refs.get(message.quote_candidate_ref)
+                        dependencies[index] = (parent[0],) if (message.is_correction and parent
+                            and parent[0] != index and parent[1] == message.author_ref) else ()
+                    if any(parent > index for index, parents in dependencies.items() for parent in parents):
+                        try:
+                            order = tuple(TopologicalSorter(dependencies).static_order())
+                        except CycleError:
+                            order = tuple(batch)
+                        batch = {index: batch[index] for index in order}
+                ordered.extend(batch.items())
+            candidates = [(sequence,turn) for sequence,(_,turn) in enumerate(ordered)]
         memory=MemoryService(self.runtime.store)
         def current_turn(turn):
             try:
