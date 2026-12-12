@@ -89,7 +89,13 @@ class SubjectLoop:
                 continue
             if type(value) is dict and type(value.get('allowed_methods')) is list:
                 methods.extend(x for x in value['allowed_methods'] if type(x) is str and len(x) <= 128)
-        assertions = [a for a in self.growth.assertions(event.scope, privacy_classes=self.privacy_classes) if a['state'] == 'ADOPTED'
+        # Match INTERPRET and RENDER for optional personal context. A private
+        # preference must not turn every unrelated conversation into a private
+        # decision. Explicit boundaries and commitments keep their own checks.
+        event_privacy = tuple(p for p in self.privacy_classes if PRIVACY_RANK[p] <= PRIVACY_RANK[event.privacy_class])
+        dialogue = event.domain=='LOCAL_INTERACTION' and event.kind=='INTERACTION' and event.interaction_signal is not None
+        preference_privacy = event_privacy if dialogue else self.privacy_classes
+        assertions = [a for a in self.growth.assertions(event.scope, privacy_classes=preference_privacy) if a['state'] == 'ADOPTED'
             and all(self.visible(r, event.scope) for r in a['source_record_ids'])]
         interests = tuple(a['topic'] for a in assertions if a['kind'] == 'PREFERENCE' and a['topic'])
         for a in assertions:
@@ -115,9 +121,8 @@ class SubjectLoop:
         lesson_ids, lesson_record_ids = [], []
         selected_method = None
         privacy_marks=','.join('?' for _ in self.privacy_classes)
-        lesson_privacy = tuple(p for p in self.privacy_classes if PRIVACY_RANK[p] <= PRIVACY_RANK[event.privacy_class])
-        if event.task_class is not None and lesson_privacy:
-            lesson_marks = ','.join('?' for _ in lesson_privacy)
+        if event.task_class is not None and event_privacy:
+            lesson_marks = ','.join('?' for _ in event_privacy)
             active_lessons = self.store.db.execute(
                 "SELECT l.lesson_id,l.record_id FROM lessons l JOIN continuity_records r ON l.record_id=r.record_id "
                 "JOIN artifacts a ON r.payload_artifact_id=a.artifact_id "
@@ -125,7 +130,7 @@ class SubjectLoop:
                 f"AND r.privacy_class IN ({lesson_marks}) AND CASE WHEN json_valid(CAST(a.payload AS TEXT)) "
                 "THEN coalesce(json_extract(CAST(a.payload AS TEXT),'$.rule.kind'),'')!='METHOD_SELECTION' "
                 "ELSE 1 END ORDER BY l.rowid",
-                (event.task_class,event.scope,*lesson_privacy),
+                (event.task_class,event.scope,*event_privacy),
             )
             for lesson_id, record_id in active_lessons:
                 if self.records.current_support(record_id):
@@ -153,9 +158,8 @@ class SubjectLoop:
             # WATCH stays the default; the model may choose reflection or rest.
             # This is not a lifecycle review and does not pause the whole idea.
             if self.learning_program_catalog is not None:
-                private_privacy=tuple(p for p in self.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
                 learning_programs=self.learning_program_catalog(
-                    event.scope,private_privacy,private_intent_id=continued[1].intent_id)
+                    event.scope,event_privacy,private_intent_id=continued[1].intent_id)
                 records.extend(evidence.record_id for option in learning_programs
                                for evidence in (option.unresolved_attempt, option.qualified_method) if evidence is not None)
             cue=ConcernCue(cue_kind='OPPORTUNITY',motivation_source='PRIVATE_INTEREST',topic_key=continued[1].topic,
@@ -192,14 +196,14 @@ class SubjectLoop:
         standalone_course = (event.origin == 'SELF_WAKE' and cue and cue.program_id
                              and directions(cue) == ('LEARN',)
                              and not (event.goal_review or event.reflection_experience_id))
-        if (self.store.schema_target >= 12 and event.task_class is not None and lesson_privacy
+        if (self.store.schema_target >= 12 and event.task_class is not None and event_privacy
                 and event.goal_step is None and not standalone_course):
             from ..open_agency.learning import is_learning_goal_review, method_strategies, review_method_strategy
             if is_learning_goal_review(event):
-                selected = review_method_strategy(self.records, event, lesson_privacy, allowed_methods=methods)
+                selected = review_method_strategy(self.records, event, event_privacy, allowed_methods=methods)
             else:
                 selected = next(method_strategies(
-                    self.records, event.task_class, event.scope, lesson_privacy, allowed_methods=methods
+                    self.records, event.task_class, event.scope, event_privacy, allowed_methods=methods
                 ), None)
             if selected is not None:
                 lesson_id, record_id, selected_method = selected
@@ -210,11 +214,10 @@ class SubjectLoop:
         private_interests=()
         if self.store.schema_target>=13 and event.retention!='DO_NOT_REMEMBER':
             from ..autonomy.private_intent import decision_support
-            private_privacy=tuple(p for p in self.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
             private_topic = cue.topic_key if cue else event.topic or (
                 event.interaction_signal.topic_key if event.interaction_signal else None
             )
-            private_interests=decision_support(self.store,event.scope,private_privacy,topic=private_topic)
+            private_interests=decision_support(self.store,event.scope,event_privacy,topic=private_topic)
             if continued is not None and continued[0] not in private_interests:private_interests=(*private_interests,continued[0])
             if growth_change is not None:
                 private_interests=tuple(dict.fromkeys((*private_interests,*growth_change.basis_private_record_ids)))
@@ -224,7 +227,7 @@ class SubjectLoop:
                 if event.origin!='SELF_WAKE':raise CoreError('PRIVATE_INTENT_REVIEW_SELF_ONLY')
                 from ..autonomy.private_intent import review_target
                 rid,_=review_target(self.store,cue.private_intent_ref,scope=event.scope,
-                    privacy_classes=private_privacy,topic=cue.topic_key)
+                    privacy_classes=event_privacy,topic=cue.topic_key)
                 records.append(rid);memories.extend(self.records.support(rid))
         prohibited=tuple(dict.fromkeys(b for _,c in candidates if c.cue_kind=='CONSTRAINT' and (cue is None or c.topic_key==cue.topic_key) for b in c.prohibited_behaviors))
         memories.extend(mid for mid,_ in candidates)
@@ -264,7 +267,7 @@ class SubjectLoop:
         appetite=None
         if self.store.schema_target>=10:
             from ..relational.projections import social_appetite
-            appetite=social_appetite(self.store,scope=event.scope,privacy_classes=self.privacy_classes)
+            appetite=social_appetite(self.store,scope=event.scope,privacy_classes=preference_privacy)
             records.extend(appetite.source_record_ids);memories.extend(appetite.source_memory_ids)
             if unresolved in {'social_exploration','social_connection','social_play'} and cue is None:unresolved=None
         voluntary=[]
@@ -317,7 +320,7 @@ class SubjectLoop:
             # D supplies an exact experience even when there was no prior cue.
             # A proof for this failure must not settle a separate recurrence.
             need_sources = (experience['result_memory_id'],) if failure_review else event.source_memory_ids
-            need_privacy = lesson_privacy if failure_review else self.privacy_classes
+            need_privacy = event_privacy if failure_review else self.privacy_classes
             need = project_need(self.store, event.task_class, scope=event.scope,
                                 privacy_classes=need_privacy, source_memory_ids=need_sources)
             records.extend(need.source_record_ids)
@@ -336,8 +339,7 @@ class SubjectLoop:
         if (self.store.schema_target>=13 and experience is not None and experience['outcome']=='FAILURE'
                 and 'LEARN' not in prohibited and event.origin=='SELF_WAKE'
                 and event.retention!='DO_NOT_REMEMBER' and self.learning_program_catalog is not None):
-            learning_privacy=tuple(p for p in self.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
-            learning_programs=tuple(program for program in self.learning_program_catalog(event.scope,learning_privacy)
+            learning_programs=tuple(program for program in self.learning_program_catalog(event.scope,event_privacy)
                                     if program.domain==experience['task_class'])
             if learning_programs and cue is None:
                 from .opportunities import ConcernCue
@@ -348,8 +350,7 @@ class SubjectLoop:
         # current configured programs cross the original scope/privacy boundary.
         if (not learning_programs and cue and 'LEARN' in directions(cue) and 'LEARN' not in prohibited
                 and event.retention!='DO_NOT_REMEMBER' and self.learning_program_catalog is not None):
-            learning_privacy=tuple(p for p in self.privacy_classes if PRIVACY_RANK[p]<=PRIVACY_RANK[event.privacy_class])
-            learning_programs=self.learning_program_catalog(event.scope,learning_privacy)
+            learning_programs=self.learning_program_catalog(event.scope,event_privacy)
             learning_selection_optional=bool(learning_programs)
         relational_request=event.relational_request if source['record_id'] and event.retention!='DO_NOT_REMEMBER' else None
         relational_terms=None

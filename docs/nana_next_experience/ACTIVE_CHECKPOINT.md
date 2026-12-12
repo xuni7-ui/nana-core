@@ -53,6 +53,10 @@
 
 [实测] `27232a3` 复现更正已恢复、但表达阶段原 `current_self.internal` 仅余 UNKNOWN。原投影现统一按完整父记录与直接来源取舍。已绑定的聊天祖先保留在原记录内，独立依据与引述本身仍需可见名额。相同长来源输入下 INTERPRET 与 SOCIAL 均保留原 social_drive，撤回祖先后旧回答移除。定向含原 80 轮角色、重启与中断保留对照共 5 项通过，零真实模型或外发。只证明原状态到达表达，真实自然度待验。 [复验](../../tests/person_self/test_soft_recent_window.py#L23)
 
+## 当前 S3→S6→S7 私人偏好不阻断其他范围的日常回答
+
+[实测] `2c8a282` 原 chat 中同一 PROJECT 问句在第二次 PERSONAL 安静偏好形成后变成 `DIALOGUE_JUDGMENT_PRIVACY_DENIED`，原周期误带两个私人 ASSERTION_SIGNAL。现在原 C 为日常对话按本轮隐私范围选择偏好和社交动机，复用课程和私念同一隐私集合。PROJECT→PERSONAL→PROJECT 三次均完成原两阶段，只有中间周期绑定偏好，外侧请求不带其来源。受限话题仍不得分享，原学习选法保留。4 项定向通过，无新增模型阶段，零真实外发。 [复验](../../tests/person_self/test_social_tendency_competition.py#L12)
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

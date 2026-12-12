@@ -9,6 +9,37 @@ from nana_core.continuity.project_work.service import capture
 from .test_private_tendency import form,current
 
 
+def test_private_preference_does_not_disable_dialogue_in_another_scope(tmp_path):
+    from tests.independent_life.test_dialogue import LifeApplication, VirtualClock, relay
+    from nana_core.continuity.records import RecordService
+    from .conftest import initialize
+    home=tmp_path/'home'
+    initialize(home)
+    with relay(home,'CHAT') as (router,calls),LifeApplication(home,clock=VirtualClock(),router=router) as app:
+        app.pause()
+        r=app.runtime
+        for i in range(2):
+            r.subject.run(SubjectInput(source_key=f'synthetic.quiet-tendency.{i}',kind='PLAY',origin='ENVIRONMENT',
+                entity_id='project-user',scope='project-work',privacy_class='PERSONAL',observed_at_us=r.clock.utc_now_us(),
+                text=f'SYNTHETIC independent experience {i}',preference_signal=PreferenceSignal(
+                    topic='social_quiet_preference',direction='SUPPORT',interpretation='SYNTHETIC personal')))
+        quiet=social_appetite(r.store,scope='project-work',privacy_classes=('PERSONAL',))
+        assert quiet.state=='QUIET'
+        records=RecordService(r.store)
+        roots={mid for rid in quiet.source_record_ids for mid in records.support(rid)}
+        assert roots
+        for i,privacy in enumerate(('PROJECT','PERSONAL','PROJECT')):
+            reply=app.chat('SYNTHETIC can we talk about the weather?',privacy=privacy,message_id=f'weather.{i}')
+            assert reply['render_state']=='UNVERIFIED_MODEL_WORDING'
+            assert len(calls)==2*(i+1)
+            support=set(records.support(reply['cycle_record_id']))
+            if privacy=='PERSONAL':
+                assert roots<=support
+            else:
+                assert roots.isdisjoint(support)
+                assert all(mid not in str(calls[-2:]) for mid in roots)
+
+
 @pytest.mark.parametrize('hidden_constraint',[False,True])
 def test_hidden_cues_do_not_consume_allowed_subject_attention(app,hidden_constraint):
     from nana_core.continuity.contracts import EvidenceInput,MemoryCandidate,MemoryType,Provenance
