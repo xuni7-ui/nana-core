@@ -121,6 +121,8 @@ def test_targeted_recall_adapts_to_same_recipient_feedback_and_undoes_it(app):
             first = current.chat(text,privacy='PROJECT',message_id='recall-pref-first',retain_shared_life=True)
             assert first['text'] == 'SYNTHETIC EXPLAIN: '+original
             rejected_target = first['message_memory_id']
+            initial_time = clock.utc_now_us()
+            clock.advance(1_000_000)
             sample = LanguageSample(sample_id='recall-pref-review',review_target=first['exchange_record_id'],
                 mode='CASUAL',context=text,candidate_response=first['text'],human_judgment='PARTIAL',
                 provenance='USER_PROVIDED_REVIEW',observed_at_us=clock.utc_now_us(),
@@ -132,9 +134,13 @@ def test_targeted_recall_adapts_to_same_recipient_feedback_and_undoes_it(app):
                 service.record(sample.model_copy(update={'sample_id':'review-own-question',
                     'memory_use':MemoryUseFeedback(memory_id=rejected_target,mode='NATURAL_REFERENCE')}),**options)
             review_id = service.record(sample,**options)
+            delayed = service.record(sample.model_copy(update={'sample_id': 'earlier-recall-preference',
+                'observed_at_us': initial_time,
+                'memory_use': MemoryUseFeedback(memory_id=mid,mode='EXPLICIT_RECALL')}), **options)
             adapted = current.chat(text,privacy='PROJECT',message_id='recall-pref-second')
             assert adapted['text'] == 'SYNTHETIC CHAT: '+original
             assert review_id in records.read(adapted['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+            assert delayed not in records.read(adapted['cycle_record_id'])['payload']['context_fit']['source_record_ids']
             assert not any(block['kind']=='MEMORY_USE_GUIDANCE' for block in json.loads(calls[-1]['context_json'])['blocks'])
             other = current.surfaces.receive(SurfaceObservation(binding_id=binding.binding_id,event_id='other',
                                                                   text=text,privacy_class='PROJECT'))

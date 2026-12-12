@@ -285,6 +285,16 @@ def communication_for_exchange(records, exchange):
         'entity_id':data['entity_id'],'topic':data['topic'],'recipient_context':recipient}
 
 
+def _latest_method_review(store, scope, key, privacy):
+    head=store.db.execute("SELECT * FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? AND target_id=? ORDER BY created_at_us DESC,rowid DESC LIMIT 1",(scope,key)).fetchone()
+    if not head or head['lifecycle']!='ACTIVE' or head['privacy_class'] not in privacy:return None
+    records=RecordService(store)
+    if not records.current_support(head['record_id']):return None
+    ref=records.read(head['record_id'])['payload'];rid=ref['review_record_id'];review=store.one('continuity_records',rid)
+    if not review or review['scope']!=scope or review['privacy_class'] not in privacy or not records.current_support(rid):return None
+    return head['record_id'], rid, records.read(rid)['payload']
+
+
 def communication_feedback(store, *, scope, entity_id, topic, recipient_context, privacy):
     """Latest exact-conversation explicit opinion; not an effectiveness verdict.
 
@@ -297,16 +307,14 @@ def communication_feedback(store, *, scope, entity_id, topic, recipient_context,
         recipient_context=recipient_context,privacy_classes=privacy)
     if strategy is None:return None
     key=communication_feedback_key(store,scope,entity_id,topic,recipient_context)
-    head=store.db.execute("SELECT * FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? AND target_id=? ORDER BY created_at_us DESC,rowid DESC LIMIT 1",(scope,key)).fetchone()
-    if not head or head['lifecycle']!='ACTIVE' or head['privacy_class'] not in privacy:return None
-    records=RecordService(store)
-    if not records.current_support(head['record_id']):return None
-    ref=records.read(head['record_id'])['payload'];rid=ref['review_record_id'];review=store.one('continuity_records',rid)
-    if not review or review['scope']!=scope or review['privacy_class'] not in privacy or not records.current_support(rid):return None
-    row=records.read(rid)['payload'];sample=row['sample'];binding=row['communication_attribution'];delivery=row.get('delivery_attribution')
+    current = _latest_method_review(store, scope, key, privacy)
+    if not current:
+        return None
+    reference_id, rid, row = current
+    sample=row['sample'];binding=row['communication_attribution'];delivery=row.get('delivery_attribution')
     if (binding['reviewed_choice']!=strategy['choice'] or sample['observed_at_us']<strategy['created_at_us']
             or sample['observed_at_us']>=strategy['expires_at_us']):return None
-    return {'record_id':head['record_id'],'review_record_id':rid,'reviewed_choice':binding['reviewed_choice'],
+    return {'record_id':reference_id,'review_record_id':rid,'reviewed_choice':binding['reviewed_choice'],
         'human_judgment':sample['human_judgment'],'reason_tags':sample['reason_tags'],'provenance':sample['provenance'],
         'observed_at_us':sample['observed_at_us'],'delivery_state':delivery['state'] if delivery else 'NOT_PROVEN',
         'delivery_origin':delivery['origin'] if delivery else None,'human_read_proven':False,
@@ -424,9 +432,13 @@ class LanguageService:
                     payload={'person_kind':'MEMORY_USE_FEEDBACK_REFERENCE','review_record_id':rid,
                              'execution_authority':False,'changes_fact_credibility':False},records=(rid,))
             if communication:
-                self.records.create(tx,kind='ASSERTION',scope=scope,
-                    target_id=communication_feedback_key(self.store,scope,entity_id,communication['topic'],communication['recipient_context']),
-                    payload={'person_kind':'COMMUNICATION_FEEDBACK_REFERENCE','review_record_id':rid,'execution_authority':False},records=(rid,))
+                key = communication_feedback_key(self.store, scope, entity_id, communication['topic'], communication['recipient_context'])
+                current = _latest_method_review(self.store, scope, key, (privacy,))
+                # Delayed reviews remain history. Do not replace the current
+                # pointer or reopen an old position when the newer one is withdrawn.
+                if not current or sample.observed_at_us >= current[2]['sample']['observed_at_us']:
+                    self.records.create(tx,kind='ASSERTION',scope=scope,target_id=key,
+                        payload={'person_kind':'COMMUNICATION_FEEDBACK_REFERENCE','review_record_id':rid,'execution_authority':False},records=(rid,))
             data['record_id'] = rid
         return rid
 
@@ -609,8 +621,9 @@ def memory_use_guidance(store, *, entity_id, scope, privacy, memory_ids, recipie
                 AND ref.target_id IN ({target_marks}) AND ref.privacy_class IN ({privacy_marks})
                 AND r.privacy_class IN ({privacy_marks}) AND x.privacy_class IN ({privacy_marks})
         ), ranked AS (
-            SELECT record_id, sequence,
-                   row_number() OVER (PARTITION BY target_id ORDER BY sequence DESC) AS review_rank
+            SELECT record_id, sequence, json_extract(review,'$.sample.observed_at_us') AS observed,
+                   row_number() OVER (PARTITION BY target_id
+                       ORDER BY json_extract(review,'$.sample.observed_at_us') DESC, sequence DESC) AS review_rank
             FROM candidates
             WHERE json_extract(turn,'$.entity_id')=? AND CASE
                 WHEN json_type(turn,'$.recipient_context') IS NOT NULL
@@ -627,7 +640,7 @@ def memory_use_guidance(store, *, entity_id, scope, privacy, memory_ids, recipie
                         AND e.source_namespace='recorded.conversation.input' AND e.source_reference GLOB 'local.chat.*')
                     THEN 'null'
             END=?
-        ) SELECT record_id FROM ranked ORDER BY review_rank, sequence DESC LIMIT 256
+        ) SELECT record_id FROM ranked ORDER BY review_rank, observed DESC, sequence DESC LIMIT 256
         """,(scope,*targets,*privacy,*privacy,*privacy,entity_id,canonical(recipient_context))).fetchall()
     for head in heads:
         try:

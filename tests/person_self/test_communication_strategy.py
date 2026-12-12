@@ -320,7 +320,11 @@ def test_unreviewed_does_not_update_method_and_withdrawn_latest_opinion_does_not
         assert 'communication_attribution' not in service.records.read(unreviewed)['payload']
         assert communication_feedback(app.runtime.store,**projection) is None
         older=service.record(sample.model_copy(update={'sample_id':'older-method','human_judgment':'PARTIAL'}),**args)
-        latest=service.record(sample.model_copy(update={'sample_id':'latest-method','human_judgment':'REJECTED'}),**args)
+        app.clock.advance(SECOND)
+        latest=service.record(sample.model_copy(update={'sample_id':'latest-method','human_judgment':'REJECTED',
+            'observed_at_us':app.clock.utc_now_us()}),**args)
+        late=service.record(sample.model_copy(update={'sample_id':'delayed-method','human_judgment':'ACCEPTED'}),**args)
+        assert service.records.current_support(late)
         assert communication_feedback(app.runtime.store,**projection)['review_record_id']==latest
         source=next(mid for mid in service.records.support(latest) if service.records.memory.read(mid)['source_provenance']['source_reference']=='latest-method')
         app.forget(source)

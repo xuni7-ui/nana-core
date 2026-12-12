@@ -4997,3 +4997,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜S3→S5→S6 压缩重复收件说明，给原 C 保留连续对话中的私人兴趣依据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s3s5s6-保留连续交谈中的兴趣依据)
 
 - 2026-12-12｜S8→S6 已改评的旧意见退出新话题判断与表达示例。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8s6-人工改评不再沿用旧意见)
+
+- 2026-12-12｜迟到评价保留历史，当前选择沿用新意见。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s3s6-按反馈发生时间选择交流方式)
