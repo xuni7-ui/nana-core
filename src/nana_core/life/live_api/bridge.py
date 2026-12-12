@@ -188,7 +188,7 @@ class GatewayService:
             {
                 "host": status,
                 "roles": [r.value for r in principal.roles],
-                "provider": self.provider_status(),
+                "provider": self.provider_status(retention_for=principal),
                 "pages": [p.value for p in Page],
                 "notifications": {
                     "foreground": "SUPPORTED_AFTER_NATIVE_PERMISSION",
@@ -349,7 +349,7 @@ class GatewayService:
             raise ApiError("PROVIDER_CANDIDATE_READINESS_UNAVAILABLE", 503)
         return self.envelope(data, principal=principal)
 
-    def provider_status(self):
+    def provider_status(self, *, retention_for=None):
         status = self.supervisor.status()
         self.sequence_owner = None
         self.continuation_owner = None
@@ -375,7 +375,22 @@ class GatewayService:
             if (result['result'].get('identity_id') == self.binding.subject_id
                     and type(candidate_readiness) is int and candidate_readiness == 1):
                 self.candidate_readiness_owner = (status['owner_epoch'], status.get('source_commit'))
+            retention = {}
+            if retention_for and result["result"].get("identity_id") == self.binding.subject_id:
+                # Reuse the running owner's status reply. Disk settings can be ahead of the owner.
+                classes = result["result"].get("retention_classes", {})
+                allowed = classes.get(self.binding.surface_binding_id) if type(classes) is dict else None
+                if type(allowed) is list:
+                    writable = [p for p in self.privacy_for(retention_for) if p in allowed
+                                and Role.CONVERSATION in retention_for.roles]
+                    retention["conversation_retention"] = {
+                        "default": "TRANSIENT_TEXT",
+                        "explicit_raw": writable,
+                        "explicit_shared_topic_summary": [p for p in writable if p in ("PROJECT", "PERSONAL")
+                                                          and Role.MANAGER in retention_for.roles],
+                    }
             return {
+                **retention,
                 "state": result["result"].get("provider", "UNKNOWN"),
                 "readiness": result["result"].get("provider_readiness", {"state": "UNAVAILABLE_OLD_RUNTIME"}),
                 "real_model_qualification": "NOT_RUN_THIS_MISSION",
@@ -802,6 +817,8 @@ class GatewayService:
         principal.require(Role.CONVERSATION)
         if body.privacy_class not in self.privacy_for(principal):
             raise ApiError("SCOPE_DENIED", 403)
+        if body.approved_summary is not None:
+            principal.require(Role.MANAGER)
         parent_key=(principal.principal_id,body.client_request_id)
         context=(principal,surface_binding_id or self.binding.surface_binding_id,body.thread_id,
             body.topic,body.privacy_class,body.run_generation,body.owner_epoch)
@@ -818,6 +835,8 @@ class GatewayService:
             "privacy_class": body.privacy_class,
             "retain_shared_life": body.retain_shared_life,
         }
+        if body.approved_summary is not None:
+            observation.update(approved_summary=body.approved_summary, summary_authorization=body.summary_authorization)
         command = {"operation": "surface-stream" if progress is not None else "surface", "observation": observation}
         if len(json.dumps(command).encode()) >= LIMIT:
             raise ApiError("CORE_INPUT_BOUND", 413)
@@ -845,7 +864,7 @@ class GatewayService:
         def call():
             slot=None
             status=self.supervisor.status()
-            if (continuation is None and not body.retain_shared_life
+            if (continuation is None and not body.retain_shared_life and body.approved_summary is None
                     and self.continuation_owner==(status['owner_epoch'],status.get('source_commit'))
                     and status.get('process_ready')):
                 slot={'context':context,'require_model':body.require_model,'accepting':True,
@@ -890,6 +909,13 @@ class GatewayService:
                 )
                 if k in row
             }
+            if body.approved_summary is not None and not row.get("state", "").startswith("ALREADY_REVIEWED"):
+                ids = row.get("summary_memory_ids")
+                if (type(ids) is not list or len(ids) != 1 or type(ids[0]) is not str
+                        or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", ids[0])
+                        or row.get("raw_body_persisted") is not body.retain_shared_life):
+                    raise ApiError("SURFACE_SUMMARY_UNVERIFIED", 503)
+                safe["summary_memory_ids"] = ids
             # Older clients read absence as no reply binding. An empty list on
             # an individual receipt signaled malformed coalesced speech.
             if silence:
@@ -906,9 +932,7 @@ class GatewayService:
                 surface = next((b for b in bindings if b.binding_id == observation["binding_id"]), None)
                 if surface is None or "PERSONAL" not in surface.permitted_privacy:
                     raise ApiError("SURFACE_PRIVACY_NOT_BOUND", 403)
-                if body.retain_shared_life and (
-                    not surface.allow_personal_retention or not surface.personal_retention_consent_ref
-                ):
+                if (body.retain_shared_life or body.approved_summary is not None) and "PERSONAL" not in surface.retention_classes():
                     raise ApiError("SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED", 403)
             if not body.require_model:
                 return

@@ -1087,3 +1087,52 @@ def test_owned_image_readback_only_confirms_exact_independent_bytes():
         platform['sent'][0]['message'][1]['data']['file'] = 'base64://' + base64.b64encode(data).decode()
         assert connection.verify_receipt(receipt).verdict == 'INCONCLUSIVE'
         assert len(platform['sent']) == 1 and data.decode() not in json.dumps(verified.evidence)
+
+
+def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_live_source(tmp_path):
+    from nana_core.life.control import dispatch
+    from nana_core.life.platform_runtime import QQChannelBinding
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / 'life'
+    with counterpart() as (url, platform):
+        channel = QQChannelBinding(channel_id='peer', binding_id='qq.platform', endpoint=url, account_id='42',
+            sender_id='43', target_id='43', enabled=True, read_authorized=True, shared_summary_read_authorized=True)
+        space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.cli', surface='chat.direct', adapter='space.live')
+        initialize(home, max_autonomous_materials=0, surface_bindings=(space, binding()), qq_channels=(channel,))
+        with LifeApplication(home) as app:
+            app.pause()
+            subject = app.runtime.identity_id
+            for i in range(9):
+                saved = dispatch(app, {'operation': 'surface', 'observation': {
+                    'binding_id': 'cloud.cli', 'event_id': f'v2.summary{i}', 'text': '不要存这句原文',
+                    'approved_summary': '观星集合地点是北坡。' if not i else f'其他讨论 {i}',
+                    'summary_authorization': 'EXPLICIT_PROJECT_SUMMARY'}})
+                if not i:
+                    source, = saved['summary_memory_ids']
+
+        def render(call):
+            return '北坡' if '北坡' in call['context_json'] else '能再给个线索吗？'
+
+        with (relay(home, 'CHAT', recall_query_terms=('观星',), renderer=render) as (router, calls),
+              LifeApplication(home, router=router) as app):
+            app.pause()
+            assert app.runtime.identity_id == subject
+
+            def ask(mid, sender='43', kind='private'):
+                platform['messages'][mid] = {'message_id': mid, 'message_type': kind, 'time': mid,
+                    'sender': {'user_id': sender}, 'group_id': '77', 'message': '上次说看星星在哪儿碰头？'}
+                before = len(calls)
+                reply = QQIngress(app, transport(url), 'qq.platform', sender, target_kind=kind,
+                                  target_id='77' if kind == 'group' else sender).receive(mid)
+                assert not reply['external_delivery'] and not platform['sent']
+                turns = calls[before:]
+                assert [c['cognitive_role'] for c in turns] == ['INTERPRET', 'SOCIAL']
+                assert all('不要存这句原文' not in c['context_json'] for c in turns)
+                return reply['text'], source in turns[-1]['source_context_refs']
+
+            assert ask(11) == ('北坡', True)
+            assert ask(12, '44') == ('能再给个线索吗？', False)
+            assert ask(13, kind='group') == ('能再给个线索吗？', False)
+            app.forget(source)
+            assert ask(14) == ('能再给个线索吗？', False)

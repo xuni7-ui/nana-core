@@ -177,6 +177,8 @@ class LifeApplication:
     def status(self):
         r=self.runtime
         return {'identity_id':r.identity_id,'autonomy':'PAUSED' if r.work.paused else 'RUNNING','provider':'OFFLINE_NO_PROVIDER' if self.router is None else 'CONFIGURED_NOT_QUALITY_QUALIFIED',
+            'retention_classes':{b.binding_id:b.retention_classes() for b in self.config.surface_bindings
+                                 if b.mode=='DEVELOPMENT_SHADOW_NO_SEND'},
             'conversation_sequence':{'schema_version':1,'max_inputs':4,'ipc_bytes':16384,'retained_coalescing':False},
             'conversation_continuation':{'schema_version':1,'max_pending':1,'retained_coalescing':False,
                 'enabled':callable(getattr(self,'dialogue_continuation_pending',None))},
@@ -266,7 +268,7 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=()):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -281,13 +283,16 @@ class LifeApplication:
         facts=self._fact_sources(privacy)[:1] if phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
         from .surfaces import recent_sources
         continuity=()
-        if group_message is None:
+        qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
+        allow_summaries = group_message is None and (not qq or qq_shared_summary)
+        if allow_summaries:
             literal_focus=None
             if phase=='RENDER' and recall_query_terms:
-                # Prioritize approved summaries only for a hint in the current user text.
+                # Direct wording outranks inferred search hints from this turn.
                 current=text.lower()
                 literal_focus=max((term for term in recall_query_terms if term.lower() in current), key=len, default=None)
-            continuity=recent_sources(self,topic,privacy,literal_focus=literal_focus)
+            continuity=recent_sources(self,topic,privacy,literal_focus=literal_focus,
+                                      related_terms=recall_query_terms if phase=='RENDER' else ())
         from ..continuity.memory import PRIVACY_RANK
         candidates=[]
         for index,turn in enumerate(self._recent):
@@ -340,6 +345,8 @@ class LifeApplication:
                     try:
                         m=memory.metadata(source)
                         checked[source]=PRIVACY_RANK[m['privacy_class']]<=PRIVACY_RANK[privacy]
+                        if not allow_summaries and m['source_provenance'].get('coverage') == 'SUMMARY':
+                            checked[source] = False
                         if is_dialogue_origin(m['source_provenance']):
                             dialogue_origins.add(source)
                     except CoreError:
@@ -489,7 +496,7 @@ class LifeApplication:
             first-=1
         del self._recent[:first]
 
-    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None):
+    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
             raise CoreError('DIALOGUE_SEQUENCE_BOUND')
         if type(text) is not str or not 1<=len(text)<=2048:raise CoreError('LOCAL_MESSAGE_BOUND')
@@ -530,7 +537,7 @@ class LifeApplication:
             if kind=='UNCLEAR' and _plain_group_acknowledgement(_group_message,text):
                 kind='CHAT'
                 raise CoreError('LOCAL_GROUP_ACKNOWLEDGEMENT')
-            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to)
+            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None
@@ -639,7 +646,8 @@ class LifeApplication:
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
                     saved_note_selection=(selected,lesson_refs if selected else (),gap)
                 session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
-                    saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,project_status_query=project_status_query)
+                    saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
+                    project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

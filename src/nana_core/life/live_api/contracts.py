@@ -123,10 +123,32 @@ class MessageRequest(WriteRequest):
     retain_shared_life: bool = False  # Explicit per-message consent, original Person-Self path.
     continuation_of: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,96}$")
 
+    approved_summary: str | None = Field(default=None, min_length=1, max_length=512, repr=False)
+    summary_authorization: Literal["EXPLICIT_PROJECT_SUMMARY", "EXPLICIT_PERSONAL_SUMMARY"] | None = None
+
+    @model_validator(mode="after")
+    def explicit_shared_summary(self):
+        if self.approved_summary is None and self.summary_authorization is None:
+            return self
+        if (not self.approved_summary or not self.approved_summary.strip() or self.continuation_of
+                or self.privacy_class not in {"PERSONAL", "PROJECT"}
+                or self.summary_authorization != f"EXPLICIT_{self.privacy_class}_SUMMARY"):
+            raise ValueError("explicit topic summary consent required")
+        from ..memory_notes import screen
+        from ...contracts import CoreError
+        try:
+            screen(self.approved_summary)
+        except CoreError:
+            raise ValueError("credential content is not a summary") from None
+        return self
+
     @model_serializer(mode='wrap')
     def compatible_continuation_binding(self, handler):
         value=handler(self)
         if self.continuation_of is None:value.pop('continuation_of',None)
+        if self.approved_summary is None:
+            value.pop("approved_summary", None)
+            value.pop("summary_authorization", None)
         return value
 
 

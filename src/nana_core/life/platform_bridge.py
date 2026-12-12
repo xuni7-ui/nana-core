@@ -535,11 +535,21 @@ class QQIngress:
         segments = row.get("message")
         text = message_text(segments)
         group_message = self._group_message(message_id, segments) if kind == "group" else None
+        # A verified sender is not necessarily the person who shared a Space summary.
+        shared = kind == "private" and any(
+            c.shared_summary_read_authorized and c.enabled and c.read_authorized
+            and c.binding_id == self.binding_id and c.account_id == self.transport.account_id
+            and c.target_kind == kind and c.sender_id == self.sender_id and c.target_id == peer
+            and c.privacy_class == self.privacy and (self.privacy != "PERSONAL" or c.private_read_authorized)
+            and "qq." + c.backend == qq_platform(self.transport)
+            for c in self.app.config.qq_channels
+        )
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
             thread_id="qq." + kind + "." + (digest(peer)[:32] if qq_platform(self.transport)=="qq.official" else peer),
             occurred_at_us=row["time"] * 1_000_000, text=text, privacy_class=self.privacy,
-            origin=self.transport.realm), reply_target=reply_target, _group_message=group_message)
+            origin=self.transport.realm), reply_target=reply_target, _group_message=group_message,
+            _qq_shared_summary=shared)
         source = result.get("source_key")
         if source:
             cycle = self.app.runtime.store.db.execute(

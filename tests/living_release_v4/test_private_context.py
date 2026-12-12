@@ -102,3 +102,35 @@ def test_private_binding_rejects_old_release_before_healthy_owner_stops(tmp_path
             supervisor.change_release(target.release_id,rollback=True)
         assert supervisor.child.pid==pid and supervisor.child.poll() is None
     finally:cleanup(supervisor)
+
+
+def test_space_summary_only_uses_live_retention_and_can_be_withdrawn_after_restart(running):
+    server, service = running
+    headers = login(server, service)
+    private_host(service, retention=False)
+
+    def policy():
+        return http(server, 'bootstrap', headers=headers)[1]['data']['provider']['conversation_retention']
+
+    assert 'PERSONAL' not in policy()['explicit_shared_topic_summary']
+    message = dict(text='先不聊这个话题', privacy_class='PERSONAL', approved_summary='周末一起看海。',
+                   summary_authorization='EXPLICIT_PERSONAL_SUMMARY')
+    denied = http(server, 'messages', 'POST', {**base(service, 'deny-summary'), **message}, headers)[1]['data']
+    assert denied['error'] == 'SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED' and not denied['dispatch_happened']
+    private_host(service)
+    assert 'PERSONAL' in policy()['explicit_shared_topic_summary']
+    request = {**base(service, 'summary-only'), **message}
+    assert http(server, 'messages', 'POST', {**request, 'summary_authorization': None}, headers)[0] == 400
+    receipt = http(server, 'messages', 'POST', request, headers)[1]['data']
+    assert receipt['state'] == 'VERIFIED', receipt
+    result = receipt['result']
+    mid, = result['summary_memory_ids']
+    assert not result['raw_body_persisted'] and not result['external_delivery']
+    assert http(server, 'messages', 'POST', request, headers)[1]['data']['result']['summary_memory_ids'] == [mid]
+    service.supervisor.restart()
+    assert not http(server, 'conversation/history', headers=headers)[1]['data']['items']
+    assert any(m['memory_id'] == mid for m in http(server, 'views/memories', headers=headers)[1]['data']['memories'])
+    withdrawn = http(server, 'privacy/withdrawal', 'POST',
+                     {**base(service, 'forget-summary'), 'operation': 'WITHDRAW', 'target_id': mid}, headers)[1]
+    assert withdrawn['data']['state'] == 'VERIFIED', withdrawn
+    assert http(server, 'receipts/summary-only', headers=headers)[1]['data']['result'] == {'state': 'BODY_WITHHELD_SOURCE_CHANGED'}

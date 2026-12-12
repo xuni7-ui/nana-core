@@ -30,6 +30,13 @@ class SurfaceBinding(DTO):
     personal_retention_consent_ref:str|None=Field(default=None,pattern=r'^[A-Za-z0-9._:-]{1,128}$')
 
 
+    def retention_classes(self):
+        if not self.enabled:
+            return ()
+        return tuple(p for p in self.permitted_privacy if p != 'PERSONAL'
+                     or (self.allow_personal_retention and self.personal_retention_consent_ref))
+
+
 class SurfaceObservation(DTO):
     binding_id:str=Field(pattern=NAME_PATTERN)
     event_id:str=Field(pattern=r'^[A-Za-z0-9._:-]{1,96}$')
@@ -44,7 +51,7 @@ class SurfaceObservation(DTO):
     summary_authorization:Literal['NONE','EXPLICIT_PROJECT_SUMMARY','EXPLICIT_PERSONAL_SUMMARY']='NONE'
 
 
-def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None):
+def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None,related_terms=()):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()
@@ -53,6 +60,14 @@ def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None):
     marks=','.join('?' for _ in allowed)
     focus_order = "instr(lower(json_extract(CAST(a.payload AS TEXT),'$.summary')),lower(?))>0 DESC," if literal_focus else ''
     focus_args = (literal_focus,) if literal_focus else ()
+    # INTERPRET can suggest alternate wording, never a topic or an authorization.
+    # Prefer current literal evidence, then related hits, newest within each tier.
+    hints = tuple(dict.fromkeys(t.strip() for t in related_terms[:8] if 2 <= len(t.strip()) <= 64
+                                and t != literal_focus))
+    if hints:
+        focus_order += """EXISTS (SELECT 1 FROM json_each(?) h
+            WHERE instr(lower(json_extract(CAST(a.payload AS TEXT),'$.summary')),lower(h.value))>0) DESC,"""
+        focus_args += (canonical(hints),)
     rows=store.db.execute(
         f"""WITH eligible AS MATERIALIZED (
             SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal,
@@ -107,11 +122,11 @@ class SurfaceSession:
                     or not allowed or reply_target.resource_class!='ORDINARY'):
                 raise CoreError('SURFACE_TRUSTED_REPLY_TARGET_REQUIRED')
         if o.privacy_class not in b.permitted_privacy:raise CoreError('SURFACE_PRIVACY_NOT_BOUND')
-        if o.privacy_class=='PERSONAL' and (o.retain_shared_life or o.approved_summary is not None) and (not b.allow_personal_retention or not b.personal_retention_consent_ref):raise CoreError('SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED')
+        if (o.retain_shared_life or o.approved_summary is not None) and o.privacy_class not in b.retention_classes():raise CoreError('SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED')
         if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.origin!='DEVELOPMENT_SHADOW':raise CoreError('SURFACE_ORIGIN_BINDING_MISMATCH')
         if o.approved_summary is not None and o.summary_authorization!=('EXPLICIT_PERSONAL_SUMMARY' if o.privacy_class=='PERSONAL' else 'EXPLICIT_PROJECT_SUMMARY'):raise CoreError('SURFACE_SUMMARY_NOT_AUTHORIZED')
         return o,b
-    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None):
+    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False):
         o,b=self.validate_observation(observation,reply_target=reply_target)
         if _group_message is not None:
             from .dialogue_contracts import GroupMessage
@@ -157,7 +172,8 @@ class SurfaceSession:
                 epistemic_kind='STATEMENT',source_evidence_id=eid,text=body,confidence=.8)),)
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
-            reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message)
+            reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message,
+            _qq_shared_summary=_qq_shared_summary)
         return {**result,'binding_id':b.binding_id,'source_key':canonical_key,'summary_memory_ids':summary,
             'state':'CORE_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='C_CHOSE_SILENCE' else 'SHADOW_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='DEFERRED_TO_CONTINUATION' else 'SHADOW_REPLY_CANDIDATE' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'CORE_REPLY_CANDIDATE',
             'platform_origin':o.origin,'delivered':False,'execution_authority':False}

@@ -97,6 +97,10 @@
 
 `250289f` 上晚到的旧评价会令 CHAT 退回 EXPLAIN，并覆盖较新 REJECTED。原 LanguageService 仍保存迟到记录，按观察时间更新同对象交流意见与记忆使用依据。撤回最新交流评价不自动重用早先意见。隔离源码 `tests/person_self/test_memory_use_feedback.py` 12 项 5.02s，`test_communication_strategy.py` 和 `test_private_feedback_continuation.py` 35 项 31.26s。未增加模型往返，未安装或实测平台。
 
+## 当前 Space 与 QQ 只留获准摘要并跨端换说法回读
+
+`9e1c098` 后，Space `bootstrap.data.provider.conversation_retention` 按当前 owner、入口和角色显示留存选项。单条 `messages` 由具备会话和管理权的用户提交 `approved_summary` 及同级 `EXPLICIT_PROJECT_SUMMARY` 或 `EXPLICIT_PERSONAL_SUMMARY`，个人级另需隐私角色和绑定同意。原文仍独立选择，回执 `summary_memory_ids` 可撤回。QQ 不保存来信原文，跨端摘要只给宿主显式配置 `shared_summary_read_authorized=true` 的同账号同对象同级私聊，群聊关闭。原 INTERPRET 词仅在已准同话题内重排。隔离 HTTP `tests/living_release_v4/test_private_context.py::test_space_summary_only_uses_live_retention_and_can_be_withdrawn_after_restart` 3.90s。`test_platform_bridge.py::test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_live_source` 原先重启后第九条之外的「观星」在「看星星」追问中缺席，修后已绑定来源，换人、群聊和撤回后均不可见。含摘要和授权回归共 7.63s。每轮沿用 INTERPRET、SOCIAL 两次本地模拟，不代表实际模型理解或费用，未真实外发。B 前端未改，安装仍为旧批。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
