@@ -21,19 +21,73 @@ def default_skill_specs():
         'TOKEN_ANALYSIS':(CodeSpec(name='token-analysis',revision=1,purpose='Compose normalization, ordering and token-count analysis',task='TOKEN_ANALYSIS',skill_kind='BOUNDED_ANALYSIS_WORKFLOW'),(LearningCase(case_id='analysis-a',context='captions',data='Zulu alpha',expected={'tokens':['alpha','zulu'],'count':2}),LearningCase(case_id='analysis-b',context='notes',data='B A A',expected={'tokens':['a','a','b'],'count':3})))
     }
 
+def _source_task(source_id):
+    return 'SOURCE_' + digest(source_id)[:48].upper()
+
+
 class SelfExtensionWork:
     def __init__(self,runtime,*,specs=None,proposer=None,publish_opportunity=True,test_slice_size=None):
         self.runtime,self.store=runtime,runtime.store;self.records=RecordService(self.store)
-        self.codes=CodeSkillService(self.store,runtime.authority);self.specs=specs or default_skill_specs();self.proposer=proposer or TransformCodeProposer();self.cognition=None;self.publish_opportunity=publish_opportunity;self.test_slice_size=test_slice_size
-    def select(self,cycle,task):
+        self.codes=CodeSkillService(self.store,runtime.authority);self.specs=dict(specs) if specs is not None else default_skill_specs();self.proposer=proposer or TransformCodeProposer();self.cognition=None;self.publish_opportunity=publish_opportunity;self.test_slice_size=test_slice_size
+
+    def bind_problem(self, source_id, cases, *, authority):
+        """Host supplies the independent oracle, never the implementation or a grant."""
+        if authority is not self.runtime.authority:
+            raise CoreError('UNAUTHENTICATED_OPERATOR')
+        source = self.records.memory.read(source_id)
+        if (source['entity_id'] != self.runtime.config.entity_id or source['scope'] not in self.runtime.config.scopes
+                or source['privacy_class'] not in self.runtime.config.privacy_classes
+                or source['privacy_class'] not in {'PUBLIC', 'PROJECT'}):
+            raise CoreError('WORLD_OBSERVATION_DENIED')
+        if not 2 <= len(cases) <= 16 or any(type(c) is not LearningCase for c in cases):
+            raise CoreError('SKILL_TEST_BOUND')
+        if len({digest(c.data) for c in cases}) != len(cases):
+            raise CoreError('SKILL_INDEPENDENT_CASES_REQUIRED')
+        # A source may describe any bounded local transform. The model's label
+        # cannot select a different source, supply the tests or change the realm.
+        task = _source_task(source_id)
+        spec = CodeSpec(name='source-' + digest(source_id)[:24], task=task, revision=1,
+                        purpose='Implement the transformation requested in the cited observation as def transform(data).')
+        self.specs[task] = spec, tuple(LearningCase.model_validate_json(c.model_dump_json()) for c in cases)
+        return task
+
+    def select_concern(self, cycle, idea):
+        if cycle.intention.behavior != 'SEEK_CAPABILITY':
+            return None
+        label = idea['skill_task']
+        if label in self.specs and not label.startswith('SOURCE_'):
+            return self.select(cycle, label)
+        matches = [(mid, _source_task(mid)) for mid in idea['source_memory_ids']]
+        matches = [(mid, task) for mid, task in matches if task in self.specs]
+        if len(matches) != 1 or not self.cognition:
+            # Missing independent evidence cannot turn into a pending action.
+            pending = self.store.one('subject_intentions', cycle.intention_id)
+            if pending and pending['state'] == 'PENDING':
+                self.runtime.subject.transition_intention(cycle.intention_id, expected_revision=pending['revision'],
+                                                          state='DEFERRED')
+            return None
+        mid, task = matches[0]
+        return self.select(cycle, task, source_id=mid)
+
+    def select(self,cycle,task,*,source_id=None):
         if task not in self.specs or not cycle.evaluation or cycle.evaluation.normative!='ENDORSED' or cycle.intention.behavior!='SEEK_CAPABILITY':raise CoreError('SUBJECT_SKILL_NEED_REQUIRED')
+        contract = {}
+        if task.startswith('SOURCE_'):
+            event = self.store.one('subject_events', cycle.event_id)
+            inputs = self.records.read(event['record_id'])['payload']['input']['source_memory_ids']
+            cited = self.store.db.execute(
+                "SELECT 1 FROM memory_dependencies WHERE parent_kind='MEMORY' AND parent_id=? "
+                "AND memory_id IN (SELECT value FROM json_each(?))", (source_id, canonical(inputs))).fetchone()
+            if not cited or task != _source_task(source_id):
+                raise CoreError('SKILL_COGNITION_SOURCE_MISMATCH')
+            contract = dict(problem_source=source_id, oracle_digest=digest([c.model_dump(mode='json') for c in self.specs[task][1]]))
         key='world-skill:'+digest([cycle.record_id,task]);old=self.store.db.execute('SELECT job_id FROM jobs WHERE occurrence_key=?',(key,)).fetchone()
         if old:return old[0]
         # Completed source problem must not regenerate on a timer.
         if self.store.db.execute("SELECT 1 FROM jobs j JOIN continuity_records r ON j.record_id=r.record_id WHERE j.work_kind='CODE_DEVELOPMENT' AND r.target_id=?",(task,)).fetchone():return None
         now=self.store.clock.utc_now_us();wid=uid()
         with self.store.transaction('world.skill_need_selected',{'work_id':wid}) as tx:
-            rid=self.records.create(tx,kind='SKILL_PROPOSAL',scope=self.records.read(cycle.record_id)['scope'],payload={'cycle_id':cycle.cycle_id,'source_program_id':cycle.proposed_program_id,'task':task,'stage':'GENERATE','candidate_record_id':None,'diagnostic':None},records=(cycle.record_id,),target_id=task)
+            rid=self.records.create(tx,kind='SKILL_PROPOSAL',scope=self.records.read(cycle.record_id)['scope'],payload={'cycle_id':cycle.cycle_id,'source_program_id':cycle.proposed_program_id,'task':task,'stage':'GENERATE','candidate_record_id':None,'diagnostic':None,**contract},records=(cycle.record_id,),memories=(source_id,) if source_id else (),target_id=task)
             i=self.store.one('subject_intentions',cycle.intention_id)
             if i and i['state']=='PENDING':tx.update('subject_intentions',i['intention_id'],state='COMPLETED',revision=i['revision']+1)
             if cycle.goal_candidate_id:tx.update('subject_goal_candidates',cycle.goal_candidate_id,state='ADOPTED')
@@ -46,6 +100,9 @@ class SelfExtensionWork:
         if not self.records.current_support(row['record_id']):return self._park(row,'CANCELLED','SOURCE_RETIRED')
         if b['task'] not in self.specs:return self._park(row,'BLOCKED','SKILL_POLICY_CHANGED')
         spec,cases=self.specs[b['task']];cycle_row=self.store.one('subject_cycles',b['cycle_id']);cycle=self.runtime.subject.result(cycle_row)
+        source = b.get('problem_source')
+        if source and (not self.cognition or digest([c.model_dump(mode='json') for c in cases]) != b['oracle_digest']):
+            return self._park(row,'BLOCKED','SKILL_POLICY_CHANGED')
         stage=b['stage']
         try:
             # A crash between candidate revision and job cursor commit may leave
@@ -61,7 +118,8 @@ class SelfExtensionWork:
                 proposer=self.proposer
                 if self.cognition:
                     from .ports import CognitionCodeProposer,bounded_sources
-                    proposer=CognitionCodeProposer(self.cognition,bounded_sources(self.cognition,self.records.support(cycle.record_id)))
+                    refs = (source,) if source else bounded_sources(self.cognition,self.records.support(cycle.record_id))
+                    proposer=CognitionCodeProposer(self.cognition,refs)
                 b['candidate_record_id']=self.codes.propose(cycle,spec,proposer,diagnostic=b['diagnostic']);b['stage']='TEST'
             elif stage=='TEST':
                 tested=self.codes.test(b['candidate_record_id'],cases,max_cases=self.test_slice_size);body=self.records.read(tested)['payload'];b['candidate_record_id']=tested
@@ -86,7 +144,8 @@ class SelfExtensionWork:
             rid=self.records.create(tx,kind='SKILL_PROPOSAL',scope=head['scope'],payload=b,records=(row['record_id'],b['candidate_record_id']),supersedes=row['record_id'],target_id=b['task'])
             tx.update('jobs',row['job_id'],record_id=rid,state='DONE' if b['stage']=='ACTIVE' else 'WAITING',cursor=row['cursor']+1,revision=row['revision']+1)
         observation=None
-        if b['stage']=='ACTIVE' and self.publish_opportunity:
+        # Independent answers must never become synthetic work for the provider.
+        if b['stage']=='ACTIVE' and self.publish_opportunity and not source:
             from ..contracts import EvidenceInput,Provenance,MemoryCandidate,MemoryType
             case=cases[0];resource='synthetic://skill/data' if spec.skill_kind=='BOUNDED_DATA' else 'synthetic://skill/analysis'
             payload={'opportunities':[{'topic':'try-'+spec.name,'motive':'COMPETENCE','resource':resource,'domain':'skill-use','skill_record_id':b['candidate_record_id'],'data':case.data,'expected':case.expected,'value':'HIGH','scope':head['scope']}], 'fact':'Reviewed pure local skill available; no new capability or Grant'}
@@ -103,5 +162,10 @@ class SelfExtensionWork:
         for row in self.store.db.execute("SELECT * FROM jobs WHERE work_kind='CODE_DEVELOPMENT' AND state='DONE' LIMIT 16"):
             if not self.records.current_support(row['record_id']):continue
             body=self.records.read(row['record_id'])['payload']
-            results.append((body['task'],body['candidate_record_id']))
+            original = self.store.one('continuity_records', body['candidate_record_id'])
+            current = self.store.db.execute(
+                "SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' AND target_id=? "
+                "AND lifecycle='ACTIVE'", (original['target_id'],)).fetchone()
+            if current and self.records.current_support(current[0]) and self.records.read(current[0])['payload']['state']=='ACTIVE':
+                results.append((body['task'], current[0]))
         return tuple(results)

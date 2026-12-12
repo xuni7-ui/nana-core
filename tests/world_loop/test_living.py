@@ -120,3 +120,66 @@ def test_deleted_concern_history_does_not_exhaust_hot_attention_capacity(tmp_pat
         assert len(accepted)==1 and accepted[0]!=old
         assert len(concerns.view())==1 and concerns.view()[0]['topic']=='new'
         assert r.store.one('open_concerns',old)  # erased source cannot return; opaque history remains
+
+
+def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path):
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    def segment(start, end, text):
+        return dict(from_seconds=start, to_seconds=end, text=text, source='PUBLISHER_SUBTITLE')
+
+    def case(label, time, segments):
+        return LearningCase(case_id=label, context='playback', data={'time':time, 'segments':segments},
+                            expected=[s['text'] for s in segments if s['from_seconds'] <= time < s['to_seconds']])
+
+    attempts = []
+
+    def propose(request):
+        if request.cognitive_role != 'SKILL':
+            return propose_from_context(request)
+        attempts.append(request)
+        # Stand-in for the code provider. No candidate sees held-out clips.
+        op = '<' if request.role_input.get('diagnostic') else '<='
+        return StructuredProposal(interpretation='Find active lines, keeping their original order.',
+            source_refs=request.source_context_refs, skill_source=(
+                "def transform(data):\n    return [s['text'] for s in data['segments'] "
+                f"if s['from_seconds'] <= data['time'] {op} s['to_seconds']]\n"))
+
+    resource='synthetic://skill/data'
+    with fresh(tmp_path/'s'/'self.db') as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r,tmp_path,transport,(resource,))
+        skills=r.work.world.skills
+        gap=capture(r,'overlapping-lines',{'problem':'At time, return every active text from segments in order, '
+                    'from_seconds inclusive and to_seconds exclusive. Adjacent captions used to overlap.',
+                    'opportunities':[{'topic':'caption-gap','value':'HIGH','skill_task':'ALIGN_LINES'}]})
+        cases=(case('adjacent',2,[segment(1,2,'hidden-old'),segment(2,4,'hidden-now')]),
+               case('overlap',3,[segment(1,4,'hidden-first'),segment(2,5,'hidden-second')]))
+        task=skills.bind_problem(gap,cases,authority=r.authority)
+        r.work.world.observe(gap)
+        for _ in range(32):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if skills.active():break
+        assert len(attempts)==2 and all('hidden-' not in req.model_dump_json() for req in attempts)
+        rid=dict(skills.active())[task]
+        assert skills.codes.require_current(rid)['spec']['revision']==2
+        assert not r.store.all('actions')
+        later=case('another-video',7,[segment(3,4,'early'),segment(6,8,'present')])
+        use=capture(r,'new-video',{'opportunities':[{'topic':'caption-use','value':'HIGH','skill_record_id':rid,
+            'resource':resource,'data':later.data,'expected':later.expected}]})
+        r.work.world.observe(use)
+        for _ in range(36):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if any(g['state']=='COMPLETED' for g in r.store.all('goals')):break
+        assert [(a['capability'],a['state']) for a in r.store.all('actions')]==[('world.skill','SUCCEEDED')]
+        assert any(g['state']=='COMPLETED' for g in r.store.all('goals'))
+        # An independent correction requires missing passages to be omitted.
+        counter=LearningCase(case_id='missing',context='new-source',data={
+            'time':3,'segments':[segment(1,5,'')]},expected=[])
+        held=skills.codes.monitor(rid,(counter,),authority=r.authority)
+        assert skills.records.read(held)['payload']['state']=='SUSPENDED' and not skills.active()
+        skills.codes.retire(held,authority=r.authority)
+        assert not skills.active()

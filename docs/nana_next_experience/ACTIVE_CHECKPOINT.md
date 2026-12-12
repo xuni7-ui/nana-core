@@ -109,6 +109,10 @@ Space `POST /api/nana-space/v2/memories/notes` 可给有标题与正文的 PROJE
 
 `BilibiliLife` 的 `apply_proposal(enqueue=False)` 原来留下兴趣但没有进入本地共同生活队列。现由原 SharedPresence 读取仍有效、明确想交流且有字幕或帧的材料，原 C 决定去留。`tests/living_release_v4/test_shared_projection.py` 受控 6 过 3.31s，同一主体同一片段换话题为 STAY_SILENT，命中同一话题与视频 ID 的获准摘要才 SOCIALIZE，撤回后候选消失。没有新增推理往返、授权或发送，`delivery=NONE`，不表示已完整观看。真实模型、平台、真人反馈及跨日未验。上一批 `b08cc5d` CI 49026131190 成功。
 
+## 当前 A S9 按真实问题来源接入开放变换
+
+原 WorldLoop 只按预设 task 名选技能。`SelfExtensionWork.bind_problem` 允许原宿主按获准问题来源绑定独立判据，只有原 C 认可 SEEK_CAPABILITY 且引文唯一匹配才进入原隔离开发。新问题的生成与纠错只见所引材料，不向模型发布留出答案；原监测暂停后活动列表同步移除。`tests/world_loop/test_living.py::test_source_bound_caption_tool_is_repaired_used_then_retired` 用本地替身产生两次代码提议，在真实 bwrap 里把字幕终点重复命中修成半开区间，另一个片段经原 Kernel 一次 `world.skill` 成功。空字幕反证触发暂停、退役。含旧预设对照 2 过 2.38s。无外部调用费用。仍需宿主独立判据、真实需求和实际模型，未宣称自动开放开发、正式 C05/C06 或真实观影。上一批 `0e9798b` CI 49026904453 成功。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

@@ -92,7 +92,7 @@ class WorldLoopWork:
             concern=self.store.one('open_concerns',event.world_concern_id)
             if concern:
                 b=self.records.read(concern['record_id'])['payload']
-                if b['skill_task'] and cycle.evaluation and cycle.evaluation.normative=='ENDORSED':self.skills.select(cycle,b['skill_task'])
+                if b['skill_task'] and cycle.evaluation and cycle.evaluation.normative=='ENDORSED':self.skills.select_concern(cycle,b)
     def view(self,*,scopes=None,privacy_classes=None):
         scopes=tuple(scopes or self.runtime.config.scopes);privacy=tuple(privacy_classes or self.runtime.config.privacy_classes)
         world=WorldModel(self.store,scopes=scopes,privacy_classes=privacy)
