@@ -4985,3 +4985,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜S8 未获预算的初次学习选择释放关注位，不再阻塞下次选择。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s8-首次选课超预算释放原关注位)
 
 - 2026-12-12｜S2→S8 修正共享检索题导致原维护中断的问题，保留原 G 留出条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-s2s8-同一个检索问题不能充当留出样本)
+
+- 2026-12-12｜A 同源安装 e78e5a8，持续会话、隐私范围、预算恢复与独立学习五项受控通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-持续交谈与选择性学习合批安装)
