@@ -344,6 +344,38 @@ def test_forged_communication_purpose_cannot_replace_original_c(tmp_path, monkey
         assert 'forged' not in cycle.intention.purpose
 
 
+def test_long_private_chat_keeps_latest_exchange_and_withdrawal_closure(tmp_path):
+    from nana_core.life.config import update_config
+    home = tmp_path / 'home'
+    cfg = initialize(home, active=0)
+    update_config(home, cfg.model_copy(update={'revision': cfg.revision+1,
+        'provider_calls_per_day': 64, 'per_provider_calls_per_day': 64,
+        'provider_calls_per_hour': 64}), expected_revision=cfg.revision)
+    def answer(request):
+        return 'SYNTHETIC choice ' + request['role_input']['dialogue']['text']
+    with relay(home, 'CHAT', renderer=answer) as (router, calls), LifeApplication(
+            home, clock=VirtualClock(), router=router) as app:
+        app.pause()
+        for i in range(19):
+            reply = app.chat(f'project {i}', privacy='PROJECT', message_id=f'request.{i}')
+            assert reply['render_state'] == 'UNVERIFIED_MODEL_WORDING', (i, reply['provider_state'])
+            assert len(calls) == 2*(i+1)
+            if not i:
+                first = reply['message_memory_id']
+                continue
+            for request in calls[-2:]:
+                turns = request['role_input']['dialogue']['recent_turns']
+                assert [t['text'] for t in turns[-2:]] == [f'project {i-1}', f'SYNTHETIC choice project {i-1}']
+                assert all(first not in t['support_memory_ids'] for t in turns)
+        app.forget(first)
+        app.chat('and now?', privacy='PROJECT', message_id='after.withdrawal')
+        assert len(calls) == 40
+        for request in calls[-2:]:
+            history = request['role_input']['dialogue']
+            assert history['recent_history_truncated']
+            assert history['recent_turns'] and all(t['speaker']=='USER' for t in history['recent_turns'])
+
+
 def test_long_reply_is_preserved_and_recent_excerpt_is_honest(tmp_path):
     home = tmp_path / 'home'; initialize(home, active=0)
     text = 'SYNTHETIC_LONG_REPLY_CANARY ' + ('bounded explanation. ' * 260)

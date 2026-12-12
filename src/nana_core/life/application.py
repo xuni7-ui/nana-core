@@ -331,12 +331,20 @@ class LifeApplication:
                 ordered.extend(batch.items())
             candidates = [(sequence,turn) for sequence,(_,turn) in enumerate(ordered)]
         memory=MemoryService(self.runtime.store)
+        checked={}
+        receipts=set()
         def current_turn(turn):
-            try:
-                return all(PRIVACY_RANK[memory.read(source)['privacy_class']] <= PRIVACY_RANK[privacy]
-                           for source in (turn.message_memory_id,*turn.support_memory_ids))
-            except CoreError:
-                return False
+            for source in (turn.message_memory_id,*turn.support_memory_ids):
+                if source not in checked:
+                    try:
+                        m=memory.metadata(source)
+                        checked[source]=PRIVACY_RANK[m['privacy_class']]<=PRIVACY_RANK[privacy]
+                        if m['source_provenance']['source_namespace']=='recorded.local.message':
+                            receipts.add(source)
+                    except CoreError:
+                        checked[source]=False
+                if not checked[source]:return False
+            return True
 
         quote_path=()
         quote_parent_ids=set()
@@ -389,10 +397,12 @@ class LifeApplication:
                 truncated=True
                 break
             sources={turn.message_memory_id,*turn.support_memory_ids}
-            if len(history_sources|sources)>16:
+            if not current_turn(turn):continue
+            # The local withdrawal closure is distinct from visible evidence.
+            combined=history_sources|sources
+            if len(combined|{mid})>64 or len(combined-receipts)>16:
                 truncated=True
                 continue
-            if not current_turn(turn):continue
             history_sources.update(sources)
             picked.append((index,turn))
         recent=[turn for _,turn in sorted(picked)]
@@ -435,6 +445,10 @@ class LifeApplication:
         if quote_parent_ids:
             linked=[turn for turn in recent if pinned(turn) or turn.message_memory_id in quote_parent_ids]
             if len(required)<len(linked)<len(recent):windows.append(linked)
+        if group_message is None and not focused_recall and recent:
+            latest=recent[-1].message_memory_id
+            exchange=[turn for turn in recent if pinned(turn) or turn.message_memory_id==latest]
+            if len(required)<len(exchange)<len(recent):windows.append(exchange)
         if len(required)<len(recent):windows.append(required)
         if len(quote_path)>2:
             # A long correction can exhaust the budget even after removing
@@ -448,7 +462,7 @@ class LifeApplication:
                 request=prepare(turns, require_recall_note=focused_recall and index==0 and len(windows)>1)
                 break
             except CoreError as exc:
-                if (index+1==len(windows) or (group_message is None and not focused_recall and not pending)
+                if (index+1==len(windows)
                         or exc.code not in {
                             'INSUFFICIENT_CONTEXT_BUDGET','PERSON_SELF_CONTEXT_BUDGET',
                             'COGNITION_SOURCE_OUTSIDE_CONTEXT_BUDGET','MODEL_REQUEST_TOKEN_BUDGET',

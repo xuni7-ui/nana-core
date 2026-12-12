@@ -532,6 +532,29 @@ class CognitionSession:
             if head and head['scope'] in r.config.scopes and head['privacy_class'] in allowed_for_request(self.transport,self.policy,role_input) and self.records.current_support(head['record_id']):current.append({'goal_id':g['goal_id'],'version':g['version'],'state':g['state']})
         current=tuple(current)
         world_stamp=self._world_stamp(r.config.scopes,allowed_for_request(self.transport,self.policy,role_input))
+        history_support={}
+        if role in {'INTERPRET','SOCIAL'} and 'dialogue' in role_input:
+            from ..memory import PRIVACY_RANK
+            if set(role_input)!={'dialogue'} or volatile_input is None:raise CoreError('DIALOGUE_TRANSIENT_REQUIRED')
+            descriptor=DialogueContext.model_validate_json(canonical(role_input['dialogue']))
+            actual=DialogueContext.model_validate_json(canonical(volatile_input['dialogue']))
+            stored=actual.model_copy(update={'text':None,'recent_turns':(),'group_message':None,'unanswered_memory_ids':()})
+            if set(volatile_input)!={'dialogue'} or not actual.text or stored!=descriptor or descriptor.message_memory_id not in source_ids or descriptor.phase!=('INTERPRET' if role=='INTERPRET' else 'RENDER'):raise CoreError('DIALOGUE_SOURCE_BINDING_INVALID')
+            # Receipt IDs track withdrawal locally. They contain no claim for
+            # the model and must not crowd out the turns they protect.
+            visible=[]
+            for turn in actual.recent_turns:
+                for mid in turn.support_memory_ids:
+                    if mid in history_support:continue
+                    if len(history_support)>=64:raise CoreError('DIALOGUE_HISTORY_SUPPORT_BOUND')
+                    m=self.records.memory.read(mid)
+                    if (m['scope'] not in r.config.scopes or m['privacy_class'] not in allowed_for_role(self.transport,self.policy)
+                            or PRIVACY_RANK[m['privacy_class']]>PRIVACY_RANK[actual.privacy_class]):
+                        raise CoreError('DIALOGUE_HISTORY_PRIVACY_DENIED')
+                    history_support[mid]=m['source_provenance']['source_namespace']!='recorded.local.message'
+                visible.append(turn.model_copy(update={'support_memory_ids':tuple(
+                    mid for mid in turn.support_memory_ids if history_support[mid])}))
+            volatile_input={'dialogue':actual.model_copy(update={'recent_turns':tuple(visible)}).model_dump(mode='json')}
         def make_request(context_json):
             package=json.loads(context_json)
             source_refs=tuple(dict.fromkeys((*source_ids,*(m for block in package['blocks'] for m in block['source_memory_ids']))))
@@ -569,7 +592,6 @@ class CognitionSession:
         if require_recall_note and not any(b.kind=='MEMORY' and saved_note_selection[0][0] in b.source_memory_ids
                                            for b in context.blocks):
             raise CoreError('DIALOGUE_RECALL_SOURCE_OUTSIDE_CONTEXT_BUDGET')
-        history_support=[]
         selected={m for block in context.blocks for m in block.source_memory_ids}
         if not set(source_ids)<=selected:raise CoreError('COGNITION_SOURCE_OUTSIDE_CONTEXT_BUDGET')
         refs=tuple(dict.fromkeys((*source_ids,*(m for block in context.blocks for m in block.source_memory_ids))))
@@ -595,11 +617,6 @@ class CognitionSession:
                 CodeSpec.model_validate_json(canonical(role_input['spec']))
                 if role_input.get('diagnostic') is not None and (type(role_input['diagnostic']) is not str or len(role_input['diagnostic'])>512):raise CoreError('COGNITION_ROLE_INPUT_REJECTED')
             elif role in {'INTERPRET','SOCIAL'} and 'dialogue' in role_input:
-                if set(role_input)!={'dialogue'} or volatile_input is None:raise CoreError('DIALOGUE_TRANSIENT_REQUIRED')
-                descriptor=DialogueContext.model_validate_json(canonical(role_input['dialogue']))
-                actual=DialogueContext.model_validate_json(canonical(volatile_input['dialogue']))
-                stored=actual.model_copy(update={'text':None,'recent_turns':(),'group_message':None,'unanswered_memory_ids':()})
-                if set(volatile_input)!={'dialogue'} or not actual.text or stored!=descriptor or descriptor.message_memory_id not in source_ids or descriptor.phase!=('INTERPRET' if role=='INTERPRET' else 'RENDER'):raise CoreError('DIALOGUE_SOURCE_BINDING_INVALID')
                 group_message=actual.group_message
                 unanswered=actual.unanswered_memory_ids
                 if unanswered:
@@ -622,7 +639,6 @@ class CognitionSession:
                     )):
                         raise CoreError('DIALOGUE_GROUP_QUOTE_UNAVAILABLE')
                 if actual.privacy_class not in allowed_for_role(self.transport,self.policy):raise CoreError('DIALOGUE_PRIVACY_DENIED')
-                from ..memory import PRIVACY_RANK
                 purpose=descriptor.communication_purpose
                 if purpose is not None:
                     cycle_row=self.store.one('subject_cycles',purpose.cycle_id)
@@ -657,11 +673,6 @@ class CognitionSession:
                     if (turn.group_message is None)!=(group_message is None) or (turn.group_message is not None and turn.speaker!='USER'):
                         raise CoreError('DIALOGUE_GROUP_BINDING_INVALID')
                     if turn.message_memory_id not in source_ids or turn.topic!=descriptor.topic or PRIVACY_RANK[turn.privacy_class]>PRIVACY_RANK[actual.privacy_class] or turn.privacy_class not in allowed_for_role(self.transport,self.policy):raise CoreError('DIALOGUE_HISTORY_PRIVACY_DENIED')
-                    for mid in turn.support_memory_ids:
-                        m=self.records.memory.read(mid)
-                        if m['scope'] not in req.scopes or m['privacy_class'] not in allowed_for_role(self.transport,self.policy) or PRIVACY_RANK[m['privacy_class']]>PRIVACY_RANK[actual.privacy_class]:raise CoreError('DIALOGUE_HISTORY_PRIVACY_DENIED')
-                        history_support.append(mid)
-                if len(set(history_support))>64:raise CoreError('DIALOGUE_HISTORY_SUPPORT_BOUND')
             elif role=='MEDIA':
                 from .semantics import validate_media_input
                 validate_media_input(self,volatile_input or role_input,source_ids)
