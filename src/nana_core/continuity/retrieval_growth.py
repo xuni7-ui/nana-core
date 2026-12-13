@@ -74,8 +74,9 @@ def _cue_snapshot(store, snapshot):
     if not refs:
         return None
     records = RecordService(store)
+    # Two different questions can name the same note. Freeze the first
+    # surviving proof of each association, not the latest alias of the note.
     cues = {}
-    questions = {}
     # Join on the note itself. A later correction to the lookup can refer to
     # an older note. It has its own request ID, not a new recording date.
     for mid, rid in store.db.execute(
@@ -85,24 +86,28 @@ def _cue_snapshot(store, snapshot):
         "AND r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.scope=? AND r.privacy_class='PROJECT' "
         "AND r.target_id LIKE 'user-note-request:%' AND "
         "(json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' OR "
-        "json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text') ORDER BY r.rowid DESC",
+        "json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text') ORDER BY r.rowid",
         (canonical(refs), snapshot["scope"]),
     ):
-        if mid in cues or not records.current_support(rid):
+        if not records.current_support(rid):
             continue
         body = records.read(rid)["payload"]
         if body.get("kind") == "USER_MEMORY_NOTE_RECEIPT" and body["memory_id"] == mid:
             question = body.get("recall_question_id")
             if question:
                 start, end = body["recall_span"]
-                cues[body["memory_id"]] = records.memory.read(question)["text"][start:end]
-                questions[body["memory_id"]] = question
+                cue = records.memory.read(question)["text"][start:end]
             else:
-                cues[body["memory_id"]] = body["recall_cue"]
+                cue = body["recall_cue"]
+            cues.setdefault((mid, cue), question)
+            # Bound induction work. Never train on a truncated set of corrections.
+            if len(cues) > 2 * EXPANDED_MAX_NOTES:
+                raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
     if not cues:
         return None
     titles = {n["memory_id"]: n["text"].partition("\n")[0].strip() for n in snapshot["notes"]}
-    examples = [(mid, cues[mid], titles[mid]) for mid in reversed(cues)]
+    examples = [(mid, cue, titles[mid]) for mid, cue in cues]
+    questions = {key: q for key, q in cues.items() if q}
     return {**snapshot, "cues": examples, "questions": questions, "stamp": digest([snapshot["stamp"], examples]),
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
 
@@ -451,14 +456,16 @@ def _current_cue_rule(store, trial_id, method, snapshot):
     spec = qualification_spec(RecordService(store), trial_id)
     if not spec or spec.domain != DOMAIN or method not in spec.hypotheses:
         return None
-    examples = {mid: (mid, cue, title) for mid, cue, title in snapshot["cues"]}
+    examples = {(mid, cue): (mid, cue, title) for mid, cue, title in snapshot["cues"]}
+    verified = []
     for case in (*spec.practice, *spec.evaluation, *spec.transfer):
-        if len(case.expected) != 1:
+        if len(case.expected) != 1 or len(case.data["terms"]) != 1:
             return None
-        example = examples.get(case.expected[0])
-        if not example or case.data["terms"] != [example[1]]:
+        example = examples.get((case.expected[0], case.data["terms"][0]))
+        if not example:
             return None
-    rule = induce_title_map([examples[case.expected[0]] for case in spec.practice])
+        verified.append(example)
+    rule = induce_title_map(verified[:len(spec.practice)])
     if not rule or _cue_method(rule) != method:
         return None
     # A later correction may arrive before the next maintenance slice.
@@ -823,8 +830,7 @@ class NoteRetrievalGrowth:
                 }
             ),
             snapshot["scope"],
-            # Keep the original note population bounded to 32. Its proof can
-            # depend on up to one retained question per note as well.
+            # Notes and relevant question sources share the existing support bound.
             parents + snapshot.get("question_ids", ()),
         )
         experiences = ExperienceService(r.store, r.authority)
@@ -934,13 +940,13 @@ class NoteRetrievalGrowth:
         self.resume_selected(scope)
         try:
             snapshot = self.evaluator.snapshot(scope, max_notes=self.max_notes)
+            feedback = _cue_snapshot(r.store, snapshot) if len(snapshot['notes']) >= 4 else None
         except CoreError as exc:
             if exc.code in {"NOTE_RECALL_TIME_BOUND", "NOTE_RECALL_SAFE_POINT_REQUIRED", "NOTE_STRATEGY_SCOPE_BOUND"}:
                 return {"note_retrieval": "DEFER", "reason": exc.code}
             raise
         if len(snapshot["notes"]) < 3:
             return None  # no independent practice/evaluation/transfer yet
-        feedback = _cue_snapshot(r.store, snapshot)
         if feedback and len(feedback['cues']) >= 4:
             for method_id, rule in _cue_rules(feedback).items():
                 family = [row for row in feedback['cues'] if _mapped_title(rule, row[1])]
@@ -1071,9 +1077,11 @@ class NoteRetrievalGrowth:
         if is_cue:
             # An unrelated correction should neither retrigger a completed
             # comparison nor cause its counterexample to retire another rule.
-            members = {mid for mid, _ in candidates}
-            stamp = digest([row for row in snapshot['cues'] if row[0] in members])
-            questions = tuple(dict.fromkeys(q for mid, q in snapshot['questions'].items() if mid in members))
+            members = {(mid, terms[0]) for mid, terms in candidates}
+            stamp = digest([row for row in snapshot['cues'] if row[:2] in members])
+            questions = tuple(dict.fromkeys(q for key, q in snapshot['questions'].items() if key in members))
+            if len(questions) + len(snapshot["notes"]) > 64:
+                return None  # This family cannot be proved within the original source bound.
             snapshot = {**snapshot, 'question_ids': questions}
         else:
             stamp = snapshot["stamp"]

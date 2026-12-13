@@ -1028,16 +1028,23 @@ def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
     with LifeApplication(home, clock=clock) as app:
         growth = app.runtime.work.note_retrieval_growth
 
-        def pair(key, cue, title):
-            save(app, text=title+'\n用户确认', privacy='PROJECT', request_id=key,
-                 recall_cue=cue, request_digest=digest([key, cue, title]))
+        def pair(key, cue, title, target=None):
+            return save(app, text=title+'\n用户确认', privacy='PROJECT', request_id=key, target_id=target,
+                        recall_cue=cue, request_digest=digest([key, cue, title]))['memory_id']
+
+        schedules = {}
 
         for i, (team, venue) in enumerate(zip(('夏至','春分','大寒','霜降'), ('西湖','北海','东江','南山'))):
-            pair(f'a.{i}', team+'的排练时间', '日程·'+team)
+            schedules[team] = pair(f'a.{i}', team+'的排练时间', '日程·'+team)
             pair(f'b.{i}', '去'+venue+'怎么走', venue+'·路线')
         for _ in range(2):
             assert growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
             advance(app)
+        # Another way to ask about the same event is not a correction to its first name.
+        for i, (team, mid) in enumerate(schedules.items()):
+            assert pair(f'alias.{i}', '哪天轮到'+team, '日程·'+team, mid) == mid
+        assert growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
         later = [save(app, text=title, privacy='PROJECT', request_id=f'later.{i}')['memory_id']
                  for i, title in enumerate(('日程·谷雨\n周六', '洱海·路线\n南门'))]
     with LifeApplication(home, clock=clock) as app:
@@ -1051,6 +1058,8 @@ def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
         unseen = save(app, text='日程·立冬\n周五', privacy='PROJECT', request_id='unseen')['memory_id']
         first, second = lookup('谷雨的排练时间'), lookup('去洱海怎么走')
         assert lookup('立冬的排练时间') == ([unseen], first[1])
+        other = lookup('哪天轮到立冬')
+        assert other[0] == [unseen] and other[1] and other[1] != first[1]
         assert first[0] == later[:1] and second[0] == later[1:] and first[1] != second[1]
         save(app, text='临时安排·谷雨\n改期', privacy='PROJECT', request_id='change',
              recall_cue='谷雨的排练时间', request_digest=digest('change'))
@@ -1058,4 +1067,5 @@ def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
         assert lookup('立冬的排练时间') == ([], ()) and lookup('去洱海怎么走') == second
         r.work.note_retrieval_growth.slice('project-work')
         assert not lookup('夏至的排练时间')[0] and lookup('去洱海怎么走') == second
+        assert lookup('哪天轮到立冬') == other
         assert not r.store.all('cognitive_requests')

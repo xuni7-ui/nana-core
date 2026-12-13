@@ -5061,3 +5061,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A 普通历史无需解析检索上下文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-普通历史兼容)
 
 - 2026-12-13｜A 纠正已学错答后，原解释及表达均不再读到被否定的历史答复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正后历史答复不再干扰理解)
+
+- 2026-12-13｜A S8 允许同一笔记有多种学成问法，按独立证据停用失效方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-同一笔记多种问法独立迁移)
