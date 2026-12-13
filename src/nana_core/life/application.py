@@ -268,7 +268,7 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,discussion=()):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=()):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -461,7 +461,8 @@ class LifeApplication:
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
-                summary_candidates=optional)
+                summary_candidates=optional,
+                platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
         required=[turn for turn in recent if pinned(turn)]
         windows=[recent]
@@ -510,7 +511,7 @@ class LifeApplication:
             first-=1
         del self._recent[:first]
 
-    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_shared_video=(None,())):
+    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,())):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
             raise CoreError('DIALOGUE_SEQUENCE_BOUND')
         if type(text) is not str or not 1<=len(text)<=2048:raise CoreError('LOCAL_MESSAGE_BOUND')
@@ -666,7 +667,8 @@ class LifeApplication:
                     saved_note_selection=(selected,lesson_refs if selected else (),gap)
                 session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
-                    project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion)
+                    project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
+                    private_observations=_qq_private_observations,discussion=discussion)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

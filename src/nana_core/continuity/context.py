@@ -275,7 +275,7 @@ class ContextAssembler:
         self.counter = counter or ConservativeCounter()
         self._issued = deque(maxlen=64)  # hashes only, never a plaintext context cache
 
-    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=(), dialogue_support=None, summary_candidates=()):
+    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=(), dialogue_support=None, summary_candidates=(), platform_query_terms=()):
         if not set(request.scopes) <= set(policy.allowed_scopes):
             raise CoreError("CONTEXT_SCOPE_DENIED")
         lesson_request=request
@@ -334,18 +334,21 @@ class ContextAssembler:
                     notes.append(note)
             note_ids={m['memory_id'] for m in notes}
             memories.extend(notes)
-        if saved_note_selection is None and pinned_only and conversation_topic is not None and note_terms and 'PERSONAL' in privacy:
+        # A private QQ observation grant must not feed the general note,
+        # consolidation or personal-history lookup paths.
+        platform_terms = tuple(t for t in platform_query_terms if 2 <= len(t) <= 64)[:8] or note_terms
+        if saved_note_selection is None and pinned_only and conversation_topic is not None and not group and platform_terms and 'PERSONAL' in privacy:
             # Bounded source-aware continuation, only from explicitly retained
             # platform observations in the same scope/privacy. No name-based
             # person binding and no untrusted platform instruction authority.
-            recent=memory_service.query(**memory_query,query_terms=note_terms,limit=64,
+            recent=memory_service.query(**memory_query,query_terms=platform_terms,limit=64,
                 source_namespaces=('recorded.platform.bilibili.dynamic',))
             for row in recent:
                 provenance=row.get('source_provenance',{})
                 if (provenance.get('domain')=='CONSENTED_PLATFORM'
                         and provenance.get('source_namespace')=='recorded.platform.bilibili.dynamic'
                         and provenance.get('source_kind')=='DIRECT_OBSERVATION'
-                        and any(term.casefold() in row['text'].casefold() for term in note_terms)):
+                        and any(term.casefold() in row['text'].casefold() for term in platform_terms)):
                     platform_ids.add(row['memory_id'])
                     if not any(old['memory_id']==row['memory_id'] for old in memories):
                         memories.append(row)

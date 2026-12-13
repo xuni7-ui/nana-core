@@ -552,7 +552,8 @@ class QQIngress:
             thread_id="qq." + kind + "." + (digest(peer)[:32] if qq_platform(self.transport)=="qq.official" else peer),
             occurred_at_us=row["time"] * 1_000_000, text=text, privacy_class=self.privacy,
             origin=self.transport.realm), reply_target=reply_target, _group_message=group_message,
-            _qq_shared_summary=shared, _qq_shared_notes=notes)
+            _qq_shared_summary=shared, _qq_shared_notes=notes,
+            _qq_private_observations=kind == "private" and self.privacy == "PERSONAL")
         source = result.get("source_key")
         if source:
             cycle = self.app.runtime.store.db.execute(
