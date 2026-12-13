@@ -271,6 +271,10 @@ A 固定 `48aae7d3dba3576b695c781ac85ee82fb2ce7b65`。沿原 `tools/nana_portabl
 
 `26b19fa` 已复现同一 QQ 私聊撤销笔记读取权后，重启时 `PERSON_SELF` 仍把已保留回答里的合成寄放地点带进请求。现 `LifeApplication._model` 将本轮原来源判定复用于易失历史、原长期对话投影和上下文候选。按每条消息的实际获准范围过滤，解释和表达共享同一标准，不删原记录、不改变单次留存或外发设置。`tests/living_release_v4/test_platform_runtime.py::test_retained_reply_cannot_carry_a_project_note_past_qq_permission_change` 笔记改为仅摘要、摘要改为仅笔记，两侧均无旧正文及其来源 ID，重启同一主体，未发送；另验原换说法、群私隔离、保留授权的反馈。回环 4 项 6.78 秒，撤权两情形各两轮四个受控请求，零真实发送费用。未验实平台、真实模型或本增量安装。下一步优先合批包内复验权限变更和已入仓的工具修订及共同观影。
 
+## 当前 A QQ 撤权与观影及工具接续合批安装
+
+A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 26b19fa 的 49114861502 成功。复用环境重连前已完成的 `/tmp/nra.AZ2Z`，`tools/nana_portable_cloud/build.py` 同前批三项功能和锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。313 文件，包 SHA256 `c09d00bdd8e78b864462adb4db900776939fc71a499fb85647facf3867d56a24`，临时本机包未发布。新槽离线安装、空槽预检通过。原目录下 `install/.venv/bin/python -I probe.py` 核对 7 个运行源码与固定版本相同，159 个运行模块均来自安装目录，外部测试与两份开发夹具来自同版源码。QQ 两种撤权重启、观影摘要更正、字幕工具修订与迁移中断接续四项 4.63 秒。回环和本地隔离、无真实外发或费用，未验真模型、平台、真机、实际跨日及 C05/C06。下一步回 S8 长期使用。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
