@@ -911,3 +911,41 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
                 dispatch(app, {**feedback, 'request_id': 'hit', 'recall_exchange_id': hit['exchange_record_id']})
             app.forget(question_id)
             assert selected(app) is None
+
+
+def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
+    from nana_core.continuity.context import search_saved_notes
+
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        growth = app.runtime.work.note_retrieval_growth
+
+        def pair(key, cue, title):
+            save(app, text=title+'\n用户确认', privacy='PROJECT', request_id=key,
+                 recall_cue=cue, request_digest=digest([key, cue, title]))
+
+        for i, (team, venue) in enumerate(zip(('夏至','春分','大寒','霜降'), ('西湖','北海','东江','南山'))):
+            pair(f'a.{i}', team+'的排练时间', '日程·'+team)
+            pair(f'b.{i}', '去'+venue+'怎么走', venue+'·路线')
+        for _ in range(2):
+            assert growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+        later = [save(app, text=title, privacy='PROJECT', request_id=f'later.{i}')['memory_id']
+                 for i, title in enumerate(('日程·谷雨\n周六', '洱海·路线\n南门'))]
+    with LifeApplication(home, clock=clock) as app:
+        r = app.runtime
+
+        def lookup(question):
+            rows, refs, _ = search_saved_notes(r.store, r.authority, r.config.entity_id,
+                                                r.config.scopes, ('PROJECT',), (question,))
+            return [row['memory_id'] for row in rows], refs
+
+        first, second = lookup('谷雨的排练时间'), lookup('去洱海怎么走')
+        assert first[0] == later[:1] and second[0] == later[1:] and first[1] != second[1]
+        save(app, text='临时安排·谷雨\n改期', privacy='PROJECT', request_id='change',
+             recall_cue='谷雨的排练时间', request_digest=digest('change'))
+        r.work.note_retrieval_growth.slice('project-work')
+        assert not lookup('夏至的排练时间')[0] and lookup('去洱海怎么走') == second
+        assert not r.store.all('cognitive_requests')

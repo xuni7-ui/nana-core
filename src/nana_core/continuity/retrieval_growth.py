@@ -100,8 +100,32 @@ def _cue_snapshot(store, snapshot):
         return None
     examples = [(n["memory_id"], cues[n["memory_id"]], n["text"].partition("\n")[0].strip())
                 for n in snapshot["notes"] if n["memory_id"] in cues]
-    return {**snapshot, "cues": examples, "question_ids": tuple(dict.fromkeys(questions.values())), "stamp": digest([snapshot["stamp"], examples]),
+    return {**snapshot, "cues": examples, "questions": questions, "stamp": digest([snapshot["stamp"], examples]),
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
+
+
+def _cue_rules(snapshot):
+    """Freeze practice pairs chronologically, before looking at later titles."""
+    if "cue_rules" not in snapshot:
+        rules = {}
+        pending = []
+        for index, example in enumerate(snapshot["cues"]):
+            cue = example[1]
+            # Even contradictory later labels are holdouts for the first
+            # applicable pattern. Never fit a second rule to those answers.
+            if any(_mapped_title(rule, cue) for rule in rules.values()):
+                continue
+            for i, prior in enumerate(pending):
+                rule = induce_title_map((prior, example))
+                if rule and not any(item is not prior and _mapped_title(rule, item[1])
+                                    for item in snapshot["cues"][:index]):
+                    rules[_cue_method(rule)] = rule
+                    pending.pop(i)
+                    break
+            else:
+                pending.append(example)
+        snapshot["cue_rules"] = rules
+    return snapshot["cue_rules"]
 
 
 def _align_examples(first, second):
@@ -305,8 +329,8 @@ class NoteRetrievalEvaluator:
             raise CoreError("NOTE_STRATEGY_INPUT_BOUND")
         if method == "IDENTITY":return []
         if "cues" in snapshot:
-            rule = induce_title_map(snapshot["cues"][:2])
-            if not rule or method != _cue_method(rule):
+            rule = _cue_rules(snapshot).get(method)
+            if not rule:
                 return []
             title = _mapped_title(rule, terms[0])
             hits = [n for n in snapshot["notes"] if n["privacy_class"] == "PROJECT"
@@ -384,9 +408,9 @@ class NoteRetrievalEvaluator:
         }
 
 
-def qualified_method(store, authority, entity_id, scope, privacy_classes, *, profile=None):
+def qualified_method(store, authority, entity_id, scope, privacy_classes, *, profile=None, method_id=None):
     for lesson, method, checked_profile in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
-        if profile is None or checked_profile == profile:
+        if (profile is None or checked_profile == profile) and (method_id is None or method_id == method):
             return lesson, method
     return None
 
@@ -427,8 +451,11 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
     for scope in scopes:
         exceeded = 0
         normalized_checked = False
+        cue_snapshots = {}
+        cue_result = None
         for lesson, method, profile in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
-            if normalized_checked and profile not in CUE_EVALUATORS.values():
+            is_cue = profile in CUE_EVALUATORS.values()
+            if (normalized_checked or cue_result) and not is_cue:
                 continue
             capacity = QUALIFICATION_SCOPES[profile]['max_notes']
             if capacity <= exceeded or not query_allowed(profile, terms):
@@ -440,13 +467,18 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 # Recording dates constrain the result, not when the method was
                 # learned. Keep practice evidence and later corrections available
                 # to the checker, never as extra candidate answers.
-                dated_cue = event_window_us is not None and profile in CUE_EVALUATORS.values()
-                snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile,
-                                              event_window_us=None if dated_cue else event_window_us)
-                if dated_cue:
-                    start, end = event_window_us
-                    snapshot['notes'] = [n for n in snapshot['notes']
-                                         if n['event_time_us'] is not None and start <= n['event_time_us'] < end]
+                dated_cue = event_window_us is not None and is_cue
+                if profile in cue_snapshots:
+                    snapshot = cue_snapshots[profile]
+                else:
+                    snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile,
+                                                  event_window_us=None if dated_cue else event_window_us)
+                    if dated_cue:
+                        start, end = event_window_us
+                        snapshot['notes'] = [n for n in snapshot['notes']
+                                             if n['event_time_us'] is not None and start <= n['event_time_us'] < end]
+                    if is_cue:
+                        cue_snapshots[profile] = snapshot
             except CoreError as exc:
                 if exc.code != 'NOTE_STRATEGY_SCOPE_BOUND':
                     raise
@@ -457,17 +489,24 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 continue
             rows = evaluator._normalized_lookup(method, terms, snapshot,
                                                 require_all_terms=require_all_terms)
-            if profile in CUE_EVALUATORS.values():
-                # Never use a stale guess against a new explicit correction, even before maintenance.
+            if is_cue:
+                if not rows:
+                    continue
+                # A direct correction outranks the method. Two different
+                # qualified answers cannot be resolved by lesson recency.
                 declared = evaluator.oracle(snapshot, terms)
-                if rows and (not declared or declared == [rows[0]["memory_id"]]):
-                    return rows, (lesson,)
+                if not declared or declared == [rows[0]["memory_id"]]:
+                    if cue_result and cue_result[0][0]["memory_id"] != rows[0]["memory_id"]:
+                        return [], ()
+                    cue_result = cue_result or (rows, (lesson,))
                 continue
             if rows:
                 return rows, (lesson,)
             # One checked normalizer is sufficient. A learned cue is a distinct
             # retrieval purpose and must not be shadowed by the normalizer.
             normalized_checked = True
+        if cue_result:
+            return cue_result
         bound_hit = bound_hit or bool(exceeded and not normalized_checked)
     if bound_hit:
         raise CoreError('NOTE_STRATEGY_SCOPE_BOUND')
@@ -868,13 +907,11 @@ class NoteRetrievalGrowth:
             return None  # no independent practice/evaluation/transfer yet
         feedback = _cue_snapshot(r.store, snapshot)
         if feedback and len(feedback['cues']) >= 4:
-            # Only the first two chronological corrections can shape the program.
-            # Later independent user associations are reserved for G.
-            rule = induce_title_map(feedback['cues'][:2])
-            if rule:
-                eligible = [(mid, (cue,)) for mid, cue, _ in feedback['cues'] if _mapped_title(rule, cue)]
-                if len(eligible) >= 4:
-                    review = self._review(feedback, candidates=eligible)
+            for method_id, rule in _cue_rules(feedback).items():
+                family = [row for row in feedback['cues'] if _mapped_title(rule, row[1])]
+                if len(family) >= 4:
+                    eligible = [(mid, (cue,)) for mid, cue, _ in family]
+                    review = self._review(feedback, candidates=eligible, cue_method=method_id)
                     if review and review["note_retrieval"] != "CHECKED":
                         return review
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)
@@ -991,12 +1028,21 @@ class NoteRetrievalGrowth:
         study = self._offer_study(snapshot["scope"], key, learning_key, *proof)
         return self._finish_review(snapshot, key, 3, study)
 
-    def _review(self, snapshot, *, candidates=None, whole_tokens=False):
+    def _review(self, snapshot, *, candidates=None, whole_tokens=False, cue_method=None):
         r = self.runtime
         scope = snapshot['scope']
         profile = snapshot_evaluator(snapshot)
         is_cue = profile in CUE_EVALUATORS.values()
-        key_parts = [r.config.entity_id, scope, digest(snapshot['cues']) if is_cue else snapshot["stamp"],
+        if is_cue:
+            # An unrelated correction should neither retrigger a completed
+            # comparison nor cause its counterexample to retire another rule.
+            members = {mid for mid, _ in candidates}
+            stamp = digest([row for row in snapshot['cues'] if row[0] in members])
+            questions = tuple(dict.fromkeys(q for mid, q in snapshot['questions'].items() if mid in members))
+            snapshot = {**snapshot, 'question_ids': questions}
+        else:
+            stamp = snapshot["stamp"]
+        key_parts = [r.config.entity_id, scope, stamp,
                      *([self.max_notes] if self.max_notes != MAX_NOTES else []),
                      *([profile] if profile in TEXT_EVALUATORS.values() else [])]
         # A whole-token follow-up has not explored prefixes. Keep its durable
@@ -1020,7 +1066,8 @@ class NoteRetrievalGrowth:
             return self._resume_study(snapshot, key, learning_key, checkpoint[0])
         # Capacity and query shape belong to the independent evaluator profile.
         # A newer lesson for another profile does not replace this method.
-        selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes, profile=profile)
+        selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes,
+                                    profile=profile, method_id=cue_method)
         gaps = []
         checked = []
         observations = {}
@@ -1079,8 +1126,7 @@ class NoteRetrievalGrowth:
             if (selected or not 4 <= len(checked) <= 11 or len(gaps) != len(checked)
                     or any(literal or expected != [mid] for mid, _, expected, _, literal in checked)):
                 return self._finish_review(snapshot, key, len(gaps), None)
-            method_id = _cue_method(induce_title_map(snapshot['cues'][:2]))
-            hypotheses = (method_id,)
+            hypotheses = (cue_method,)
             practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:2]))
             evaluation = (case_for(snapshot, gaps[2][1], "evaluation"),)
             transfer = tuple(case_for(snapshot, row[1], f'transfer-{i}') for i, row in enumerate(gaps[3:]))

@@ -147,6 +147,10 @@ Space `POST /memories/notes` 可明确传 `recall_exchange_id` 代替重填 `rec
 
 原路径只有当轮填写 BV 号才会取回字幕解读。重启后询问「那道光划过天际」此前缺少解读。现在复用 INTERPRET 的检索词和原窗口内已读授权摘要，同话题唯一命中且与原分享决定的来源相同才带入受限解读。多部匹配时 RENDER 获得消歧信号，不将上一轮支持引用当作本次视频内容。原明确编号、撤回与群私边界保留。`test_shared_projection::test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 连低预算私聊和 OneBot 入口 4 项 5.51s，追问仍两次本地替身调用，零真实外发。措辞联想由受控 INTERPRET 提供，未证真实模型问答质量，未入 5ebc548 包。
 
+## 当前 A S8 交错纠错后的独立迁移
+
+同一主体交替纠正排练时间和出行路线，原来只取全局头两条，基线仅 CHECKED。现在在原 16/32 条范围内，按时间从未分配的练习中识别可对齐的问法。已匹配的后来样本只交 G，不用其答案另拟方法。复审按方法定位，单次召回同范围共用一次快照，已核验的方法给出相冲结果则不猜。`tests/independent_life/test_retrieval_growth.py::test_interleaved_corrections_teach_independent_recall_methods` 重启后两种未见问题各命中正确来源，排练有反证后停止误用，路线和原独立凭证继续生效。定向连原问纠错、双字段与旧反证 4 项 3.55s，缩小问句依赖后两项 1.86s。无新增模型请求或外发。仅受控源码，超范围语料、真实联想与长期收益未验。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

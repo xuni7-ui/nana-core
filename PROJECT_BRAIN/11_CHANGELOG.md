@@ -5023,3 +5023,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A S9 原队列等待独立用例恢复，重启后仅复用原来源及同约定复验通过的技能。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-来源技能跨重启继续与恢复资格)
 
 - 2026-12-13｜A 观影追问复用本轮联想和现有摘要，能回到独一的原解读，多部匹配提示澄清。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影换说法续聊)
+
+- 2026-12-13｜S8 两类交错纠错能分别迁移和暂停，按当次范围复用原检索快照。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-交错纠错后的独立迁移)
