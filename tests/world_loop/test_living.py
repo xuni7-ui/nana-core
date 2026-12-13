@@ -215,12 +215,33 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         for _ in range(36):
             r.clock.source.advance(SECOND)
             r.step()
+            pending = r.store.db.execute(
+                "SELECT j.* FROM jobs j JOIN continuity_records h ON j.record_id=h.record_id "
+                "WHERE j.work_kind='CODE_DEVELOPMENT' AND h.target_id=?", (new_task,)).fetchone()
+            if pending and skills.records.read(pending['record_id'])['payload'].get('transfer_check'):
+                break
+        partial = skills.records.read(pending['record_id'])['payload']['transfer_check']
+        assert len(partial['cases']) == 1 and pending['state'] == 'WAITING'
+    with fresh(tmp_path/'s'/'self.db', clock) as r, provider_harness(proposer=propose) as (transport, _):
+        assert r.identity_id == identity
+        configure(r,tmp_path,transport,(resource,),grant=False)
+        skills = r.work.world.skills
+        assert skills.bind_problem(new_gap,turns,authority=r.authority) == new_task
+        if failure == 'boundary':
+            # Restoring the new problem alone cannot authorize the old tool.
+            assert skills.slice() is None
+            assert r.store.one('jobs', pending['job_id'])['record_id'] == pending['record_id']
+            assert not skills.active() and len(attempts) == 2
+        skills.bind_problem(gap,cases,authority=r.authority)
+        for _ in range(36):
+            r.clock.source.advance(SECOND)
+            r.step()
             if len(attempts)>2 or new_task in dict(skills.active()):break
         proof, = r.store.db.execute(
             "SELECT j.record_id FROM jobs j JOIN continuity_records h ON j.record_id=h.record_id "
             "WHERE j.work_kind='CODE_DEVELOPMENT' AND h.target_id=?", (new_task,)).fetchone()
         transfer=skills.records.read(proof)['payload']['transfer_check']
-        assert transfer['record_id']==rid
+        assert transfer['record_id']==rid and transfer['cases'][:1]==partial['cases']
         if failure == 'boundary':
             assert [result['passed'] for result in transfer['cases']] == [True,True]
             assert len(attempts)==2 and dict(skills.active())[new_task] == rid

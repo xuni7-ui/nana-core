@@ -172,17 +172,48 @@ class SelfExtensionWork:
             work.update(stage='ACTIVE', candidate_record_id=rid, reused_skill=True)
         return True
 
-    def slice(self):
-        # Different approved tool families share the same queue. A worker
-        # without this host contract must not consume or block its job.
-        row=self.store.db.execute(
+    def _ready_job(self):
+        # At most one job per bound task. A partially reviewed transfer
+        # needs both contracts in this realm. Do not consume its cursor or
+        # let host binding order block independent work.
+        rows = self.store.db.execute(
             "SELECT j.* FROM jobs j JOIN continuity_records r ON j.record_id=r.record_id "
             "WHERE j.work_kind='CODE_DEVELOPMENT' AND j.state='WAITING' "
-            "AND r.target_id IN (SELECT value FROM json_each(?)) ORDER BY j.due_at_us,j.rowid LIMIT 1",
-            (canonical(tuple(self.specs)),)).fetchone()
-        if not row:return None
-        head=self.records.read(row['record_id']);b=dict(head['payload'])
-        if not self.records.current_support(row['record_id']):return self._park(row,'CANCELLED','SOURCE_RETIRED')
+            "AND r.target_id IN (SELECT value FROM json_each(?)) ORDER BY j.due_at_us,j.rowid",
+            (canonical(tuple(self.specs)),))
+        for row in rows:
+            head = self.records.read(row['record_id'])
+            if not self.records.current_support(row['record_id']):
+                return row, None
+            work = head['payload']
+            trial = work.get('transfer_check')
+            if work['stage'] == 'GENERATE' and trial and not trial.get('rejected'):
+                rid = trial['record_id']
+                previous = self.store.one('continuity_records', rid)
+                if (not previous or previous['lifecycle'] != 'ACTIVE'
+                        or not self.records.current_support(rid)):
+                    # The independent need survives, but no further credit
+                    # or invocation can flow from a retired implementation.
+                    trial.update(rejected=True, reason='TRANSFER_SOURCE_RETIRED')
+                else:
+                    try:
+                        self.codes.require_current(rid)
+                    except CoreError as exc:
+                        if exc.code == 'CURRENT_REALM_REVIEW_REQUIRED':
+                            continue
+                        if exc.code != 'SKILL_NOT_ACTIVE':
+                            raise
+                        trial.update(rejected=True, reason=exc.code)
+            return row, head
+
+    def slice(self):
+        selected = self._ready_job()
+        if not selected:
+            return None
+        row, head = selected
+        if head is None:
+            return self._park(row,'CANCELLED','SOURCE_RETIRED')
+        b=dict(head['payload'])
         if b['task']!=head['target_id']:return self._park(row,'BLOCKED','SKILL_POLICY_CHANGED')
         spec,cases=self.specs[b['task']];cycle_row=self.store.one('subject_cycles',b['cycle_id']);cycle=self.runtime.subject.result(cycle_row)
         source = b.get('problem_source')

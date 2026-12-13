@@ -259,6 +259,10 @@ A 固定 `48aae7d3dba3576b695c781ac85ee82fb2ce7b65`。沿原 `tools/nana_portabl
 
 `48aae7d` 原共同摘要被明确更正后，旧意愿按原规则撤销，但追问也丢失有效字幕解读。现 `SharedPresence.discussion_sources` 在同一私有授权、原 C 事件与明确更正链下，只接同一主题、同一视频的当前摘要与仍有效的独立解读。旧摘要只查元数据，重复提及同一视频不会误报多片，其他视频仍需澄清。`tests/living_release_v4/test_shared_projection.py::test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 三项受控源码通过 5.09 秒。更正为卫星过境后重启换说法和直接问均带新来源，旧分享未复活、无动作，撤回后即使另一条提到同片也不继续引用。原模型回环解释与表达各一次，无新增调用、无外发费用。未验实际观影、平台送达、真模型与本增量安装。下一步检查 S9 工具复用后的独立失败处理。
 
+## 当前 A S9 工具迁移中断后按原进度接续
+
+`3bdaddc` 同主体重启，先恢复新任务会把仅缺原工具复核的半程作业永久置为 `UNKNOWN/CURRENT_REALM_REVIEW_REQUIRED`。现原 `SelfExtensionWork.slice` 跳过尚缺原工具复核的迁移，不改前一次回执与进度，也不抢占其他已就绪工作。原宿主按同一契约复核后，只接着做余下输入。原实现确已失效则禁止继续复用。`tests/world_loop/test_living.py::test_source_bound_caption_tool_is_repaired_used_then_retired` 两项 2.32 秒。新任务通过后不重发代码生成，目标不同仍开发独立候选。原 Kernel 执行一次，独立反证后暂停、退役。合成需求及回环提供方、隔离工具、零付费，未验开放真实模型生成与安装。前四批 CI 49113282627、49113555965、49113962593、49114390796 已成功。下一步接原技能评价与新任务实用复用。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
