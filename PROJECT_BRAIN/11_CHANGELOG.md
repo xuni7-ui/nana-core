@@ -5089,3 +5089,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A 固定 6c4622d 原包离线安装与 4 项受控路径通过，重连后沿用原回执。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-撤权与观影及工具接续合批安装)
 
 - 2026-12-13｜A Space 跨 17 条闲聊的换说法追问能沿原回执找回线索，撤回后停止。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-长聊后换说法找回用户纠正)
+
+- 2026-12-13｜A S8 学习、跨项目复用与 G 撤课可在大于窗口的日记中按相关来源执行，保留原容量与日期消歧。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-大量项目笔记中的纠正与复用)

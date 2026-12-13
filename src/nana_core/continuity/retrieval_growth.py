@@ -366,7 +366,7 @@ class NoteRetrievalEvaluator:
         self.privacy = tuple(p for p in privacy_classes if p in {"PUBLIC", "PROJECT"})
         self.fallback = fallback or IndependentEvaluator()
 
-    def snapshot(self, scope, *, timeout_ms=100, max_notes=MAX_NOTES, profile=None, event_window_us=None):
+    def snapshot(self, scope, *, timeout_ms=100, max_notes=MAX_NOTES, profile=None, event_window_us=None, cue_terms=()):
         if scope not in self.scopes or not self.privacy or type(max_notes) is not int or max_notes not in {MAX_NOTES, EXPANDED_MAX_NOTES}:
             raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
         if profile is not None and (profile not in QUALIFICATION_SCOPES
@@ -384,45 +384,88 @@ class NoteRetrievalEvaluator:
             if event_window_us is not None:
                 where += ' AND m.event_time_us>=? AND m.event_time_us<?'
                 args.extend(event_window_us)
-            rows = db.execute(
-                "SELECT m.memory_id,m.rowid AS lookup_ordinal FROM memories m "
-                "JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id WHERE "
-                + where + USER_NOTE_QUALIFICATION + " ORDER BY m.rowid DESC LIMIT ?",
-                (*args, max_notes + 1),
-            ).fetchall()
-            if len(rows) > max_notes:
-                raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
-            notes = []
-            for header in rows:
-                if time.monotonic() > deadline:
-                    raise CoreError("NOTE_RECALL_TIME_BOUND")
-                row = memory.read(header['memory_id'])
-                if is_user_note(row):
-                    notes.append({**row, "lookup_ordinal": header['lookup_ordinal']})
-            notes.sort(key=lambda row: row["lookup_ordinal"])
-            stamp = digest(
-                [
-                    (
-                        r["memory_id"],
-                        r["source_evidence_id"],
-                        r["updated_at_us"],
-                        digest(r["text"]),
-                        r["privacy_class"],
-                        r["lookup_ordinal"],
-                    )
-                    for r in notes
-                ]
-            )
-            snapshot = {"scope": scope, "stamp": stamp, "notes": notes, "max_notes": max_notes}
-            if profile in CUE_EVALUATORS.values():
-                return _cue_snapshot(self.store, snapshot) or {**snapshot, "profile": profile, "cues": []}
-            return {**snapshot, **({'profile': profile} if profile in TEXT_EVALUATORS.values() else {})}
+
+            def headers(condition="", parameters=()):
+                return db.execute(
+                    "SELECT m.memory_id,m.rowid AS lookup_ordinal FROM memories m "
+                    "JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id WHERE "
+                    + where + USER_NOTE_QUALIFICATION + condition + " ORDER BY m.rowid DESC LIMIT ?",
+                    (*args, *parameters, max_notes + 1),
+                ).fetchall()
+
+            rows = headers()
+            if len(rows) <= max_notes or profile not in CUE_EVALUATORS.values():
+                return self._read_snapshot(memory, scope, rows, max_notes, profile, deadline)
+
+            # In a large journal only explicit cue methods can enumerate their
+            # answer space before reading it. Never sample the latest N notes.
+            # First recover ALL correction labels, including later rebuttals.
+            evidence = headers("""
+                AND m.privacy_class='PROJECT' AND EXISTS (
+                    SELECT 1 FROM record_dependencies d
+                    JOIN continuity_records r ON r.record_id=d.record_id
+                    JOIN artifacts a ON a.artifact_id=r.payload_artifact_id
+                    WHERE d.parent_kind='MEMORY' AND d.parent_id=m.memory_id
+                    AND r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE'
+                    AND r.scope=m.scope AND r.privacy_class='PROJECT'
+                    AND r.target_id LIKE 'user-note-request:%'
+                    AND (json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text'
+                         OR json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text'))""")
+            labels = self._read_snapshot(memory, scope, evidence, max_notes, profile, deadline)
+            if not labels['cues']:
+                return labels
+            # The rejected-literal guard can restrict a rule but never changes
+            # its target. Include both possible old answers and every predicted
+            # title, even if a later correction names a different title.
+            cues = {cue for _, cue, _ in labels['cues']}
+            titles = {title for rule in _cue_rules(labels).values() for cue in cues.union(cue_terms)
+                      if (title := _mapped_title(rule, cue))}
+            rows = headers("""
+                AND m.privacy_class='PROJECT' AND (
+                    m.memory_id IN (SELECT value FROM json_each(?))
+                    OR EXISTS (SELECT 1 FROM artifacts a, json_each(?) term
+                        WHERE a.artifact_id=m.payload_artifact_id
+                        AND instr(CAST(a.payload AS TEXT), term.value)>0))""",
+                (canonical([r['memory_id'] for r in evidence]), canonical(sorted(cues | titles))))
+            snapshot = labels if rows == evidence else self._read_snapshot(
+                memory, scope, rows, max_notes, profile, deadline, known=labels['notes'])
+            return {**snapshot, 'covered_titles': titles}
         except sqlite3.OperationalError as exc:
             if "interrupt" in str(exc).lower():
                 raise CoreError("NOTE_RECALL_TIME_BOUND") from None
             raise
         finally:
             db.set_progress_handler(None, 0)
+
+    def _read_snapshot(self, memory, scope, rows, max_notes, profile, deadline, *, known=()):
+        if len(rows) > max_notes:
+            raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
+        checked = {row['memory_id']: row for row in known}
+        notes = []
+        for header in rows:
+            if time.monotonic() > deadline:
+                raise CoreError("NOTE_RECALL_TIME_BOUND")
+            row = checked.get(header['memory_id']) or memory.read(header['memory_id'])
+            if is_user_note(row):
+                notes.append({**row, "lookup_ordinal": header['lookup_ordinal']})
+        notes.sort(key=lambda row: row["lookup_ordinal"])
+        stamp = digest(
+            [
+                (
+                    r["memory_id"],
+                    r["source_evidence_id"],
+                    r["updated_at_us"],
+                    digest(r["text"]),
+                    r["privacy_class"],
+                    r["lookup_ordinal"],
+                )
+                for r in notes
+            ]
+        )
+        snapshot = {"scope": scope, "stamp": stamp, "notes": notes, "max_notes": max_notes}
+        if profile in CUE_EVALUATORS.values():
+            return _cue_snapshot(self.store, snapshot) or {**snapshot, "profile": profile, "cues": []}
+        return {**snapshot, **({'profile': profile} if profile in TEXT_EVALUATORS.values() else {})}
 
     @staticmethod
     def oracle(snapshot, terms):
@@ -486,6 +529,8 @@ class NoteRetrievalEvaluator:
             if not rule:
                 return []
             title = _mapped_title(rule, terms[0])
+            if title and 'covered_titles' in snapshot and title not in snapshot['covered_titles']:
+                raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
             hits = [n for n in snapshot["notes"] if n["privacy_class"] == "PROJECT"
                     and n["text"].partition("\n")[0].strip() == title
                     and _matches_body(rule, terms[0], n["text"].partition("\n")[2])]
@@ -647,7 +692,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
             if (literal or normalized_checked or cue_result) and not is_cue:
                 continue
             capacity = QUALIFICATION_SCOPES[profile]['max_notes']
-            if capacity <= exceeded or not query_allowed(profile, terms):
+            if (not is_cue and capacity <= exceeded) or not query_allowed(profile, terms):
                 continue
             try:
                 # The original literal lookup has already applied and validated
@@ -661,7 +706,8 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                     snapshot = cue_snapshots[profile]
                 else:
                     snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile,
-                                                  event_window_us=None if dated_cue else event_window_us)
+                                                  event_window_us=None if dated_cue else event_window_us,
+                                                  cue_terms=terms if is_cue else ())
                     if dated_cue:
                         start, end = event_window_us
                         snapshot['notes'] = [n for n in snapshot['notes']
@@ -671,7 +717,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
             except CoreError as exc:
                 if exc.code != 'NOTE_STRATEGY_SCOPE_BOUND':
                     raise
-                if dated_cue:
+                if is_cue:
                     bound_hit = True  # A narrower ordinary lookup may still fit.
                 else:
                     exceeded = capacity
@@ -1095,13 +1141,21 @@ class NoteRetrievalGrowth:
             return None
         self.resume_selected(scope)
         try:
-            snapshot = self.evaluator.snapshot(scope, max_notes=self.max_notes)
-            feedback = _cue_snapshot(r.store, snapshot) if len(snapshot['notes']) >= 4 else None
+            try:
+                snapshot = self.evaluator.snapshot(scope, max_notes=self.max_notes)
+            except CoreError as exc:
+                if exc.code != "NOTE_STRATEGY_SCOPE_BOUND":
+                    raise
+                snapshot = None
+                feedback = self.evaluator.snapshot(scope, max_notes=self.max_notes,
+                                                   profile=CUE_EVALUATORS[self.max_notes])
+            else:
+                feedback = _cue_snapshot(r.store, snapshot) if len(snapshot['notes']) >= 4 else None
         except CoreError as exc:
             if exc.code in {"NOTE_RECALL_TIME_BOUND", "NOTE_RECALL_SAFE_POINT_REQUIRED", "NOTE_STRATEGY_SCOPE_BOUND"}:
                 return {"note_retrieval": "DEFER", "reason": exc.code}
             raise
-        if len(snapshot["notes"]) < 3:
+        if snapshot and len(snapshot["notes"]) < 3:
             return None  # no independent practice/evaluation/transfer yet
         if feedback and len(feedback['cues']) >= 4:
             for method_id, rule in _cue_rules(feedback).items():
@@ -1111,6 +1165,8 @@ class NoteRetrievalGrowth:
                     review = self._review(feedback, candidates=eligible, cue_method=method_id)
                     if review and review["note_retrieval"] != "CHECKED":
                         return review
+        if snapshot is None:
+            return {"note_retrieval": "DEFER", "reason": "NOTE_STRATEGY_SCOPE_BOUND"}
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)
         profile = qualified_query_profile(r.store, selected) if selected else None
         candidates = tuple(text_probes(snapshot))

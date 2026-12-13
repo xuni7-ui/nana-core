@@ -279,6 +279,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 `54391f6` 上 Space 私聊第一次未命中，用户关联项目笔记，17 次留存闲聊后重启，再问「海风散场以后咱们去哪里集合来着？」丢失线索。现 `person_self.project` 在近期窗口已满时，从同主体同话题同收件人的至多 8 个关联问题中核当前回执，按共同片段参与原排序，保留原输出与来源预算。修正英文片段分词。`test_explicit_exchange_link_repairs_a_repeat_before_any_generalization` 4.34 秒，同线程 WATCH 西侧小厅，另一线程及撤回后 ASK。测试单独配置本地额度，21 轮共 42 次回环，理解不带答案，无新学习任务、真实调用或外发。待真实模型与平台。
 
+## 当前 A S8 大量项目笔记中的纠正与复用
+
+基线 `bd89cab` 学会初排与现用场地的区别后，新增 35 条日志再重启，秋水小组又被答成西楼。`NoteRetrievalEvaluator.snapshot` 超量时仅对明确线索法取原范围内的纠正、可能被否定的旧标题和所有推导目标，原 G 与实际回读共用。相关集超过 16/32 仍拒绝截断。`test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart` 回答东门，明确问初排仍回西楼，新反证使 G 撤课。`test_learned_recall_recombines_two_roles_under_a_recording_date` 在 18 条无关日志已存在时学会重新组合，重名两天不猜，限定日期回东站。两项 3.73 秒，分别 16 和 2 次合成回环。普通规范化超界保护单独通过。无付费、外发或现场结论。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

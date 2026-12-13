@@ -830,6 +830,7 @@ def test_learned_recall_recombines_two_roles_under_a_recording_date(tmp_path):
     initialize(home, active=0)
     clock = VirtualClock(int(datetime(2026, 11, 14, 12, tzinfo=timezone.utc).timestamp()) * SECOND)
     with LifeApplication(home, clock=clock) as app:
+        notes(app, (f'log {i}' for i in range(18)), prefix='unrelated')
         for i, (city, person) in enumerate([('南京','星野'),('杭州','山川'),('长沙','飞鸟'),('大理','浮云')]):
             dispatch(app, {'operation':'memory-note','privacy':'PROJECT','surface_binding_id':None,
                 'request_id':f'location.{i}','request_digest':digest([city,person]),'target_id':None,
@@ -849,6 +850,11 @@ def test_learned_recall_recombines_two_roles_under_a_recording_date(tmp_path):
                 meaning_builder=lambda _: {'recall_saved_note':True}) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):
         app.pause()
+        # Both matching dates must survive projection, so no undated guess.
+        from nana_core.continuity.context import search_saved_notes
+        r = app.runtime
+        assert search_saved_notes(r.store, r.authority, r.config.entity_id, r.config.scopes,
+                                  ('PROJECT',), ('南京和山川在哪里会合',)) == ([], (), None)
         reply = app.chat('2026-11-15 记下的，南京和山川在哪里会合？',
                          privacy='PROJECT', message_id='joint')
         assert [n['memory_id'] for n in supplied_notes(calls[-1])] == [expected]
@@ -1100,6 +1106,9 @@ def test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart(tmp_
             _, original = stage(app, '秋水')
             stage(app, '海棠', title='确认')
             stage(app, '荷花')
+            # Ordinary project growth must not hide either the learned answer
+            # or a subsequent correction from the original evaluator.
+            notes(app, (f'journal {i}' for i in range(35)), prefix='diary')
         clock.advance(25 * 3600 * SECOND)
         with LifeApplication(home, clock=clock, router=router) as app:
             assert app.runtime.identity_id == subject
