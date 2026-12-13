@@ -235,6 +235,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 固定源 `a8a86aeabf251ead124cdbf59abe4919be49192c`，复用原便携 build.py 及 HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES 本地锁定 wheelhouse，313 文件，包 SHA256 `5a1871d3837ca872add5bb92c48b683d2030fbf9ffd799a1f0799bea212bf9f7`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。临时本地 /tmp/nra.mNF9 新槽离线安装及空 home 预检通过。核对 6 个关键文件，155 个运行模块来自安装目录，原同源测试辅助外置。复验用安装解释器 -I 运行 probe.py，`test_explicit_exchange_link_repairs_a_repeat_before_any_generalization`、`test_wrong_learned_reply_can_be_redirected_without_editing_either_note`、`test_interleaved_corrections_teach_independent_recall_methods`、`test_video_discussion_needs_matching_shared_context_without_claiming_delivery[True]`、`test_history_memory_choices_are_current_bound_retained_statements[EXPLICIT_RECALL]`，5 通过 4.32s。零新增真实调用或外发；真实模型、QQ 现场、真机、跨日、生产恢复及 C05/C06 仍未验。
 
+## 当前 A S9 跨来源先试已有工具
+
+`4c9ba32` 上字幕区间工具已独立核验，换成发言人区间问题仍有第 3 次 SKILL 生成。`SelfExtensionWork` 现从本环境同范围同隐私、已复核且有宿主契约的纯变换里挑一项，输入结构只筛候选，原隔离执行器逐片核对独立新输入。两例均通过才复用同一工具 ID，不产生新技能、授权或模型调用；同结构不同需求首次不符即退回原开发，保留旧能力，不向模型提供留出答案。`tests/world_loop/test_living.py` 字幕两组及内建两类技能对照共 3 通过 3.86s。受控生成次数 3→2，原 Kernel 执行成功，变更复用契约只撤该用途，原工具反证暂停则关联用途均不可用。独立样本由宿主提供，非真实模型、开放 SDK 发现或正式 C05/C06。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

@@ -54,8 +54,15 @@ class SelfExtensionWork:
         for body, rid in self._reviewed(task):
             if (body.get('problem_source') != source_id
                     or body.get('oracle_digest') != digest([c.model_dump(mode='json') for c in cases])):
-                self.codes.disable_in_realm(rid, authority=authority)
+                if body.get('reused_skill'):
+                    self.specs.pop(task, None)
+                else:
+                    self.codes.disable_in_realm(rid, authority=authority)
                 raise CoreError('SKILL_POLICY_CHANGED')
+            if body.get('reused_skill'):
+                # A transfer contract never enables the original implementation.
+                # Its own source still needs independent review in this realm.
+                continue
             try:
                 self.codes.require_current(rid)
             except CoreError as exc:
@@ -111,6 +118,60 @@ class SelfExtensionWork:
             if cycle.goal_candidate_id:tx.update('subject_goal_candidates',cycle.goal_candidate_id,state='ADOPTED')
             tx.put('jobs',{'job_id':wid,'occurrence_key':key,'due_at_us':now,'state':'WAITING','body_json':'{}','work_kind':'CODE_DEVELOPMENT','record_id':rid,'revision':1,'cursor':0,'owner_epoch':None,'updated_at_us':now})
         return wid
+    def _reuse_candidate(self, source, cases):
+        """One already reviewed pure transform with a matching input shape.
+        Shape only selects a trial. The new task's independent cases decide.
+        """
+        def shape(data):
+            return ({key: type(value) for key, value in data.items()}
+                    if type(data) is dict else type(data))
+
+        first = shape(cases[0].data)
+        if any(shape(case.data) != first for case in cases):
+            return None
+        request = self.records.memory.metadata(source)
+        inputs = {digest(c.data) for c in cases}
+        for job, rid in self._reviewed():
+            if not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
+                continue
+            head = self.store.one('continuity_records', rid)
+            if head['scope'] != request['scope'] or head['privacy_class'] != request['privacy_class']:
+                continue
+            _, previous = self.specs[job['task']]
+            if shape(previous[0].data) != first or any(digest(c.data) in inputs for c in previous):
+                continue
+            try:
+                self.codes.require_current(rid)
+            except CoreError as exc:
+                if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
+                    continue
+                raise
+            return rid
+        return None
+
+    def _try_reuse(self, work, source, cases):
+        trial = work.get('transfer_check')
+        if trial is None:
+            rid = self._reuse_candidate(source, cases)
+            if not rid:
+                return False
+            trial = work['transfer_check'] = {'record_id': rid, 'cases': []}
+        rid = trial['record_id']
+        if trial.get('rejected'):
+            return False
+        checked = trial['cases']
+        for case in cases[len(checked):len(checked)+(self.test_slice_size or len(cases))]:
+            result = self.codes.check_transfer(rid, case, authority=self.runtime.authority)
+            checked.append(result)
+            if not result['passed']:
+                # This is evidence about applicability, not a counterexample
+                # to the original task. Keep the original method available.
+                trial['rejected'] = True
+                return True
+        if len(checked) == len(cases):
+            work.update(stage='ACTIVE', candidate_record_id=rid, reused_skill=True)
+        return True
+
     def slice(self):
         # Different approved tool families share the same queue. A worker
         # without this host contract must not consume or block its job.
@@ -137,7 +198,9 @@ class SelfExtensionWork:
                     current=self.store.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' AND target_id=? AND lifecycle='ACTIVE' ORDER BY rowid DESC LIMIT 1",(old['target_id'],)).fetchone()
                     if current:b['candidate_record_id']=current[0]
 
-            if stage in {'GENERATE','REPAIR'}:
+            if stage == 'GENERATE' and source and self._try_reuse(b, source, cases):
+                stage = 'CHECK_TRANSFER'
+            elif stage in {'GENERATE','REPAIR'}:
                 if stage=='REPAIR':spec=spec.model_copy(update={'revision':2})
                 proposer=self.proposer
                 if self.cognition:
@@ -168,7 +231,8 @@ class SelfExtensionWork:
             else:return self._park(row,'BLOCKED','CURRENT_REALM_REVIEW_REQUIRED')
         except CoreError as exc:return self._park(row,'UNKNOWN',exc.code)
         with self.store.transaction('world.skill_development_slice',{'work_id':row['job_id'],'stage':stage}) as tx:
-            rid=self.records.create(tx,kind='SKILL_PROPOSAL',scope=head['scope'],payload=b,records=(row['record_id'],b['candidate_record_id']),supersedes=row['record_id'],target_id=b['task'])
+            parents = (row['record_id'],) + ((b['candidate_record_id'],) if b['candidate_record_id'] else ())
+            rid=self.records.create(tx,kind='SKILL_PROPOSAL',scope=head['scope'],payload=b,records=parents,supersedes=row['record_id'],target_id=b['task'])
             tx.update('jobs',row['job_id'],record_id=rid,state='DONE' if b['stage']=='ACTIVE' else 'WAITING',cursor=row['cursor']+1,revision=row['revision']+1)
         observation=None
         # Independent answers must never become synthetic work for the provider.
@@ -202,6 +266,8 @@ class SelfExtensionWork:
         results=[]
         for body, rid in self._reviewed():
             if body.get('problem_source'):
+                if body.get('reused_skill') and body['task'] not in self.specs:
+                    continue
                 try:
                     self.codes.require_current(rid)
                 except CoreError as exc:

@@ -354,6 +354,17 @@ class CodeSkillService:
             return {**result, "actual_digest": None, "passed": False, "error": exc.code}
         return {**result, "actual_digest": actual, "passed": actual == expected}
 
+    def check_transfer(self, rid, case, *, authority):
+        """Check a different task without changing this tool's original review."""
+        if authority is not self.authority:
+            raise CoreError("UNAUTHENTICATED_OPERATOR")
+        body = self.require_current(rid)
+        if len(canonical(case.data).encode()) > body["spec"]["input_limit"]:
+            raise CoreError("SKILL_INPUT_BOUND")
+        started = time.monotonic_ns()
+        result = self._check_case(body["source"], case)
+        return {**result, "wall_latency_us": (time.monotonic_ns() - started) // 1000, "actual_model_cost_micro": 0}
+
     def test(self, rid, cases, *, max_cases=None):
         row = self.records.read(rid)
         body = row["payload"]

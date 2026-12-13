@@ -200,6 +200,40 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         assert not skills.active()
         skills.bind_problem(gap,cases,authority=r.authority)
         assert len(attempts)==2
+        # A new source wants the same interval operation on speaker turns.
+        # The same schema can also ask a different question about the timeline.
+        turns = (case('speaking', 4, [segment(2,5,'hidden-speaker')]),
+                 case('handoff', 6, [segment(5,6,'hidden-a'),segment(6,9,'hidden-b')]))
+        if failure == 'missing-key':
+            turns = tuple(c.model_copy(update={'expected': []}) for c in turns)
+        new_gap = capture(r,'speaker-turns',{'problem': 'Report active speakers' if failure == 'boundary'
+                          else 'Report only speakers with missing names',
+                          'opportunities':[{'topic':'speaker-turns','value':'HIGH','skill_task':'FIND_SPEAKERS'}]})
+        new_task=skills.bind_problem(new_gap,turns,authority=r.authority)
+        skills.test_slice_size=1
+        r.work.world.observe(new_gap)
+        for _ in range(36):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if len(attempts)>2 or new_task in dict(skills.active()):break
+        proof, = r.store.db.execute(
+            "SELECT j.record_id FROM jobs j JOIN continuity_records h ON j.record_id=h.record_id "
+            "WHERE j.work_kind='CODE_DEVELOPMENT' AND h.target_id=?", (new_task,)).fetchone()
+        transfer=skills.records.read(proof)['payload']['transfer_check']
+        assert transfer['record_id']==rid
+        if failure == 'boundary':
+            assert [result['passed'] for result in transfer['cases']] == [True,True]
+            assert len(attempts)==2 and dict(skills.active())[new_task] == rid
+            with pytest.raises(CoreError, match='SKILL_POLICY_CHANGED'):
+                skills.bind_problem(new_gap,cases,authority=r.authority)
+            assert new_task not in dict(skills.active()) and dict(skills.active())[task] == rid
+            skills.bind_problem(new_gap,turns,authority=r.authority)
+            assert dict(skills.active())[new_task] == rid
+        else:
+            assert transfer['rejected'] and not transfer['cases'][0]['passed']
+            assert len(attempts)==3 and new_task not in dict(skills.active())
+            assert dict(skills.active())[task] == rid
+            assert 'hidden-' not in attempts[-1].model_dump_json()
         later=case('another-video',7,[segment(3,4,'early'),segment(6,8,'present')])
         use=capture(r,'new-video',{'opportunities':[{'topic':'caption-use','value':'HIGH','skill_record_id':rid,
             'resource':resource,'data':later.data,'expected':later.expected}]})
@@ -214,7 +248,7 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         counter=LearningCase(case_id='missing',context='new-source',data={
             'time':3,'segments':[segment(1,5,'')]},expected=[])
         if failure == 'missing-key':
-            assert 'SKILL_TRANSFORM_DATA_ERROR' in attempts[-1].role_input['diagnostic']
+            assert 'SKILL_TRANSFORM_DATA_ERROR' in attempts[1].role_input['diagnostic']
             del counter.data['segments'][0]['text']
             # A missing execution receipt cannot supply the same evidence.
             def no_receipt(*args):

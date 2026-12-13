@@ -5067,3 +5067,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A 共同观影选择安静后，仍可回应用户主动追问，保持零主动提示。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-静默观影与后来主动询问)
 
 - 2026-12-13｜A a8a86ae 合批通过受控离线安装和包内定向行为。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多问法纠错与安静观影合批安装)
+
+- 2026-12-13｜A S9 不同来源通过独立新输入后复用原工具，未通过仍可发展新方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-跨来源先试已有工具)
