@@ -51,6 +51,7 @@ class SurfaceObservation(DTO):
     summary_authorization:Literal['NONE','EXPLICIT_PROJECT_SUMMARY','EXPLICIT_PERSONAL_SUMMARY']='NONE'
     summary_owner_ref:str|None=Field(default=None,pattern=r'^[a-f0-9]{64}$')
     summary_correction_of:str|None=Field(default=None,pattern=r'^[A-Za-z0-9._:-]{1,96}$')
+    shared_video_candidate_id:str|None=Field(default=None,pattern=r'^[A-Za-z0-9._:-]{1,96}$')
 
 
 def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None,related_terms=()):
@@ -132,6 +133,9 @@ class SurfaceSession:
         if (o.retain_shared_life or o.approved_summary is not None) and o.privacy_class not in b.retention_classes():raise CoreError('SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED')
         if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.origin!='DEVELOPMENT_SHADOW':raise CoreError('SURFACE_ORIGIN_BINDING_MISMATCH')
         if o.approved_summary is not None and o.summary_authorization!=('EXPLICIT_PERSONAL_SUMMARY' if o.privacy_class=='PERSONAL' else 'EXPLICIT_PROJECT_SUMMARY'):raise CoreError('SURFACE_SUMMARY_NOT_AUTHORIZED')
+        if o.shared_video_candidate_id and (b.mode!='DEVELOPMENT_SHADOW_NO_SEND' or o.privacy_class!='PROJECT'
+                or self._app.shared._group_binding(b) or o.approved_summary is not None):
+            raise CoreError('SHARED_VIDEO_REPLY_UNAVAILABLE')
         if o.summary_correction_of and (not o.summary_owner_ref or not o.approved_summary):
             raise CoreError('SURFACE_SUMMARY_NOT_AUTHORIZED')
         return o,b
@@ -192,6 +196,9 @@ class SurfaceSession:
                 except CoreError:return {'state':'ALREADY_REVIEWED_SOURCE_RETIRED','external_delivery':False}
                 if old['privacy_class']!=o.privacy_class or old['surface']['conversation_id']!=o.thread_id or old['interaction_signal']['topic_key']!=o.topic:raise CoreError('SURFACE_EVENT_COLLISION')
             return {'state':'ALREADY_REVIEWED_NO_REPLAY','source_key':canonical_key,'external_delivery':False}
+        discussion=()
+        if o.shared_video_candidate_id:
+            discussion=app.shared.video_reply_sources(b,o.topic,o.shared_video_candidate_id,o.text)
         summary=()
         if o.approved_summary is not None:
             memory=MemoryService(r.store);body=canonical({'topic':o.topic,'summary':o.approved_summary,
@@ -226,9 +233,10 @@ class SurfaceSession:
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
             reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message,
-            _qq_shared_summary=_qq_shared_summary)
+            _qq_shared_summary=_qq_shared_summary,_shared_video=(o.shared_video_candidate_id,discussion))
         return {**result,'binding_id':b.binding_id,'source_key':canonical_key,'summary_memory_ids':summary,
             'state':'CORE_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='C_CHOSE_SILENCE' else 'SHADOW_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='DEFERRED_TO_CONTINUATION' else 'SHADOW_REPLY_CANDIDATE' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'CORE_REPLY_CANDIDATE',
+            **({'shared_video_candidate_id':o.shared_video_candidate_id} if o.shared_video_candidate_id else {}),
             **({'summary_correction_of':o.summary_correction_of} if o.summary_correction_of else {}),
             'platform_origin':o.origin,'delivered':False,'execution_authority':False}
 

@@ -508,7 +508,7 @@ class LifeApplication:
             first-=1
         del self._recent[:first]
 
-    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False):
+    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_shared_video=(None,())):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
             raise CoreError('DIALOGUE_SEQUENCE_BOUND')
         if type(text) is not str or not 1<=len(text)<=2048:raise CoreError('LOCAL_MESSAGE_BOUND')
@@ -537,6 +537,7 @@ class LifeApplication:
         if retain_shared_life:
             from ..continuity.person_self import retain_input
             mid=retain_input(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],text=text,privacy=privacy,message_id=event_key,observed_at_us=surface.observed_at_us if surface else None)
+        discussion=()
         proposal=None;recall_query_terms=();saved_note_selection=None
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         literal=LiteralSpanInterpreter().interpret(text);kind=literal.kind if literal.basis=='LITERAL_SPAN' else 'UNCLEAR';basis='EXPLICIT' if literal.basis=='LITERAL_SPAN' else 'INTERPRETED';rid=None;provider_state='LIVE_PROVIDER_NOT_RUN'
@@ -549,7 +550,7 @@ class LifeApplication:
             if kind=='UNCLEAR' and _plain_group_acknowledgement(_group_message,text):
                 kind='CHAT'
                 raise CoreError('LOCAL_GROUP_ACKNOWLEDGEMENT')
-            discussion = self.shared.discussion_sources(text,topic,privacy,recipient_context,
+            discussion = _shared_video[1] or self.shared.discussion_sources(text,topic,privacy,recipient_context,
                 qq_shared_summary=_qq_shared_summary) if _group_message is None and not project_status_query else ()
             session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,discussion=discussion)
             meaning=session.proposal(rid).proposal.dialogue
@@ -698,6 +699,7 @@ class LifeApplication:
             exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,
                 user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
+                shared_candidate_id=_shared_video[0] if discussion else None,
                 recall_terms=recall_query_terms if privacy=='PROJECT' and not _group_message and not _respond_to else ())
         if _group_message is not None or (render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64):
             # Keep full unanswered details through this render, then restore the

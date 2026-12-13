@@ -210,7 +210,7 @@ def exchange_memory_use_refs(records, exchange):
 
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
-                    recipient_context=None, render_memory_refs=None, recall_terms=()):
+                    recipient_context=None, render_memory_refs=None, recall_terms=(), shared_candidate_id=None):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
     statement = records.memory.read(user_memory_id)['text']
@@ -227,10 +227,12 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
             payload={'person_kind':'CONVERSATION_EXCHANGE','entity_id': entity_id, 'topic': topic, 'user_memory_id': user_memory_id,
                      'recipient_context': recipient_context.model_dump(mode='json') if recipient_context is not None else None,
                      'user_statement': statement, **gap,
+                     **({'shared_candidate_id': shared_candidate_id} if shared_candidate_id else {}),
                      'assistant_utterance': text, 'epistemic_status': 'REPORTED_SPEECH_NOT_WORLD_TRUTH',
                      'judgment': cycle.judgment.stance, 'as_of_us': store.clock.utc_now_us(),
                      **({'render_memory_refs': render_memory_refs} if render_memory_refs is not None else {})},
-            memories=tuple(dict.fromkeys((user_memory_id, *source_memory_ids))), records=(cycle.record_id,))
+            memories=tuple(dict.fromkeys((user_memory_id, *source_memory_ids))),
+            records=(cycle.record_id, shared_candidate_id) if shared_candidate_id else (cycle.record_id,))
 
 
 def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None, dialogue_support=None):

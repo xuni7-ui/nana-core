@@ -78,15 +78,39 @@ class SharedPresence:
                     state, readable = states[classification]
                     if state=='ELIGIBLE' and topic and depth_boundary(s,entity_id,scope,topic,readable)[0]:
                         state = 'DEFER_TOPIC_BOUNDARY'
-                out.append({'candidate_record_id':row['record_id'],'cycle_id':body['cycle_id'],
+                item = {'candidate_record_id':row['record_id'],'cycle_id':body['cycle_id'],
                     'topic':topic,'state':state,'delivery':'NONE',
                     'source_record_ids':[raw['record_id']],
-                    'source_memory_ids':list(records.support(row['record_id']))})
+                    'source_memory_ids':list(records.support(row['record_id']))}
+                if _include_reception and classification == 'PROJECT' and 'PROJECT' in readable and app.config.shared_presence:
+                    cue = self._video_cue(item, scope, entity_id)
+                    if cue:
+                        item['shared_video_reply'] = ('RETAINED_REPLY' if self._has_retained_reply(
+                            row['record_id'], scope, readable) else 'NO_RETAINED_REPLY')
+                out.append(item)
             except CoreError:continue
             if len(out)>=16 or len(canonical(out).encode())>8000:
                 if len(canonical(out).encode())>8000:out.pop()
                 break
         return {'items':out,'coverage':'ORIGINAL_C_APPROVED_CANDIDATES_ONLY','external_delivery':False}
+    def _has_retained_reply(self, candidate_id, scope, privacy):
+        # A user explicitly chose this item and opted to retain the exchange.
+        # This is neither a delivery receipt nor evidence that they liked it.
+        records = RecordService(self.app.runtime.store)
+        for rid, classification in self.app.runtime.store.db.execute(
+                "SELECT r.record_id,r.privacy_class FROM record_dependencies d "
+                "JOIN continuity_records r ON r.record_id=d.record_id "
+                "WHERE d.parent_kind='RECORD' AND d.parent_id=? AND d.relation_kind='SUPPORT' "
+                "AND r.record_kind='RELATIONSHIP_EVENT' AND r.scope=? AND r.lifecycle='ACTIVE'",
+                (candidate_id, scope)):
+            if classification not in privacy:
+                continue
+            body = records.read(rid)['payload']
+            if (body.get('person_kind') == 'CONVERSATION_EXCHANGE'
+                    and body.get('shared_candidate_id') == candidate_id and records.current_support(rid)):
+                return True
+        return False
+
     def notification_inbox(self, *, privacy, scope=None, entity_id=None):
         """Read-only, body-free subscription hints, not delivered Nana speech.
 
@@ -113,6 +137,8 @@ class SharedPresence:
             if candidate['topic'] and depth_boundary(s,entity_id,scope,candidate['topic'],privacy)[0]:continue
             cycle=r.subject.result(s.one('subject_cycles',candidate['cycle_id']))
             if not cycle.evaluation or cycle.evaluation.normative!='ENDORSED':continue
+            if self._has_retained_reply(candidate['candidate_record_id'], scope, privacy):
+                continue
             items.append({'event_id':candidate['candidate_record_id'],'page':'home','kind':'SHARED_CANDIDATE_AVAILABLE'})
             if len(items)>=8:break
         return {'items':items,'state':'SUBSCRIPTION_HINTS_NOT_SOCIAL_DELIVERY','private_body_in_notification':False}
@@ -269,9 +295,48 @@ class SharedPresence:
         if not cue:
             return ()
         inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id, _include_reception=False)
-        if not any(c['topic']==topic and cue[0] in c['source_memory_ids'] for c in inbox['items']):
+        if not any(c['topic']==topic and cue[0] in self._candidate_inputs(c) for c in inbox['items']):
             return ()
-        parents = r.store.db.execute(
+        return self._video_parents(cue[0], binding, allowed)
+
+    def _candidate_inputs(self, item):
+        # A cycle can depend on earlier, unrelated sharing choices. Only
+        # its own triggering observation identifies what C chose to share.
+        store = self.app.runtime.store
+        cycle = store.one('subject_cycles', item['cycle_id'])
+        event = store.one('subject_events', cycle['subject_event_id'])
+        inputs = RecordService(store).read(event['record_id'])['payload']['input']['source_memory_ids']
+        return tuple(mid for mid in inputs if mid in item['source_memory_ids'])
+
+    def video_reply_sources(self, binding, topic, candidate_id, text):
+        """Follow an explicit private inbox choice, even without a title or BV number."""
+        r = self.app.runtime
+        allowed = tuple(p for p in ('PUBLIC','PROJECT') if p in binding.permitted_privacy
+                        and p in self.app.policy.readable_privacy)
+        if (not self.app.config.shared_presence or 'PROJECT' not in allowed or self._group_binding(binding)
+                or depth_boundary(r.store, binding.entity_id, binding.scope, topic, allowed)[0]):
+            raise CoreError('SHARED_VIDEO_REPLY_UNAVAILABLE')
+        inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id, _include_reception=False)
+        item = next((c for c in inbox['items'] if c['candidate_record_id'] == candidate_id and c['topic'] == topic), None)
+        cue = self._video_cue(item, binding.scope, binding.entity_id) if item else None
+        if cue and all(cue[1] == 'shared-experience:video.' + digest([vid, topic])
+                       for vid in _VIDEO_REFERENCE.findall(text)):
+            parents = self._video_parents(cue[0], binding, allowed)
+            if parents:
+                return parents
+        raise CoreError('SHARED_VIDEO_REPLY_UNAVAILABLE')
+
+    def _video_cue(self, item, scope, entity_id):
+        cues = self.app.runtime.store.db.execute(
+            "SELECT m.memory_id,e.source_reference FROM memories m JOIN continuity_evidence e "
+            "ON e.evidence_id=m.source_evidence_id WHERE m.memory_id IN (SELECT value FROM json_each(?)) "
+            "AND e.source_namespace='recorded.project.material' AND e.source_reference LIKE 'shared-experience:video.%' "
+            "AND m.scope=? AND m.entity_id=?",
+            (canonical(self._candidate_inputs(item)), scope, entity_id)).fetchall()
+        return cues[0] if len(cues) == 1 else None
+
+    def _video_parents(self, cue_id, binding, allowed):
+        parents = self.app.runtime.store.db.execute(
             "SELECT m.memory_id,e.source_namespace,m.privacy_class FROM memory_dependencies d "
             "JOIN memories m ON m.memory_id=d.parent_id JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
             "WHERE d.memory_id=? AND d.parent_kind='MEMORY' AND m.scope=? AND m.entity_id=? "
@@ -279,7 +344,7 @@ class SharedPresence:
             "AND ((e.source_namespace='recorded.project.material' AND e.source_reference LIKE 'open-life:bilibili-model:%') "
             "OR (e.source_namespace='recorded.project.surface-summary' AND e.source_kind='USER_STATEMENT')) "
             "ORDER BY e.source_namespace",
-            (cue[0], binding.scope, binding.entity_id)).fetchall()
+            (cue_id, binding.scope, binding.entity_id)).fetchall()
         # Pin the discussion with its coverage-limited interpretation. Withdrawal
         # must invalidate the answer even when the summary falls out of recency.
         if ([p[1] for p in parents] == ['recorded.project.material', 'recorded.project.surface-summary']

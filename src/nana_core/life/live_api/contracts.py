@@ -127,9 +127,13 @@ class MessageRequest(WriteRequest):
     summary_authorization: Literal["EXPLICIT_PROJECT_SUMMARY", "EXPLICIT_PERSONAL_SUMMARY"] | None = None
 
     summary_correction_of: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,96}$")
+    shared_video_candidate_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,96}$")
 
     @model_validator(mode="after")
     def explicit_shared_summary(self):
+        if self.shared_video_candidate_id and (self.privacy_class != "PROJECT" or self.continuation_of
+                                               or self.approved_summary is not None):
+            raise ValueError("a shared video reply requires its own project message")
         if self.approved_summary is None and self.summary_authorization is None and self.summary_correction_of is None:
             return self
         if (not self.approved_summary or not self.approved_summary.strip() or self.continuation_of
@@ -148,6 +152,7 @@ class MessageRequest(WriteRequest):
     def compatible_continuation_binding(self, handler):
         value=handler(self)
         if self.continuation_of is None:value.pop('continuation_of',None)
+        if self.shared_video_candidate_id is None:value.pop('shared_video_candidate_id',None)
         if self.approved_summary is None:
             value.pop("approved_summary", None)
             value.pop("summary_authorization", None)

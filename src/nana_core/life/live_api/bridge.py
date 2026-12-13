@@ -835,6 +835,8 @@ class GatewayService:
             "privacy_class": body.privacy_class,
             "retain_shared_life": body.retain_shared_life,
         }
+        if body.shared_video_candidate_id:
+            observation["shared_video_candidate_id"] = body.shared_video_candidate_id
         if body.approved_summary is not None:
             observation.update(approved_summary=body.approved_summary, summary_authorization=body.summary_authorization,
                                summary_owner_ref=hashlib.sha256(principal.principal_id.encode()).hexdigest(),
@@ -867,6 +869,7 @@ class GatewayService:
             slot=None
             status=self.supervisor.status()
             if (continuation is None and not body.retain_shared_life and body.approved_summary is None
+                    and body.shared_video_candidate_id is None
                     and self.continuation_owner==(status['owner_epoch'],status.get('source_commit'))
                     and status.get('process_ready')):
                 slot={'context':context,'require_model':body.require_model,'accepting':True,
@@ -922,6 +925,10 @@ class GatewayService:
                     if row.get("summary_correction_of") != body.summary_correction_of:
                         raise ApiError("SURFACE_SUMMARY_UNVERIFIED", 503)
                     safe["summary_correction_of"] = body.summary_correction_of
+            if body.shared_video_candidate_id and not row.get("state", "").startswith("ALREADY_REVIEWED"):
+                if row.get("shared_video_candidate_id") != body.shared_video_candidate_id:
+                    raise ApiError("SHARED_VIDEO_REPLY_UNVERIFIED", 503)
+                safe["shared_video_candidate_id"] = body.shared_video_candidate_id
             # Older clients read absence as no reply binding. An empty list on
             # an individual receipt signaled malformed coalesced speech.
             if silence:

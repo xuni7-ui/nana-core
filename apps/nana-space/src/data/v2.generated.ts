@@ -178,6 +178,7 @@ export type MessageRequest = {
   "approved_summary"?: (string | null);
   "summary_authorization"?: ("EXPLICIT_PROJECT_SUMMARY" | "EXPLICIT_PERSONAL_SUMMARY" | null);
   "summary_correction_of"?: (string | null);
+  "shared_video_candidate_id"?: (string | null);
 };
 
 export type MessageSequenceRequest = {

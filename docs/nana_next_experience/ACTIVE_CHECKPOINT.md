@@ -151,6 +151,10 @@ Space `POST /memories/notes` 可明确传 `recall_exchange_id` 代替重填 `rec
 
 同一主体交替纠正排练时间和出行路线，原来只取全局头两条，基线仅 CHECKED。现在在原 16/32 条范围内，按时间从未分配的练习中识别可对齐的问法。已匹配的后来样本只交 G，不用其答案另拟方法。复审按方法定位，单次召回同范围共用一次快照，已核验的方法给出相冲结果则不猜。`tests/independent_life/test_retrieval_growth.py::test_interleaved_corrections_teach_independent_recall_methods` 重启后两种未见问题各命中正确来源，排练有反证后停止误用，路线和原独立凭证继续生效。定向连原问纠错、双字段与旧反证 4 项 3.55s，缩小问句依赖后两项 1.86s。无新增模型请求或外发。仅受控源码，超范围语料、真实联想与长期收益未验。
 
+## 当前 A Space 直接回应观影片段与提示去重
+
+B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话题 `POST /messages` 传 PROJECT 与 `shared_video_candidate_id=candidate_record_id` 可直接接着讨论，原输入必须是该视频的直接触发，不能借前一次决定的间接依赖。与摘要改写、续写互斥。默认临时提问，不写回复标记。显式 `retain_shared_life=true` 的交流在原记录上关联候选，`NO_RETAINED_REPLY` 变为 `RETAINED_REPLY`，后续不再报同条提示，`delivery=NONE`，不推断喜欢或平台已送达。原来源撤回或话题不符拒绝关联。`test_shared_projection.py` 的 video_discussion 和 real_owned_outcome 2 项 3.76s，原 HTTP 幂等对照通过。原每日调用上限生效，使用隔离虚拟时钟换日重启，非真实跨日。零真实调用、外发，未验客户端实际交互、后继包或现场。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

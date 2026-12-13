@@ -417,7 +417,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     home = tmp_path / 'life'
     clock = VirtualClock()
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
-    initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=(space,))
+    initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=(space,),
+               quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
     def propose(request):
@@ -455,6 +456,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             app.shared.reconcile()
         item, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert item['topic'] == 'night-sky' and item['delivery'] == 'NONE'
+        assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
         assert not r.store.all('actions') and not r.store.all('grants')
         identity = r.identity_id
 
@@ -490,13 +492,41 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
         assert paraphrase('ambiguous')['text'] == '你指哪一部？'
         assert 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' not in calls[-1]['context_json']
-        calls.clear()
+
+        from nana_core.contracts import CoreError
+        app.presence('AVAILABLE', privacy_classes=('PUBLIC', 'PROJECT'))
+        def hints():
+            return app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items']
+
+        candidate_id = item['candidate_record_id']
+        assert [h['event_id'] for h in hints()] == [candidate_id]
+        def respond(key, topic='night-sky', retain=False):
+            return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+                topic=topic, text='你刚刚想聊哪一段？', shared_video_candidate_id=candidate_id,
+                retain_shared_life=retain))
+
+        with pytest.raises(CoreError, match='SHARED_VIDEO_REPLY_UNAVAILABLE'):
+            respond('wrong-topic', topic='other')
+        assert respond('transient')['text'] == '这是先前字幕片段的解读。'
+        assert hints()
+        noted = respond('remember-response', retain=True)
+        assert noted['exchange_record_id'] and not noted['delivered'] and not hints()
+        current, = app.shared.inbox(privacy=('PROJECT',))['items']
+        assert current['delivery'] == 'NONE' and current['shared_video_reply'] == 'RETAINED_REPLY'
+    clock.advance(86401 * SECOND)
+    with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        assert app.runtime.identity_id == identity
+        app.presence('AVAILABLE', privacy_classes=('PUBLIC', 'PROJECT'))
+        assert not hints()
         reply = follow('follow')
         assert reply['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and all({shared, interpreted} <= set(c['source_context_refs']) for c in calls)
         assert all(mid not in c['source_context_refs'] for c in calls) and not reply['delivered']
         app.forget(shared)
         assert not app.shared.inbox(privacy=('PROJECT',))['items']
+        with pytest.raises(CoreError, match='SHARED_VIDEO_REPLY_UNAVAILABLE'):
+            respond('no-longer-current')
         assert follow('withdrawn')['text'] == '还需要一些线索。'
         assert len(calls) == 4 and all('字幕片段的解读' not in c['context_json'] for c in calls[-2:])
         assert not app.runtime.store.all('actions')
