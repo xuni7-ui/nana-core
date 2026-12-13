@@ -287,12 +287,13 @@ class SharedPresence:
         matches = [(mid, summary) for mid, summary in summaries
                    if all(term in summary.casefold() for term in hints)]
         videos = {vid for _, summary in matches for vid in _VIDEO_REFERENCE.findall(summary)}
-        if len(videos) != 1 or len(matches) != 1:
+        if len(videos) != 1 or any(not _VIDEO_REFERENCE.search(summary) for _, summary in matches):
             return (), len(videos) > 1
-        mid, summary = matches[0]
-        sources = self.discussion_sources(summary, topic, privacy, recipient,
+        # A second approved mention of the same clip does not create a
+        # second film. The current discussion parent must still match.
+        sources = self.discussion_sources(matches[0][1], topic, privacy, recipient,
                                           qq_shared_summary=qq_shared_summary)
-        return (sources if mid in sources else ()), False
+        return (sources if any(mid in sources for mid, _ in matches) else ()), False
 
     def discussion_sources(self, text, topic, privacy, recipient, *, qq_shared_summary=False):
         """Answer a new private question from the shared experience, without reviving a prompt."""
@@ -311,13 +312,14 @@ class SharedPresence:
                         and p in self.app.policy.readable_privacy)
         if depth_boundary(r.store, binding.entity_id, binding.scope, topic, allowed)[0]:
             return ()
-        occurrence = 'video.' + digest([videos.pop(), topic])
+        bvid = videos.pop()
+        occurrence = 'video.' + digest([bvid, topic])
         ref = 'shared-experience:' + occurrence
         cue = r.store.db.execute(
-            "SELECT m.memory_id,e.source_reference,e.observed_time_us FROM continuity_evidence e "
+            "SELECT m.memory_id,e.source_reference,e.observed_time_us,m.assessment FROM continuity_evidence e "
             "JOIN memories m ON e.evidence_id=m.source_evidence_id "
             "WHERE e.source_namespace='recorded.project.material' AND e.source_reference IN (?,?) "
-            "AND e.state='AVAILABLE' AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED') "
+            "AND e.state='AVAILABLE' AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED','WITHDRAWN') "
             "AND m.scope=? AND m.entity_id=? AND m.privacy_class='PROJECT' ORDER BY m.rowid DESC LIMIT 1",
             (ref, ref + '.joint', binding.scope, binding.entity_id)).fetchone()
         if not cue:
@@ -331,7 +333,16 @@ class SharedPresence:
             "AND h.scope=? AND h.privacy_class IN (SELECT value FROM json_each(?)) AND h.lifecycle='ACTIVE'",
             (key, binding.entity_id, binding.scope, canonical(allowed))).fetchone()
         records = RecordService(r.store)
-        if not cycle or not records.current_support(cycle['record_id']):
+        if not cycle:
+            return ()
+        if cue[3] == 'WITHDRAWN':
+            # A correction retires the old wish. Its event can locate the
+            # independent reading, never authorize a reply or a new prompt.
+            event = r.store.one('subject_events', cycle['subject_event_id'])
+            if cue[0] not in records.support(event['record_id']):
+                return ()
+            return self._corrected_discussion(cue[0], binding, allowed, bvid, topic)
+        if not records.current_support(cycle['record_id']):
             return ()
         decision = r.subject.result(cycle)
         if (decision.intention.behavior not in {'SOCIALIZE','STAY_SILENT'}
@@ -341,6 +352,40 @@ class SharedPresence:
         if cue[0] not in records.read(event['record_id'])['payload']['input']['source_memory_ids']:
             return ()
         return self._video_parents(cue[0], binding, allowed)
+
+    def _corrected_discussion(self, cue_id, binding, allowed, bvid, topic):
+        """Use only a current, explicitly revised summary of this same video."""
+        store = self.app.runtime.store
+        parents = self._video_parents(cue_id, binding, allowed, superseded=True)
+        if not parents:
+            return ()
+        interpretation, original = parents
+        # Follow correction links, not similar wording, recency or a new
+        # discussion of the same title. Never open superseded summary text.
+        memory = RecordService(store).memory
+        try:
+            prev = memory.metadata(original, include_inactive=True)
+            for _ in range(32):
+                if prev['assessment'] != 'SUPERSEDED' or not prev['superseded_by']:
+                    return ()
+                row = memory.metadata(prev['superseded_by'], include_inactive=True)
+                provenance = row['source_provenance']
+                if (row['correction_of'] != prev['memory_id'] or row['lifecycle'] != 'ACTIVE'
+                        or not row['predicate_key'] or row['predicate_key'] != prev['predicate_key']
+                        or row['entity_id'] != binding.entity_id or row['scope'] != binding.scope
+                        or row['privacy_class'] != prev['privacy_class'] or row['authority'] != 'DIRECT'
+                        or provenance['source_namespace'] != 'recorded.project.surface-summary'
+                        or provenance.get('coverage') != 'SUMMARY' or provenance['source_kind'] != 'USER_STATEMENT'):
+                    return ()
+                if row['assessment'] == 'CURRENT':
+                    current = json.loads(memory.read(row['memory_id'])['text'])
+                    if current['topic'] == topic and set(_VIDEO_REFERENCE.findall(current['summary'])) == {bvid}:
+                        return interpretation, row['memory_id']
+                    return ()
+                prev = row
+        except (CoreError, ValueError, KeyError):
+            return ()
+        return ()
 
     def _candidate_inputs(self, item):
         # A cycle can depend on earlier, unrelated sharing choices. Only
@@ -378,16 +423,18 @@ class SharedPresence:
             (canonical(self._candidate_inputs(item)), scope, entity_id)).fetchall()
         return cues[0] if len(cues) == 1 else None
 
-    def _video_parents(self, cue_id, binding, allowed):
+    def _video_parents(self, cue_id, binding, allowed, *, superseded=False):
         parents = self.app.runtime.store.db.execute(
             "SELECT m.memory_id,e.source_namespace,m.privacy_class FROM memory_dependencies d "
             "JOIN memories m ON m.memory_id=d.parent_id JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
             "WHERE d.memory_id=? AND d.parent_kind='MEMORY' AND m.scope=? AND m.entity_id=? "
-            "AND m.assessment IN ('CURRENT','UNASSESSED') AND m.lifecycle='ACTIVE' AND e.state='AVAILABLE' "
-            "AND ((e.source_namespace='recorded.project.material' AND e.source_reference LIKE 'open-life:bilibili-model:%') "
-            "OR (e.source_namespace='recorded.project.surface-summary' AND e.source_kind='USER_STATEMENT')) "
-            "ORDER BY e.source_namespace",
-            (cue_id, binding.scope, binding.entity_id)).fetchall()
+            "AND m.lifecycle='ACTIVE' AND e.state='AVAILABLE' "
+            "AND ((e.source_namespace='recorded.project.material' AND e.source_reference LIKE 'open-life:bilibili-model:%' "
+            "AND m.assessment IN ('CURRENT','UNASSESSED')) "
+            "OR (e.source_namespace='recorded.project.surface-summary' AND e.source_kind='USER_STATEMENT' "
+            "AND m.assessment IN (SELECT value FROM json_each(?)))) ORDER BY e.source_namespace",
+            (cue_id, binding.scope, binding.entity_id,
+             canonical(['SUPERSEDED'] if superseded else ['CURRENT','UNASSESSED']))).fetchall()
         # Pin the discussion with its coverage-limited interpretation. Withdrawal
         # must invalidate the answer even when the summary falls out of recency.
         if ([p[1] for p in parents] == ['recorded.project.material', 'recorded.project.surface-summary']

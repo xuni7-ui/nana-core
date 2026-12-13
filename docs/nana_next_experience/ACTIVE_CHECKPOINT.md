@@ -255,6 +255,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 A 固定 `48aae7d3dba3576b695c781ac85ee82fb2ce7b65`。沿原 `tools/nana_portable_cloud/build.py`，HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。一次构建 313 文件，包 SHA256 `72af58ab9275edc183b0734cd3f37afb032007d2db19d9285b0b9681350ca80f`，本机临时 `/tmp/nra.Rh0U`，未发布二进制。新目录解包离线安装、空槽 PREFLIGHT_PASS。`install/.venv/bin/python -I probe.py` 在固定源码根用同版外部测试和两份开发夹具，5 个变更模块逐字节同源，177 个运行模块均属安装目录。上一节误答迁移及反证、角色匹配、Space HTTP 定向纠正、`test_source_bound_caption_tool_is_repaired_used_then_retired[missing-key]` 包内 4 项通过 5.79 秒。合成资料、回环表达与隔离代码工具，零真实外发及费用。未验固定真实模型、QQ/Space 现场、签发真机、真实跨日、异机灾备或正式 C05/C06。下一步沿原共同观影经历和选择接续。
 
+## 当前 A 共同观影更正后接续解读
+
+`48aae7d` 原共同摘要被明确更正后，旧意愿按原规则撤销，但追问也丢失有效字幕解读。现 `SharedPresence.discussion_sources` 在同一私有授权、原 C 事件与明确更正链下，只接同一主题、同一视频的当前摘要与仍有效的独立解读。旧摘要只查元数据，重复提及同一视频不会误报多片，其他视频仍需澄清。`tests/living_release_v4/test_shared_projection.py::test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 三项受控源码通过 5.09 秒。更正为卫星过境后重启换说法和直接问均带新来源，旧分享未复活、无动作，撤回后即使另一条提到同片也不继续引用。原模型回环解释与表达各一次，无新增调用、无外发费用。未验实际观影、平台送达、真模型与本增量安装。下一步检查 S9 工具复用后的独立失败处理。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

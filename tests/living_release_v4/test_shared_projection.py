@@ -406,8 +406,10 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
+    corrected = recovery == 'corrected'
+    recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
     from nana_core.continuity.world_loop.harness import provider_harness
     from nana_core.life.bilibili import BilibiliSourceAdapter, PublicReading
@@ -449,7 +451,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 clock.advance(6 * SECOND)
                 assert not list(app.shared._video_topics(clock.utc_now_us()))
                 shared, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='together',
-                    topic=topic, text='我们一起看了片段', approved_summary=f'我们讨论了 {bvid} 里流星轨迹的字幕。',
+                    topic=topic, text='我们一起看了片段', summary_owner_ref='1'*64,
+                    approved_summary=f'我们讨论了 {bvid} 里流星轨迹的字幕。',
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
             clock.advance(6 * SECOND)
             offer = app.shared.opportunity()
@@ -477,6 +480,15 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             item, = app.shared.inbox(privacy=('PROJECT',))['items']
             assert item['topic'] == 'night-sky' and item['delivery'] == 'NONE'
             assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
+        if corrected:
+            previous = shared
+            shared, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='clarify',
+                topic=topic, text='我说错了', summary_owner_ref='1'*64, summary_correction_of=previous,
+                approved_summary=f'我们聊的是 {bvid} 中卫星过境的字幕。',
+                summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
+            app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='again',
+                topic=topic, text='记下这个话题', approved_summary=f'下次还想聊 {bvid} 的卫星过境。',
+                summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
         assert not r.store.all('actions') and not r.store.all('grants')
         identity = r.identity_id
 
@@ -491,7 +503,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         return '还需要一些线索。'
 
     def terms(request):
-        return {'recall_query_terms': ['流星轨迹']} if '划过' in request['role_input']['dialogue']['text'] else {}
+        return {'recall_query_terms': ['卫星过境' if corrected else '流星轨迹']} if '划过' in request['role_input']['dialogue']['text'] else {}
 
     with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):
@@ -508,6 +520,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert paraphrase('indirect')['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and {shared, interpreted} <= set(calls[-1]['source_context_refs'])
         assert interpreted not in calls[0]['source_context_refs']
+        if corrected:
+            assert previous not in calls[-1]['source_context_refs'] and '流星轨迹' not in str(calls)
+            assert not app.shared.inbox(privacy=('PROJECT',))['items']
+            assert not list(app.shared._video_topics(clock.utc_now_us()))
+            assert not app.runtime.store.all('actions')
+            assert follow('revised')['text'] == '这是先前字幕片段的解读。'
+            assert {shared, interpreted} <= set(calls[-2]['source_context_refs'])
+            app.forget(shared)
+            assert follow('retired')['text'] == '还需要一些线索。'
+            return
         if recovery:
             assert not app.shared.inbox(privacy=('PROJECT',))['items']
             assert not app.runtime.store.all('actions')
