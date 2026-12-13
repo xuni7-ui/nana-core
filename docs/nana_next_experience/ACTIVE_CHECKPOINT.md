@@ -239,6 +239,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `4c9ba32` 上字幕区间工具已独立核验，换成发言人区间问题仍有第 3 次 SKILL 生成。`SelfExtensionWork` 现从本环境同范围同隐私、已复核且有宿主契约的纯变换里挑一项，输入结构只筛候选，原隔离执行器逐片核对独立新输入。两例均通过才复用同一工具 ID，不产生新技能、授权或模型调用；同结构不同需求首次不符即退回原开发，保留旧能力，不向模型提供留出答案。`tests/world_loop/test_living.py` 字幕两组及内建两类技能对照共 3 通过 3.86s。受控生成次数 3→2，原 Kernel 执行成功，变更复用契约只撤该用途，原工具反证暂停则关联用途均不可用。独立样本由宿主提供，非真实模型、开放 SDK 发现或正式 C05/C06。
 
+## 当前 A S8 从纠正中学习跨标题与正文的角色匹配
+
+`2f733e7` 对此组反馈只得到 `NFKC_CASEFOLD`。现由原 `NoteRetrievalGrowth` 以两条 PROJECT 授权练习归纳问题槽位、标题和正文行对应，原 G 另验评价及迁移。重启后同一剧目两份记录含相同两人、职务互换，原 C 随提问分别取南门、北门。未知人追问，同标题但角色冲突的反馈使旧方法立即停用。不写死职务，不新增留存。`tests/independent_life/test_retrieval_growth.py` 的 `test_recall_learns_which_person_field_belongs_to_the_question`、日期双角色、交错两方法和误答重定向四项受控源码通过，4.28 秒。学习零模型，聊天每轮原解释和表达各一次，零外发费用。未验固定真实模型、平台或安装。下一步沿原网关检查重定向与多端承接。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

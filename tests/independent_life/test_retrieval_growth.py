@@ -856,6 +856,43 @@ def test_learned_recall_recombines_two_roles_under_a_recording_date(tmp_path):
         assert lesson in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
 
 
+def test_recall_learns_which_person_field_belongs_to_the_question(tmp_path):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        for i, (show, person) in enumerate((('海棠','木棉'),('春分','白杨'),('立夏','青枫'),('秋雨','小满'))):
+            save(app, text=f'剧目·{show}\n场记：{person}\n后台', privacy='PROJECT', request_id=f'line.{i}',
+                 recall_cue=f'{person}跟{show}走哪边', request_digest=digest([show, person]))
+        growth = app.runtime.work.note_retrieval_growth
+        assert growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+        advance(app)
+        lesson, method = selected(app)
+        assert method.startswith('NOTE_MAP_')
+        assert not app.runtime.store.all('cognitive_requests')
+        # Same title and same person appear in both records, but with different roles.
+        for i, (recorder, driver, place) in enumerate((('飞鸟','山川','北门'),('山川','飞鸟','南门'))):
+            save(app, text=f'剧目·银河\n场记：{recorder}\n司机：{driver}\n{place}',
+                 privacy='PROJECT', request_id=f'new.{i}')
+    def interpret(request):
+        return {'recall_saved_note':True, 'recall_query_terms':[request['role_input']['dialogue']['text']]}
+    with (relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        reply = app.chat('山川跟银河走哪边', privacy='PROJECT')
+        assert '南门' in reply['text'] and '北门' not in str(calls[-1])
+        assert lesson in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+        assert app.chat('飞鸟跟银河走哪边', privacy='PROJECT')['judgment'] == 'WATCH'
+        assert '北门' in supplied_notes(calls[-1])[0]['text']
+        assert app.chat('海风跟银河走哪边', privacy='PROJECT')['judgment'] == 'ASK'
+        assert not supplied_notes(calls[-1]) and len(calls)==6
+        # Same title, but a new correction contradicts the role mapping.
+        save(app, text='剧目·银河\n司机：海风\n西门', privacy='PROJECT', request_id='veto',
+             recall_cue='海风跟银河走哪边', request_digest=digest(['veto']))
+        assert app.chat('山川跟银河走哪边', privacy='PROJECT')['judgment'] == 'ASK'
+        assert not supplied_notes(calls[-1])
+
+
 def test_explicit_exchange_link_repairs_a_repeat_before_any_generalization(tmp_path):
     from nana_core.life.config import update_config
     from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation

@@ -106,9 +106,13 @@ def _cue_snapshot(store, snapshot):
     if not cues:
         return None
     titles = {n["memory_id"]: n["text"].partition("\n")[0].strip() for n in snapshot["notes"]}
+    # Keep practice bodies available even when a date filter narrows answer
+    # candidates. Only the original authorized snapshot owns these strings.
+    bodies = {n["memory_id"]: n["text"].partition("\n")[2] for n in snapshot["notes"]
+              if n["privacy_class"] == "PROJECT"}
     examples = [(mid, cue, titles[mid]) for mid, cue in cues]
     questions = {key: q for key, q in cues.items() if q}
-    return {**snapshot, "cues": examples, "questions": questions, "stamp": digest([snapshot["stamp"], examples]),
+    return {**snapshot, "cues": examples, "cue_bodies": bodies, "questions": questions, "stamp": digest([snapshot["stamp"], examples]),
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
 
 
@@ -124,7 +128,7 @@ def _cue_rules(snapshot):
             if any(_mapped_title(rule, cue) for rule in rules.values()):
                 continue
             for i, prior in enumerate(pending):
-                rule = induce_title_map((prior, example))
+                rule = induce_title_map((prior, example), snapshot.get("cue_bodies"))
                 if rule and not any(item is not prior and _mapped_title(rule, item[1])
                                     for item in snapshot["cues"][:index]):
                     rules[_cue_method(rule)] = rule
@@ -155,7 +159,7 @@ def _align_examples(first, second):
         return anchors, fields
 
 
-def induce_title_map(practice):
+def induce_title_map(practice, bodies=None):
     """Discover field correspondence using only the two practice associations."""
     if len(practice) != 2:
         return None
@@ -168,6 +172,40 @@ def induce_title_map(practice):
         positions = tuple(prompt[1].index(pair) for pair in title[1])
         rule = (prompt[0], title[0], positions)
         if all(_mapped_title(rule, cue) == name for _, cue, name in practice):
+            return rule
+
+
+    if not prompt or not bodies:
+        return None
+    # A question can identify the project in the title and a participant
+    # by their role in the body. Infer both from the same practice pair.
+    anchors, pairs = prompt
+    heading, labels = None, []
+    for index, pair in enumerate(pairs):
+        contexts = []
+        for (mid, _, name), value in zip(practice, pair):
+            lines = [name, *bodies.get(mid, "").splitlines()]
+            matches = set()
+            for i, line in enumerate(lines):
+                if line.count(value) == 1:
+                    prefix, _, suffix = line.strip().partition(value)
+                    if prefix or suffix:
+                        matches.add((i == 0, prefix, suffix))
+            contexts.append(matches)
+        common = contexts[0] & contexts[1]
+        if len(common) != 1:
+            return None
+        is_title, prefix, suffix = common.pop()
+        if is_title:
+            if heading is not None:
+                return None
+            heading = (index, prefix, suffix)
+        else:
+            labels.append((index, prefix, suffix))
+    if heading and labels:
+        rule = {"anchors": anchors, "heading": heading, "labels": labels}
+        if all(_mapped_title(rule, cue) == name and _matches_body(rule, cue, bodies[mid])
+               for mid, cue, name in practice):
             return rule
 
 
@@ -192,21 +230,46 @@ def _cue_method(rule):
     return "NOTE_MAP_" + digest(rule)[:48] if rule else None
 
 
+def _cue_fields(anchors, cue):
+    if not cue.startswith(anchors[0]) or not cue.endswith(anchors[-1]):
+        return None
+    remaining = cue[len(anchors[0]):len(cue)-len(anchors[-1])]
+    fields = []
+    for anchor in anchors[1:-1]:
+        # Multiple splits could exchange two people's roles. Abstain.
+        if not anchor or anchor not in remaining or remaining.find(anchor) != remaining.rfind(anchor):
+            return None
+        value, _, remaining = remaining.partition(anchor)
+        fields.append(value)
+    fields.append(remaining)
+    if any(len(v) < 2 or not v.isalnum() for v in fields):
+        return None
+    return fields
+
+
+def _matches_body(rule, cue, body):
+    if not isinstance(rule, dict):
+        return True
+    fields = _cue_fields(rule["anchors"], cue)
+    if not fields:
+        return False
+    lines = [line.strip() for line in body.splitlines()]
+    for index, prefix, suffix in rule["labels"]:
+        hits = [line for line in lines if line.startswith(prefix) and line.endswith(suffix)]
+        if hits != [prefix + fields[index] + suffix]:
+            return False
+    return True
+
+
 def _mapped_title(rule, cue):
+    if isinstance(rule, dict):
+        fields = _cue_fields(rule["anchors"], cue)
+        index, prefix, suffix = rule["heading"]
+        return prefix + fields[index] + suffix if fields else None
     if len(rule) == 3:
         anchors, output, positions = rule
-        if not cue.startswith(anchors[0]) or not cue.endswith(anchors[-1]):
-            return None
-        remaining = cue[len(anchors[0]):len(cue)-len(anchors[-1])]
-        fields = []
-        for anchor in anchors[1:-1]:
-            # Multiple splits could exchange two people's roles. Abstain.
-            if not anchor or anchor not in remaining or remaining.find(anchor) != remaining.rfind(anchor):
-                return None
-            value, _, remaining = remaining.partition(anchor)
-            fields.append(value)
-        fields.append(remaining)
-        if any(len(v) < 2 or not v.isalnum() for v in fields):
+        fields = _cue_fields(anchors, cue)
+        if not fields:
             return None
         return output[0] + ''.join(fields[p] + suffix for p, suffix in zip(positions, output[1:]))
     left, right, before, after = rule
@@ -342,7 +405,8 @@ class NoteRetrievalEvaluator:
                 return []
             title = _mapped_title(rule, terms[0])
             hits = [n for n in snapshot["notes"] if n["privacy_class"] == "PROJECT"
-                    and n["text"].partition("\n")[0].strip() == title]
+                    and n["text"].partition("\n")[0].strip() == title
+                    and _matches_body(rule, terms[0], n["text"].partition("\n")[2])]
             return hits if len(hits) == 1 else []
         folded = [t.casefold() if method == "CASEFOLD" else unicodedata.normalize("NFKC", t).casefold() for t in terms]
         match = all if require_all_terms else any
@@ -465,16 +529,17 @@ def _current_cue_rule(store, trial_id, method, snapshot):
         if not example:
             return None
         verified.append(example)
-    rule = induce_title_map(verified[:len(spec.practice)])
+    rule = induce_title_map(verified[:len(spec.practice)], snapshot.get("cue_bodies"))
     if not rule or _cue_method(rule) != method:
         return None
     # A later correction may arrive before the next maintenance slice.
     # Abstain immediately, leaving suspension and credit to the original G.
     seen = set()
-    for _, cue, title in snapshot["cues"]:
+    for mid, cue, title in snapshot["cues"]:
         prediction = _mapped_title(rule, cue)
         if prediction is not None:
-            if prediction != title or cue in seen:
+            if (prediction != title or cue in seen
+                    or not _matches_body(rule, cue, snapshot["cue_bodies"][mid])):
                 return None
             seen.add(cue)
     return rule
