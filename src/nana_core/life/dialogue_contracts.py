@@ -162,6 +162,7 @@ class DialogueContext(DTO):
     topic:str=Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
     privacy_class:Literal['PUBLIC','PROJECT','PERSONAL']
     project_status_query:bool=False
+    video_reference: Literal['MULTIPLE_MATCHES_CLARIFY'] | None = None
     phase:Literal['INTERPRET','RENDER']
     text:str|None=Field(default=None,max_length=2048)
     judgment:str|None=Field(default=None,max_length=64)
@@ -172,6 +173,8 @@ class DialogueContext(DTO):
     @model_serializer(mode='wrap')
     def legacy_communication_wire(self, handler):
         value = handler(self)
+        if self.video_reference is None:
+            value.pop('video_reference', None)
         if self.communication_purpose is None:
             value.pop('communication_purpose', None)
         if not self.unanswered_memory_ids:

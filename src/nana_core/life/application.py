@@ -280,9 +280,9 @@ class LifeApplication:
                 original=RecordService(self.runtime.store).read(event['record_id'])['payload']['input']
                 reply_sources=tuple(original['source_memory_ids'])
         session=self._session(privacy)
-        facts=self._fact_sources(privacy)[:1] if not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
-        from .surfaces import recent_sources
+        from .surfaces import recent_summaries
         continuity=()
+        ambiguous_video=False
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
@@ -291,8 +291,15 @@ class LifeApplication:
                 # Direct wording outranks inferred search hints from this turn.
                 current=text.lower()
                 literal_focus=max((term for term in recall_query_terms if term.lower() in current), key=len, default=None)
-            continuity=recent_sources(self,topic,privacy,literal_focus=literal_focus,
-                                      related_terms=recall_query_terms if phase=='RENDER' else ())
+            summaries=recent_summaries(self,topic,privacy,literal_focus=literal_focus,
+                                        related_terms=recall_query_terms if phase=='RENDER' else ())
+            continuity=tuple(source for source, _ in summaries)
+            if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
+                    and not project_status_query and not cycle.context_fit.saved_note_recall
+                    and 'bv' not in text.casefold() and recall_query_terms):
+                discussion,ambiguous_video=self.shared.related_discussion(summaries,recall_query_terms,topic,privacy,
+                    recipient_context,qq_shared_summary=qq_shared_summary)
+        facts=self._fact_sources(privacy)[:1] if not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
         if discussion:
             continuity = tuple(source for source in continuity if source not in discussion)
         from ..continuity.memory import PRIVACY_RANK
@@ -425,6 +432,7 @@ class LifeApplication:
             project_status_query=LiteralSpanInterpreter().interpret(text).kind=='PROJECT_STATUS'
         descriptor=DialogueContext(recent_history_truncated=truncated or any(t.text_truncated for t in recent),retain_shared_life=retain_shared_life,conversation_decision=cycle.conversation_decision if cycle else None,project_status_query=project_status_query,message_memory_id=mid,topic=topic,privacy_class=privacy,phase=phase,
             recipient_context=recipient_context,
+            video_reference='MULTIPLE_MATCHES_CLARIFY' if ambiguous_video else None,
             reply_character_limit=2048 if cycle and cycle.realization_target else 16384,
             communication_purpose=CommunicationPurpose(cycle_id=cycle.cycle_id,respond_to_memory_ids=reply_sources,purpose=cycle.intention.purpose,choice=cycle.communication_choice) if cycle else None,
             judgment=cycle.judgment.stance if cycle else None,intention=cycle.intention.kind if cycle else None,context_mode=cycle.context_fit.mode if cycle else None,effect_status='VERIFIED_EFFECT' if facts else 'NONE')

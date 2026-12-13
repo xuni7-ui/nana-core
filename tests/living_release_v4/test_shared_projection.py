@@ -435,7 +435,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             {'bvid': bvid, 'subtitle_segments': [{'text': 'Observed passage'}],
              'coverage': 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
         shared, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='together',
-            topic='night-sky', text='我们一起看了片段', approved_summary=f'我们讨论了 {bvid} 的字幕。',
+            topic='night-sky', text='我们一起看了片段', approved_summary=f'我们讨论了 {bvid} 里流星轨迹的字幕。',
             summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
 
         for topic, choice in [('other', 'STAY_SILENT'), ('night-sky', 'SOCIALIZE')]:
@@ -461,18 +461,36 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     from tests.independent_life.test_dialogue import relay
 
     def render(request):
-        if interpreted in request['source_context_refs']:
-            assert 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' in request['context_json']
+        if request['role_input']['dialogue'].get('video_reference') == 'MULTIPLE_MATCHES_CLARIFY':
+            return '你指哪一部？'
+        if 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' in request['context_json']:
+            assert interpreted in request['source_context_refs']
             return '这是先前字幕片段的解读。'
         return '还需要一些线索。'
 
-    with (relay(home, 'CHAT', renderer=render) as (router, calls),
+    def terms(request):
+        return {'recall_query_terms': ['流星轨迹']} if '划过' in request['role_input']['dialogue']['text'] else {}
+
+    with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):
         assert identity == app.runtime.identity_id
         def follow(key):
             return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
                 topic='night-sky', text=f'上次的 {bvid} 你怎么理解那一段？'))
 
+        def paraphrase(key):
+            return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+                topic='night-sky', text='之前说那道光划过天际的片段，你怎么看？'))
+
+        assert paraphrase('indirect')['text'] == '这是先前字幕片段的解读。'
+        assert len(calls) == 2 and {shared, interpreted} <= set(calls[-1]['source_context_refs'])
+        assert interpreted not in calls[0]['source_context_refs']
+        app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='another', topic='night-sky',
+            text='另一部也提到这事', approved_summary='BV1t55v6DE2x 也拍了流星轨迹。',
+            summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+        assert paraphrase('ambiguous')['text'] == '你指哪一部？'
+        assert 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' not in calls[-1]['context_json']
+        calls.clear()
         reply = follow('follow')
         assert reply['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and all({shared, interpreted} <= set(c['source_context_refs']) for c in calls)

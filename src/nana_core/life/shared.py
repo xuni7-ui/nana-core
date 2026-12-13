@@ -18,6 +18,9 @@ from ..continuity.open_agency.delivery import DeliveryAdmission,DeliveryPolicy
 from ..presence.contracts import RuntimeEvent,Cause,DAY
 
 
+_VIDEO_REFERENCE = re.compile(r'(?<![A-Za-z0-9])BV[A-Za-z0-9]{10}(?![A-Za-z0-9])')
+
+
 class SharedPresence:
     def __init__(self,app):self.app=app;self.next_at=0
     def _group_binding(self, binding):
@@ -161,7 +164,7 @@ class SharedPresence:
 
     def _video_topics(self, now):
         """A current wish to discuss interpreted material, not a viewing or delivery claim."""
-        from .surfaces import recent_sources
+        from .surfaces import recent_summaries
         from ..continuity.world_loop.concern_source import binding
 
         app = self.app
@@ -216,20 +219,36 @@ class SharedPresence:
                     continue
                 # The same video in a consented discussion supplies relevance only.
                 # A title, a different topic or the existence of a phone binding cannot.
-                discussion = next((mid for mid in recent_sources(app, topic, "PROJECT", literal_focus=bvid)
-                                   if re.search(r"(?<![A-Za-z0-9])" + bvid + r"(?![A-Za-z0-9])",
-                                                json.loads(records.memory.read(mid)["text"])["summary"])), None)
+                discussion = next((mid for mid, summary in recent_summaries(app, topic, "PROJECT", literal_focus=bvid)
+                                   if re.search(r"(?<![A-Za-z0-9])" + bvid + r"(?![A-Za-z0-9])", summary)), None)
                 yield {"video_occurrence": occurrence, "topic": topic, "scope": head["scope"], "privacy_class": "PROJECT",
                        "source_memory_ids": (derived[0],) + ((discussion,) if discussion else ()),
                        "relational_relevance": "RELEVANT" if discussion else "LOW"}
             except (CoreError, ValueError):
                 continue
 
+    def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False):
+        """Interpretation may locate a source, never manufacture a video reference."""
+        if not self.app.config.shared_presence or not terms or not recipient:
+            return (), False
+        hints = tuple(term.strip().casefold() for term in terms)
+        if any(len(term) < 2 or 'bv' in term for term in hints):
+            return (), False
+        matches = [(mid, summary) for mid, summary in summaries
+                   if all(term in summary.casefold() for term in hints)]
+        videos = {vid for _, summary in matches for vid in _VIDEO_REFERENCE.findall(summary)}
+        if len(videos) != 1 or len(matches) != 1:
+            return (), len(videos) > 1
+        mid, summary = matches[0]
+        sources = self.discussion_sources(summary, topic, privacy, recipient,
+                                          qq_shared_summary=qq_shared_summary)
+        return (sources if mid in sources else ()), False
+
     def discussion_sources(self, text, topic, privacy, recipient, *, qq_shared_summary=False):
         """Follow an explicit video reference back to C's current, scoped sharing decision."""
         if not self.app.config.shared_presence or 'BV' not in text or not recipient or privacy not in {'PROJECT','PERSONAL'}:
             return ()
-        videos = set(re.findall(r'(?<![A-Za-z0-9])BV[A-Za-z0-9]{10}(?![A-Za-z0-9])', text))
+        videos = set(_VIDEO_REFERENCE.findall(text))
         if len(videos) != 1:
             return ()
         binding = self.app.surfaces._binding(recipient.binding_id)

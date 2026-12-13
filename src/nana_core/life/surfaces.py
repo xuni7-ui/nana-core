@@ -54,6 +54,11 @@ class SurfaceObservation(DTO):
 
 
 def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None,related_terms=()):
+    return tuple(mid for mid, _ in recent_summaries(app, topic, privacy, limit,
+        literal_focus=literal_focus, related_terms=related_terms))
+
+
+def recent_summaries(app, topic, privacy, limit=8, *, literal_focus=None, related_terms=()):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()
@@ -93,9 +98,9 @@ def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None,related_terms=
     memory=MemoryService(store);out=[]
     for row in rows:
         try:
-            memory.read(row['memory_id'])
+            source = memory.read(row['memory_id'])
         except CoreError:continue
-        out.append(row['memory_id'])
+        out.append((row['memory_id'], json.loads(source['text'])['summary']))
     return tuple(out)
 
 

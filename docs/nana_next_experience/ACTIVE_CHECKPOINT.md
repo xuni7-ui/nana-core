@@ -143,6 +143,10 @@ Space `POST /memories/notes` 可明确传 `recall_exchange_id` 代替重填 `rec
 
 原 `SelfExtensionWork.active()` 重启后列出已完成但当前隔离环境尚不能调用的字幕工具，缺独立用例时另一消费者还可把待办永久置 BLOCKED。现在只认本消费者已绑定任务，原 `bind_problem` 对齐来源与原独立用例摘要后走 `CodeSkillService.revalidate`，改变评价条件即停止本环境使用，不能借重新绑定复活独立反证暂停的版本。`tests/world_loop/test_living.py` 的 `source_bound_caption_tool` 和 `dynamic_sourced_goals` 2 项 2.69s。生成和完成后各重启一次，沿用原授权，替身生成与修订共 2 次，未见视频只执行一次隔离 world.skill，经原 Kernel 成功，反证后暂停再退役。无真实模型、外发、未预设需求现场或正式 C05/C06 资格。
 
+## 当前 A 共同观影换说法续聊
+
+原路径只有当轮填写 BV 号才会取回字幕解读。重启后询问「那道光划过天际」此前缺少解读。现在复用 INTERPRET 的检索词和原窗口内已读授权摘要，同话题唯一命中且与原分享决定的来源相同才带入受限解读。多部匹配时 RENDER 获得消歧信号，不将上一轮支持引用当作本次视频内容。原明确编号、撤回与群私边界保留。`test_shared_projection::test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 连低预算私聊和 OneBot 入口 4 项 5.51s，追问仍两次本地替身调用，零真实外发。措辞联想由受控 INTERPRET 提供，未证真实模型问答质量，未入 5ebc548 包。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
