@@ -5053,3 +5053,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A 字幕重叠需求不再被清洗标签替换独立判据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-字幕需求绑定优先)
 
 - 2026-12-13｜A 合批 769f8ff 离线安装和包内行为通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次纠错与字幕工具合批安装)
+
+- 2026-12-13｜A 让原解释步骤从已授权旧提问中找回换说法所需的线索。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-解释阶段承接旧提问)

@@ -872,29 +872,42 @@ def test_explicit_exchange_link_repairs_a_repeat_before_any_generalization(tmp_p
         return app.surfaces.receive(SurfaceObservation(binding_id=surface.binding_id,
             event_id=key, thread_id=thread, text=text, retain_shared_life=retain))
 
-    with relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('收尾碰头',),
-               meaning_builder=lambda _: {'recall_saved_note': True}) as (router, calls):
+    def interpret(request):
+        text = request['role_input']['dialogue']['text']
+        if '海风' not in text:
+            return {}
+        person = next(json.loads(b['data_json']) for b in json.loads(request['context_json'])['blocks']
+                      if b['kind'] == 'PERSON_SELF')
+        cues = [x['prior_lookup_cue'] for x in person['recent_exchanges'] if 'prior_lookup_cue' in x]
+        # Only the initial miss has a literal cue. Rephrasing must use the actual context.
+        assert '西侧小厅' not in str(request)
+        return {'recall_saved_note': True, 'recall_query_terms': cues or [text.split('，')[-1].split('在哪')[0]]}
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             subject = app.runtime.identity_id
-            first = ask(app, 'initial', '收尾碰头在哪？', retain=True)
+            first = ask(app, 'initial', '海风演出，收尾碰头在哪？', retain=True)
             assert first['judgment'] == 'ASK' and not supplied_notes(calls[-1])
             note = save(app, text='闭幕安排\n西侧小厅', privacy='PROJECT', request_id='finish',
                         surface_binding_id=surface.binding_id, request_digest=digest('finish'),
                         recall_exchange_id=first['recall_exchange_id'])
+            for i, text in enumerate(('风筝线理好了', '面包出炉了')):
+                ask(app, f'chat{i}', text, retain=True)
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             assert app.runtime.identity_id == subject
-            question = '散场以后咱们在哪里集合来着？'
+            question = '海风散场以后咱们去哪里集合来着？'
             assert ask(app, 'elsewhere', question, thread='other')['judgment'] == 'ASK'
             hit = ask(app, 'same', question)
             assert '西侧小厅' in hit['text'] and hit['judgment'] == 'WATCH'
             assert not hit['raw_body_persisted'] and not selected(app)
             assert note['memory_id'] in calls[-1]['source_context_refs']
             app.forget(first['message_memory_id'])
-            assert ask(app, 'withdrawn', question)['judgment'] == 'ASK'
+            withdrawn = ask(app, 'withdrawn', question)
+            assert (withdrawn['judgment'], withdrawn['render_state'], len(calls)) == ('ASK', 'UNVERIFIED_MODEL_WORDING', 12)
             assert '西侧小厅' not in str(calls[-1])
-            assert len(calls) == 8 and not app.runtime.store.all('jobs')
+            assert not app.runtime.store.all('jobs')
 
 
 def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_path):

@@ -292,7 +292,7 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
             records=(cycle.record_id, shared_candidate_id) if shared_candidate_id else (cycle.record_id,))
 
 
-def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None, dialogue_support=None):
+def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None, dialogue_support=None, dialogue_focus=None):
     """Rebuild the self from existing authority; no serialized second self."""
     from .subject.projections import project_self
     from .relational.projections import self_narrative
@@ -308,10 +308,26 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
     available=rows(store,'CONVERSATION_EXCHANGE',scope,privacy,limit=96 if terms else 16,
                    target=topic,exchange_audience=exchange_audience) if topic else ()
     available=tuple(r for r in available if r['payload']['entity_id']==entity_id)
+    # Only rerank already readable exchanges. The new turn and its fragments
+    # never become durable search terms or additional model-visible evidence.
+    def fragments(text):
+        return {part for word in re.findall(r'[^\\W_]+', text.casefold())
+                for part in ([word] if word.isascii() and len(word)>2 else
+                             [word[i:i+2] for i in range(len(word)-1)])}
+
+    overlap = {}
+    if dialogue_focus and any(r['payload'].get('recall_span') for r in available):
+        focus = fragments(dialogue_focus)
+        shared = {r['record_id']: fragments(r['payload']['user_statement']) & focus for r in available}
+        # Distinctive shared fragments count more than common question wording.
+        from collections import Counter
+        frequency = Counter(part for parts in shared.values() for part in parts)
+        overlap = {rid: sum(1 / frequency[part] for part in sorted(parts)) for rid, parts in shared.items()}
+
     def rank(record):
         data=record['payload'];reported=data['user_statement']+'\n'+data['assistant_utterance']
         hits=sum(bool(re.search(re.escape(t),reported,re.IGNORECASE)) for t in terms)
-        return (hits,data['as_of_us']>=recent_floor,data['as_of_us'])
+        return (hits,overlap.get(record['record_id'],0),data['as_of_us']>=recent_floor,data['as_of_us'])
     # 48h is a soft relevance feature, never deletion or a hard history cutoff.
     # Matching older speech can outrank unrelated recent chatter. Stable self,
     # relationship and commitment sources still have independent priority.
@@ -400,6 +416,8 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
             'adopted_conventions': [r['payload'] for r in adoption],
             'recent_exchanges': [r['payload'] for r in sorted(exchanges,key=lambda r:(r['payload']['as_of_us'],store.event(r['event_id'])['seq']))],
             'preferred_exchange_memory_ids':tuple(r['payload']['user_memory_id'] for r in exchanges),
+            'lookup_hint_ids':tuple(r['payload']['user_memory_id'] for r in exchanges if
+                dialogue_focus and r['payload'].get('recall_span') and r['privacy_class']=='PROJECT'),
             'exchange_source_records':{r['payload']['user_memory_id']:r['record_id'] for r in exchanges},
             'recent_selection':{'candidate_window_hours':48,'window_is_hard_limit':False,
                 'visible_candidates':len(available),'selected_count':len(exchanges),'query_term_count':len(terms),
@@ -424,6 +442,10 @@ def compact(view, *, query_terms=(), shown=None):
     excerpts=[]
     for record in selected:
         item={k:record[k] for k in ('epistemic_status','as_of_us')};spans={}
+        if record['user_memory_id'] in view.get('lookup_hint_ids', ()):
+            start, end = record['recall_span']
+            if end <= 384:
+                item['prior_lookup_cue'] = record['user_statement'][start:end]
         # Only reference the same exchange when both sides are present in full.
         if (shown and shown.get((record['user_memory_id'],'USER'))==record['user_statement']
                 and shown.get((record['user_memory_id'],'ASSISTANT'))==record['assistant_utterance']):

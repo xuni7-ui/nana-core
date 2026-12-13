@@ -284,6 +284,10 @@ class OpenAIJSONTransport:
             from ..extensions import is_qq_group
             if request.cognitive_role=='INTERPRET' and not is_qq_group(recipient.get('platform'),recipient.get('conversation_id')):
                 inner_hint += ' For direct questions about a saved user note, use CHAT and set recall_saved_note true.'
+                if 'prior_lookup_cue' in request.context_json:
+                    inner_hint += (' A prior_lookup_cue is only an earlier search phrase. If the user is asking'
+                                   ' the same question in different words, reuse that exact phrase as the sole'
+                                   ' recall_query_terms entry. Preserve changed subjects or qualifiers instead.')
             if body['role_input']['dialogue'].get('unanswered_memory_ids'):
                 inner_hint += (' Interpret the marked unanswered user turns in order together with dialogue.text.'
                     ' They are parts of the current request. A later correction takes precedence; other turns are history.')
@@ -592,6 +596,7 @@ class CognitionSession:
         subject_task_class=volatile_input['subject_cognition']['task_class'] if subject_frame is not None and role_input['subject_cognition'].get('focus')=='VOLATILE' else None
         context=self.assembler.assemble(req,self.policy,capabilities=capabilities,limitations=('NO_AUTHORITY_IN_MODEL_OUTPUT',),required_memory_ids=source_ids,source_only=role=='MEDIA',pinned_only=pinned_only or bool(role_input and role_input.get('dialogue')),require_current_state=bool(role_input and role_input.get('dialogue',{}).get('project_status_query')),conversation_topic=role_input.get('dialogue',{}).get('topic') if role_input else None,recipient_context=role_input.get('dialogue',{}).get('recipient_context') if role_input else None,private_record_ids=private_refs,subject_frame=subject_frame,subject_task_class=subject_task_class,saved_note_selection=saved_note_selection,recent_turns=recent_turns,
             summary_candidates=summary_candidates,platform_query_terms=platform_query_terms,
+            dialogue_focus=actual.text if role=='INTERPRET' and role_input.get('dialogue') else None,
             dialogue_support={**history_support,**dict.fromkeys((*source_ids,*summary_candidates),True)} if role_input.get('dialogue') else None)
         if role_input and role_input.get('dialogue') and self.store.schema_target>=13 and not any(b.kind=='PERSON_SELF' for b in context.blocks):raise CoreError('PERSON_SELF_CONTEXT_BUDGET')
         if require_recall_note and not any(b.kind=='MEMORY' and saved_note_selection[0][0] in b.source_memory_ids

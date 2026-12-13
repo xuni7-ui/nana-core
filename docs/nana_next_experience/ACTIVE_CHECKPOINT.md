@@ -207,6 +207,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 固定 `769f8ff59d36d4bbc64d956e7cc218a4b5aa2818`，沿用 c44fbc0 三特性与原便携入口，一次构建 313 文件，包 SHA-256 `7bc85c262bb588dc22bafe93bac7e4b1858f6923d69a6927bff54f370153fe24`，requirements.lock `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。新槽离线安装、空 home PREFLIGHT_PASS，核 runtime.json 和 application.py，159 个运行模块来自安装目录，测试辅助沿用同源外置。安装解释器 -I 下原入口 `tests/living_release_v4/test_shared_projection.py::test_video_discussion_needs_matching_shared_context_without_claiming_delivery`、`tests/living_release_v4/test_platform_runtime.py::test_delivered_memory_feedback_changes_later_render_only_in_its_recipient_context[0]`、`tests/world_loop/test_living.py::test_source_bound_caption_tool_is_repaired_used_then_retired`、`tests/independent_life/test_retrieval_growth.py::test_explicit_exchange_link_repairs_a_repeat_before_any_generalization`，晚到观影反馈、QQ 记忆反馈、两种字幕修订和单次纠错重启 5 通过 5.92s。临时本地包，零真实模型与外发。下一步深化原 INTERPRET 对已确认线索的换说法承接；真实模型、平台、签发真机、跨日和 C05/C06 仍待验。
 
+## 当前 A 解释阶段承接旧提问
+
+`933592d` 上把固定提示改为只读当轮 INTERPRET 后，重启换说法丢失确认线索。现只在 PROJECT 私聊用当轮临时文本对原可读交流按共享片段的区分度重排，PERSON_SELF 标明原问题已可见的查找短语，原解释步骤可以复用，答案留到 C 选中后。`tests/independent_life/test_retrieval_growth.py::test_explicit_exchange_link_repairs_a_repeat_before_any_generalization` 改为两次话题切换、重启、不同会话和撤回，解释请求没有答案，6 轮共 12 次本地请求，无额外往返。和收件人隔离对照共 4 通过 4.19s。仅受控提供方读取线索，真实语义对应和成本仍待验；最近包 769f8ff 不含本项。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
