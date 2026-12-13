@@ -5051,3 +5051,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A 单次明确纠错支持原会话重启再问，撤回即失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次确认与重启再问)
 
 - 2026-12-13｜A 字幕重叠需求不再被清洗标签替换独立判据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-字幕需求绑定优先)
+
+- 2026-12-13｜A 合批 769f8ff 离线安装和包内行为通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次纠错与字幕工具合批安装)
