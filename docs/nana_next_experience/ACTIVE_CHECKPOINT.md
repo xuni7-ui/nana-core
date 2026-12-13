@@ -219,6 +219,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `c4e6074` 远端 [49086669122](https://github.com/xuni7-ui/nana-core/actions/runs/49086669122/job/150993802936) 914 通过 4 失败，普通 ASK 无检索线索却提前取 context_fit。`retain_exchange` 仅在有唯一原文线索时判断检索结果。原 `test_history_memory_choices_are_current_bound_retained_statements` 四项与已学错答更正 5 通过 1.95s，无模型或外发。下一步处理已复现的原答仍进入历史摘录。
 
+## 当前 A 更正后历史答复不再干扰理解
+
+`c4e6074` 已改答体育馆，但追踪模型输入发现 PERSON_SELF 仍把旧地点南楼作为历史发言送入。复用原笔记更正回执，提交后移除该轮短期答复，重启按原问题和有效关联遮蔽旧答摘录，保留原问题、两条笔记及历史记录。`test_wrong_learned_reply_can_be_redirected_without_editing_either_note` 立即追问和重启两次均核解释及表达输入，均不含旧答，三轮共 6 次本地受控调用。连同单次纠错撤回 2 通过 2.63s。真实语义和客户端体验未验。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

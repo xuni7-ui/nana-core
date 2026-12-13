@@ -244,8 +244,19 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue):
     if not matches:
         return None
     questions = {m['payload']['user_memory_id']: m['payload']['recall_span'] for m in matches}
-    records = RecordService(store)
+    links = _current_note_links(store, scope, questions)
+    if not links:
+        return None
     found = {}
+    for _, mid, ref in links:
+        found.setdefault(mid, ref)
+    return next(iter(found.items())) if len(found) == 1 else None
+
+
+def _current_note_links(store, scope, questions):
+    """Current correction receipts for a bounded set of visible questions."""
+    records = RecordService(store)
+    links = []
     receipts = store.db.execute(
         "SELECT d.parent_id,r.record_id FROM record_dependencies d CROSS JOIN continuity_records r "
         "ON r.record_id=d.record_id WHERE d.parent_kind='MEMORY' AND d.relation_kind='SUPPORT' "
@@ -262,8 +273,8 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue):
         if (proof.get('kind') == 'USER_MEMORY_NOTE_RECEIPT'
                 and proof.get('recall_question_id') == question
                 and proof.get('recall_span') == questions[question]):
-            found.setdefault(proof['memory_id'], ref)
-    return next(iter(found.items())) if len(found) == 1 else None
+            links.append((question, proof['memory_id'], ref))
+    return links
 
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
@@ -405,6 +416,16 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
             kept_exchanges.append(exchange)
         else:omitted.append('RECENT_EXCHANGE_SOURCE_HORIZON')
     episodes=kept_episodes;exchanges=tuple(kept_exchanges)
+    if dialogue_support is not None and 'PROJECT' in privacy:
+        questions = {e['payload']['user_memory_id']: e['payload']['recall_span']
+                     for e in exchanges if e['payload'].get('recall_prediction_id')}
+        if questions:
+            links = _current_note_links(store, scope, questions)
+            # Never present a rebutted answer as prior evidence. Keep the user's
+            # original wording, and leave the historical record intact.
+            withheld = set(questions) if links is None else {question for question, _, _ in links}
+            exchanges = tuple({**e, 'payload': {**e['payload'], 'assistant_utterance': ''}}
+                              if e['payload']['user_memory_id'] in withheld else e for e in exchanges)
     living_body=living.model_dump(mode='json');personality_body=personality.model_dump(mode='json');narrative_body=narrative.model_dump(mode='json')
     if not keep_current:
         living_body={'presence':'DEGRADED','current_activity':'SOURCE_HORIZON_OMITTED','internal':{'confidence':'UNKNOWN'}}

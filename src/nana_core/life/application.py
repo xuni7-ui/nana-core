@@ -769,6 +769,10 @@ class LifeApplication:
         self.control['messages']+=1;self._save_control();self._chat[key]=True
         if len(self._chat)>64:self._chat.pop(next(iter(self._chat)))
 
+    def _omit_corrected_reply(self, question_id):
+        self._recent = [turn for turn in self._recent if not (
+            turn.speaker == 'ASSISTANT' and turn.message_memory_id == question_id)]
+
     def forget(self,mid):
         MemoryService(self.runtime.store,self.runtime.authority).forget(mid,self.runtime.authority)
         self._recent=[t for t in self._recent if t.message_memory_id!=mid]

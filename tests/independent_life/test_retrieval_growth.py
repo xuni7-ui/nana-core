@@ -1005,10 +1005,13 @@ def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_p
                 redirect('invent', target, '另一场地\n田径场')
             assert redirect('correct', target, correction)['note_unchanged']
             assert reply['recall_review'] == 'LINK_DIFFERENT_EXISTING_NOTE'
+            immediate = app.chat('海棠小组彩排在哪？', privacy='PROJECT')
+            assert '体育馆' in immediate['text'] and '南楼' not in str(calls[-2:])
         with LifeApplication(home, clock=clock, router=router) as app:
             # Before scheduled review the wrong method must already abstain.
             reply = app.chat('海棠小组彩排在哪？', privacy='PROJECT')
-            assert '体育馆' in reply['text'] and len(calls) == 4
+            assert '体育馆' in reply['text'] and len(calls) == 6
+            assert '南楼' not in str(calls[-2:])
             assert lesson not in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
             app.pause(False)
             app.runtime.work.note_retrieval_growth.slice('project-work')
