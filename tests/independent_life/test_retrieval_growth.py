@@ -1056,6 +1056,64 @@ def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_p
             assert RecordService(app.runtime.store).memory.read(old['memory_id'])['text'] == '剧场·海棠\n南楼'
 
 
+def test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart(tmp_path):
+    home = tmp_path / 'home'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def interpret(request):
+        question = request['role_input']['dialogue']['text']
+        return {'recall_saved_note': True, 'recall_query_terms': [question[:6]]}
+
+    def stage(app, name, title='初排'):
+        previous = f'{title}·{name}小组彩排\n西楼'
+        old = save(app, text=previous, privacy='PROJECT', request_id='old.'+name.encode().hex())
+        text = f'场地·{name}\n东门'
+        new = save(app, text=text, privacy='PROJECT', request_id='new.'+name.encode().hex())
+        return (new['memory_id'], text), (old['memory_id'], previous)
+
+    def correct(app, name, reply, target):
+        mid, text = target
+        key = 'link.'+name.encode().hex()
+        return save(app, text=text, privacy='PROJECT', request_id=key, request_digest=digest(key),
+                    target_id=mid, recall_exchange_id=reply['exchange_record_id'])
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            subject = app.runtime.identity_id
+            app.pause()
+            for name in ('木棉','白杨','云杉','银杏'):
+                target, _ = stage(app, name)
+                reply = app.chat(name+'小组彩排在哪？', privacy='PROJECT', retain_shared_life=True)
+                assert '西楼' in reply['text']
+                assert correct(app, name, reply, target)['note_unchanged']
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            advance(app)
+            lesson, method = selected(app)
+            assert method.startswith('NOTE_MAP_')
+            assert len(calls) == 8
+            _, original = stage(app, '秋水')
+            stage(app, '海棠', title='确认')
+            stage(app, '荷花')
+        clock.advance(25 * 3600 * SECOND)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            assert app.runtime.identity_id == subject
+            app.pause()
+            reply = app.chat('秋水小组彩排在哪？', privacy='PROJECT', retain_shared_life=True)
+            assert '东门' in reply['text']
+            refs = RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']
+            assert lesson in refs['source_record_ids']
+            assert '西楼' in app.chat('秋水小组彩排初排在哪？', privacy='PROJECT')['text']
+            assert '西楼' in app.chat('海棠小组彩排在哪？', privacy='PROJECT')['text']
+            assert correct(app, '秋水', reply, original)['note_unchanged']
+            assert '西楼' in app.chat('荷花小组彩排在哪？', privacy='PROJECT')['text']
+            assert len(calls) == 16
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            assert selected(app) is None
+
+
 def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
     from nana_core.continuity.context import search_saved_notes
 

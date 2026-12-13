@@ -635,6 +635,20 @@ class LifeApplication:
                         else:
                             saved_note_selection=((),(),None)
                             feedback_terms=()
+                    elif notes and recall_query_terms[0] in notes[0]['text'].partition('\n')[0]:
+                        # Keep the actual literal result. Only G's separately
+                        # qualified correction of this query shape may replace it.
+                        from ..continuity.retrieval_growth import recall_with_qualified_method
+                        try:
+                            revised,proof=recall_with_qualified_method(
+                                r.store,r.authority,r.config.entity_id,(r.config.scopes[0],),allowed,
+                                recall_query_terms,literal=notes,question=text)
+                        except CoreError as exc:
+                            if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
+                                raise
+                        else:
+                            if revised:
+                                saved_note_selection=((revised[0]['memory_id'],),proof,None)
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
             text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,
                 recalled_note_ids=saved_note_selection[0] if saved_note_selection is not None else (),

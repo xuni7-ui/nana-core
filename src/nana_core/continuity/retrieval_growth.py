@@ -112,8 +112,69 @@ def _cue_snapshot(store, snapshot):
               if n["privacy_class"] == "PROJECT"}
     examples = [(mid, cue, titles[mid]) for mid, cue in cues]
     questions = {key: q for key, q in cues.items() if q}
-    return {**snapshot, "cues": examples, "cue_bodies": bodies, "questions": questions, "stamp": digest([snapshot["stamp"], examples]),
+    rejected = _rejected_hits(store, records, snapshot["scope"], questions, titles, bodies)
+    stamp = digest([snapshot["stamp"], examples, *([rejected] if rejected else [])])
+    return {**snapshot, "cues": examples, "cue_bodies": bodies, "questions": questions,
+            "rejected": rejected, "stamp": stamp,
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
+
+
+def _rejected_hits(store, records, scope, questions, titles, bodies):
+    """Recover actual mistaken predictions, never infer rejection from overlap."""
+    if not questions:
+        return {}
+    sources = {question: cue for (_, cue), question in questions.items()}
+    hits = {}
+    for question, rid in store.db.execute(
+        "SELECT d.parent_id,r.record_id FROM record_dependencies d CROSS JOIN continuity_records r "
+        "ON r.record_id=d.record_id WHERE d.parent_kind='MEMORY' AND d.relation_kind='SUPPORT' "
+        "AND d.parent_id IN (SELECT value FROM json_each(?)) AND r.scope=? AND r.lifecycle='ACTIVE' "
+        "AND r.privacy_class='PROJECT' AND r.record_kind='RELATIONSHIP_EVENT'",
+        (canonical(tuple(sources)), scope),
+    ):
+        if not records.current_support(rid):
+            continue
+        exchange = records.read(rid)["payload"]
+        mid = exchange.get("recall_prediction_id")
+        if exchange.get("user_memory_id") != question or mid not in bodies:
+            continue
+        cue, title = sources[question], titles[mid]
+        hits[cue] = (mid, title, exchange["user_statement"])
+    return hits
+
+
+def _frame(text, cue):
+    before, _, after = text.partition(cue)
+    return before, after
+
+
+def _practice_rule(practice, snapshot):
+    mapping = induce_title_map(practice, snapshot.get("cue_bodies"))
+    if not mapping:
+        return None
+    frames = []
+    for _, cue, _ in practice:
+        rejected = snapshot.get("rejected", {}).get(cue)
+        if not rejected:
+            return mapping
+        _, title, question = rejected
+        if title.count(cue) != 1 or title == cue:
+            return mapping
+        frames.append((_frame(title, cue), _frame(question, cue)))
+    if len(frames) == 2 and frames[0] == frames[1]:
+        return {"instead_of": frames[0], "target": mapping}
+    return mapping
+
+
+def _matches_rejection(rule, cue, title, question):
+    (prefix, suffix), (left, right) = rule["instead_of"]
+    return question == left + cue + right and title == prefix + cue + suffix
+
+
+def _replaces(rule, cue, literal, question):
+    return (isinstance(rule, dict) and "instead_of" in rule and len(literal) == 1
+            and literal[0]["privacy_class"] == "PROJECT"
+            and _matches_rejection(rule, cue, literal[0]["text"].partition("\n")[0].strip(), question))
 
 
 def _cue_rules(snapshot):
@@ -128,7 +189,7 @@ def _cue_rules(snapshot):
             if any(_mapped_title(rule, cue) for rule in rules.values()):
                 continue
             for i, prior in enumerate(pending):
-                rule = induce_title_map((prior, example), snapshot.get("cue_bodies"))
+                rule = _practice_rule((prior, example), snapshot)
                 if rule and not any(item is not prior and _mapped_title(rule, item[1])
                                     for item in snapshot["cues"][:index]):
                     rules[_cue_method(rule)] = rule
@@ -248,6 +309,8 @@ def _cue_fields(anchors, cue):
 
 
 def _matches_body(rule, cue, body):
+    if isinstance(rule, dict) and "instead_of" in rule:
+        rule = rule["target"]
     if not isinstance(rule, dict):
         return True
     fields = _cue_fields(rule["anchors"], cue)
@@ -262,6 +325,8 @@ def _matches_body(rule, cue, body):
 
 
 def _mapped_title(rule, cue):
+    if isinstance(rule, dict) and "instead_of" in rule:
+        rule = rule["target"]
     if isinstance(rule, dict):
         fields = _cue_fields(rule["anchors"], cue)
         index, prefix, suffix = rule["heading"]
@@ -386,9 +451,26 @@ class NoteRetrievalEvaluator:
         rows = MemoryService(self.store).literal_notes(
             entity_ids=(self.entity_id,), scopes=(snapshot["scope"],), privacy_classes=self.privacy, terms=tuple(terms)
         )
-        if rows or method == "IDENTITY":
+        return self.after_literal(method, terms, snapshot, rows)
+
+    def after_literal(self, method, terms, snapshot, rows):
+        if method == "IDENTITY":
             return rows
-        return self._normalized_lookup(method,terms,snapshot)
+        if rows:
+            if "cues" not in snapshot:
+                return rows
+            rejected = snapshot.get("rejected", {}).get(terms[0])
+            rule = _cue_rules(snapshot).get(method)
+            # Replay the question, not the rejected ID. Later feedback
+            # may reject the replacement itself, and G must see that failure.
+            if not rejected or not _replaces(rule, terms[0], rows, rejected[2]):
+                return rows
+            return self._normalized_lookup(method, terms, snapshot) or rows
+        if "cues" in snapshot:
+            rule = _cue_rules(snapshot).get(method)
+            if isinstance(rule, dict) and "instead_of" in rule:
+                return []
+        return self._normalized_lookup(method, terms, snapshot)
 
     def _normalized_lookup(self, method, terms, snapshot, *, require_all_terms=False):
         """Trusted caller already checked literal priority at this safe point.
@@ -529,9 +611,14 @@ def _current_cue_rule(store, trial_id, method, snapshot):
         if not example:
             return None
         verified.append(example)
-    rule = induce_title_map(verified[:len(spec.practice)], snapshot.get("cue_bodies"))
+    rule = _practice_rule(verified[:len(spec.practice)], snapshot)
     if not rule or _cue_method(rule) != method:
         return None
+    if isinstance(rule, dict) and "instead_of" in rule:
+        for _, cue, _ in verified:
+            rejected = snapshot["rejected"].get(cue)
+            if not rejected or not _matches_rejection(rule, cue, rejected[1], rejected[2]):
+                return None
     # A later correction may arrive before the next maintenance slice.
     # Abstain immediately, leaving suspension and credit to the original G.
     seen = set()
@@ -546,7 +633,7 @@ def _current_cue_rule(store, trial_id, method, snapshot):
 
 
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
-                                 event_window_us=None, require_all_terms=False):
+                                 event_window_us=None, require_all_terms=False, literal=(), question=None):
     """The owner has already tested literal recall at this safe point."""
     evaluator = NoteRetrievalEvaluator(store, entity_id, scopes, privacy_classes)
     bound_hit = False
@@ -557,7 +644,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
         cue_result = None
         for lesson, method, profile, trial_id in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             is_cue = profile in CUE_EVALUATORS.values()
-            if (normalized_checked or cue_result) and not is_cue:
+            if (literal or normalized_checked or cue_result) and not is_cue:
                 continue
             capacity = QUALIFICATION_SCOPES[profile]['max_notes']
             if capacity <= exceeded or not query_allowed(profile, terms):
@@ -592,6 +679,10 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
             if is_cue:
                 rule = _current_cue_rule(store, trial_id, method, snapshot)
                 if not rule:
+                    continue
+                if not literal and isinstance(rule, dict) and "instead_of" in rule:
+                    continue
+                if literal and not _replaces(rule, terms[0], literal, question):
                     continue
                 snapshot = {**snapshot, "cue_rules": {method: rule}}
             rows = evaluator._normalized_lookup(method, terms, snapshot,
@@ -1143,7 +1234,9 @@ class NoteRetrievalGrowth:
             # An unrelated correction should neither retrigger a completed
             # comparison nor cause its counterexample to retire another rule.
             members = {(mid, terms[0]) for mid, terms in candidates}
-            stamp = digest([row for row in snapshot['cues'] if row[:2] in members])
+            rows = [row for row in snapshot['cues'] if row[:2] in members]
+            rejections = [snapshot['rejected'][cue] for _, cue, _ in rows if cue in snapshot.get('rejected', {})]
+            stamp = digest([rows, rejections] if rejections else rows)
             questions = tuple(dict.fromkeys(q for key, q in snapshot['questions'].items() if key in members))
             if len(questions) + len(snapshot["notes"]) > 64:
                 return None  # This family cannot be proved within the original source bound.
@@ -1190,7 +1283,7 @@ class NoteRetrievalGrowth:
             if terms not in observations:
                 expected = self.evaluator.oracle(snapshot, terms)
                 literal = self.evaluator.lookup('IDENTITY', terms, snapshot)
-                actual_rows = literal or self.evaluator._normalized_lookup(method, terms, snapshot)
+                actual_rows = self.evaluator.after_literal(method, terms, snapshot, literal)
                 observations[terms] = expected, sorted(n["memory_id"] for n in actual_rows), bool(literal)
             expected, actual, literal = observations[terms]
             checked.append((mid, terms, expected, actual, literal))
@@ -1230,9 +1323,14 @@ class NoteRetrievalGrowth:
                                          observed=later[1], review_key=key) is None:
                     return {'note_retrieval':'DEFER', 'reason':'NOTE_STRATEGY_EXECUTION_MISMATCH'}
         if is_cue:
-            # No cherry-picking new holdouts or re-proposing after counterevidence.
+            # Only an actual rejected prediction can teach overriding a literal
+            # match. Require the same mistake in every independent partition.
+            rule = _cue_rules(snapshot).get(cue_method)
+            redirect = isinstance(rule, dict) and "instead_of" in rule
             if (selected or not 4 <= len(checked) <= 11 or len(gaps) != len(checked)
-                    or any(literal or expected != [mid] for mid, _, expected, _, literal in checked)):
+                    or any(literal != redirect or expected != [mid]
+                           or (literal and actual != [snapshot["rejected"].get(terms[0], (None,))[0]])
+                           for mid, terms, expected, actual, literal in checked)):
                 return self._finish_review(snapshot, key, len(gaps), None)
             hypotheses = (cue_method,)
             practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:2]))

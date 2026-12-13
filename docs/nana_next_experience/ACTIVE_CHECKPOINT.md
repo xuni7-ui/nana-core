@@ -247,6 +247,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `c21b0f5` 关键词命中西楼后没有 `recall_review`。现原 Space HTTP → owner → C 对明确留存的 PROJECT 单条命中允许管理员引用本次回执，指回另一条已存在且文字一致的笔记。原问题、接收方、话题、被否定来源一致时，纠正优先，冲突或不完整则不选。只计有回执的原问。`tests/first_life_android_v2/test_message_sequence_http.py::test_manager_can_correct_a_literal_hit_without_redirecting_the_whole_topic` 回环 2.09 秒，集合地点西楼→东门，另问排练室仍是西楼，冲突后原 C 追问、无笔记送入表达。四轮各两次受控模型请求，零费用。原已学误答及换线程重启对照 2 项通过。未测外部平台、真实模型、真机或安装。下一步让纠正学到的方法能作用于关键词误中。
 
+## 当前 A S8 从误答纠正学会何时改选
+
+`0795dbd` 的四次关键词误答虽已纠正，仍无合格方法。现从原 Store 当前留存问句、实际给出的来源及纠正回执恢复误答。两条练习推导原问题、被否定标题的共同格式和目标映射，原 G 用另一评价和未见迁移按独立指认判定。未指认的普通聊天不参与。重启后同主体面对新项目，从初排的西楼改选东门，明确问初排或遇不同标题仍保留原出处。用户反证后下个项目即退回原查找，原 G 复核停用。`tests/independent_life/test_retrieval_growth.py::test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart` 加角色、误答、HTTP 与检索次数对照，源码 6 项 8.14 秒。主情境 8 轮合成输入共 16 次回环请求，选学和独立核验零模型、零费用。虚拟时钟跨日只用于隔离额度，真实跨日与固定模型效果未验。下一步合批隔离安装。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
