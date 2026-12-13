@@ -163,6 +163,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 同原 5ebc548 三特性入口，以 `--revision 57bdfd9ffffb65cc9b3abb3ff8e829ed3360faee` 和同锁 19 个离线 wheel 构建一次。包 SHA256 `a2d365056b78c5b79e841380d086682003104db0b76a9b7e42c04e0fd3823a81`，313 文件，锁与上次逐字一致。空槽核摘要、解包、install、preflight 通过。临时本地 `/dev/shm/nr.kl10/probe.py` 以安装解释器 -I 核同 SHA 与实际导入，162 个运行模块来自安装目录，原两项源码测试依赖单列。原 test_retrieval_growth 中 retained_recall_misses、interleaved_corrections，test_shared_projection 中 video_discussion，test_living 中 source_bound_caption_tool 共 4 项 4.65s。仅 1 次隔离 world.skill 动作，零真实模型及平台外发。5ebc548、1e01ea0、049ecd5 的 GitHub CI 已成功。包仅在本机，未签发真机、未接付费或真实账号，未验真实跨日及正式 S10。
 
+## 当前 A QQ 私聊摘要与笔记分权
+
+受控 OneBot 私聊基线只启用摘要，渲染仍按「观星」把另一份 PROJECT 笔记「西仓」放入上下文。现将原 QQChannelBinding 的 `shared_project_notes_read_authorized` 独立默认关闭，原配置序列化不变。仅启用、读获准、同账号/平台/地址/激活/唯一私聊对端和 PROJECT 级别可选用，原 C 的显式回忆、普通渲染回退及携带笔记依据的近期话轮都按当前权限处理。无授权仍可按原授权看摘要。不增加原文留存、平台发送或模型回合。`test_platform_bridge::test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_live_source` 验只读摘要答北坡、只读笔记答西仓、未绑定追问 ASK、群聊隔离、切端点及撤回，连原入口授权 2 项 2.71s，另 3 项群聊身份与渠道对照通过。原每日上限未改。尚未入 57bdfd9，真实账号和模型未用。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

@@ -536,21 +536,23 @@ class QQIngress:
         text = message_text(segments)
         group_message = self._group_message(message_id, segments) if kind == "group" else None
         # A verified sender is not necessarily the person who shared a Space summary.
-        shared = kind == "private" and any(
-            c.shared_summary_read_authorized and c.enabled and c.read_authorized
+        matches = [c for c in self.app.config.qq_channels
+            if kind == "private" and c.enabled and c.read_authorized
             and c.binding_id == self.binding_id and c.account_id == self.transport.account_id
             and c.endpoint.rstrip('/') == self.transport.endpoint
             and c.target_kind == kind and c.sender_id == self.sender_id and c.target_id == peer
             and c.privacy_class == self.privacy and (self.privacy != "PERSONAL" or c.private_read_authorized)
-            and "qq." + c.backend == qq_platform(self.transport)
-            for c in self.app.config.qq_channels
-        )
+            and c.activation == self.activation and "qq." + c.backend == qq_platform(self.transport)]
+        # A summary grant cannot expose same-keyword user notes via the
+        # ordinary render fallback. Keep both permissions on this exact peer.
+        shared = len(matches) == 1 and matches[0].shared_summary_read_authorized
+        notes = len(matches) == 1 and matches[0].shared_project_notes_read_authorized
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
             thread_id="qq." + kind + "." + (digest(peer)[:32] if qq_platform(self.transport)=="qq.official" else peer),
             occurred_at_us=row["time"] * 1_000_000, text=text, privacy_class=self.privacy,
             origin=self.transport.realm), reply_target=reply_target, _group_message=group_message,
-            _qq_shared_summary=shared)
+            _qq_shared_summary=shared, _qq_shared_notes=notes)
         source = result.get("source_key")
         if source:
             cycle = self.app.runtime.store.db.execute(

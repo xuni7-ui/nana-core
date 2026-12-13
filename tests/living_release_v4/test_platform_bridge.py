@@ -1099,10 +1099,14 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
         channel = QQChannelBinding(channel_id='peer', binding_id='qq.platform', endpoint=url, account_id='42',
             sender_id='43', target_id='43', enabled=True, read_authorized=True, shared_summary_read_authorized=True)
         space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.cli', surface='chat.direct', adapter='space.live')
-        initialize(home, max_autonomous_materials=0, surface_bindings=(space, binding()), qq_channels=(channel,))
+        notes_peer = QQChannelBinding(channel_id='notes', binding_id='qq.platform', endpoint=url, account_id='42',
+            sender_id='45', target_id='45', enabled=True, read_authorized=True, shared_project_notes_read_authorized=True)
+        initialize(home, max_autonomous_materials=0, surface_bindings=(space, binding()), qq_channels=(channel, notes_peer))
         with LifeApplication(home) as app:
             app.pause()
             subject = app.runtime.identity_id
+            from nana_core.life.memory_notes import save
+            note = save(app, text='观星私人装备寄放在西仓', privacy='PROJECT', request_id='equipment')['memory_id']
             first = dict(binding_id='cloud.cli', event_id='v2.earlier', text='不要存这句原文',
                          approved_summary='观星集合地点是南坡。', summary_owner_ref='1'*64,
                          summary_authorization='EXPLICIT_PROJECT_SUMMARY')
@@ -1120,16 +1124,21 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
                     source, = saved['summary_memory_ids']
 
         def render(call):
+            if '西仓' in call['context_json']:
+                return '西仓'
             return '北坡' if '北坡' in call['context_json'] else '能再给个线索吗？'
 
-        with (relay(home, 'CHAT', recall_query_terms=('观星',), renderer=render) as (router, calls),
+        def intent(request):
+            return {'recall_saved_note': '装备' in request['role_input']['dialogue']['text']}
+
+        with (relay(home, 'CHAT', recall_query_terms=('观星',), renderer=render, meaning_builder=intent) as (router, calls),
               LifeApplication(home, router=router) as app):
             app.pause()
             assert app.runtime.identity_id == subject
 
-            def ask(mid, sender='43', kind='private', endpoint=url, remote=platform):
+            def ask(mid, sender='43', kind='private', endpoint=url, remote=platform, *, equipment=False):
                 remote['messages'][mid] = {'message_id': mid, 'message_type': kind, 'time': mid,
-                    'sender': {'user_id': sender}, 'group_id': '77', 'message': '上次说看星星在哪儿碰头？'}
+                    'sender': {'user_id': sender}, 'group_id': '77', 'message': '笔记里观星装备在哪？' if equipment else '上次说看星星在哪儿碰头？'}
                 before = len(calls)
                 reply = QQIngress(app, transport(endpoint), 'qq.platform', sender, target_kind=kind,
                                   target_id='77' if kind == 'group' else sender).receive(mid)
@@ -1138,12 +1147,20 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
                 assert [c['cognitive_role'] for c in turns] == ['INTERPRET', 'SOCIAL']
                 assert all('不要存这句原文' not in c['context_json'] for c in turns)
                 assert all('南坡' not in c['context_json'] and old not in c['source_context_refs'] for c in turns)
+                if sender == '45' and endpoint == url:
+                    assert note in turns[-1]['source_context_refs'] and reply['judgment'] == 'WATCH'
+                else:
+                    assert all('西仓' not in c['context_json'] and note not in c['source_context_refs'] for c in turns)
+                    if equipment:
+                        assert reply['judgment'] == 'ASK'
                 return reply['text'], source in turns[-1]['source_context_refs']
 
             assert ask(11) == ('北坡', True)
-            assert ask(12, '44') == ('能再给个线索吗？', False)
+            assert ask(12, '44', equipment=True) == ('能再给个线索吗？', False)
+            assert ask(16, '45', equipment=True) == ('西仓', False)
             assert ask(13, kind='group') == ('能再给个线索吗？', False)
             with counterpart() as (second_url, other):
-                assert ask(15, endpoint=second_url, remote=other) == ('能再给个线索吗？', False)
+                assert ask(15, '45', endpoint=second_url, remote=other) == ('能再给个线索吗？', False)
+                assert '西仓' not in str(calls[-1]['role_input'])
             app.forget(source)
             assert ask(14) == ('能再给个线索吗？', False)

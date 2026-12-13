@@ -5031,3 +5031,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜S8 对已存在的正确笔记补检索反馈不再重写历史，原回执需独立核实本次绑定。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-指回既有笔记保留原始日期)
 
 - 2026-12-13｜57bdfd9 便携候选离线新槽已验，包含观影回应、原笔记纠错、两类学习、技能重启复用与反证退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同生活与技能恢复合批安装)
+
+- 2026-12-13｜QQ 摘要只读不再连带读取项目笔记，按唯一私聊通道独立授权，旧配置默认关闭。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-私聊摘要与笔记分权)

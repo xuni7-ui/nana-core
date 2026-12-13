@@ -56,12 +56,16 @@ class QQChannelBinding(DTO):
     private_read_authorized: bool = False
     # Host approval for this exact private counterpart, independent of reading QQ itself.
     shared_summary_read_authorized: bool = Field(default=False, strict=True)
+    shared_project_notes_read_authorized: bool = Field(default=False, strict=True)
     privacy_class: Literal["PUBLIC", "PROJECT", "PERSONAL"] = "PROJECT"
     activation: PlatformActivation | None = None
     max_events_per_hour: int = Field(default=24, ge=0, le=128)
 
     @model_validator(mode='after')
     def backend_ids(self):
+        if self.shared_project_notes_read_authorized and (self.privacy_class != "PROJECT"
+                or self.target_kind != "private" or self.target_id != self.sender_id):
+            raise ValueError("project notes require a bound private PROJECT counterpart")
         if self.shared_summary_read_authorized and (self.target_kind != "private" or self.target_id != self.sender_id):
             raise ValueError("shared summaries require a bound private counterpart")
         import re
@@ -72,6 +76,8 @@ class QQChannelBinding(DTO):
     @model_serializer(mode='wrap')
     def old_config_compatible(self, handler):
         value = handler(self)
+        if not self.shared_project_notes_read_authorized:
+            value.pop('shared_project_notes_read_authorized', None)
         if not self.shared_summary_read_authorized:
             value.pop('shared_summary_read_authorized', None)
         if self.backend == 'onebot':
@@ -464,6 +470,7 @@ class PlatformRuntime:
                         "read_authorized": c.read_authorized,
                         "send_configured": c.send_authorized,
                         **({"shared_summary_read_authorized": c.shared_summary_read_authorized,
+                            "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,
                             "incoming_text_retention": "TRANSIENT_TEXT"} if platform == "qq" else {}),
                         "secret_state": "AVAILABLE" if present else "MISSING",
                         "activation_configured": c.activation is not None,
