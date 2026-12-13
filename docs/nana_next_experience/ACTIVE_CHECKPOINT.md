@@ -171,6 +171,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `f89717d` 的 CI [49058357716](https://github.com/xuni7-ui/nana-core/actions/runs/49058357716) 456 过、1 败。原 RENDER 清空笔记检索词时也丢了已获准的 B 站动态。QQIngress 核实私人读取授权和私聊对端后，原 ContextAssembler 仅向 `recorded.platform.bilibili.dynamic` 传独立检索词，群聊排除，笔记及整理召回仍按各自权限。`tests/nanalink/test_private_source.py::test_private_platform_source_recalled_in_qq_and_phone_and_withdrawn` 和 `tests/living_release_v4/test_platform_bridge.py::test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_live_source` 两项隔离通过，4.55 秒含回环和服务启动，无额外模型调用，零外发。旧 `57bdfd9` 包不含分权修复，不能用于真实 QQ。
 
+## 当前 A Space 明确回忆纠错
+
+原 `ORION` 查到后、C 判断前撤回，旧版本仍保存可用于泛化的 `recall_span`。现仅在完整项目检索、无日期限定、未丢来源、原 C 追问、获准保留原话及单一原文线索时可引用。相同绑定的管理者从 `/messages` 取得可选 `recall_exchange_id`，经 `/memories/notes` 明示同意后才保存反馈。`test_retained_project_miss_returns_a_correction_handle_only_for_unqualified_lookup` 走 HTTP、UDS 和原主体，两问四次回环模型调用，限定日期无入口，普通追问可更正，回执 `SAVED_NOT_QUALIFIED`。连同撤回、已学复用与显式反馈四项 5.05 秒。无真实模型费用、前端及真机未验。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

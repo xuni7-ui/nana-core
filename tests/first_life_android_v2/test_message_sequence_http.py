@@ -14,9 +14,9 @@ from tests.independent_life.test_dialogue import relay
 
 
 @contextmanager
-def sequence_api(tmp_path,roles=tuple(Role),*,stream_fixture=None,renderer=None,coalesce_continuations=False):
+def sequence_api(tmp_path,roles=tuple(Role),*,stream_fixture=None,renderer=None,meaning_builder=None,coalesce_continuations=False):
     home,binding,_=owned(tmp_path);setup(home)
-    with relay(home,'CHAT',stream_fixture=stream_fixture,renderer=renderer) as (router,calls),running_owner(home,router,coalesce_continuations=coalesce_continuations) as owner:
+    with relay(home,'CHAT',stream_fixture=stream_fixture,renderer=renderer,meaning_builder=meaning_builder) as (router,calls),running_owner(home,router,coalesce_continuations=coalesce_continuations) as owner:
         shutil.copyfile(home/'test-providers.json',home/'providers.json')
         supervisor=SimpleNamespace(home=home,binding=binding,provider_live_authorized=False,
             status=lambda:{'owner_epoch':owner['control'].app.runtime.lease.epoch,'process_ready':True,'source_commit':'a'*40},
@@ -27,6 +27,29 @@ def sequence_api(tmp_path,roles=tuple(Role),*,stream_fixture=None,renderer=None,
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:yield server,service,calls
         finally:server.shutdown();thread.join(3);server.server_close()
+
+
+def test_retained_project_miss_returns_a_correction_handle_only_for_unqualified_lookup(tmp_path):
+    from .test_memory_notes import note
+
+    def interpret(_):
+        return {"recall_saved_note": True, "recall_query_terms": ["ORION"]}
+
+    with sequence_api(tmp_path, meaning_builder=interpret) as (server, service, calls):
+        headers = login(server, service)
+
+        def ask(key, question):
+            body = {**base(service, key), "text": question, "retain_shared_life": True}
+            return http(server, "messages", "POST", body, headers)[1]["data"]["result"]
+
+        dated = ask("dated", "What did I save about ORION on 2026-11-14?")
+        assert dated["judgment"] == "ASK" and "recall_exchange_id" not in dated
+        row = ask("general", "What did I save about ORION?")
+        assert row["recall_exchange_id"] == row["exchange_record_id"]
+        correction = note(service, "link", "排班·星河\n星期二", recall_exchange_id=row["recall_exchange_id"])
+        status, receipt, _ = http(server, "memories/notes", "POST", correction, headers)
+        assert status == 200 and receipt["data"]["result"]["recall_feedback"] == "SAVED_NOT_QUALIFIED"
+        assert len(calls) == 4
 
 
 def body(service,key='sequence'):

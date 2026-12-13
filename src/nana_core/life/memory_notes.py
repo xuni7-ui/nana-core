@@ -133,13 +133,31 @@ def screen(text):
         raise CoreError("MEMORY_NOTE_CREDENTIAL_DENIED") from None
 
 
-def validate_recall_cue(cue, text, privacy):
-    title, _, body = text.partition("\n")
-    if (privacy != "PROJECT" or type(cue) is not str or not 2 <= len(cue) <= 64
-            or not cue.isprintable() or cue != cue.strip() or not body.strip()
-            or not 2 <= len(title.strip()) <= 64):
+def general_recall_cue(terms, statement):
+    # A date may describe the event OR the recording. Do not guess which
+    # one the speaker meant when turning a miss into reusable feedback.
+    if (len(terms) != 1 or _NOTE_DATE.search(statement)
+            or re.search(r"\b(?:today|yesterday)\b|今天|昨天", statement, re.I)):
+        return False
+    try:
+        _screen_cue(terms[0])
+    except CoreError:
+        return False
+    return True
+
+
+def _screen_cue(cue):
+    if (type(cue) is not str or not 2 <= len(cue) <= 64
+            or not cue.isprintable() or cue != cue.strip()):
         raise CoreError("MEMORY_NOTE_RECALL_CUE_INVALID")
     screen(cue)
+
+
+def validate_recall_cue(cue, text, privacy):
+    title, _, body = text.partition("\n")
+    if privacy != "PROJECT" or not body.strip() or not 2 <= len(title.strip()) <= 64:
+        raise CoreError("MEMORY_NOTE_RECALL_CUE_INVALID")
+    _screen_cue(cue)
 
 
 def _recall_source(runtime, exchange_id, scope, binding, text):

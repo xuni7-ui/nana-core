@@ -296,7 +296,11 @@ def test_note_withdrawn_after_lookup_reaches_c_as_uncertain(tmp_path, monkeypatc
             return step(*args, **kwargs)
 
         monkeypatch.setattr(app.runtime, "step", step_after_withdrawal)
-        answer = app.chat("What did I save about ORION?", privacy="PROJECT", message_id="race.question")
+        answer = app.chat("What did I save about ORION?", privacy="PROJECT", message_id="race.question",
+                          retain_shared_life=True)
+        from nana_core.continuity.records import RecordService
+        assert "recall_span" not in RecordService(app.runtime.store).read(answer["exchange_record_id"])["payload"]
+        assert "recall_exchange_id" not in answer
         assert answer["judgment"] == "ASK"
         assert [request["cognitive_role"] for request in calls] == ["INTERPRET", "SOCIAL"]
         assert all(note not in request["source_context_refs"] for request in calls)

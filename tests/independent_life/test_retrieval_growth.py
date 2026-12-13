@@ -888,7 +888,8 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
                 feedback = {'operation': 'memory-note', 'request_id': f'stage.{i}', 'privacy': 'PROJECT',
                             'text': f'剧场·{name}\n二楼', 'surface_binding_id': surface.binding_id,
                             'target_id': existing['memory_id'] if existing else None, 'request_digest': digest(name),
-                            'recall_exchange_id': reply['exchange_record_id']}
+                            'recall_exchange_id': reply['recall_exchange_id']}
+                assert reply['recall_exchange_id'] == reply['exchange_record_id']
                 if i == 0:
                     question_id = reply['message_memory_id']
                     with pytest.raises(CoreError, match='MEMORY_NOTE_RECALL_SOURCE_INVALID'):
@@ -913,6 +914,7 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
             assert app.runtime.identity_id == subject
             hit = ask(app, '海棠')
             assert '南楼后台' in hit['text'] and len(calls) == 10
+            assert 'recall_exchange_id' not in hit
             with pytest.raises(CoreError, match='MEMORY_NOTE_RECALL_SOURCE_INVALID'):
                 dispatch(app, {**feedback, 'request_id': 'hit', 'recall_exchange_id': hit['exchange_record_id']})
             app.forget(question_id)

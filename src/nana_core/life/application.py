@@ -542,6 +542,7 @@ class LifeApplication:
             mid=retain_input(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],text=text,privacy=privacy,message_id=event_key,observed_at_us=surface.observed_at_us if surface else None)
         discussion=()
         proposal=None;recall_query_terms=();saved_note_selection=None
+        feedback_terms=()
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         allow_notes=(not recipient_context or recipient_context.platform not in {'qq.onebot','qq.official'}
                      or (_qq_shared_notes and _group_message is None and privacy=='PROJECT'))
@@ -572,7 +573,7 @@ class LifeApplication:
                 and RecordService(r.store).read(rid)['payload'].get('saved_note_recall') is True):
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
-            from .memory_notes import note_recording_window
+            from .memory_notes import note_recording_window, general_recall_cue
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=[]
             if _respond_to and recipient_context is not None:
@@ -615,6 +616,11 @@ class LifeApplication:
                 (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=window,
                 prefer_joint_terms=prefer_joint_terms)
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
+            # Only a complete, unqualified lookup can teach a general wording.
+            # A date-limited miss or an unavailable index says nothing about it.
+            if (retain_shared_life and privacy=='PROJECT' and privacy in allowed and not _group_message
+                    and not _respond_to and gap is None and window is None and general_recall_cue(recall_query_terms,text)):
+                feedback_terms=recall_query_terms
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
             text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,
                 recalled_note_ids=saved_note_selection[0] if saved_note_selection is not None else (),
@@ -664,6 +670,8 @@ class LifeApplication:
                 if saved_note_selection is not None and cycle.context_fit.saved_note_recall:
                     note_ids,lesson_refs,gap=saved_note_selection
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
+                    if selected != note_ids:
+                        feedback_terms=()  # Sources changed while C was deciding.
                     saved_note_selection=(selected,lesson_refs if selected else (),gap)
                 session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
@@ -696,6 +704,7 @@ class LifeApplication:
         # all source dependencies so forgetting cannot resurrect old wording.
         supports=RecordService(r.store).support(render_rid) if render_rid else ()
         exchange_id=None
+        recall_feedback={}
         # Commit an opted-in exchange before shortening or replacing volatile
         # history. Generated wording is retained speech, never proof of delivery
         # or of the truth of its contents; default dialogue remains transient.
@@ -706,7 +715,10 @@ class LifeApplication:
                 user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
                 shared_candidate_id=_shared_video[0] if discussion else None,
-                recall_terms=recall_query_terms if privacy=='PROJECT' and not _group_message and not _respond_to else ())
+                recall_terms=feedback_terms if wording_generated else ())
+            if (feedback_terms and wording_generated and cycle.judgment.stance=='ASK'
+                    and RecordService(r.store).read(exchange_id)['payload'].get('recall_span')):
+                recall_feedback={'recall_exchange_id':exchange_id}
         if _group_message is not None or (render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64):
             # Keep full unanswered details through this render, then restore the
             # existing bounded history excerpts after committing its candidate.
@@ -728,7 +740,7 @@ class LifeApplication:
         if render_rid and render_state=='UNVERIFIED_MODEL_WORDING' and self.session.route_snapshot:
             route=self.session.route_snapshot.model_dump(mode='json')
             route['returned_model_id']=self.session.proposal(render_rid).model_id
-        return {'message_id':key,'message_memory_id':mid,'provider_state':provider_state,'render_state':render_state,'route':route,'mode':cycle.context_fit.mode,'judgment':cycle.judgment.stance,'intention':cycle.intention.kind,'text':draft,'raw_body_persisted':retain_shared_life,'exchange_record_id':exchange_id,'conversation_decision':cycle.conversation_decision.model_dump(mode='json') if cycle.conversation_decision else None,'external_social_send':False,
+        return {'message_id':key,'message_memory_id':mid,'provider_state':provider_state,'render_state':render_state,'route':route,'mode':cycle.context_fit.mode,'judgment':cycle.judgment.stance,'intention':cycle.intention.kind,'text':draft,'raw_body_persisted':retain_shared_life,'exchange_record_id':exchange_id,**recall_feedback,'conversation_decision':cycle.conversation_decision.model_dump(mode='json') if cycle.conversation_decision else None,'external_social_send':False,
             'reply_response_id':cycle.cycle_id if wording_generated else None,
             'respond_to_memory_ids':[] if observed_only else list((*_respond_to,mid)) if wording_generated else [mid],
             'cycle_id':cycle.cycle_id,'cycle_record_id':cycle.record_id,'intention_id':cycle.intention_id}
