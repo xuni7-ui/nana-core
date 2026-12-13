@@ -274,15 +274,16 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
     # Only a literal, unambiguous span from an opted-in question. No model
     # paraphrase, reply text or ordinary dialogue becomes a training label.
     gap = {}
-    miss = cycle.judgment.stance == 'ASK' and cycle.context_fit.saved_note_recall in {'AMBIGUOUS', 'UNCERTAIN'}
-    prediction = (cycle.judgment.stance == 'WATCH' and predicted_note_id
-                  and predicted_note_id in (render_memory_refs or ())
-                  and predicted_note_id in cycle.context_fit.source_memory_ids)
-    if (miss or prediction) and len(recall_terms) == 1 and statement.count(recall_terms[0]) == 1:
-        start = statement.index(recall_terms[0])
-        gap['recall_span'] = [start, start + len(recall_terms[0])]
-        if prediction:
-            gap['recall_prediction_id'] = predicted_note_id
+    if len(recall_terms) == 1 and statement.count(recall_terms[0]) == 1:
+        miss = cycle.judgment.stance == 'ASK' and cycle.context_fit.saved_note_recall in {'AMBIGUOUS', 'UNCERTAIN'}
+        prediction = (cycle.judgment.stance == 'WATCH' and predicted_note_id
+                      and predicted_note_id in (render_memory_refs or ())
+                      and predicted_note_id in cycle.context_fit.source_memory_ids)
+        if miss or prediction:
+            start = statement.index(recall_terms[0])
+            gap['recall_span'] = [start, start + len(recall_terms[0])]
+            if prediction:
+                gap['recall_prediction_id'] = predicted_note_id
     with store.transaction('subject.conversation_retained') as tx:
         return records.create(tx, kind='RELATIONSHIP_EVENT', scope=scope, target_id=topic,
             payload={'person_kind':'CONVERSATION_EXCHANGE','entity_id': entity_id, 'topic': topic, 'user_memory_id': user_memory_id,

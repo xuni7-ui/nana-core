@@ -215,6 +215,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `077be15` 上学成后实际读错地点，原更正入口只接受漏答，指向已有正确笔记报 `MEMORY_NOTE_RECALL_SOURCE_INVALID`。现仅对留存、单一原词、确实递给表达的已学映射结果提示 `recall_review=LINK_DIFFERENT_EXISTING_NOTE`。Space 同绑定 PROJECT 管理者可将本轮 exchange_record_id 作为原 `/memories/notes` 的 recall_exchange_id，另给不同有效笔记 target_id 和不变正文；回抄预测、自造正文均被拒。`tests/independent_life/test_retrieval_growth.py::test_wrong_learned_reply_can_be_redirected_without_editing_either_note` 同主体重启，南楼改答体育馆，C 不再采旧课，原 G 复审停止选用，旧笔记仍在，两轮 4 次本地解释表达。连同原漏答和 HTTP 对照 3 通过 3.98s。新正命中复审走受控 Core，客户端 UI 与真实模型未验。
 
+## 当前 A 普通历史兼容
+
+`c4e6074` 远端 [49086669122](https://github.com/xuni7-ui/nana-core/actions/runs/49086669122/job/150993802936) 914 通过 4 失败，普通 ASK 无检索线索却提前取 context_fit。`retain_exchange` 仅在有唯一原文线索时判断检索结果。原 `test_history_memory_choices_are_current_bound_retained_statements` 四项与已学错答更正 5 通过 1.95s，无模型或外发。下一步处理已复现的原答仍进入历史摘录。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
