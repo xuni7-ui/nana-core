@@ -5047,3 +5047,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜保留 QQ 笔记分权与记忆来源要求，原宿主逐条留存选择接到 QQIngress，5 个失败场景在授权回环通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-逐条授权与记忆使用反馈)
 
 - 2026-12-13｜字幕工具可从已确认的隔离执行错误中修订，保留未知与反证的区别。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-隔离工具运行纠错)
+
+- 2026-12-13｜A 单次明确纠错支持原会话重启再问，撤回即失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次确认与重启再问)

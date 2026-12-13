@@ -5,6 +5,8 @@ facts. Nothing here creates an identity, a Grant, or a second decision loop.
 """
 import json
 import re
+import sqlite3
+import time
 from typing import Literal
 from pydantic import Field
 from ..contracts import DTO, CoreError
@@ -47,7 +49,7 @@ def language_audience_predicate(column, audience):
 
 
 def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenance=None,
-         sample_audience=None, exchange_audience=None, exchange_entity=None):
+         sample_audience=None, exchange_audience=None, exchange_entity=None, exchange_cue=None):
     """Indexed bounded headers first; never open a denied payload."""
     if not privacy:
         return ()
@@ -87,6 +89,13 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
                       AND e.source_reference GLOB 'local.chat.*') THEN 'null'
             END=?"""
         args.append(canonical(recipient))
+        if exchange_cue is not None:
+            # Filter before truncation so later small talk cannot evict a correction.
+            sql += f""" AND json_extract({payload},'$.judgment')='ASK'
+                AND substr(json_extract({payload},'$.user_statement'),
+                    json_extract({payload},'$.recall_span[0]')+1,
+                    json_extract({payload},'$.recall_span[1]')-json_extract({payload},'$.recall_span[0]'))=?"""
+            args.append(exchange_cue)
     if sample_provenance is not None:
         # Qualification populations are selected before their existing bounded
         # window. Fixture volume must not hide a real opinion by truncation.
@@ -97,7 +106,12 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
     args.append(limit)
     records = RecordService(store)
     out = []
-    for raw in store.db.execute(sql, args):
+    headers = store.db.execute(sql, args)
+    if exchange_cue is not None:
+        headers = headers.fetchall()
+        if len(headers) == limit:
+            return ()  # Do not resolve a cue from a truncated set of questions.
+    for raw in headers:
         h = dict(raw)
         if h['privacy_class'] not in privacy or h['lifecycle'] != 'ACTIVE':
             continue
@@ -207,6 +221,49 @@ def exchange_memory_use_refs(records, exchange):
     # Older exchanges lack a render selection. Keep their source-bound reader.
     return tuple(mid for mid in (support if offered is None else offered)
                  if mid != data.get('user_memory_id') and mid in support)
+
+
+def confirmed_note_link(store, entity_id, scope, topic, recipient, cue):
+    """One explicit correction in this conversation, never a learned rule."""
+    deadline = time.monotonic() + 0.1
+    store.db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
+    try:
+        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue)
+    except sqlite3.OperationalError as exc:
+        if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
+            return None
+        raise
+    finally:
+        store.db.set_progress_handler(None, 0)
+
+
+def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue):
+    audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
+    matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
+                   exchange_audience=audience, exchange_cue=cue, limit=9)
+    if not matches:
+        return None
+    questions = {m['payload']['user_memory_id']: m['payload']['recall_span'] for m in matches}
+    records = RecordService(store)
+    found = {}
+    receipts = store.db.execute(
+        "SELECT d.parent_id,r.record_id FROM record_dependencies d CROSS JOIN continuity_records r "
+        "ON r.record_id=d.record_id WHERE d.parent_kind='MEMORY' AND d.relation_kind='SUPPORT' "
+        "AND d.parent_id IN (SELECT value FROM json_each(?)) AND r.scope=? "
+        "AND r.record_kind='RUNTIME_WORK' AND r.privacy_class='PROJECT' AND r.lifecycle='ACTIVE' "
+        "AND r.target_id LIKE 'user-note-request:%' ORDER BY r.rowid DESC LIMIT 9",
+        (canonical(tuple(questions)), scope)).fetchall()
+    if len(receipts) > 8:
+        return None
+    for question, ref in receipts:
+        if not records.current_support(ref):
+            continue
+        proof = records.read(ref)['payload']
+        if (proof.get('kind') == 'USER_MEMORY_NOTE_RECEIPT'
+                and proof.get('recall_question_id') == question
+                and proof.get('recall_span') == questions[question]):
+            found.setdefault(proof['memory_id'], ref)
+    return next(iter(found.items())) if len(found) == 1 else None
 
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),

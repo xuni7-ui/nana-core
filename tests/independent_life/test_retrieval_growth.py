@@ -856,6 +856,47 @@ def test_learned_recall_recombines_two_roles_under_a_recording_date(tmp_path):
         assert lesson in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
 
 
+def test_explicit_exchange_link_repairs_a_repeat_before_any_generalization(tmp_path):
+    from nana_core.life.config import update_config
+    from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
+
+    home = tmp_path / 'life'
+    cfg = initialize(home, active=0)
+    surface = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                             surface='chat.direct', adapter='shadow.local')
+    update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1, 'surface_bindings': (surface,)}),
+                  expected_revision=cfg.revision)
+    clock = VirtualClock()
+
+    def ask(app, key, text, thread='team', retain=False):
+        return app.surfaces.receive(SurfaceObservation(binding_id=surface.binding_id,
+            event_id=key, thread_id=thread, text=text, retain_shared_life=retain))
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('收尾碰头',),
+               meaning_builder=lambda _: {'recall_saved_note': True}) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            subject = app.runtime.identity_id
+            first = ask(app, 'initial', '收尾碰头在哪？', retain=True)
+            assert first['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+            note = save(app, text='闭幕安排\n西侧小厅', privacy='PROJECT', request_id='finish',
+                        surface_binding_id=surface.binding_id, request_digest=digest('finish'),
+                        recall_exchange_id=first['recall_exchange_id'])
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            assert app.runtime.identity_id == subject
+            question = '散场以后咱们在哪里集合来着？'
+            assert ask(app, 'elsewhere', question, thread='other')['judgment'] == 'ASK'
+            hit = ask(app, 'same', question)
+            assert '西侧小厅' in hit['text'] and hit['judgment'] == 'WATCH'
+            assert not hit['raw_body_persisted'] and not selected(app)
+            assert note['memory_id'] in calls[-1]['source_context_refs']
+            app.forget(first['message_memory_id'])
+            assert ask(app, 'withdrawn', question)['judgment'] == 'ASK'
+            assert '西侧小厅' not in str(calls[-1])
+            assert len(calls) == 8 and not app.runtime.store.all('jobs')
+
+
 def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_path):
     from nana_core.life.config import update_config
     from nana_core.life.control import dispatch

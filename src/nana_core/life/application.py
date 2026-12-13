@@ -543,6 +543,7 @@ class LifeApplication:
         discussion=()
         proposal=None;recall_query_terms=();saved_note_selection=None
         feedback_terms=()
+        feedback_ref=None
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         allow_notes=(not recipient_context or recipient_context.platform not in {'qq.onebot','qq.official'}
                      or (_qq_shared_notes and _group_message is None and privacy=='PROJECT'))
@@ -618,12 +619,21 @@ class LifeApplication:
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
-            if (retain_shared_life and privacy=='PROJECT' and privacy in allowed and not _group_message
+            if (privacy=='PROJECT' and privacy in allowed and not _group_message
                     and not _respond_to and gap is None and window is None and general_recall_cue(recall_query_terms,text)):
-                feedback_terms=recall_query_terms
+                if retain_shared_life:
+                    feedback_terms=recall_query_terms
+                if not notes:
+                    from ..continuity.person_self import confirmed_note_link
+                    link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
+                                             recipient_context,recall_query_terms[0])
+                    if link:
+                        note_id,feedback_ref=link
+                        saved_note_selection=((note_id,),(),None)
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
             text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,
                 recalled_note_ids=saved_note_selection[0] if saved_note_selection is not None else (),
+                recalled_note_feedback_ref=feedback_ref,
                 recalled_note_lesson_refs=saved_note_selection[1] if saved_note_selection is not None else ()))
         qid=r.submit(RuntimeEvent(event_type='USER_EVENT',trigger='INCOMING_EVENT',input=event,causes=(Cause(kind='MEMORY',reference_id=mid),),due_at_us=r.clock.utc_now_us(),priority=3))
         outcome=r.step();queue=r.store.one('runtime_queue',qid)
@@ -672,7 +682,8 @@ class LifeApplication:
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
                     if selected != note_ids:
                         feedback_terms=()  # Sources changed while C was deciding.
-                    saved_note_selection=(selected,lesson_refs if selected else (),gap)
+                    source_refs=(feedback_ref,) if feedback_ref else lesson_refs
+                    saved_note_selection=(selected,source_refs if selected else (),gap)
                 session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,

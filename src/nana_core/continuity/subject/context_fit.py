@@ -20,6 +20,7 @@ class InteractionSignal(DTO):
     basis: Literal['EXPLICIT','INTERPRETED','MODEL_PROPOSAL'] = 'EXPLICIT'
     proposal_record_id: str | None = None
     recalled_note_ids: tuple[str, ...] = Field(default=(), max_length=4, exclude=True)
+    recalled_note_feedback_ref: str | None = Field(default=None, exclude=True)
     recalled_note_lesson_refs: tuple[str, ...] = Field(default=(), max_length=1, exclude=True)
     provenance: Literal['HOST_INTERPRETATION_NOT_TRUTH'] = 'HOST_INTERPRETATION_NOT_TRUTH'
 
@@ -94,6 +95,18 @@ def _current_recalled_notes(records, event, privacy_classes):
     from ..memory import PRIVACY_RANK, is_user_note
 
     signal = event.interaction_signal
+    if ref := signal.recalled_note_feedback_ref:
+        head = records.store.one('continuity_records', ref)
+        if (signal.recalled_note_lesson_refs or event.privacy_class != 'PROJECT' or 'PROJECT' not in privacy_classes
+                or not head or head['record_kind'] != 'RUNTIME_WORK' or head['lifecycle'] != 'ACTIVE'
+                or head['scope'] != event.scope or head['privacy_class'] != 'PROJECT'
+                or not records.current_support(ref)):
+            return ()
+        proof = records.read(ref)['payload']
+        if (proof.get('kind') != 'USER_MEMORY_NOTE_RECEIPT'
+                or signal.recalled_note_ids != (proof.get('memory_id'),)
+                or {proof.get('memory_id'), proof.get('recall_question_id')} != set(records.support(ref))):
+            return ()
     for ref in signal.recalled_note_lesson_refs:
         head = records.store.one('continuity_records', ref)
         lesson = records.store.db.execute(
@@ -179,7 +192,8 @@ def assess(store,event,source,*,topic,privacy_classes,optional_share=False):
                         and not (surface and is_qq_group(surface.platform,surface.conversation_id))):
                     recalled_notes=_current_recalled_notes(records,event,privacy_classes)
                     if recalled_notes:
-                        recall_refs=signal.recalled_note_lesson_refs
+                        recall_refs=((signal.recalled_note_feedback_ref,) if signal.recalled_note_feedback_ref
+                                     else signal.recalled_note_lesson_refs)
                     saved_note_recall=('GROUNDED' if len(recalled_notes)==1 else
                                        'AMBIGUOUS' if recalled_notes else 'UNCERTAIN')
                     if saved_note_recall=='GROUNDED':

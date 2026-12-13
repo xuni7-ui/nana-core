@@ -195,6 +195,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 原字幕候选取错字段，在 bwrap 内异常后整项 UNKNOWN，基线只生成一次且不能复用。现在仅隔离 worker 确认变换自身的数据操作异常时，原 CodeSkillService 记不通过、无产出摘要，以固定错误类别进入原单次修订，不暴露异常原文、独立样例、答案。修订后新视频经 Kernel 一次 world.skill 成功。后续缺字段的独立反证令方法暂停，可退役。环境未知仍不作反证。`tests/world_loop/test_living.py::test_source_bound_caption_tool_is_repaired_used_then_retired` 两分支 1.80 秒，增加未知对照后缺字段分支 1.08 秒。生成端为本地替身，隔离执行为真实 bwrap。无新授权、无真实模型或平台，非正式 C05/C06。
 
+## 当前 A 单次确认与重启再问
+
+`a777b55` 上 Space 明确把留存漏答关联到笔记，换说法重问仍无笔记。现原 INTERPRET 单线索无日期、同人同私聊、PROJECT 可读且原检索完整未命中时，经原交流和笔记回执找唯一确认，C 与 RENDER 重新核对依赖。冲突或超限保持询问，不把单次关联升级为通用方法。`tests/independent_life/test_retrieval_growth.py::test_explicit_exchange_link_repairs_a_repeat_before_any_generalization` 同主体重启后异会话 ASK、原会话 WATCH 并取回西侧小厅、撤回原问题再 ASK，四轮共 8 次受控解释和表达、零学习作业、无外发。与来源撤回、HTTP 和竞争对照 4 通过 4.49s，补查询上限后主例 1.06s。换说法复用同一线索由受控解释提供，真实模型理解待验。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
