@@ -268,7 +268,7 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,discussion=()):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -280,7 +280,7 @@ class LifeApplication:
                 original=RecordService(self.runtime.store).read(event['record_id'])['payload']['input']
                 reply_sources=tuple(original['source_memory_ids'])
         session=self._session(privacy)
-        facts=self._fact_sources(privacy)[:1] if phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
+        facts=self._fact_sources(privacy)[:1] if not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
         from .surfaces import recent_sources
         continuity=()
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
@@ -293,6 +293,8 @@ class LifeApplication:
                 literal_focus=max((term for term in recall_query_terms if term.lower() in current), key=len, default=None)
             continuity=recent_sources(self,topic,privacy,literal_focus=literal_focus,
                                       related_terms=recall_query_terms if phase=='RENDER' else ())
+        if discussion:
+            continuity = tuple(source for source in continuity if source not in discussion)
         from ..continuity.memory import PRIVACY_RANK
         candidates=[]
         for index,turn in enumerate(self._recent):
@@ -443,11 +445,13 @@ class LifeApplication:
                 'unanswered_memory_ids':unanswered}).model_dump(mode='json')}
             # Keep the focused (otherwise newest) approved summary and all
             # pending turns. Other summaries compete for remaining context.
-            sources=tuple(dict.fromkeys((mid,*reply_sources,*facts,*continuity[:1],*(t.message_memory_id for t in turns))))
+            focused = () if discussion else continuity[:1]
+            sources=tuple(dict.fromkeys((mid,*reply_sources,*discussion,*facts,*focused,*(t.message_memory_id for t in turns))))
+            optional = continuity[len(focused):][:max(0,16-len(sources))]
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
-                summary_candidates=continuity[1:])
+                summary_candidates=optional)
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
         required=[turn for turn in recent if pinned(turn)]
         windows=[recent]
@@ -537,7 +541,9 @@ class LifeApplication:
             if kind=='UNCLEAR' and _plain_group_acknowledgement(_group_message,text):
                 kind='CHAT'
                 raise CoreError('LOCAL_GROUP_ACKNOWLEDGEMENT')
-            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary)
+            discussion = self.shared.discussion_sources(text,topic,privacy,recipient_context,
+                qq_shared_summary=_qq_shared_summary) if _group_message is None and not project_status_query else ()
+            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,discussion=discussion)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None
@@ -647,7 +653,7 @@ class LifeApplication:
                     saved_note_selection=(selected,lesson_refs if selected else (),gap)
                 session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
-                    project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary)
+                    project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,discussion=discussion)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

@@ -225,6 +225,49 @@ class SharedPresence:
             except (CoreError, ValueError):
                 continue
 
+    def discussion_sources(self, text, topic, privacy, recipient, *, qq_shared_summary=False):
+        """Follow an explicit video reference back to C's current, scoped sharing decision."""
+        if not self.app.config.shared_presence or 'BV' not in text or not recipient or privacy not in {'PROJECT','PERSONAL'}:
+            return ()
+        videos = set(re.findall(r'(?<![A-Za-z0-9])BV[A-Za-z0-9]{10}(?![A-Za-z0-9])', text))
+        if len(videos) != 1:
+            return ()
+        binding = self.app.surfaces._binding(recipient.binding_id)
+        if (binding.platform != recipient.platform or self._group_binding(binding)
+                or 'PROJECT' not in binding.permitted_privacy
+                or (binding.mode == 'PLATFORM_ADAPTER_NO_SEND' and not qq_shared_summary)):
+            return ()
+        r = self.app.runtime
+        allowed = tuple(p for p in ('PUBLIC','PROJECT') if p in binding.permitted_privacy
+                        and p in self.app.policy.readable_privacy)
+        if depth_boundary(r.store, binding.entity_id, binding.scope, topic, allowed)[0]:
+            return ()
+        ref = 'shared-experience:video.' + digest([videos.pop(), topic])
+        cue = r.store.db.execute(
+            "SELECT m.memory_id FROM continuity_evidence e JOIN memories m ON e.evidence_id=m.source_evidence_id "
+            "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=? "
+            "AND m.scope=? AND m.entity_id=?", (ref, binding.scope, binding.entity_id)).fetchone()
+        if not cue:
+            return ()
+        inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id, _include_reception=False)
+        if not any(c['topic']==topic and cue[0] in c['source_memory_ids'] for c in inbox['items']):
+            return ()
+        parents = r.store.db.execute(
+            "SELECT m.memory_id,e.source_namespace,m.privacy_class FROM memory_dependencies d "
+            "JOIN memories m ON m.memory_id=d.parent_id JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+            "WHERE d.memory_id=? AND d.parent_kind='MEMORY' AND m.scope=? AND m.entity_id=? "
+            "AND m.assessment IN ('CURRENT','UNASSESSED') AND m.lifecycle='ACTIVE' AND e.state='AVAILABLE' "
+            "AND ((e.source_namespace='recorded.project.material' AND e.source_reference LIKE 'open-life:bilibili-model:%') "
+            "OR (e.source_namespace='recorded.project.surface-summary' AND e.source_kind='USER_STATEMENT')) "
+            "ORDER BY e.source_namespace",
+            (cue[0], binding.scope, binding.entity_id)).fetchall()
+        # Pin the discussion with its coverage-limited interpretation. Withdrawal
+        # must invalidate the answer even when the summary falls out of recency.
+        if ([p[1] for p in parents] == ['recorded.project.material', 'recorded.project.surface-summary']
+                and all(p[2] in allowed for p in parents)):
+            return tuple(p[0] for p in parents)
+        return ()
+
     def _considered(self, occurrence):
         return self.app.runtime.store.db.execute(
             "SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.material' "

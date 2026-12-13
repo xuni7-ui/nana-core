@@ -442,7 +442,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             clock.advance(6 * SECOND)
             req = session.prepare('video.' + topic, 'INTERPRET', (mid,), pinned_only=True)
             proposal = session.execute(req)['record_id']
-            adapter.apply_proposal(mid, session, proposal, enqueue=False)
+            interpreted = adapter.apply_proposal(mid, session, proposal, enqueue=False)['derived_memory_id']
             offer = app.shared.opportunity()
             assert offer['video_discussion_opportunity'] == topic and not offer['watched']
             for _ in range(8):
@@ -456,5 +456,29 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         item, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert item['topic'] == 'night-sky' and item['delivery'] == 'NONE'
         assert not r.store.all('actions') and not r.store.all('grants')
+        identity = r.identity_id
+
+    from tests.independent_life.test_dialogue import relay
+
+    def render(request):
+        if interpreted in request['source_context_refs']:
+            assert 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' in request['context_json']
+            return '这是先前字幕片段的解读。'
+        return '还需要一些线索。'
+
+    with (relay(home, 'CHAT', renderer=render) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        assert identity == app.runtime.identity_id
+        def follow(key):
+            return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+                topic='night-sky', text=f'上次的 {bvid} 你怎么理解那一段？'))
+
+        reply = follow('follow')
+        assert reply['text'] == '这是先前字幕片段的解读。'
+        assert len(calls) == 2 and all({shared, interpreted} <= set(c['source_context_refs']) for c in calls)
+        assert all(mid not in c['source_context_refs'] for c in calls) and not reply['delivered']
         app.forget(shared)
         assert not app.shared.inbox(privacy=('PROJECT',))['items']
+        assert follow('withdrawn')['text'] == '还需要一些线索。'
+        assert len(calls) == 4 and all('字幕片段的解读' not in c['context_json'] for c in calls[-2:])
+        assert not app.runtime.store.all('actions')

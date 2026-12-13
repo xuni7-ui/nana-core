@@ -539,6 +539,7 @@ class QQIngress:
         shared = kind == "private" and any(
             c.shared_summary_read_authorized and c.enabled and c.read_authorized
             and c.binding_id == self.binding_id and c.account_id == self.transport.account_id
+            and c.endpoint.rstrip('/') == self.transport.endpoint
             and c.target_kind == kind and c.sender_id == self.sender_id and c.target_id == peer
             and c.privacy_class == self.privacy and (self.privacy != "PERSONAL" or c.private_read_authorized)
             and "qq." + c.backend == qq_platform(self.transport)

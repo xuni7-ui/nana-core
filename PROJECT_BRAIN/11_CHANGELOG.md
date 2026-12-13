@@ -5013,3 +5013,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜Space 明确更正进入原记忆修订链，QQ 回读和撤回不再带回旧版本。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-明确更正后-qq-只读现行摘要)
 
 - 2026-12-12｜原 G 支持学习多字段顺序，记录日期约束答案，旧练习无需同日。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-换组合和日期仍能回忆)
+
+- 2026-12-13｜同话题视频解读接入原交流，撤回和 QQ 入口变化后不再沿用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重启后谈回同一视频)

@@ -1127,11 +1127,11 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
             app.pause()
             assert app.runtime.identity_id == subject
 
-            def ask(mid, sender='43', kind='private'):
-                platform['messages'][mid] = {'message_id': mid, 'message_type': kind, 'time': mid,
+            def ask(mid, sender='43', kind='private', endpoint=url, remote=platform):
+                remote['messages'][mid] = {'message_id': mid, 'message_type': kind, 'time': mid,
                     'sender': {'user_id': sender}, 'group_id': '77', 'message': '上次说看星星在哪儿碰头？'}
                 before = len(calls)
-                reply = QQIngress(app, transport(url), 'qq.platform', sender, target_kind=kind,
+                reply = QQIngress(app, transport(endpoint), 'qq.platform', sender, target_kind=kind,
                                   target_id='77' if kind == 'group' else sender).receive(mid)
                 assert not reply['external_delivery'] and not platform['sent']
                 turns = calls[before:]
@@ -1143,5 +1143,7 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
             assert ask(11) == ('北坡', True)
             assert ask(12, '44') == ('能再给个线索吗？', False)
             assert ask(13, kind='group') == ('能再给个线索吗？', False)
+            with counterpart() as (second_url, other):
+                assert ask(15, endpoint=second_url, remote=other) == ('能再给个线索吗？', False)
             app.forget(source)
             assert ask(14) == ('能再给个线索吗？', False)
