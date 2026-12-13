@@ -91,7 +91,7 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
         args.append(canonical(recipient))
         if exchange_cue is not None:
             # Filter before truncation so later small talk cannot evict a correction.
-            sql += f""" AND json_extract({payload},'$.judgment')='ASK'
+            sql += f""" AND json_extract({payload},'$.judgment') IN ('ASK','WATCH')
                 AND substr(json_extract({payload},'$.user_statement'),
                     json_extract({payload},'$.recall_span[0]')+1,
                     json_extract({payload},'$.recall_span[1]')-json_extract({payload},'$.recall_span[0]'))=?"""
@@ -267,18 +267,22 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue):
 
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
-                    recipient_context=None, render_memory_refs=None, recall_terms=(), shared_candidate_id=None):
+                    recipient_context=None, render_memory_refs=None, recall_terms=(), shared_candidate_id=None, predicted_note_id=None):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
     statement = records.memory.read(user_memory_id)['text']
     # Only a literal, unambiguous span from an opted-in question. No model
     # paraphrase, reply text or ordinary dialogue becomes a training label.
     gap = {}
-    if (len(recall_terms) == 1 and cycle.judgment.stance == 'ASK'
-            and cycle.context_fit.saved_note_recall in {'AMBIGUOUS', 'UNCERTAIN'}
-            and statement.count(recall_terms[0]) == 1):
+    miss = cycle.judgment.stance == 'ASK' and cycle.context_fit.saved_note_recall in {'AMBIGUOUS', 'UNCERTAIN'}
+    prediction = (cycle.judgment.stance == 'WATCH' and predicted_note_id
+                  and predicted_note_id in (render_memory_refs or ())
+                  and predicted_note_id in cycle.context_fit.source_memory_ids)
+    if (miss or prediction) and len(recall_terms) == 1 and statement.count(recall_terms[0]) == 1:
         start = statement.index(recall_terms[0])
         gap['recall_span'] = [start, start + len(recall_terms[0])]
+        if prediction:
+            gap['recall_prediction_id'] = predicted_note_id
     with store.transaction('subject.conversation_retained') as tx:
         return records.create(tx, kind='RELATIONSHIP_EVENT', scope=scope, target_id=topic,
             payload={'person_kind':'CONVERSATION_EXCHANGE','entity_id': entity_id, 'topic': topic, 'user_memory_id': user_memory_id,

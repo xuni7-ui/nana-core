@@ -916,9 +916,11 @@ class GatewayService:
             }
             if (Role.MANAGER in principal.roles and body.retain_shared_life and body.privacy_class == "PROJECT"
                     and observation["binding_id"] == self.binding.surface_binding_id
-                    and row.get("judgment") == "ASK" and row.get("raw_body_persisted") is True
-                    and row.get("recall_exchange_id") and row["recall_exchange_id"] == row.get("exchange_record_id")):
-                safe["recall_exchange_id"] = row["recall_exchange_id"]
+                    and row.get("raw_body_persisted") is True and row.get("exchange_record_id")):
+                if row.get("judgment") == "ASK" and row.get("recall_exchange_id") == row["exchange_record_id"]:
+                    safe["recall_exchange_id"] = row["recall_exchange_id"]
+                elif row.get("judgment") == "WATCH" and row.get("recall_review") == "LINK_DIFFERENT_EXISTING_NOTE":
+                    safe["recall_review"] = row["recall_review"]
             if body.approved_summary is not None and not row.get("state", "").startswith("ALREADY_REVIEWED"):
                 ids = row.get("summary_memory_ids")
                 if (type(ids) is not list or len(ids) != 1 or type(ids[0]) is not str

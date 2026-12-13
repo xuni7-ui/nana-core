@@ -975,6 +975,47 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
             assert selected(app) is None
 
 
+def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_path):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        for i, name in enumerate(('云杉','银杏','白杨','木棉')):
+            save(app, text=f'剧场·{name}\n二楼', privacy='PROJECT', request_id=f'train.{i}',
+                 recall_cue=name+'小组彩排', request_digest=digest(name))
+        app.runtime.work.note_retrieval_growth.slice('project-work')
+        advance(app)
+        lesson, method = selected(app)
+        assert method.startswith('NOTE_MAP_')
+        old = save(app, text='剧场·海棠\n南楼', privacy='PROJECT', request_id='theater')
+        correction = '临时彩排·海棠\n体育馆'
+        target = save(app, text=correction, privacy='PROJECT', request_id='notice')
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('海棠小组彩排',),
+               meaning_builder=lambda _: {'recall_saved_note':True}) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            reply = app.chat('海棠小组彩排在哪？', privacy='PROJECT', retain_shared_life=True)
+            assert '南楼' in reply['text']
+            def redirect(key, note, text):
+                return save(app, text=text, privacy='PROJECT', request_id=key, request_digest=digest(key),
+                            target_id=note['memory_id'], recall_exchange_id=reply['exchange_record_id'])
+            with pytest.raises(CoreError, match='MEMORY_NOTE_RECALL_SOURCE_INVALID'):
+                redirect('echo', old, '剧场·海棠\n南楼')
+            with pytest.raises(CoreError, match='MEMORY_NOTE_RECALL_SOURCE_INVALID'):
+                redirect('invent', target, '另一场地\n田径场')
+            assert redirect('correct', target, correction)['note_unchanged']
+            assert reply['recall_review'] == 'LINK_DIFFERENT_EXISTING_NOTE'
+        with LifeApplication(home, clock=clock, router=router) as app:
+            # Before scheduled review the wrong method must already abstain.
+            reply = app.chat('海棠小组彩排在哪？', privacy='PROJECT')
+            assert '体育馆' in reply['text'] and len(calls) == 4
+            assert lesson not in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            assert selected(app) is None
+            assert RecordService(app.runtime.store).memory.read(old['memory_id'])['text'] == '剧场·海棠\n南楼'
+
+
 def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
     from nana_core.continuity.context import search_saved_notes
 

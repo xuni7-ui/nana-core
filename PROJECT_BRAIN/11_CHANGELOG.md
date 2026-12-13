@@ -5055,3 +5055,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A 合批 769f8ff 离线安装和包内行为通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次纠错与字幕工具合批安装)
 
 - 2026-12-13｜A 让原解释步骤从已授权旧提问中找回换说法所需的线索。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-解释阶段承接旧提问)
+
+- 2026-12-13｜A 学错的实际回答可以纠正检索归属，保留两条笔记并让 G 停止误选。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-错答可指向另一条有效笔记)

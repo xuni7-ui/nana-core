@@ -160,7 +160,7 @@ def validate_recall_cue(cue, text, privacy):
     _screen_cue(cue)
 
 
-def _recall_source(runtime, exchange_id, scope, binding, text):
+def _recall_source(runtime, exchange_id, scope, binding, text, target_id):
     from ..continuity.records import RecordService
 
     records = RecordService(runtime.store)
@@ -169,11 +169,25 @@ def _recall_source(runtime, exchange_id, scope, binding, text):
     recipient = data.get("recipient_context") or {}
     if (row["record_kind"] != "RELATIONSHIP_EVENT" or row["scope"] != scope
             or row["privacy_class"] != "PROJECT" or data.get("entity_id") != runtime.config.entity_id
-            or data.get("person_kind") != "CONVERSATION_EXCHANGE" or data.get("judgment") != "ASK"
+            or data.get("person_kind") != "CONVERSATION_EXCHANGE" or data.get("judgment") not in {"ASK", "WATCH"}
             or recipient.get("binding_id") != (binding.binding_id if binding else None)
             or (binding and "PROJECT" not in binding.retention_classes())
             or not data.get("recall_span") or not records.current_support(exchange_id)):
         raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+    if data.get("judgment") == "WATCH":
+        # A successful-looking transfer can be wrong. Only an explicit pointer
+        # to a different existing note can rebut it, never an echo or new text.
+        prediction = data.get("recall_prediction_id")
+        if (not prediction or prediction not in data.get("render_memory_refs", ())
+                or prediction not in records.support(exchange_id) or not target_id or target_id == prediction):
+            raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+        head = runtime.store.one("memories", target_id)
+        if (not head or head["scope"] != scope or head["privacy_class"] != "PROJECT"
+                or head["entity_id"] != runtime.config.entity_id):
+            raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+        target = records.memory.read(target_id)
+        if not is_user_note(target) or target["text"] != text:
+            raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
     mid = data["user_memory_id"]
     source = records.memory.read(mid)
     if (source["entity_id"] != runtime.config.entity_id or source["privacy_class"] != "PROJECT"
@@ -222,7 +236,7 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
         if (type(recall_exchange_id) is not str or not request_digest or privacy != "PROJECT"
                 or recall_cue is not None):
             raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
-        feedback = _recall_source(r, recall_exchange_id, scope, binding, text)
+        feedback = _recall_source(r, recall_exchange_id, scope, binding, text, target_id)
     if recall_cue is not None:
         feedback = {"recall_cue": recall_cue}
         validate_recall_cue(recall_cue, text, privacy)

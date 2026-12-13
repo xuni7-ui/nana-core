@@ -211,6 +211,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `933592d` 上把固定提示改为只读当轮 INTERPRET 后，重启换说法丢失确认线索。现只在 PROJECT 私聊用当轮临时文本对原可读交流按共享片段的区分度重排，PERSON_SELF 标明原问题已可见的查找短语，原解释步骤可以复用，答案留到 C 选中后。`tests/independent_life/test_retrieval_growth.py::test_explicit_exchange_link_repairs_a_repeat_before_any_generalization` 改为两次话题切换、重启、不同会话和撤回，解释请求没有答案，6 轮共 12 次本地请求，无额外往返。和收件人隔离对照共 4 通过 4.19s。仅受控提供方读取线索，真实语义对应和成本仍待验；最近包 769f8ff 不含本项。
 
+## 当前 A 错答可指向另一条有效笔记
+
+`077be15` 上学成后实际读错地点，原更正入口只接受漏答，指向已有正确笔记报 `MEMORY_NOTE_RECALL_SOURCE_INVALID`。现仅对留存、单一原词、确实递给表达的已学映射结果提示 `recall_review=LINK_DIFFERENT_EXISTING_NOTE`。Space 同绑定 PROJECT 管理者可将本轮 exchange_record_id 作为原 `/memories/notes` 的 recall_exchange_id，另给不同有效笔记 target_id 和不变正文；回抄预测、自造正文均被拒。`tests/independent_life/test_retrieval_growth.py::test_wrong_learned_reply_can_be_redirected_without_editing_either_note` 同主体重启，南楼改答体育馆，C 不再采旧课，原 G 复审停止选用，旧笔记仍在，两轮 4 次本地解释表达。连同原漏答和 HTTP 对照 3 通过 3.98s。新正命中复审走受控 Core，客户端 UI 与真实模型未验。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

@@ -722,14 +722,23 @@ class LifeApplication:
         if not observed_only and retain_shared_life and len(supports)<=64:
             from ..continuity.person_self import retain_exchange
             visible_memory_refs=session.dialogue_memory_refs(render_rid) if wording_generated else ()
+            predicted_note=None
+            if (feedback_terms and wording_generated and lesson_refs and not feedback_ref
+                    and len(saved_note_selection[0])==1):
+                from ..continuity.retrieval_growth import qualified_query_profile, CUE_EVALUATORS
+                if qualified_query_profile(r.store,lesson_refs) in CUE_EVALUATORS.values():
+                    predicted_note=saved_note_selection[0][0]
             exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,
                 user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
                 shared_candidate_id=_shared_video[0] if discussion else None,
-                recall_terms=feedback_terms if wording_generated else ())
-            if (feedback_terms and wording_generated and cycle.judgment.stance=='ASK'
-                    and RecordService(r.store).read(exchange_id)['payload'].get('recall_span')):
-                recall_feedback={'recall_exchange_id':exchange_id}
+                recall_terms=feedback_terms if wording_generated else (),predicted_note_id=predicted_note)
+            if feedback_terms and wording_generated:
+                retained=RecordService(r.store).read(exchange_id)['payload']
+                if retained.get('recall_prediction_id'):
+                    recall_feedback={'recall_review':'LINK_DIFFERENT_EXISTING_NOTE'}
+                elif retained.get('recall_span'):
+                    recall_feedback={'recall_exchange_id':exchange_id}
         if _group_message is not None or (render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64):
             # Keep full unanswered details through this render, then restore the
             # existing bounded history excerpts after committing its candidate.
