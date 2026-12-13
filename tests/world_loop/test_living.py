@@ -159,7 +159,7 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         skills=r.work.world.skills
         gap=capture(r,'overlapping-lines',{'problem':'At time, return every active text from segments in order, '
                     'from_seconds inclusive and to_seconds exclusive. Adjacent captions used to overlap.',
-                    'opportunities':[{'topic':'caption-gap','value':'HIGH','skill_task':'ALIGN_LINES'}]})
+                    'opportunities':[{'topic':'caption-gap','value':'HIGH','skill_task':'TEXT_CLEAN' if failure == 'boundary' else 'ALIGN_LINES'}]})
         cases=(case('adjacent',2,[segment(1,2,'hidden-old'),segment(2,4,'hidden-now')]),
                case('overlap',3,[segment(1,4,'hidden-first'),segment(2,5,'hidden-second')]))
         task=skills.bind_problem(gap,cases,authority=r.authority)
@@ -169,6 +169,8 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
             r.step()
             if attempts:break
         assert len(attempts)==1
+        # An interpreter can mistake subtitle alignment for plain text cleanup.
+        assert attempts[0].role_input['spec']['task'] == task
         identity, clock = r.identity_id, r.clock.source
     with fresh(tmp_path/'s'/'self.db', clock) as r, provider_harness(proposer=propose) as (transport, _):
         configure(r,tmp_path,transport,(resource,),grant=False)

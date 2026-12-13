@@ -199,6 +199,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `a777b55` 上 Space 明确把留存漏答关联到笔记，换说法重问仍无笔记。现原 INTERPRET 单线索无日期、同人同私聊、PROJECT 可读且原检索完整未命中时，经原交流和笔记回执找唯一确认，C 与 RENDER 重新核对依赖。冲突或超限保持询问，不把单次关联升级为通用方法。`tests/independent_life/test_retrieval_growth.py::test_explicit_exchange_link_repairs_a_repeat_before_any_generalization` 同主体重启后异会话 ASK、原会话 WATCH 并取回西侧小厅、撤回原问题再 ASK，四轮共 8 次受控解释和表达、零学习作业、无外发。与来源撤回、HTTP 和竞争对照 4 通过 4.49s，补查询上限后主例 1.06s。换说法复用同一线索由受控解释提供，真实模型理解待验。
 
+## 当前 A 字幕需求绑定优先
+
+受控字幕重叠问题被 INTERPRET 标为 `TEXT_CLEAN`，基线实际 SKILL 收到文本清洗规格，丢失字幕独立评价。`SelfExtensionWork.select_concern` 改为先匹配原 C 引用的唯一已绑定问题，冲突暂缓，无绑定沿用既有标签。`tests/world_loop/test_living.py::test_source_bound_caption_tool_is_repaired_used_then_retired[boundary]` 改用该误判，执行修订、重启、未见片段和反证停用；同文件两种原内建技能对照，2 通过 3.03s。无新增模型请求、无真实账户或外发。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

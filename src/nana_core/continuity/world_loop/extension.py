@@ -69,19 +69,23 @@ class SelfExtensionWork:
         if cycle.intention.behavior != 'SEEK_CAPABILITY':
             return None
         label = idea['skill_task']
-        if label in self.specs and not label.startswith('SOURCE_'):
-            return self.select(cycle, label)
-        matches = [(mid, _source_task(mid)) for mid in idea['source_memory_ids']]
+        # A cited problem has its own evaluator. A familiar label from the
+        # interpreter must not silently substitute an easier test population.
+        matches = [(mid, _source_task(mid)) for mid in dict.fromkeys(idea['source_memory_ids'])]
         matches = [(mid, task) for mid, task in matches if task in self.specs]
-        if len(matches) != 1 or not self.cognition:
-            # Missing independent evidence cannot turn into a pending action.
+        job = None
+        if len(matches) == 1 and self.cognition:
+            mid, task = matches[0]
+            job = self.select(cycle, task, source_id=mid)
+        elif not matches and label in self.specs and not label.startswith('SOURCE_'):
+            job = self.select(cycle, label)
+        if job is None:
+            # Ambiguous needs and already handled tasks have no work to dispatch.
             pending = self.store.one('subject_intentions', cycle.intention_id)
             if pending and pending['state'] == 'PENDING':
                 self.runtime.subject.transition_intention(cycle.intention_id, expected_revision=pending['revision'],
                                                           state='DEFERRED')
-            return None
-        mid, task = matches[0]
-        return self.select(cycle, task, source_id=mid)
+        return job
 
     def select(self,cycle,task,*,source_id=None):
         if task not in self.specs or not cycle.evaluation or cycle.evaluation.normative!='ENDORSED' or cycle.intention.behavior!='SEEK_CAPABILITY':raise CoreError('SUBJECT_SKILL_NEED_REQUIRED')
