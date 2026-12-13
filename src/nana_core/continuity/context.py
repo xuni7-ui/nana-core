@@ -275,7 +275,7 @@ class ContextAssembler:
         self.counter = counter or ConservativeCounter()
         self._issued = deque(maxlen=64)  # hashes only, never a plaintext context cache
 
-    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=(), dialogue_support=None, summary_candidates=(), platform_query_terms=(), dialogue_focus=None):
+    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=(), dialogue_support=None, summary_candidates=(), platform_query_terms=(), dialogue_focus=None, dialogue_source_allowed=None):
         if not set(request.scopes) <= set(policy.allowed_scopes):
             raise CoreError("CONTEXT_SCOPE_DENIED")
         lesson_request=request
@@ -765,7 +765,7 @@ class ContextAssembler:
             for scope in request.scopes:
                 person=project(self.store,entity_id=relationship_entity,scope=scope,privacy=privacy,
                     topic=conversation_topic,query_terms=request.query_terms,exchange_audience=(relationship_entity,recipient_context),
-                    dialogue_support=dialogue_support,
+                    dialogue_support=dialogue_support, dialogue_source_allowed=dialogue_source_allowed,
                     dialogue_focus=dialogue_focus if not group and request.task_class=='world.interpret'
                         and request.task_privacy_class=='PROJECT' else None)
                 candidates.append((980.0,ContextBlock(block_id='person-self:'+scope,kind='PERSON_SELF',
@@ -834,6 +834,11 @@ class ContextAssembler:
             candidates=[(score,block) for score,block in candidates
                 if (block.kind=='MEMORY' and primary.intersection(block.source_memory_ids))
                 or block.kind in {'UNRESOLVED_CONFLICT','LESSON','EXPERIENCE','INTERACTION_LESSON'}]
+        if dialogue_source_allowed is not None:
+            # A retained reply or language sample must not smuggle back
+            # a note/summary no longer readable by this exact counterpart.
+            candidates = [(score, block) for score, block in candidates
+                          if all(dialogue_source_allowed(mid) for mid in block.source_memory_ids)]
         if required_memory_ids:
             required=[block for _,block in candidates if block.kind in {'MEMORY','UNRESOLVED_CONFLICT'} and set(block.source_memory_ids)&set(required_memory_ids)]
             if not set(required_memory_ids)<={m for block in required for m in block.source_memory_ids}:raise CoreError('CONTEXT_REQUIRED_SOURCE_UNAVAILABLE')

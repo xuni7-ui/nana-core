@@ -65,6 +65,57 @@ def retained_note_turn(app, platform, url, sequence, peer, flow=None, *, topic="
     return ingress.receive(sequence, reply_target=flow.target if flow else None, retain_shared_life=True, topic=topic)
 
 
+@pytest.mark.parametrize("summary", (False, True))
+def test_retained_reply_cannot_carry_a_project_note_past_qq_permission_change(tmp_path, summary):
+    from nana_core.life.memory_notes import save
+    from tests.independent_life.test_note_recall import render_from_supplied_sources
+
+    with counterpart() as (url, platform):
+        home = tmp_path / "home"
+        channel = note_channels(home, url)
+        clock = VirtualClock()
+        if summary:
+            cfg = load_config(home)
+            space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                                   surface='chat.direct', adapter='shadow.local')
+            channel = channel.model_copy(update={'shared_summary_read_authorized':True,
+                                                 'shared_project_notes_read_authorized':False})
+            update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'qq_channels':(channel,),
+                            'surface_bindings':(*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
+            with LifeApplication(home, clock=clock) as app:
+                app.pause()
+                source, = app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
+                    event_id='location', text='Transient input', approved_summary='ORCHID room Glasshouse',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
+
+        def render(request):
+            if summary:
+                return 'Glasshouse' if 'Glasshouse' in request['context_json'] else 'Unknown'
+            return render_from_supplied_sources(request)
+
+        with relay(home, 'CHAT', renderer=render, recall_query_terms=('ORCHID',)) as (router, requests):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                identity = app.runtime.identity_id
+                if not summary:
+                    source = save(app, text='ORCHID room\nGlasshouse', privacy='PROJECT', request_id='location')['memory_id']
+                first = retained_note_turn(app, platform, url, 41, '43')
+                assert 'Glasshouse' in first['text'] and first['exchange_record_id']
+            cfg = load_config(home)
+            restricted = channel.model_copy(update={'shared_project_notes_read_authorized': summary,
+                                                    'shared_summary_read_authorized': not summary})
+            update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'qq_channels':(restricted,)}),
+                          expected_revision=cfg.revision)
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                assert app.runtime.identity_id == identity
+                reply = retained_note_turn(app, platform, url, 42, '43')
+                assert len(requests) == 4 and not platform['sent']
+                assert 'Glasshouse' not in str(requests[2:])
+                assert all(source not in req['source_context_refs'] for req in requests[2:])
+                assert 'Glasshouse' not in reply['text']
+
+
 def equip(app, channel, url, *, with_grant=True):
     flow = QQReplyWorkflow(app, channel, transport(url))
     GovernanceController(app.runtime.store, app.runtime.authority).initialize(app.runtime.authority)

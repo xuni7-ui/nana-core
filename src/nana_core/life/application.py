@@ -348,22 +348,22 @@ class LifeApplication:
         memory=MemoryService(self.runtime.store)
         checked={}
         dialogue_origins=set()
+        def current_source(source):
+            if source not in checked:
+                try:
+                    m=memory.metadata(source)
+                    provenance=m['source_provenance']
+                    checked[source]=(PRIVACY_RANK[m['privacy_class']]<=PRIVACY_RANK[privacy]
+                        and (allow_notes or not provenance.get('source_reference', '').startswith('note:'))
+                        and (allow_summaries or provenance.get('coverage') != 'SUMMARY'))
+                    if is_dialogue_origin(provenance):
+                        dialogue_origins.add(source)
+                except CoreError:
+                    checked[source]=False
+            return checked[source]
+
         def current_turn(turn):
-            for source in (turn.message_memory_id,*turn.support_memory_ids):
-                if source not in checked:
-                    try:
-                        m=memory.metadata(source)
-                        checked[source]=PRIVACY_RANK[m['privacy_class']]<=PRIVACY_RANK[privacy]
-                        if not allow_notes and m['source_provenance'].get('source_reference', '').startswith('note:'):
-                            checked[source] = False
-                        if not allow_summaries and m['source_provenance'].get('coverage') == 'SUMMARY':
-                            checked[source] = False
-                        if is_dialogue_origin(m['source_provenance']):
-                            dialogue_origins.add(source)
-                    except CoreError:
-                        checked[source]=False
-                if not checked[source]:return False
-            return True
+            return all(current_source(source) for source in (turn.message_memory_id,*turn.support_memory_ids))
 
         quote_path=()
         quote_parent_ids=set()
@@ -462,6 +462,7 @@ class LifeApplication:
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
                 summary_candidates=optional,
+                dialogue_source_allowed=current_source if qq and not (allow_notes and allow_summaries) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
         required=[turn for turn in recent if pinned(turn)]

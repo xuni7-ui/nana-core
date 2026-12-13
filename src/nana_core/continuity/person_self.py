@@ -326,7 +326,7 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
             records=(cycle.record_id, shared_candidate_id) if shared_candidate_id else (cycle.record_id,))
 
 
-def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None, dialogue_support=None, dialogue_focus=None):
+def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None, dialogue_support=None, dialogue_focus=None, dialogue_source_allowed=None):
     """Rebuild the self from existing authority; no serialized second self."""
     from .subject.projections import project_self
     from .relational.projections import self_narrative
@@ -342,6 +342,10 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
     available=rows(store,'CONVERSATION_EXCHANGE',scope,privacy,limit=96 if terms else 16,
                    target=topic,exchange_audience=exchange_audience) if topic else ()
     available=tuple(r for r in available if r['payload']['entity_id']==entity_id)
+    if dialogue_source_allowed is not None:
+        records = RecordService(store)
+        available = tuple(r for r in available if all(dialogue_source_allowed(mid)
+                          for mid in records.support(r['record_id'])))
     # Only rerank already readable exchanges. The new turn and its fragments
     # never become durable search terms or additional model-visible evidence.
     def fragments(text):
@@ -402,6 +406,8 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
     def include(record_ids, direct=(), *, inherited=()):
         linked={mid for rid in record_ids for mid in records.support(rid)}
         exposed=set(direct)|(set(inherited)-linked)
+        if dialogue_source_allowed is not None and not all(map(dialogue_source_allowed, linked | exposed)):
+            return False
         if dialogue_support is None:
             exposed.update(linked)
         else:
