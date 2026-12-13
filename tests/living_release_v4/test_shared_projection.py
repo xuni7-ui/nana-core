@@ -435,15 +435,22 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         mid = adapter.ingest(PublicReading(bvid, 'VIDEO_READING', clock.utc_now_us(),
             {'bvid': bvid, 'subtitle_segments': [{'text': 'Observed passage'}],
              'coverage': 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
-        shared, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='together',
-            topic='night-sky', text='我们一起看了片段', approved_summary=f'我们讨论了 {bvid} 里流星轨迹的字幕。',
-            summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
+        app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='another-topic',
+            topic='other', text='别的话题', approved_summary=f'在别处讨论过 {bvid}。',
+            summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+        topic = 'night-sky'
+        req = session.prepare('video.' + topic, 'INTERPRET', (mid,), pinned_only=True)
+        proposal = session.execute(req)['record_id']
+        interpreted = adapter.apply_proposal(mid, session, proposal, enqueue=False)['derived_memory_id']
 
-        for topic, choice in [('other', 'STAY_SILENT'), ('night-sky', 'SOCIALIZE')]:
+        for choice in ('STAY_SILENT', 'SOCIALIZE'):
+            if choice == 'SOCIALIZE':
+                clock.advance(6 * SECOND)
+                assert not list(app.shared._video_topics(clock.utc_now_us()))
+                shared, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='together',
+                    topic=topic, text='我们一起看了片段', approved_summary=f'我们讨论了 {bvid} 里流星轨迹的字幕。',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
             clock.advance(6 * SECOND)
-            req = session.prepare('video.' + topic, 'INTERPRET', (mid,), pinned_only=True)
-            proposal = session.execute(req)['record_id']
-            interpreted = adapter.apply_proposal(mid, session, proposal, enqueue=False)['derived_memory_id']
             offer = app.shared.opportunity()
             assert offer['video_discussion_opportunity'] == topic and not offer['watched']
             for _ in range(8):
@@ -476,6 +483,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):
         assert identity == app.runtime.identity_id
+        assert not list(app.shared._video_topics(clock.utc_now_us()))
         def follow(key):
             return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
                 topic='night-sky', text=f'上次的 {bvid} 你怎么理解那一段？'))

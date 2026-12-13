@@ -235,7 +235,20 @@ class SharedPresence:
                     continue
                 topic = idea["topic"]
                 occurrence = "video." + digest([bvid, topic])
-                if self._considered(occurrence) or not records.current_support(row["record_id"]):
+                # A first, solitary interpretation can precede the user's
+                # discussion. Allow one new decision for that transition only.
+                previous = r.store.db.execute(
+                    "SELECT m.rowid,m.memory_id,e.observed_time_us FROM continuity_evidence e "
+                    "LEFT JOIN memories m ON m.source_evidence_id=e.evidence_id "
+                    "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=?",
+                    ('shared-experience:' + occurrence,)).fetchone()
+                if previous:
+                    if not previous[0] or self._considered(occurrence + '.joint'):
+                        continue
+                    prior = json.loads(records.memory.read(previous[1])['text'])
+                    if prior['share_assessment']['relational_relevance'] != 'LOW':
+                        continue
+                if not records.current_support(row["record_id"]):
                     continue
                 # A direct interpretation may already have admitted this concern.
                 key = binding(r.store, row)[0]
@@ -245,8 +258,19 @@ class SharedPresence:
                     continue
                 # The same video in a consented discussion supplies relevance only.
                 # A title, a different topic or the existence of a phone binding cannot.
-                discussion = next((mid for mid, summary in recent_summaries(app, topic, "PROJECT", literal_focus=bvid)
-                                   if re.search(r"(?<![A-Za-z0-9])" + bvid + r"(?![A-Za-z0-9])", summary)), None)
+                summaries = recent_summaries(app, topic, "PROJECT", literal_focus=bvid,
+                                             after_ordinal=previous[0] if previous else 0)
+                discussion = next((mid for mid, summary in summaries if bvid in _VIDEO_REFERENCE.findall(summary)), None)
+                if previous:
+                    if not discussion:
+                        continue
+                    prior_key = 'development.shared.' + str(previous[2] // DAY) + '.' + digest(occurrence)
+                    prior_cycle = r.store.db.execute(
+                        "SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id "
+                        "WHERE e.source_key=?", (prior_key,)).fetchone()
+                    if not prior_cycle or r.subject.result(prior_cycle).intention.behavior != 'STAY_SILENT':
+                        continue
+                    occurrence += '.joint'
                 yield {"video_occurrence": occurrence, "topic": topic, "scope": head["scope"], "privacy_class": "PROJECT",
                        "source_memory_ids": (derived[0],) + ((discussion,) if discussion else ()),
                        "relational_relevance": "RELEVANT" if discussion else "LOW"}
@@ -290,8 +314,9 @@ class SharedPresence:
         ref = 'shared-experience:video.' + digest([videos.pop(), topic])
         cue = r.store.db.execute(
             "SELECT m.memory_id FROM continuity_evidence e JOIN memories m ON e.evidence_id=m.source_evidence_id "
-            "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=? "
-            "AND m.scope=? AND m.entity_id=?", (ref, binding.scope, binding.entity_id)).fetchone()
+            "WHERE e.source_namespace='recorded.project.material' AND e.source_reference IN (?,?) "
+            "AND m.scope=? AND m.entity_id=? ORDER BY m.rowid DESC LIMIT 1",
+            (ref, ref + '.joint', binding.scope, binding.entity_id)).fetchone()
         if not cue:
             return ()
         inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id, _include_reception=False)
@@ -319,7 +344,7 @@ class SharedPresence:
         inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id, _include_reception=False)
         item = next((c for c in inbox['items'] if c['candidate_record_id'] == candidate_id and c['topic'] == topic), None)
         cue = self._video_cue(item, binding.scope, binding.entity_id) if item else None
-        if cue and all(cue[1] == 'shared-experience:video.' + digest([vid, topic])
+        if cue and all(cue[1].removesuffix('.joint') == 'shared-experience:video.' + digest([vid, topic])
                        for vid in _VIDEO_REFERENCE.findall(text)):
             parents = self._video_parents(cue[0], binding, allowed)
             if parents:

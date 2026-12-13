@@ -183,6 +183,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 原 tools/nana_portable_cloud/build.py --revision `c44fbc0a0dad2c5d425e302c433ad9b75c29b746`，复用 57bdfd9 的 HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES 和离线 wheelhouse。313 文件，包 SHA256 `a042c28e60525fa470987a3c191b0af8b44e2ce62a3cb65626d7be530286b7ea`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。新槽核摘要、解包、离线安装与空 home 预检通过。临时 `/dev/shm/nr.4yYT` 以安装解释器 -I 校验 runtime.json、application.py 同源，probe.py 的 test_onebot_private_rephrase、test_retained_project_miss、test_interleaved_corrections 通过。第四项私人动态因清单明确不含独立侧车首次导入失败。peer.py 单独从固定源码挂载回环对端 nanalink.transport/management/sidecar 和原两项测试依赖，原 test_private_platform_source_recalled_in_qq_and_phone_and_withdrawn 通过 1.75s，172 个 Core 模块来自安装目录，1 次隔离回环动作。仅本地候选，无外发与模型费用。live_provider=EXPLICIT_BINDING_REQUIRED，仍缺真实 QQ、模型、设备、跨日及正式 C05/C06。
 
+## 当前 A 晚到共同经历改变分享选择
+
+`test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 固定同一视频、话题、主体和一次解读。基线先静默后无第二次机会。现在其他话题、时间推进不会触发。原 C 曾因低关联选择静默，新增同话题同 BV 的获准摘要可再评一次，STAY_SILENT 转 SOCIALIZE。重启后不重提，直接回应和换说法仍可追溯，撤回后不再引用。候选送达 NONE，未产生 action 或 grant。连同 QQ 分权定向 2 项 4.67 秒，无追加模型调用。9c827f5 与 c44fbc0 的 GitHub 受影响作业通过，本增量尚未入包。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

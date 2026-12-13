@@ -59,7 +59,7 @@ def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None,related_terms=
         literal_focus=literal_focus, related_terms=related_terms))
 
 
-def recent_summaries(app, topic, privacy, limit=8, *, literal_focus=None, related_terms=()):
+def recent_summaries(app, topic, privacy, limit=8, *, literal_focus=None, related_terms=(), after_ordinal=0):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()
@@ -81,7 +81,7 @@ def recent_summaries(app, topic, privacy, limit=8, *, literal_focus=None, relate
             SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal,
                    coalesce(m.event_time_us,m.observed_time_us,m.created_at_us) AS topic_time_us
               FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
-             WHERE m.entity_id=? AND m.scope=? AND m.privacy_class IN ({marks})
+             WHERE m.rowid>? AND m.entity_id=? AND m.scope=? AND m.privacy_class IN ({marks})
                AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED')
                AND m.memory_type='EPISODIC' AND m.epistemic_kind='STATEMENT' AND m.authority='DIRECT'
                AND e.state='AVAILABLE' AND e.source_kind='USER_STATEMENT'
@@ -94,7 +94,7 @@ def recent_summaries(app, topic, privacy, limit=8, *, literal_focus=None, relate
             json_extract(CAST(a.payload AS TEXT),'$.topic')=?
             AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' ELSE 0 END
         ORDER BY {focus_order} m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?""",
-        (app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,*focus_args,limit),
+        (after_ordinal,app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,*focus_args,limit),
     ).fetchall()
     memory=MemoryService(store);out=[]
     for row in rows:
