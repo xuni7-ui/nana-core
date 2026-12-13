@@ -48,7 +48,21 @@ class SelfExtensionWork:
         task = _source_task(source_id)
         spec = CodeSpec(name='source-' + digest(source_id)[:24], task=task, revision=1,
                         purpose='Implement the transformation requested in the cited observation as def transform(data).')
-        self.specs[task] = spec, tuple(LearningCase.model_validate_json(c.model_dump_json()) for c in cases)
+        cases = tuple(LearningCase.model_validate_json(c.model_dump_json()) for c in cases)
+        # A completed job attests an earlier realm only. The host must supply
+        # the original independent cases again, never the candidate's answers.
+        for body, rid in self._reviewed(task):
+            if (body.get('problem_source') != source_id
+                    or body.get('oracle_digest') != digest([c.model_dump(mode='json') for c in cases])):
+                self.codes.disable_in_realm(rid, authority=authority)
+                raise CoreError('SKILL_POLICY_CHANGED')
+            try:
+                self.codes.require_current(rid)
+            except CoreError as exc:
+                if exc.code != 'CURRENT_REALM_REVIEW_REQUIRED':
+                    raise
+                self.codes.revalidate(rid, cases, authority=authority)
+        self.specs[task] = spec, cases
         return task
 
     def select_concern(self, cycle, idea):
@@ -94,11 +108,17 @@ class SelfExtensionWork:
             tx.put('jobs',{'job_id':wid,'occurrence_key':key,'due_at_us':now,'state':'WAITING','body_json':'{}','work_kind':'CODE_DEVELOPMENT','record_id':rid,'revision':1,'cursor':0,'owner_epoch':None,'updated_at_us':now})
         return wid
     def slice(self):
-        row=self.store.db.execute("SELECT * FROM jobs WHERE work_kind='CODE_DEVELOPMENT' AND state='WAITING' ORDER BY due_at_us LIMIT 1").fetchone()
+        # Different approved tool families share the same queue. A worker
+        # without this host contract must not consume or block its job.
+        row=self.store.db.execute(
+            "SELECT j.* FROM jobs j JOIN continuity_records r ON j.record_id=r.record_id "
+            "WHERE j.work_kind='CODE_DEVELOPMENT' AND j.state='WAITING' "
+            "AND r.target_id IN (SELECT value FROM json_each(?)) ORDER BY j.due_at_us,j.rowid LIMIT 1",
+            (canonical(tuple(self.specs)),)).fetchone()
         if not row:return None
         head=self.records.read(row['record_id']);b=dict(head['payload'])
         if not self.records.current_support(row['record_id']):return self._park(row,'CANCELLED','SOURCE_RETIRED')
-        if b['task'] not in self.specs:return self._park(row,'BLOCKED','SKILL_POLICY_CHANGED')
+        if b['task']!=head['target_id']:return self._park(row,'BLOCKED','SKILL_POLICY_CHANGED')
         spec,cases=self.specs[b['task']];cycle_row=self.store.one('subject_cycles',b['cycle_id']);cycle=self.runtime.subject.result(cycle_row)
         source = b.get('problem_source')
         if source and (not self.cognition or digest([c.model_dump(mode='json') for c in cases]) != b['oracle_digest']):
@@ -157,9 +177,11 @@ class SelfExtensionWork:
     def _park(self,row,state,reason):
         with self.store.transaction('world.skill_development_parked',{'work_id':row['job_id'],'reason':reason}) as tx:tx.update('jobs',row['job_id'],state=state,revision=row['revision']+1)
         return {'work_id':row['job_id'],'state':state,'reason':reason}
-    def active(self):
-        results=[]
-        for row in self.store.db.execute("SELECT * FROM jobs WHERE work_kind='CODE_DEVELOPMENT' AND state='DONE' LIMIT 16"):
+    def _reviewed(self, task=None):
+        for row in self.store.db.execute(
+                "SELECT j.record_id FROM jobs j JOIN continuity_records r ON r.record_id=j.record_id "
+                "WHERE j.work_kind='CODE_DEVELOPMENT' AND j.state='DONE' AND r.lifecycle='ACTIVE' "
+                "AND (? IS NULL OR r.target_id=?) ORDER BY j.rowid DESC LIMIT 16", (task,task)):
             if not self.records.current_support(row['record_id']):continue
             body=self.records.read(row['record_id'])['payload']
             original = self.store.one('continuity_records', body['candidate_record_id'])
@@ -167,5 +189,17 @@ class SelfExtensionWork:
                 "SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' AND target_id=? "
                 "AND lifecycle='ACTIVE'", (original['target_id'],)).fetchone()
             if current and self.records.current_support(current[0]) and self.records.read(current[0])['payload']['state']=='ACTIVE':
-                results.append((body['task'], current[0]))
+                yield body, current[0]
+
+    def active(self):
+        results=[]
+        for body, rid in self._reviewed():
+            if body.get('problem_source'):
+                try:
+                    self.codes.require_current(rid)
+                except CoreError as exc:
+                    if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
+                        continue
+                    raise
+            results.append((body['task'], rid))
         return tuple(results)

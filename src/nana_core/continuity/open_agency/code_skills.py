@@ -439,6 +439,12 @@ class CodeSkillService:
         self._enabled.add(active)
         return active
 
+    def disable_in_realm(self, rid, *, authority):
+        """Drop local eligibility without changing the historical review."""
+        if authority is not self.authority:
+            raise CoreError("UNAUTHENTICATED_OPERATOR")
+        self._enabled.discard(rid)
+
     def revalidate(self, rid, cases, *, authority):
         """Same reviewed source+test contract in a fresh OS realm; never a Grant."""
         if authority is not self.authority:

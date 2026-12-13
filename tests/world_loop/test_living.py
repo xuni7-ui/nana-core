@@ -9,15 +9,17 @@ from nana_core.continuity.world_loop.extension import SelfExtensionWork
 from nana_core.continuity.memory import MemoryService
 from .helpers import *
 
-def configure(r,tmp_path,transport,resources):
+def configure(r,tmp_path,transport,resources,*,grant=True):
     p=OfflineEffectPort(r.identity_id,tmp_path/'world'/'state.fixture.json')
     GovernanceController(r.store,r.authority).initialize(r.authority)
     r.work.configure_open_agency(OpenGoalPolicy((),dynamic_resources=resources),p)
     r.work.configure_world(transport,policy(),resources=resources,skill_development=SelfExtensionWork(r))
+    p.code_skills=r.work.world.skills.codes
+    if not grant:
+        return p
     kernel=r.work.agency.realization.kernel;now=r.clock.utc_now_us()
     kernel.grant(GrantSpec(capabilities=tuple(kernel.capabilities)+(kernel.verify_capability,),resources=resources,not_before_us=now,expires_at_us=now+48*HOUR),r.authority)
     kernel.set_budgets({'write_attempts':100,'external_requests':500,'cost_micro_units':500},r.authority)
-    p.code_skills=r.work.world.skills.codes
     return p
 
 def test_dynamic_sourced_goals_and_two_self_detected_skill_kinds(tmp_path):
@@ -123,6 +125,7 @@ def test_deleted_concern_history_does_not_exhaust_hot_attention_capacity(tmp_pat
 
 
 def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path):
+    import pytest
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -161,11 +164,37 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path):
         for _ in range(32):
             r.clock.source.advance(SECOND)
             r.step()
+            if attempts:break
+        assert len(attempts)==1
+        identity, clock = r.identity_id, r.clock.source
+    with fresh(tmp_path/'s'/'self.db', clock) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r,tmp_path,transport,(resource,),grant=False)
+        skills=r.work.world.skills
+        assert skills.slice() is None and len(attempts)==1
+        assert skills.bind_problem(gap,cases,authority=r.authority)==task
+        for _ in range(32):
+            r.clock.source.advance(SECOND)
+            r.step()
             if skills.active():break
         assert len(attempts)==2 and all('hidden-' not in req.model_dump_json() for req in attempts)
         rid=dict(skills.active())[task]
         assert skills.codes.require_current(rid)['spec']['revision']==2
-        assert not r.store.all('actions')
+        assert not r.store.all('actions') and r.identity_id==identity
+    with fresh(tmp_path/'s'/'self.db', clock) as r, provider_harness(proposer=propose) as (transport, _):
+        assert r.identity_id == identity
+        configure(r,tmp_path,transport,(resource,),grant=False)
+        skills=r.work.world.skills
+        assert not skills.active()
+        assert skills.bind_problem(gap,cases,authority=r.authority)==task
+        assert dict(skills.active())[task]==rid
+        changed=(cases[0],cases[1].model_copy(update={'expected':[]}))
+        with pytest.raises(CoreError, match='SKILL_POLICY_CHANGED'):
+            skills.bind_problem(gap,changed,authority=r.authority)
+        with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED'):
+            skills.codes.require_current(rid)
+        assert not skills.active()
+        skills.bind_problem(gap,cases,authority=r.authority)
+        assert len(attempts)==2
         later=case('another-video',7,[segment(3,4,'early'),segment(6,8,'present')])
         use=capture(r,'new-video',{'opportunities':[{'topic':'caption-use','value':'HIGH','skill_record_id':rid,
             'resource':resource,'data':later.data,'expected':later.expected}]})
@@ -181,5 +210,7 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path):
             'time':3,'segments':[segment(1,5,'')]},expected=[])
         held=skills.codes.monitor(rid,(counter,),authority=r.authority)
         assert skills.records.read(held)['payload']['state']=='SUSPENDED' and not skills.active()
+        skills.bind_problem(gap,cases,authority=r.authority)
+        assert not skills.active()
         skills.codes.retire(held,authority=r.authority)
         assert not skills.active()

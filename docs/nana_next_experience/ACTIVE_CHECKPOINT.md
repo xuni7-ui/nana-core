@@ -139,6 +139,10 @@ Space `POST /memories/notes` 可明确传 `recall_exchange_id` 代替重填 `rec
 
 原 `tools/nana_portable_cloud/build.py --revision 5ebc5486d16807321c117afb72e04f2f427a1965 --wheels <同锁本地轮包> --feature HOST_VAULT --feature NANALINK --feature PUBLIC_VIDEO_FRAMES --output <空目录>`，313 文件，包 SHA256 `d977789dc01d90e3197399bdafce10cd1e4e2ecb41a452e0bdcd1935fe0fbcae`。与 2ede447 同依赖锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。原解包器校验、全新槽离线 install、空家目录 PREFLIGHT_PASS。临时本地 `/dev/shm/nr.aaEA/probe.py` 用安装解释器 -I，校验 application.py 与提交，156 运行模块来自安装目录，另加载同 SHA 两个源码测试依赖。原 test_platform_bridge 的 onebot_private_rephrase、test_retrieval_growth 的 retained_recall_misses 与 learned_recall_recombines、test_shared_projection 的 video_discussion 共 4 项 5.15s，隔离来源与模型替身，各库 actions=0。现场 live_provider=EXPLICIT_BINDING_REQUIRED，未发平台消息，未验真实模型、真机、跨日。包不在远端。
 
+## 当前 A S9 来源技能跨重启继续与恢复资格
+
+原 `SelfExtensionWork.active()` 重启后列出已完成但当前隔离环境尚不能调用的字幕工具，缺独立用例时另一消费者还可把待办永久置 BLOCKED。现在只认本消费者已绑定任务，原 `bind_problem` 对齐来源与原独立用例摘要后走 `CodeSkillService.revalidate`，改变评价条件即停止本环境使用，不能借重新绑定复活独立反证暂停的版本。`tests/world_loop/test_living.py` 的 `source_bound_caption_tool` 和 `dynamic_sourced_goals` 2 项 2.69s。生成和完成后各重启一次，沿用原授权，替身生成与修订共 2 次，未见视频只执行一次隔离 world.skill，经原 Kernel 成功，反证后暂停再退役。无真实模型、外发、未预设需求现场或正式 C05/C06 资格。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
