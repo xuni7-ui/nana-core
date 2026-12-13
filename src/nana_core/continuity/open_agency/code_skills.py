@@ -271,7 +271,10 @@ class IsolatedSkillRunner:
             if (root / "out").stat().st_size > 8192:
                 raise CoreError("SKILL_OUTPUT_BOUND")
             try:
-                value = json.loads((root / "out").read_text())["result"]
+                response = json.loads((root / "out").read_text())
+                if response == {"error": "SKILL_TRANSFORM_DATA_ERROR"}:
+                    raise CoreError("SKILL_TRANSFORM_DATA_ERROR")
+                value = response["result"]
             except (ValueError, KeyError, UnicodeError):
                 raise CoreError("SKILL_OUTPUT_INVALID") from None
             bounded_data(value)
@@ -340,6 +343,17 @@ class CodeSkillService:
             )
         return rid
 
+    def _check_case(self, source, case):
+        expected = digest(case.expected)
+        result = {"case_id": case.case_id, "input_digest": digest(case.data), "expected_digest": expected}
+        try:
+            actual = digest(self.runner.run(source, case.data))
+        except CoreError as exc:
+            if exc.code != "SKILL_TRANSFORM_DATA_ERROR":
+                raise
+            return {**result, "actual_digest": None, "passed": False, "error": exc.code}
+        return {**result, "actual_digest": actual, "passed": actual == expected}
+
     def test(self, rid, cases, *, max_cases=None):
         row = self.records.read(rid)
         body = row["payload"]
@@ -365,16 +379,7 @@ class CodeSkillService:
         offset = len(results)
         stop = min(len(cases), offset + (max_cases or len(cases)))
         for case in cases[offset:stop]:
-            actual = self.runner.run(body["source"], case.data)
-            results.append(
-                {
-                    "case_id": case.case_id,
-                    "input_digest": digest(case.data),
-                    "actual_digest": digest(actual),
-                    "expected_digest": digest(case.expected),
-                    "passed": digest(actual) == digest(case.expected),
-                }
-            )
+            results.append(self._check_case(body["source"], case))
         new = {
             **body,
             "state": "TESTING"
@@ -494,24 +499,14 @@ class CodeSkillService:
 
         results = []
         for case in cases:
-            input_digest = digest(case.data)
-            actual_digest = digest(self.runner.run(body["source"], case.data))
-            expected_digest = digest(case.expected)
-            passed = actual_digest == expected_digest
+            result = self._check_case(body["source"], case)
+            input_digest = result["input_digest"]
             # Rechecking old input may reveal a failure, but success on it
             # does not provide new evidence or replace the live revision.
-            if passed and input_digest in seen_inputs:
+            if result["passed"] and input_digest in seen_inputs:
                 continue
             seen_inputs.add(input_digest)
-            results.append(
-                {
-                    "case_id": case.case_id,
-                    "input_digest": input_digest,
-                    "actual_digest": actual_digest,
-                    "expected_digest": expected_digest,
-                    "passed": passed,
-                }
-            )
+            results.append(result)
         if not results:
             return rid
         state = "ACTIVE" if all(x["passed"] for x in results) else "SUSPENDED"

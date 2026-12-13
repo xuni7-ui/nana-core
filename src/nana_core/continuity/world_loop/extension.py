@@ -146,7 +146,10 @@ class SelfExtensionWork:
                 if body['state']=='TESTING':b['stage']='TEST'
                 elif body['state']=='REJECTED':
                     if b['diagnostic']:return self._park(row,'BLOCKED','REPAIR_DID_NOT_PASS')
-                    b['diagnostic']='Independent cases failed; preserve contract and repair transformation';b['stage']='REPAIR'
+                    b['diagnostic']='Independent cases failed; preserve contract and repair transformation'
+                    if any(case.get('error') == 'SKILL_TRANSFORM_DATA_ERROR' for case in body['tests']['cases']):
+                        b['diagnostic']='SKILL_TRANSFORM_DATA_ERROR: check the input structure and operations against the original contract'
+                    b['stage']='REPAIR'
                 else:b['stage']='REVIEW'
             elif stage=='REVIEW':
                 body=self.records.read(b['candidate_record_id'])['payload']

@@ -1,4 +1,5 @@
 import json
+import pytest
 from nana_core.contracts import GrantSpec,CoreError
 from nana_core.storage import canonical,digest
 from nana_core.continuity.open_agency.service import OpenGoalPolicy
@@ -124,8 +125,8 @@ def test_deleted_concern_history_does_not_exhaust_hot_attention_capacity(tmp_pat
         assert r.store.one('open_concerns',old)  # erased source cannot return; opaque history remains
 
 
-def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path):
-    import pytest
+@pytest.mark.parametrize('failure', ['boundary', 'missing-key'])
+def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failure):
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -144,10 +145,12 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path):
             return propose_from_context(request)
         attempts.append(request)
         # Stand-in for the code provider. No candidate sees held-out clips.
-        op = '<' if request.role_input.get('diagnostic') else '<='
+        diagnostic = request.role_input.get('diagnostic')
+        field = 'caption' if failure == 'missing-key' and not diagnostic else 'text'
+        op = '<' if diagnostic or failure == 'missing-key' else '<='
         return StructuredProposal(interpretation='Find active lines, keeping their original order.',
             source_refs=request.source_context_refs, skill_source=(
-                "def transform(data):\n    return [s['text'] for s in data['segments'] "
+                f"def transform(data):\n    return [s['{field}'] for s in data['segments'] "
                 f"if s['from_seconds'] <= data['time'] {op} s['to_seconds']]\n"))
 
     resource='synthetic://skill/data'
@@ -208,7 +211,22 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path):
         # An independent correction requires missing passages to be omitted.
         counter=LearningCase(case_id='missing',context='new-source',data={
             'time':3,'segments':[segment(1,5,'')]},expected=[])
+        if failure == 'missing-key':
+            assert 'SKILL_TRANSFORM_DATA_ERROR' in attempts[-1].role_input['diagnostic']
+            del counter.data['segments'][0]['text']
+            # A missing execution receipt cannot supply the same evidence.
+            def no_receipt(*args):
+                raise CoreError('SKILL_SANDBOX_UNKNOWN')
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(skills.codes.runner, 'run', no_receipt)
+                with pytest.raises(CoreError, match='SKILL_SANDBOX_UNKNOWN'):
+                    skills.codes.monitor(rid, (counter,), authority=r.authority)
+            assert dict(skills.active())[task] == rid
         held=skills.codes.monitor(rid,(counter,),authority=r.authority)
+        if failure == 'missing-key':
+            evidence = skills.records.read(held)['payload']['later_counterexamples'][0]
+            assert not evidence['passed'] and evidence['actual_digest'] is None
+            assert evidence['error'] == 'SKILL_TRANSFORM_DATA_ERROR'
         assert skills.records.read(held)['payload']['state']=='SUSPENDED' and not skills.active()
         skills.bind_problem(gap,cases,authority=r.authority)
         assert not skills.active()

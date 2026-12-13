@@ -52,7 +52,13 @@ def main():
         }
     }
     exec(compile(code, "/work/skill.py", "exec"), namespace)
-    output = namespace["transform"](request["input"])
+    try:
+        output = namespace["transform"](request["input"])
+    except (LookupError, TypeError, ValueError, ArithmeticError, AttributeError, NameError):
+        # No traceback, case data, field names or expected values cross the
+        # boundary. Startup, resource and isolation failures remain unknown.
+        sys.stdout.write('{"error":"SKILL_TRANSFORM_DATA_ERROR"}')
+        return
     raw = json.dumps({"result": output}, allow_nan=False, sort_keys=True, separators=(",", ":"))
     if len(raw.encode()) > 8192:
         raise ValueError("OUTPUT_LIMIT")
