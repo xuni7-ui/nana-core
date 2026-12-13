@@ -5071,3 +5071,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A S9 不同来源通过独立新输入后复用原工具，未通过仍可发展新方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-跨来源先试已有工具)
 
 - 2026-12-13｜A S8 学会依授权笔记正文角色区分同名项目，重启后可用，角色反证即时停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-从纠正中学习跨标题与正文的角色匹配)
+
+- 2026-12-13｜A Space 已留存的关键词误答可经原回执定向纠正，冲突时追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-误中关键词后按原问题纠错)

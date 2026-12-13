@@ -49,7 +49,7 @@ def language_audience_predicate(column, audience):
 
 
 def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenance=None,
-         sample_audience=None, exchange_audience=None, exchange_entity=None, exchange_cue=None):
+         sample_audience=None, exchange_audience=None, exchange_entity=None, exchange_cue=None, rejected_hit=None):
     """Indexed bounded headers first; never open a denied payload."""
     if not privacy:
         return ()
@@ -96,6 +96,20 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
                     json_extract({payload},'$.recall_span[0]')+1,
                     json_extract({payload},'$.recall_span[1]')-json_extract({payload},'$.recall_span[0]'))=?"""
             args.append(exchange_cue)
+            # Repetition without feedback is not another correction. Count
+            # only questions with a live note receipt towards this window.
+            sql += f""" AND EXISTS (
+                SELECT 1 FROM record_dependencies d CROSS JOIN continuity_records r ON r.record_id=d.record_id
+                WHERE d.parent_kind='MEMORY' AND d.relation_kind='SUPPORT'
+                AND d.parent_id=json_extract({payload},'$.user_memory_id')
+                AND r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.scope=continuity_records.scope
+                AND r.privacy_class='PROJECT' AND r.target_id LIKE 'user-note-request:%')"""
+            if rejected_hit is not None:
+                # Override a live match only for the same question and the
+                # exact source previously offered to this recipient.
+                sql += f""" AND json_extract({payload},'$.user_statement')=?
+                    AND json_extract({payload},'$.recall_prediction_id')=?"""
+                args.extend(rejected_hit)
     if sample_provenance is not None:
         # Qualification populations are selected before their existing bounded
         # window. Fixture volume must not hide a real opinion by truncation.
@@ -110,7 +124,7 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
     if exchange_cue is not None:
         headers = headers.fetchall()
         if len(headers) == limit:
-            return ()  # Do not resolve a cue from a truncated set of questions.
+            return None  # Do not resolve a cue from a truncated set of questions.
     for raw in headers:
         h = dict(raw)
         if h['privacy_class'] not in privacy or h['lifecycle'] != 'ACTIVE':
@@ -223,34 +237,38 @@ def exchange_memory_use_refs(records, exchange):
                  if mid != data.get('user_memory_id') and mid in support)
 
 
-def confirmed_note_link(store, entity_id, scope, topic, recipient, cue):
-    """One explicit correction in this conversation, never a learned rule."""
+def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, rejected_hit=None):
+    """Return a current link, None for none, or (None, None) if unresolved."""
     deadline = time.monotonic() + 0.1
     store.db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
     try:
-        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue)
+        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, rejected_hit)
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
-            return None
+            return None, None
         raise
     finally:
         store.db.set_progress_handler(None, 0)
 
 
-def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue):
+def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, rejected_hit):
     audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
     matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
-                   exchange_audience=audience, exchange_cue=cue, limit=9)
+                   exchange_audience=audience, exchange_cue=cue, rejected_hit=rejected_hit, limit=9)
+    if matches is None:
+        return None, None
     if not matches:
         return None
     questions = {m['payload']['user_memory_id']: m['payload']['recall_span'] for m in matches}
     links = _current_note_links(store, scope, questions)
+    if links is None:
+        return None, None
     if not links:
         return None
     found = {}
     for _, mid, ref in links:
         found.setdefault(mid, ref)
-    return next(iter(found.items())) if len(found) == 1 else None
+    return next(iter(found.items())) if len(found) == 1 else (None, None)
 
 
 def _current_note_links(store, scope, questions):

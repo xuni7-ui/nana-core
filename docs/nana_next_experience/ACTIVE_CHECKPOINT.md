@@ -243,6 +243,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `2f733e7` 对此组反馈只得到 `NFKC_CASEFOLD`。现由原 `NoteRetrievalGrowth` 以两条 PROJECT 授权练习归纳问题槽位、标题和正文行对应，原 G 另验评价及迁移。重启后同一剧目两份记录含相同两人、职务互换，原 C 随提问分别取南门、北门。未知人追问，同标题但角色冲突的反馈使旧方法立即停用。不写死职务，不新增留存。`tests/independent_life/test_retrieval_growth.py` 的 `test_recall_learns_which_person_field_belongs_to_the_question`、日期双角色、交错两方法和误答重定向四项受控源码通过，4.28 秒。学习零模型，聊天每轮原解释和表达各一次，零外发费用。未验固定真实模型、平台或安装。下一步沿原网关检查重定向与多端承接。
 
+## 当前 A Space 误中关键词后按原问题纠错
+
+`c21b0f5` 关键词命中西楼后没有 `recall_review`。现原 Space HTTP → owner → C 对明确留存的 PROJECT 单条命中允许管理员引用本次回执，指回另一条已存在且文字一致的笔记。原问题、接收方、话题、被否定来源一致时，纠正优先，冲突或不完整则不选。只计有回执的原问。`tests/first_life_android_v2/test_message_sequence_http.py::test_manager_can_correct_a_literal_hit_without_redirecting_the_whole_topic` 回环 2.09 秒，集合地点西楼→东门，另问排练室仍是西楼，冲突后原 C 追问、无笔记送入表达。四轮各两次受控模型请求，零费用。原已学误答及换线程重启对照 2 项通过。未测外部平台、真实模型、真机或安装。下一步让纠正学到的方法能作用于关键词误中。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

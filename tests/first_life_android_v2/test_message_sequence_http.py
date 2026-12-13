@@ -52,6 +52,47 @@ def test_retained_project_miss_returns_a_correction_handle_only_for_unqualified_
         assert len(calls) == 4
 
 
+def test_manager_can_correct_a_literal_hit_without_redirecting_the_whole_topic(tmp_path):
+    from .test_memory_notes import note
+    from tests.independent_life.test_note_recall import render_from_supplied_sources
+
+    def interpret(_):
+        return {"recall_saved_note": True, "recall_query_terms": ["青禾"]}
+
+    with sequence_api(tmp_path, renderer=render_from_supplied_sources, meaning_builder=interpret) as (server, service, calls):
+        headers = login(server, service)
+
+        def remember(key, value, **options):
+            request = note(service, key, value, **options)
+            code, receipt, _ = http(server, "memories/notes", "POST", request, headers)
+            assert code == 200, receipt
+            return receipt["data"]["result"]
+
+        def ask(key, question, *, retain=False):
+            request = {**base(service, key), "text": question, "retain_shared_life": retain}
+            return http(server, "messages", "POST", request, headers)[1]["data"]["result"]
+
+        remember("old", "青禾排练室\n西楼")
+        notice = "临时集合点\n东门"
+        target = remember("notice", notice)
+        question = "青禾这次在哪里碰头？"
+        reply = ask("first", question, retain=True)
+        assert "西楼" in reply["text"]
+        assert reply["recall_review"] == "LINK_DIFFERENT_EXISTING_NOTE"
+        corrected = remember("redirect", notice, target_id=target["memory_id"],
+                             recall_exchange_id=reply["exchange_record_id"])
+        assert corrected["note_unchanged"]
+        assert "东门" in ask("repeat", question)["text"]
+        assert "西楼" not in str(calls[-2:])
+        assert "西楼" in ask("room", "青禾排练室在哪里？")["text"]
+        alternative = remember("alternative", "备选地点\n北站")
+        remember("conflict", "备选地点\n北站", target_id=alternative["memory_id"],
+                 recall_exchange_id=reply["exchange_record_id"])
+        assert ask("ambiguous", question)["judgment"] == "ASK"
+        from tests.independent_life.test_note_recall import supplied_notes
+        assert not supplied_notes(calls[-1]) and len(calls) == 8
+
+
 def body(service,key='sequence'):
     return {**base(service,key),'thread_id':'same-recipient','privacy_class':'PROJECT','require_model':True,
         'messages':[{'client_message_id':'part-'+str(i),'text':'SYNTHETIC sequence input '+str(i)} for i in range(3)]}

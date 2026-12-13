@@ -623,13 +623,18 @@ class LifeApplication:
                     and not _respond_to and gap is None and window is None and general_recall_cue(recall_query_terms,text)):
                 if retain_shared_life:
                     feedback_terms=recall_query_terms
-                if not notes:
+                if not notes or (len(notes)==1 and notes[0]['privacy_class']=='PROJECT'):
                     from ..continuity.person_self import confirmed_note_link
                     link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
-                                             recipient_context,recall_query_terms[0])
+                                             recipient_context,recall_query_terms[0],
+                                             rejected_hit=(text,notes[0]['memory_id']) if notes else None)
                     if link:
                         note_id,feedback_ref=link
-                        saved_note_selection=((note_id,),(),None)
+                        if note_id:
+                            saved_note_selection=((note_id,),(),None)
+                        else:
+                            saved_note_selection=((),(),None)
+                            feedback_terms=()
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
             text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,
                 recalled_note_ids=saved_note_selection[0] if saved_note_selection is not None else (),
@@ -723,11 +728,12 @@ class LifeApplication:
             from ..continuity.person_self import retain_exchange
             visible_memory_refs=session.dialogue_memory_refs(render_rid) if wording_generated else ()
             predicted_note=None
-            if (feedback_terms and wording_generated and lesson_refs and not feedback_ref
-                    and len(saved_note_selection[0])==1):
-                from ..continuity.retrieval_growth import qualified_query_profile, CUE_EVALUATORS
-                if qualified_query_profile(r.store,lesson_refs) in CUE_EVALUATORS.values():
-                    predicted_note=saved_note_selection[0][0]
+            if (feedback_terms and wording_generated and not feedback_ref
+                    and len(saved_note_selection[0])==1 and len(notes)==1
+                    and notes[0]['privacy_class']=='PROJECT'):
+                # A literal hit can be as misleading as a learned association.
+                # retain_exchange also requires C and the renderer to have used it.
+                predicted_note=saved_note_selection[0][0]
             exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,
                 user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
