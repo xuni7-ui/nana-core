@@ -5017,3 +5017,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜同话题视频解读接入原交流，撤回和 QQ 入口变化后不再沿用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重启后谈回同一视频)
 
 - 2026-12-13｜A S8 获准留存的未答问题可按交流回执直接关联正确笔记，独立验证后迁移，遗忘原问题停止复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-从获准问答直接纠正检索)
+
+- 2026-12-13｜A 5ebc548 合批便携包新槽验证 QQ 私聊、原问纠错学习、组合迁移和观影续聊。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-纠错与共同观影合批安装)
