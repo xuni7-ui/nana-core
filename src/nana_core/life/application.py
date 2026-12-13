@@ -689,7 +689,8 @@ class LifeApplication:
             visible_memory_refs=session.dialogue_memory_refs(render_rid) if wording_generated else ()
             exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,
                 user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
-                recipient_context=recipient_context,render_memory_refs=visible_memory_refs)
+                recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
+                recall_terms=recall_query_terms if privacy=='PROJECT' and not _group_message and not _respond_to else ())
         if _group_message is not None or (render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64):
             # Keep full unanswered details through this render, then restore the
             # existing bounded history excerpts after committing its candidate.

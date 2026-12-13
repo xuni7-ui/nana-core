@@ -154,6 +154,7 @@ export type MemoryNoteRequest = {
   "consent": true;
   "target_id"?: (string | null);
   "recall_cue"?: (string | null);
+  "recall_exchange_id"?: (string | null);
 };
 
 export type MemoryUseFeedback = {

@@ -131,6 +131,10 @@ Space `POST /api/nana-space/v2/memories/notes` 可给有标题与正文的 PROJE
 
 `0e9798b` 已有分享取舍，但聊回视频时只有摘要。原私聊中明确提到单个 BV 号且同话题的 C 分享候选仍有效时，沿原依赖只取获准讨论摘要和带覆盖范围的原解读，供 INTERPRET 与 SOCIAL 共用；不带原媒体、不增加往返，沿用 16 来源上限。QQ 摘要资格同时绑定实际入口地址。`test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 重启后两次受控请求带字幕解读，撤回后不复用旧措辞，零动作。含隔离 OneBot 同账号不同端点及紧预算对照 4 过 5.28s。未实现仅凭含混指代自动识别视频，未验真实投递或真人反馈。继承 `9c67445` 和 `42154fe` 远端 CI 49027879603、49028140332 成功。
 
+## 当前 A S8 从获准问答直接纠正检索
+
+Space `POST /memories/notes` 可明确传 `recall_exchange_id` 代替重填 `recall_cue`。仅同一入口、主体和作用域的 PROJECT 留存问答，原 C 在笔记召回中 ASK，单条检索词能唯一定位到提问原文才可引用。凭证只增加原问题 ID 和片段位置。普通聊天不触发学习，摘要不代替原文。`tests/independent_life/test_retrieval_growth.py::test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten` 在隔离 Surface→原 C→笔记 IPC 分派→到期维护→G→重启路径，四次未命中经明确关联后才提议，未见小组答出南楼后台。错入口及有答案的回合拒收，撤回原问题后不再选用。四次问答加一次新问共十次本地 HTTP 替身请求，学习无新增模型调用。连原手填和 API 对照 3 项 3.86s。未验真实模型、真人客户端与跨日，现场无可用绑定。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

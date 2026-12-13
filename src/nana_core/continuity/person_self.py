@@ -210,14 +210,23 @@ def exchange_memory_use_refs(records, exchange):
 
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
-                    recipient_context=None, render_memory_refs=None):
+                    recipient_context=None, render_memory_refs=None, recall_terms=()):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
+    statement = records.memory.read(user_memory_id)['text']
+    # Only a literal, unambiguous span from an opted-in question. No model
+    # paraphrase, reply text or ordinary dialogue becomes a training label.
+    gap = {}
+    if (len(recall_terms) == 1 and cycle.judgment.stance == 'ASK'
+            and cycle.context_fit.saved_note_recall in {'AMBIGUOUS', 'UNCERTAIN'}
+            and statement.count(recall_terms[0]) == 1):
+        start = statement.index(recall_terms[0])
+        gap['recall_span'] = [start, start + len(recall_terms[0])]
     with store.transaction('subject.conversation_retained') as tx:
         return records.create(tx, kind='RELATIONSHIP_EVENT', scope=scope, target_id=topic,
             payload={'person_kind':'CONVERSATION_EXCHANGE','entity_id': entity_id, 'topic': topic, 'user_memory_id': user_memory_id,
                      'recipient_context': recipient_context.model_dump(mode='json') if recipient_context is not None else None,
-                     'user_statement': records.memory.read(user_memory_id)['text'],
+                     'user_statement': statement, **gap,
                      'assistant_utterance': text, 'epistemic_status': 'REPORTED_SPEECH_NOT_WORLD_TRUTH',
                      'judgment': cycle.judgment.stance, 'as_of_us': store.clock.utc_now_us(),
                      **({'render_memory_refs': render_memory_refs} if render_memory_refs is not None else {})},

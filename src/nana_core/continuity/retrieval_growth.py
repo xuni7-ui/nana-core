@@ -76,22 +76,31 @@ def _cue_snapshot(store, snapshot):
         return None
     records = RecordService(store)
     cues = {}
+    questions = {}
     for key, rid in store.db.execute(
         "SELECT r.target_id,r.record_id FROM continuity_records r JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
         "WHERE r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.scope=? AND r.privacy_class='PROJECT' "
-        "AND r.target_id IN (SELECT value FROM json_each(?)) AND json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text'",
+        "AND r.target_id IN (SELECT value FROM json_each(?)) AND "
+        "(json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' OR "
+        "json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text')",
         (snapshot["scope"], canonical(tuple(refs))),
     ):
         if not records.current_support(rid):
             continue
         body = records.read(rid)["payload"]
         if body.get("kind") == "USER_MEMORY_NOTE_RECEIPT" and body["memory_id"] == refs[key]["memory_id"]:
-            cues[body["memory_id"]] = body["recall_cue"]
+            question = body.get("recall_question_id")
+            if question:
+                start, end = body["recall_span"]
+                cues[body["memory_id"]] = records.memory.read(question)["text"][start:end]
+                questions[body["memory_id"]] = question
+            else:
+                cues[body["memory_id"]] = body["recall_cue"]
     if not cues:
         return None
     examples = [(n["memory_id"], cues[n["memory_id"]], n["text"].partition("\n")[0].strip())
                 for n in snapshot["notes"] if n["memory_id"] in cues]
-    return {**snapshot, "cues": examples, "stamp": digest([snapshot["stamp"], examples]),
+    return {**snapshot, "cues": examples, "question_ids": tuple(dict.fromkeys(questions.values())), "stamp": digest([snapshot["stamp"], examples]),
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
 
 
@@ -740,7 +749,9 @@ class NoteRetrievalGrowth:
                 }
             ),
             snapshot["scope"],
-            parents,
+            # Keep the original note population bounded to 32. Its proof can
+            # depend on up to one retained question per note as well.
+            parents + snapshot.get("question_ids", ()),
         )
         experiences = ExperienceService(r.store, r.authority)
         verification = experiences.verify_structured_result(result, digest(expected), r.authority)
@@ -807,7 +818,7 @@ class NoteRetrievalGrowth:
             reference,
             canonical({"strategy_episode": episode}),
             snapshot["scope"],
-            tuple(n["memory_id"] for n in snapshot["notes"]),
+            tuple(n["memory_id"] for n in snapshot["notes"]) + snapshot.get("question_ids", ()),
         )
         review = EpisodeLearning(
             r.store,

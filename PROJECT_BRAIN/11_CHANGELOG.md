@@ -5015,3 +5015,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-12｜原 G 支持学习多字段顺序，记录日期约束答案，旧练习无需同日。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-换组合和日期仍能回忆)
 
 - 2026-12-13｜同话题视频解读接入原交流，撤回和 QQ 入口变化后不再沿用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重启后谈回同一视频)
+
+- 2026-12-13｜A S8 获准留存的未答问题可按交流回执直接关联正确笔记，独立验证后迁移，遗忘原问题停止复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-从获准问答直接纠正检索)

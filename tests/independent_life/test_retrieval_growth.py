@@ -854,3 +854,60 @@ def test_learned_recall_recombines_two_roles_under_a_recording_date(tmp_path):
         assert [n['memory_id'] for n in supplied_notes(calls[-1])] == [expected]
         assert '东站' in reply['text'] and len(calls) == 2
         assert lesson in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+
+
+def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_path):
+    from nana_core.life.config import update_config
+    from nana_core.life.control import dispatch
+    from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
+
+    home = tmp_path / 'life'
+    config = initialize(home, active=0)
+    surface = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                             surface='chat.direct', adapter='shadow.local')
+    update_config(home, config.model_copy(update={'revision': config.revision + 1, 'surface_bindings': (surface,)}),
+                  expected_revision=config.revision)
+    clock = VirtualClock()
+
+    def interpret(request):
+        question = request['role_input']['dialogue']['text']
+        return {'recall_saved_note': True, 'recall_query_terms': [question.removesuffix('在哪？')]}
+
+    def ask(app, name):
+        return app.surfaces.receive(SurfaceObservation(binding_id=surface.binding_id,
+            event_id=name.encode().hex(), text=name + '小组彩排在哪？', retain_shared_life=True))
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            subject = app.runtime.identity_id
+            for i, name in enumerate(('木棉', '白杨', '云杉', '银杏')):
+                reply = ask(app, name)
+                assert reply['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                feedback = {'operation': 'memory-note', 'request_id': f'stage.{i}', 'privacy': 'PROJECT',
+                            'text': f'剧场·{name}\n二楼', 'surface_binding_id': surface.binding_id,
+                            'target_id': None, 'request_digest': digest(name),
+                            'recall_exchange_id': reply['exchange_record_id']}
+                if i == 0:
+                    question_id = reply['message_memory_id']
+                    with pytest.raises(CoreError, match='MEMORY_NOTE_RECALL_SOURCE_INVALID'):
+                        dispatch(app, {**feedback, 'surface_binding_id': None})
+                assert dispatch(app, feedback)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+            assert len(calls) == 8 and not app.runtime.store.all('jobs')
+        with LifeApplication(home, clock=clock) as app:
+            work = app.runtime.work
+            work.maintenance.interval = SECOND
+            work.maintenance.discover()
+            assert work.maintenance_slice() is None
+            clock.advance(SECOND)
+            assert work.maintenance_slice()['retrieval_growth']['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+            assert selected(app)[1].startswith('NOTE_MAP_')
+            save(app, text='剧场·海棠\n南楼后台', privacy='PROJECT', request_id='later')
+        with LifeApplication(home, clock=clock, router=router) as app:
+            assert app.runtime.identity_id == subject
+            hit = ask(app, '海棠')
+            assert '南楼后台' in hit['text'] and len(calls) == 10
+            with pytest.raises(CoreError, match='MEMORY_NOTE_RECALL_SOURCE_INVALID'):
+                dispatch(app, {**feedback, 'request_id': 'hit', 'recall_exchange_id': hit['exchange_record_id']})
+            app.forget(question_id)
+            assert selected(app) is None

@@ -142,7 +142,34 @@ def validate_recall_cue(cue, text, privacy):
     screen(cue)
 
 
-def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=None, request_digest=None, recall_cue=None):
+def _recall_source(runtime, exchange_id, scope, binding, text):
+    from ..continuity.records import RecordService
+
+    records = RecordService(runtime.store)
+    row = records.read(exchange_id)
+    data = row["payload"]
+    recipient = data.get("recipient_context") or {}
+    if (row["record_kind"] != "RELATIONSHIP_EVENT" or row["scope"] != scope
+            or row["privacy_class"] != "PROJECT" or data.get("entity_id") != runtime.config.entity_id
+            or data.get("person_kind") != "CONVERSATION_EXCHANGE" or data.get("judgment") != "ASK"
+            or recipient.get("binding_id") != (binding.binding_id if binding else None)
+            or (binding and "PROJECT" not in binding.retention_classes())
+            or not data.get("recall_span") or not records.current_support(exchange_id)):
+        raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+    mid = data["user_memory_id"]
+    source = records.memory.read(mid)
+    if (source["entity_id"] != runtime.config.entity_id or source["privacy_class"] != "PROJECT"
+            or source["scope"] != scope or source["text"] != data["user_statement"]
+            or source["source_provenance"]["source_namespace"] != "recorded.conversation.input"
+            or mid not in records.support(exchange_id)):
+        raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+    start, end = data["recall_span"]
+    validate_recall_cue(source["text"][start:end], text, "PROJECT")
+    return {"recall_question_id": mid, "recall_span": [start, end]}
+
+
+def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=None, request_digest=None,
+         recall_cue=None, recall_exchange_id=None):
     r = app.runtime
     r.lease.assert_current()
     memory = MemoryService(r.store)
@@ -172,7 +199,14 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
     if target_id is not None and (type(target_id) is not str or not 1 <= len(target_id) <= 96):
         raise CoreError("MEMORY_NOTE_CORRECTION_TARGET_DENIED")
     screen(text)
+    feedback = {}
+    if recall_exchange_id is not None:
+        if (type(recall_exchange_id) is not str or not request_digest or privacy != "PROJECT"
+                or recall_cue is not None):
+            raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+        feedback = _recall_source(r, recall_exchange_id, scope, binding, text)
     if recall_cue is not None:
+        feedback = {"recall_cue": recall_cue}
         validate_recall_cue(recall_cue, text, privacy)
         if not request_digest:
             raise CoreError("MEMORY_NOTE_REQUEST_REQUIRED")
@@ -204,7 +238,7 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
             # Do not recreate a superseded/withdrawn result on a duplicate.
             if existing["lifecycle"] != "ACTIVE" or existing["assessment"] != "CURRENT":
                 raise CoreError("MEMORY_NOTE_SOURCE_RETIRED")
-            return _finish(r, existing["memory_id"], target_id, request_id, request_digest, recall_cue)
+            return _finish(r, existing["memory_id"], target_id, request_id, request_digest, feedback)
     predicate = "user-note." + digest(reference)
     if target_id is not None:
         header = r.store.one("memories", target_id)
@@ -246,10 +280,10 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
             correction_of=target_id,
         )
     )
-    return _finish(r, mid, target_id, request_id, request_digest, recall_cue)
+    return _finish(r, mid, target_id, request_id, request_digest, feedback)
 
 
-def _finish(runtime, mid, target, request_id, request_digest, recall_cue):
+def _finish(runtime, mid, target, request_id, request_digest, feedback):
     """A sourced commit proof, not a second ledger or an invented experience.
 
     It can independently reconcile a lost transport reply. If a crash happens
@@ -266,7 +300,7 @@ def _finish(runtime, mid, target, request_id, request_digest, recall_cue):
         ).fetchone()
         payload = {
             "kind": "USER_MEMORY_NOTE_RECEIPT",
-            **({"recall_cue": recall_cue} if recall_cue is not None else {}),
+            **feedback,
             "request_id": request_id,
             "request_digest": request_digest,
             "memory_id": mid,
@@ -279,9 +313,10 @@ def _finish(runtime, mid, target, request_id, request_digest, recall_cue):
             note = records.memory.read(mid)
             with runtime.store.transaction("life.user_note_commit_proof", {"memory_id": mid}) as tx:
                 records.create(
-                    tx, kind="RUNTIME_WORK", scope=note["scope"], payload=payload, memories=(mid,), target_id=key
+                    tx, kind="RUNTIME_WORK", scope=note["scope"], payload=payload, target_id=key,
+                    memories=(mid, feedback["recall_question_id"]) if "recall_question_id" in feedback else (mid,),
                 )
-    return _receipt(mid, target, recall_cue)
+    return _receipt(mid, target, bool(feedback))
 
 
 def _receipt(mid, target, recall_cue=None):

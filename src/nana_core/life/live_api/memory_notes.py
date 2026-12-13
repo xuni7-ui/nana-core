@@ -15,11 +15,15 @@ class MemoryNoteRequest(WriteRequest):
     # Explicit PROJECT feedback. Never infer or store a cue from ordinary chat.
     recall_cue: str | None = Field(default=None, min_length=2, max_length=64, repr=False)
 
+    recall_exchange_id: str | None = Field(default=None, min_length=1, max_length=128)
+
     @model_serializer(mode="wrap")
     def compatible_receipt(self, handler):
         body = handler(self)
         if self.recall_cue is None:
             body.pop("recall_cue", None)
+        if self.recall_exchange_id is None:
+            body.pop("recall_exchange_id", None)
         return body
 
     @model_validator(mode="before")
@@ -27,6 +31,10 @@ class MemoryNoteRequest(WriteRequest):
     def explicit_consent(cls, value):
         if not isinstance(value, dict) or value.get("consent") is not True:
             raise ValueError("explicit retention consent required")
+        if value.get("recall_exchange_id") is not None and (
+            value.get("privacy_class") != "PROJECT" or value.get("recall_cue") is not None
+        ):
+            raise ValueError("one explicit project feedback source required")
         text = value.get("text")
         if type(text) is str:
             from ..memory_notes import screen
@@ -52,6 +60,7 @@ def save(service, principal, body):
     request_id = "v2-note." + digest([principal.principal_id, body.idempotency_key])
     command = {
         "operation": "memory-note",
+        **({"recall_exchange_id": body.recall_exchange_id} if body.recall_exchange_id else {}),
         **({"recall_cue": body.recall_cue} if body.recall_cue is not None else {}),
         "text": body.text,
         "privacy": body.privacy_class,
@@ -200,7 +209,7 @@ def reconcile(service, key, principal, receipt):
         if current.state != Completion.UNKNOWN:
             return current
         service.ledger.transition(
-            key, Completion.VERIFIED, result=_receipt(body["memory_id"], body.get("correction_of"), body.get("recall_cue"))
+            key, Completion.VERIFIED, result=_receipt(body["memory_id"], body.get("correction_of"), body.get("recall_cue") or body.get("recall_question_id"))
         )
         service.receipt_privacy[key] = service._privacy_watermark()
         service.receipt_scopes[key] = service.privacy_for(principal)
