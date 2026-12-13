@@ -516,7 +516,12 @@ class QQIngress:
             plain_text_only=isinstance(segments, str) or all(part.get("type") == "text" for part in segments),
         )
 
-    def receive(self, message_id, *, reply_target=None):
+    def receive(self, message_id, *, reply_target=None, retain_shared_life=False, topic="daily"):
+        # Explicit host choice for this one message. Never take consent
+        # from OneBot segments, forwarding metadata or a read permission.
+        if type(retain_shared_life) is not bool or (retain_shared_life and (
+                self.target_kind != "private" or self.privacy != "PROJECT")):
+            raise CoreError("QQ_RETENTION_REQUIRES_BOUND_PRIVATE_PROJECT")
         from .surfaces import SurfaceObservation
         from .official_transport import qq_event_id
         self._authority()
@@ -545,13 +550,16 @@ class QQIngress:
             and c.activation == self.activation and "qq." + c.backend == qq_platform(self.transport)]
         # A summary grant cannot expose same-keyword user notes via the
         # ordinary render fallback. Keep both permissions on this exact peer.
+        if retain_shared_life and len(matches) != 1:
+            raise CoreError("QQ_RETENTION_REQUIRES_BOUND_PRIVATE_PROJECT")
         shared = len(matches) == 1 and matches[0].shared_summary_read_authorized
         notes = len(matches) == 1 and matches[0].shared_project_notes_read_authorized
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
             thread_id="qq." + kind + "." + (digest(peer)[:32] if qq_platform(self.transport)=="qq.official" else peer),
             occurred_at_us=row["time"] * 1_000_000, text=text, privacy_class=self.privacy,
-            origin=self.transport.realm), reply_target=reply_target, _group_message=group_message,
+            origin=self.transport.realm, retain_shared_life=retain_shared_life, topic=topic),
+            reply_target=reply_target, _group_message=group_message,
             _qq_shared_summary=shared, _qq_shared_notes=notes,
             _qq_private_observations=kind == "private" and self.privacy == "PERSONAL")
         source = result.get("source_key")

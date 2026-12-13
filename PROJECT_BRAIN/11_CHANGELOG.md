@@ -5043,3 +5043,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜c44fbc0 本地离线安装通过，受控 QQ 分权、B站动态跨端、Space 纠错和 S8 即时停用，独立对端另载。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊分权与纠错合批安装)
 
 - 2026-12-13｜原主体在获准共同经历晚到后可重估一次观影分享时机，不重做视频解读。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-晚到共同经历改变分享选择)
+
+- 2026-12-13｜保留 QQ 笔记分权与记忆来源要求，原宿主逐条留存选择接到 QQIngress，5 个失败场景在授权回环通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-逐条授权与记忆使用反馈)

@@ -137,7 +137,7 @@ class QQReplyWorkflow:
         )
         self.realization = QQGovernedDelivery(self.port, app.runtime.authority, host_enabled=True)
 
-    def receive(self, message_id):
+    def receive(self, message_id, *, retain_shared_life=False):
         if not self.channel.enabled or not self.channel.read_authorized:
             raise CoreError("QQ_CHANNEL_DISABLED_OR_NOT_AUTHORIZED")
         binding = self.app.surfaces._binding(self.channel.binding_id)
@@ -187,7 +187,8 @@ class QQReplyWorkflow:
             raise CoreError("QQ_INBOUND_HOURLY_CEILING")
         reserve_inbound_read(self.realization.kernel, 2, "qq", self.channel.channel_id, reservation)
         self.transport.calls = 0
-        result = self.ingress.receive(message_id, reply_target=self.target if self.channel.send_authorized else None)
+        result = self.ingress.receive(message_id, reply_target=self.target if self.channel.send_authorized else None,
+                                      retain_shared_life=retain_shared_life)
         return self._reply(result, message_id)
 
     def _reply(self, result, message_id):
@@ -419,7 +420,7 @@ class PlatformRuntime:
         return {'source_memory_id': source_memory_id, 'content_sha256': selection.content_sha256,
                 'bytes_cached': len(data), 'execution_authority': False}
 
-    def qq(self, channel_id, message_id):
+    def qq(self, channel_id, message_id, *, retain_shared_life=False):
         channels = [c for c in self.app.config.qq_channels if c.channel_id == channel_id]
         if len(channels) != 1:
             raise CoreError("QQ_CHANNEL_UNBOUND")
@@ -447,7 +448,8 @@ class PlatformRuntime:
             if entry and entry[0] != binding:
                 self._discard_qq_media_cache(channel_id)
                 entry = None
-            result = QQReplyWorkflow(self.app, channel, transport, media_cache=entry[1] if entry else None).receive(message_id)
+            flow = QQReplyWorkflow(self.app, channel, transport, media_cache=entry[1] if entry else None)
+            result = flow.receive(message_id, retain_shared_life=retain_shared_life)
             self.health["qq." + channel_id] = result.get("delivery", result.get("state", "UNKNOWN"))
             return result
         finally:

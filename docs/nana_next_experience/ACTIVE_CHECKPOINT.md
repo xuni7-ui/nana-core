@@ -187,6 +187,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 固定同一视频、话题、主体和一次解读。基线先静默后无第二次机会。现在其他话题、时间推进不会触发。原 C 曾因低关联选择静默，新增同话题同 BV 的获准摘要可再评一次，STAY_SILENT 转 SOCIALIZE。重启后不重提，直接回应和换说法仍可追溯，撤回后不再引用。候选送达 NONE，未产生 action 或 grant。连同 QQ 分权定向 2 项 4.67 秒，无追加模型调用。9c827f5 与 c44fbc0 的 GitHub 受影响作业通过，本增量尚未入包。
 
+## 当前 A QQ 逐条授权与记忆使用反馈
+
+[ca865fb 的 CI](https://github.com/xuni7-ui/nana-core/actions/runs/49084430047) 436 过、5 败。原反馈夹具跳过 QQIngress 并默认能读笔记，分权后正确拒绝无来源评审。保留这个拒绝。原宿主 Python 入口可对唯一已绑定 PROJECT 私聊的单条消息明确选择 retain_shared_life，原 qq-message 元数据转发无此权，平台消息不能自授。5 项改走两个分别获准读项目笔记的 OneBot 回环对端，原 Kernel 独立回读、丢 ACK、重启后不同对端的表达选择均通过（7.72 秒）。恢复跨话题条件及补无授权拒绝、默认临时、账户隔离对照 4 项 7.02 秒，其中两项与前组重合。后续每个对端只增加登录核对与读消息，不增加模型调用或发送。d2fe693 CI 已过。未开任何真实留存或投递。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

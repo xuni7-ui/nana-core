@@ -1143,6 +1143,7 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
                 reply = QQIngress(app, transport(endpoint), 'qq.platform', sender, target_kind=kind,
                                   target_id='77' if kind == 'group' else sender).receive(mid)
                 assert not reply['external_delivery'] and not platform['sent']
+                assert not reply['raw_body_persisted'] and not reply['exchange_record_id']
                 turns = calls[before:]
                 assert [c['cognitive_role'] for c in turns] == ['INTERPRET', 'SOCIAL']
                 assert all('不要存这句原文' not in c['context_json'] for c in turns)
@@ -1157,6 +1158,8 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
 
             assert ask(11) == ('北坡', True)
             assert ask(12, '44', equipment=True) == ('能再给个线索吗？', False)
+            with pytest.raises(CoreError, match='QQ_RETENTION_REQUIRES_BOUND_PRIVATE_PROJECT'):
+                QQIngress(app, transport(url), 'qq.platform', '44').receive(12, retain_shared_life=True)
             assert ask(16, '45', equipment=True) == ('西仓', False)
             assert ask(13, kind='group') == ('能再给个线索吗？', False)
             with counterpart() as (second_url, other):

@@ -47,6 +47,24 @@ def initialize_channel(home, url):
     )
 
 
+def note_channels(home, url):
+    channel = initialize_channel(home, url).model_copy(update={'shared_project_notes_read_authorized': True})
+    other = channel.model_copy(update={'channel_id':'other', 'sender_id':'44', 'target_id':'44',
+                                       'send_authorized':False})
+    cfg = load_config(home)
+    update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'qq_channels':(channel,other)}),
+                  expected_revision=cfg.revision)
+    return channel
+
+
+def retained_note_turn(app, platform, url, sequence, peer, flow=None, *, topic="daily"):
+    from nana_core.life.platform_bridge import QQIngress
+    platform['messages'][sequence] = {'message_id':sequence, 'message_type':'private', 'time':sequence,
+        'sender':{'user_id':peer}, 'message':[{'type':'text','data':{'text':'SYNTHETIC ORCHID question'}}]}
+    ingress = flow.ingress if flow else QQIngress(app, transport(url), 'qq.primary', peer)
+    return ingress.receive(sequence, reply_target=flow.target if flow else None, retain_shared_life=True, topic=topic)
+
+
 def equip(app, channel, url, *, with_grant=True):
     flow = QQReplyWorkflow(app, channel, transport(url))
     GovernanceController(app.runtime.store, app.runtime.authority).initialize(app.runtime.authority)
@@ -226,13 +244,11 @@ def test_retained_reply_feedback_uses_independent_readback_not_generated_wording
     from nana_core.life.memory_notes import save
     from nana_core.continuity.lived_language import LanguageService, LanguageSample, MemoryUseFeedback
     with counterpart() as (url, platform):
-        home=tmp_path/'home';channel=initialize_channel(home,url)
+        home=tmp_path/'home';channel=note_channels(home,url)
         with relay(home,'CHAT',recall_query_terms=('ORCHID',)) as (router,requests), LifeApplication(home,clock=VirtualClock(),router=router) as app:
             app.pause();flow=equip(app,channel,url)
             mid=save(app,text='SYNTHETIC ORCHID meeting Friday',privacy='PROJECT',request_id='delivery-note')['memory_id']
-            turn=app.surfaces.receive(SurfaceObservation(binding_id=channel.binding_id,event_id='qq:1',
-                thread_id='qq.private.43',text='SYNTHETIC ORCHID question',privacy_class='PROJECT',
-                origin='SYNTHETIC_LOOPBACK',retain_shared_life=True),reply_target=flow.target)
+            turn=retained_note_turn(app,platform,url,1,'43',flow)
             row=history(app,privacy=('PROJECT',))['items'][-1]
             assert row.get('reply_delivery') is None
             delivered=flow._reply(turn,'1')
@@ -508,14 +524,12 @@ def test_memory_use_opinion_on_unconfirmed_platform_reply_stays_with_its_recipie
         return 'SYNTHETIC silent reference' if any(item['requested_mode']=='IMPLICIT_REFERENCE' for item in items) else 'SYNTHETIC baseline'
 
     with counterpart() as (url,platform):
-        home=tmp_path/'home';channel=initialize_channel(home,url);clock=VirtualClock()
+        home=tmp_path/'home';channel=note_channels(home,url);clock=VirtualClock()
         with relay(home,'CHAT',renderer=wording,recall_query_terms=('ORCHID',),context_limit=32768) as (router,requests):
             with LifeApplication(home,clock=clock,router=router) as app:
                 app.pause();flow=equip(app,channel,url)
                 mid=save(app,text='SYNTHETIC ORCHID meeting Friday',privacy='PROJECT',request_id='recipient-note')['memory_id']
-                turn=app.surfaces.receive(SurfaceObservation(binding_id=channel.binding_id,event_id='qq:1',
-                    thread_id='qq.private.43',text='SYNTHETIC ORCHID question',privacy_class='PROJECT',
-                    origin='SYNTHETIC_LOOPBACK',retain_shared_life=True),reply_target=flow.target)
+                turn=retained_note_turn(app,platform,url,1,'43',flow)
                 platform['lose_ack']=True
                 assert flow._reply(turn,'1')['delivery']=='UNKNOWN'
                 language=LanguageService(app.runtime.store,app.runtime.authority)
@@ -527,9 +541,7 @@ def test_memory_use_opinion_on_unconfirmed_platform_reply_stays_with_its_recipie
                     authority=app.runtime.authority,exchange_record_id=turn['exchange_record_id'])
                 assert 'delivery_attribution' not in language.records.read(review)['payload']
                 if foreign_review_count:
-                    other=app.surfaces.receive(SurfaceObservation(binding_id=channel.binding_id,event_id='qq:99',
-                        thread_id='qq.private.44',text='SYNTHETIC ORCHID question for another recipient',privacy_class='PROJECT',
-                        origin='SYNTHETIC_LOOPBACK',retain_shared_life=True))
+                    other=retained_note_turn(app,platform,url,99,'44')
                     for index in range(foreign_review_count):
                         wrong_receiver=sample.model_copy(update={'sample_id':f'foreign-use-{index}',
                             'review_target':other['exchange_record_id'],'candidate_response':other['text'],
@@ -543,9 +555,7 @@ def test_memory_use_opinion_on_unconfirmed_platform_reply_stays_with_its_recipie
                 foreign=app.chat('SYNTHETIC ORCHID question on a different surface',topic='later',
                     privacy='PROJECT',message_id='local-other-audience')
                 assert foreign['text']=='SYNTHETIC baseline'
-                matching=app.surfaces.receive(SurfaceObservation(binding_id=channel.binding_id,event_id='qq:2',
-                    thread_id='qq.private.43',topic='later',text='SYNTHETIC ORCHID later question',
-                    privacy_class='PROJECT',origin='SYNTHETIC_LOOPBACK',retain_shared_life=True))
+                matching=retained_note_turn(app,platform,url,2,'43',topic='later')
                 assert matching['text']=='SYNTHETIC silent reference'
                 assert len(platform['sent'])==1 and len(requests)==(8 if foreign_review_count else 6)
 
@@ -683,7 +693,7 @@ def test_delivered_memory_feedback_changes_later_render_only_in_its_recipient_co
             if b['kind']=='MEMORY_USE_GUIDANCE'),())
         return 'SYNTHETIC '+(guidance[0]['requested_mode'] if guidance else 'BASELINE')
     with counterpart() as (url,platform):
-        home=tmp_path/'home';channel=initialize_channel(home,url);clock=VirtualClock()
+        home=tmp_path/'home';channel=note_channels(home,url);clock=VirtualClock()
         with relay(home,'CHAT',recall_query_terms=('ORCHID',),renderer=render) as (router,requests):
             with LifeApplication(home,clock=clock,router=router) as app:
                 app.pause();flow=equip(app,channel,url)
@@ -692,9 +702,7 @@ def test_delivered_memory_feedback_changes_later_render_only_in_its_recipient_co
                         retain_shared_life=True,message_id='earlier-'+str(index))
                 mid=save(app,text='SYNTHETIC ORCHID Friday',privacy='PROJECT',request_id='recipient-note')['memory_id']
                 fact=MemoryService(app.runtime.store).read(mid)
-                turn=app.surfaces.receive(SurfaceObservation(binding_id=channel.binding_id,event_id='qq:1',
-                    thread_id='qq.private.43',text='SYNTHETIC ORCHID first question',privacy_class='PROJECT',
-                    origin='SYNTHETIC_LOOPBACK',retain_shared_life=True),reply_target=flow.target)
+                turn=retained_note_turn(app,platform,url,1,'43',flow)
                 assert turn['text']=='SYNTHETIC BASELINE'
                 assert flow._reply(turn,'1')['delivery']=='SUCCEEDED'
                 service=LanguageService(app.runtime.store,app.runtime.authority)
@@ -708,13 +716,12 @@ def test_delivered_memory_feedback_changes_later_render_only_in_its_recipient_co
             with LifeApplication(home,clock=clock,router=router) as app:
                 app.pause();assert app.runtime.identity_id==identity
                 for sequence,thread,expected in ((2,'qq.private.43','NATURAL_REFERENCE'),(3,'qq.private.44','BASELINE')):
-                    later=app.surfaces.receive(SurfaceObservation(binding_id=channel.binding_id,event_id='qq:'+str(sequence),
-                        thread_id=thread,text='SYNTHETIC ORCHID later question',privacy_class='PROJECT',
-                        origin='SYNTHETIC_LOOPBACK',retain_shared_life=True))
+                    later=retained_note_turn(app,platform,url,sequence,thread.split('.')[-1])
                     assert later['text']=='SYNTHETIC '+expected,later
                     assert mid in requests[-1]['source_context_refs']
                     assert requests[-1]['role_input']['dialogue']['recipient_context']['conversation_id']==thread
-                assert len(requests)==6+2*preexisting_retained_turns and len(platform['calls'])==io and len(platform['sent'])==1
+                assert len(requests)==6+2*preexisting_retained_turns and len(platform['sent'])==1
+                assert [path for path,_ in platform['calls'][io:]] == ['/get_login_info','/get_msg'] * 2
                 assert MemoryService(app.runtime.store).read(mid)==fact
                 app.forget(mid)
                 assert not LanguageService(app.runtime.store,app.runtime.authority).records.current_support(review_id)
@@ -734,7 +741,8 @@ def test_owner_media_cache_binding_is_volatile_and_account_isolated(tmp_path, mo
             class Flow:
                 def __init__(self, app, channel, transport, *, media_cache=None):
                     seen.append(media_cache)
-                def receive(self, message_id):
+                def receive(self, message_id, *, retain_shared_life):
+                    assert retain_shared_life is False
                     return {'delivery': 'NOT_SENT'}
             monkeypatch.setattr(platform_runtime, 'QQReplyWorkflow', Flow)
             app.platforms.qq('primary', '1')
