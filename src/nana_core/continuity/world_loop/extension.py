@@ -237,7 +237,8 @@ class SelfExtensionWork:
                 if self.cognition:
                     from .ports import CognitionCodeProposer,bounded_sources
                     refs = (source,) if source else bounded_sources(self.cognition,self.records.support(cycle.record_id))
-                    proposer=CognitionCodeProposer(self.cognition,refs)
+                    repair = b['candidate_record_id'] if source and stage == 'REPAIR' else None
+                    proposer=CognitionCodeProposer(self.cognition, refs, repair_record_id=repair)
                 b['candidate_record_id']=self.codes.propose(cycle,spec,proposer,diagnostic=b['diagnostic']);b['stage']='TEST'
             elif stage=='TEST':
                 tested=self.codes.test(b['candidate_record_id'],cases,max_cases=self.test_slice_size);body=self.records.read(tested)['payload'];b['candidate_record_id']=tested

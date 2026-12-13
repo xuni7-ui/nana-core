@@ -5081,3 +5081,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A 共同观影更正后按新摘要与原有效解读接续，旧分享意愿不复活。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影更正后接续解读)
 
 - 2026-12-13｜A S9 迁移中断先恢复新任务不会误报未知，原环境资格复核后从已有结果继续。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-工具迁移中断后按原进度接续)
+
+- 2026-12-13｜A S9 原候选被拒后可向替换提供方传入已核验的上一版实现，不暴露独立用例。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-由原失败实现继续修订)

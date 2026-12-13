@@ -146,12 +146,17 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         attempts.append(request)
         # Stand-in for the code provider. No candidate sees held-out clips.
         diagnostic = request.role_input.get('diagnostic')
-        field = 'caption' if failure == 'missing-key' and not diagnostic else 'text'
-        op = '<' if diagnostic or failure == 'missing-key' else '<='
+        if diagnostic:
+            # A stateless replacement provider can only patch the code it sees.
+            source = request.role_input.get('rejected_source', '')
+            source = source.replace("s['caption']", "s['text']").replace("<= s['to_seconds']", "< s['to_seconds']")
+        else:
+            field = 'caption' if failure == 'missing-key' else 'text'
+            op = '<' if failure == 'missing-key' else '<='
+            source = (f"def transform(data):\n    return [s['{field}'] for s in data['segments'] "
+                      f"if s['from_seconds'] <= data['time'] {op} s['to_seconds']]\n")
         return StructuredProposal(interpretation='Find active lines, keeping their original order.',
-            source_refs=request.source_context_refs, skill_source=(
-                f"def transform(data):\n    return [s['{field}'] for s in data['segments'] "
-                f"if s['from_seconds'] <= data['time'] {op} s['to_seconds']]\n"))
+                                  source_refs=request.source_context_refs, skill_source=source)
 
     resource='synthetic://skill/data'
     with fresh(tmp_path/'s'/'self.db') as r, provider_harness(proposer=propose) as (transport, _):
@@ -182,6 +187,13 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
             r.step()
             if skills.active():break
         assert len(attempts)==2 and all('hidden-' not in req.model_dump_json() for req in attempts)
+        assert 'rejected_source' not in attempts[0].role_input
+        assert 'def transform(data)' in attempts[1].role_input['rejected_source']
+        assert 'expected_digest' not in str(attempts[1].role_input)
+        # External callers cannot smuggle arbitrary code into repair context.
+        with pytest.raises(CoreError, match='COGNITION_ROLE_INPUT_REJECTED'):
+            skills.cognition.prepare('forged-repair', 'SKILL', (gap,), pinned_only=True,
+                                     role_input=attempts[1].role_input)
         rid=dict(skills.active())[task]
         assert skills.codes.require_current(rid)['spec']['revision']==2
         assert not r.store.all('actions') and r.identity_id==identity

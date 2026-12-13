@@ -23,9 +23,14 @@ class CognitionLearningProposer:
         return reply.proposal.method
 
 class CognitionCodeProposer:
-    def __init__(self,session,source_ids):self.session,self.source_ids=session,tuple(source_ids)
+    def __init__(self, session, source_ids, *, repair_record_id=None):
+        self.session, self.source_ids = session, tuple(source_ids)
+        self.repair_record_id = repair_record_id
+
     def implement(self,spec,diagnostic=None):
         role_input={'spec':spec.model_dump(mode='json'),'diagnostic':diagnostic}
+        if self.repair_record_id:
+            role_input['repair_record_id'] = self.repair_record_id
         cid=self.session.prepare('code:'+digest([role_input,self.source_ids]),'SKILL',self.source_ids,role_input=role_input,pinned_only=True)
         reply=_run(self.session,cid)
         if not reply.proposal.skill_source:raise CoreError('SKILL_PROPOSAL_INVALID')

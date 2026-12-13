@@ -483,6 +483,31 @@ class CognitionSession:
         try:return self._prepare(key,role,source_ids,**options,_preview=True)
         finally:self.assembler.counter=previous
 
+    def _repair_input(self, rid, source_ids, role_input):
+        """Only the original rejected program may accompany its repair request."""
+        from ..open_agency.code_skills import CodeSpec, static_check
+        from .extension import _source_task
+        if (type(rid) is not str or len(source_ids) != 1 or not role_input.get('diagnostic')
+                or set(role_input) != {'spec', 'diagnostic', 'repair_record_id'}):
+            raise CoreError('COGNITION_ROLE_INPUT_REJECTED')
+        spec = CodeSpec.model_validate_json(canonical(role_input['spec']))
+        parent = self.store.one('continuity_records', rid)
+        if (not parent or parent['record_kind'] != 'CODE_SKILL' or parent['lifecycle'] != 'ACTIVE'
+                or parent['scope'] != self.records.memory.metadata(source_ids[0])['scope']
+                or parent['privacy_class'] not in allowed_for_role(self.transport, self.policy)
+                or spec.task != _source_task(source_ids[0]) or spec.revision != 2
+                or not self.records.current_support(rid) or source_ids[0] not in self.records.support(rid)):
+            raise CoreError('COGNITION_ROLE_SOURCE_DENIED')
+        body = self.records.read(rid)['payload']
+        if (body['state'] != 'REJECTED' or body['spec'] != {**spec.model_dump(mode='json'), 'revision': 1}
+                or static_check(body['source']) != body['source_digest']):
+            raise CoreError('SKILL_COGNITION_SOURCE_MISMATCH')
+        # No private evaluation cases or results. If even the code alone
+        # would overflow the original role bound, retain diagnostic-only repair.
+        clean = {'spec': role_input['spec'], 'diagnostic': role_input['diagnostic']}
+        enriched = {**clean, 'rejected_source': body['source']}
+        return enriched if len(canonical(enriched).encode()) <= 8192 else clean
+
     def _prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False,summary_candidates=(),platform_query_terms=(),_preview=False):
         if saved_note_selection is not None and (role!='SOCIAL' or not (role_input or {}).get('dialogue')):
             raise CoreError('DIALOGUE_NOTE_SELECTION_ROLE_REQUIRED')
@@ -528,6 +553,10 @@ class CognitionSession:
         if count>=self.max_calls:raise CoreError('COGNITION_DAILY_BUDGET')
         if self.transport.remote and b.cost_ceiling_micro==0:raise CoreError('REMOTE_COST_RESERVATION_REQUIRED')
         role_input=role_input or {}
+        repair_id = None
+        if role == 'SKILL' and 'repair_record_id' in role_input:
+            repair_id = role_input['repair_record_id']
+            role_input = self._repair_input(repair_id, source_ids, role_input)
         goal=self.store.one('goals',goal_id) if goal_id else None
         if goal_id and not goal:raise CoreError('COGNITION_GOAL_UNKNOWN')
         request_id=uid()
@@ -623,7 +652,10 @@ class CognitionSession:
                 role_input=(LearningProblem.from_spec(LearningSpec.model_validate_json(canonical(role_input))) if 'evaluation' in role_input or 'transfer' in role_input else LearningProblem.model_validate_json(canonical(role_input))).model_dump(mode='json')
             elif role=='SKILL':
                 from ..open_agency.code_skills import CodeSpec
-                if set(role_input)-{'spec','diagnostic'}:raise CoreError('COGNITION_ROLE_INPUT_REJECTED')
+                if repair_id:
+                    extra_parents = (repair_id,)
+                elif set(role_input)-{'spec','diagnostic'}:
+                    raise CoreError('COGNITION_ROLE_INPUT_REJECTED')
                 CodeSpec.model_validate_json(canonical(role_input['spec']))
                 if role_input.get('diagnostic') is not None and (type(role_input['diagnostic']) is not str or len(role_input['diagnostic'])>512):raise CoreError('COGNITION_ROLE_INPUT_REJECTED')
             elif role in {'INTERPRET','SOCIAL'} and 'dialogue' in role_input:
