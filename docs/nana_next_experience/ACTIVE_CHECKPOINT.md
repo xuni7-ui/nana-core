@@ -175,6 +175,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 原 `ORION` 查到后、C 判断前撤回，旧版本仍保存可用于泛化的 `recall_span`。现仅在完整项目检索、无日期限定、未丢来源、原 C 追问、获准保留原话及单一原文线索时可引用。相同绑定的管理者从 `/messages` 取得可选 `recall_exchange_id`，经 `/memories/notes` 明示同意后才保存反馈。`test_retained_project_miss_returns_a_correction_handle_only_for_unqualified_lookup` 走 HTTP、UDS 和原主体，两问四次回环模型调用，限定日期无入口，普通追问可更正，回执 `SAVED_NOT_QUALIFIED`。连同撤回、已学复用与显式反馈四项 5.05 秒。无真实模型费用、前端及真机未验。
 
+## 当前 A S8 新反证立即停止误迁移
+
+原 `test_interleaved_corrections_teach_independent_recall_methods` 加入从未用于学习的立冬排练。更正谷雨排练后、G 复审前，基线仍套用旧方法。现在回忆从原试验固定的两例恢复方法，核对原练习、独立评价和迁移依据仍在，新反馈与该方法冲突时当轮弃用。留出答案不参与拟合，撤课仍由 G 作证。更正前立冬命中，之后立刻停止，洱海路线的笔记和课程引用不变。交错学习、G 退役及跨日期双角色重组定向 3 项 2.17 秒，交错用例无认知调用。真实语义效果待固定模型。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

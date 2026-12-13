@@ -950,10 +950,14 @@ def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
                                                 r.config.scopes, ('PROJECT',), (question,))
             return [row['memory_id'] for row in rows], refs
 
+        unseen = save(app, text='日程·立冬\n周五', privacy='PROJECT', request_id='unseen')['memory_id']
         first, second = lookup('谷雨的排练时间'), lookup('去洱海怎么走')
+        assert lookup('立冬的排练时间') == ([unseen], first[1])
         assert first[0] == later[:1] and second[0] == later[1:] and first[1] != second[1]
         save(app, text='临时安排·谷雨\n改期', privacy='PROJECT', request_id='change',
              recall_cue='谷雨的排练时间', request_digest=digest('change'))
+        # The very next turn may precede G's scheduled independent reassessment.
+        assert lookup('立冬的排练时间') == ([], ()) and lookup('去洱海怎么走') == second
         r.work.note_retrieval_growth.slice('project-work')
         assert not lookup('夏至的排练时间')[0] and lookup('去洱海怎么走') == second
         assert not r.store.all('cognitive_requests')

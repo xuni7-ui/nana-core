@@ -5037,3 +5037,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜恢复获准私人动态的跨端回忆，保留 QQ 笔记和摘要分权。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊按来源恢复动态召回)
 
 - 2026-12-13｜Space 管理者可直接引用一次合格的回忆失败，撤回竞态及日期歧义不生成学习入口。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-明确回忆纠错)
+
+- 2026-12-13｜S8 复用原 G 练习样本，纠错后无需等维护就能阻断失效迁移，独立方法继续可用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-新反证立即停止误迁移)

@@ -18,7 +18,7 @@ from ..contracts import CoreError
 from ..storage import canonical, digest
 from .memory import MemoryService, is_user_note, USER_NOTE_QUALIFICATION
 from .records import RecordService
-from .open_agency.learning import IndependentEvaluator, LearningCase, LearningService
+from .open_agency.learning import IndependentEvaluator, LearningCase, LearningService, qualification_spec
 from .open_agency.world import transform, nfkc_casefold
 
 DOMAIN = "retrieval.notes"
@@ -412,7 +412,7 @@ class NoteRetrievalEvaluator:
 
 
 def qualified_method(store, authority, entity_id, scope, privacy_classes, *, profile=None, method_id=None):
-    for lesson, method, checked_profile in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
+    for lesson, method, checked_profile, _ in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
         if (profile is None or checked_profile == profile) and (method_id is None or method_id == method):
             return lesson, method
     return None
@@ -443,7 +443,34 @@ def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             and result.get('all_passed') is True
             for result in (evaluated, transferred)
         ):
-            yield lesson, method, profile
+            yield lesson, method, profile, rule["trial_record_id"]
+
+
+def _current_cue_rule(store, trial_id, method, snapshot):
+    """Restore G's practice pair. Later feedback can veto, never fit this rule."""
+    spec = qualification_spec(RecordService(store), trial_id)
+    if not spec or spec.domain != DOMAIN or method not in spec.hypotheses:
+        return None
+    examples = {mid: (mid, cue, title) for mid, cue, title in snapshot["cues"]}
+    for case in (*spec.practice, *spec.evaluation, *spec.transfer):
+        if len(case.expected) != 1:
+            return None
+        example = examples.get(case.expected[0])
+        if not example or case.data["terms"] != [example[1]]:
+            return None
+    rule = induce_title_map([examples[case.expected[0]] for case in spec.practice])
+    if not rule or _cue_method(rule) != method:
+        return None
+    # A later correction may arrive before the next maintenance slice.
+    # Abstain immediately, leaving suspension and credit to the original G.
+    seen = set()
+    for _, cue, title in snapshot["cues"]:
+        prediction = _mapped_title(rule, cue)
+        if prediction is not None:
+            if prediction != title or cue in seen:
+                return None
+            seen.add(cue)
+    return rule
 
 
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
@@ -456,7 +483,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
         normalized_checked = False
         cue_snapshots = {}
         cue_result = None
-        for lesson, method, profile in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
+        for lesson, method, profile, trial_id in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             is_cue = profile in CUE_EVALUATORS.values()
             if (normalized_checked or cue_result) and not is_cue:
                 continue
@@ -490,6 +517,11 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 else:
                     exceeded = capacity
                 continue
+            if is_cue:
+                rule = _current_cue_rule(store, trial_id, method, snapshot)
+                if not rule:
+                    continue
+                snapshot = {**snapshot, "cue_rules": {method: rule}}
             rows = evaluator._normalized_lookup(method, terms, snapshot,
                                                 require_all_terms=require_all_terms)
             if is_cue:
