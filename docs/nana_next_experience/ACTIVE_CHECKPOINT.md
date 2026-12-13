@@ -227,6 +227,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `c27db4d` 上同批日程增加第二问法后，未见的“立冬的排练时间”从命中退成空。原检索成长按笔记与线索联合去重，依现行来源恢复每门课的独立练习、验证和迁移。单课仍要求不同笔记和独立问句，别名不能充当留出样本。`test_interleaved_corrections_teach_independent_recall_methods` 重启后两种问法分别命中同一新日程，反证只停用对应问法，路线课仍有效，零模型调用。与问题来源撤回共 2 通过 2.25s。真实对话泛化仍未验。
 
+## 当前 A 静默观影与后来主动询问
+
+同一条字幕和共同讨论，原 C 在有恢复需要时 STAY_SILENT，无此经历则 SOCIALIZE。`dd9dd3b` 的 `discussion_sources` 强制查分享列表，导致选择安静后即使用户主动询问也找不到片段。现按原 C 的触发证据、同人话题、原授权摘要与解读回读，仍核私聊、QQ 读权和拒绝，不创建分享候选。`tests/living_release_v4/test_shared_projection.py::test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 两组受控对照 3.69s，重启后换说法能答，撤回即停，只有主动分享组有候选；无真实观影、送达或模型。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

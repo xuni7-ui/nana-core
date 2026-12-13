@@ -295,7 +295,7 @@ class SharedPresence:
         return (sources if mid in sources else ()), False
 
     def discussion_sources(self, text, topic, privacy, recipient, *, qq_shared_summary=False):
-        """Follow an explicit video reference back to C's current, scoped sharing decision."""
+        """Answer a new private question from the shared experience, without reviving a prompt."""
         if not self.app.config.shared_presence or 'BV' not in text or not recipient or privacy not in {'PROJECT','PERSONAL'}:
             return ()
         videos = set(_VIDEO_REFERENCE.findall(text))
@@ -311,16 +311,34 @@ class SharedPresence:
                         and p in self.app.policy.readable_privacy)
         if depth_boundary(r.store, binding.entity_id, binding.scope, topic, allowed)[0]:
             return ()
-        ref = 'shared-experience:video.' + digest([videos.pop(), topic])
+        occurrence = 'video.' + digest([videos.pop(), topic])
+        ref = 'shared-experience:' + occurrence
         cue = r.store.db.execute(
-            "SELECT m.memory_id FROM continuity_evidence e JOIN memories m ON e.evidence_id=m.source_evidence_id "
+            "SELECT m.memory_id,e.source_reference,e.observed_time_us FROM continuity_evidence e "
+            "JOIN memories m ON e.evidence_id=m.source_evidence_id "
             "WHERE e.source_namespace='recorded.project.material' AND e.source_reference IN (?,?) "
-            "AND m.scope=? AND m.entity_id=? ORDER BY m.rowid DESC LIMIT 1",
+            "AND e.state='AVAILABLE' AND m.lifecycle='ACTIVE' AND m.assessment IN ('CURRENT','UNASSESSED') "
+            "AND m.scope=? AND m.entity_id=? AND m.privacy_class='PROJECT' ORDER BY m.rowid DESC LIMIT 1",
             (ref, ref + '.joint', binding.scope, binding.entity_id)).fetchone()
         if not cue:
             return ()
-        inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id, _include_reception=False)
-        if not any(c['topic']==topic and cue[0] in self._candidate_inputs(c) for c in inbox['items']):
+        # Choosing quiet affects spontaneous delivery, not the existence of
+        # the discussion. Bind to the exact C input, independent of inbox size.
+        key = 'development.shared.' + str(cue[2] // DAY) + '.' + digest(cue[1].removeprefix('shared-experience:'))
+        cycle = r.store.db.execute(
+            "SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id "
+            "JOIN continuity_records h ON h.record_id=c.record_id WHERE e.source_key=? AND e.entity_id=? "
+            "AND h.scope=? AND h.privacy_class IN (SELECT value FROM json_each(?)) AND h.lifecycle='ACTIVE'",
+            (key, binding.entity_id, binding.scope, canonical(allowed))).fetchone()
+        records = RecordService(r.store)
+        if not cycle or not records.current_support(cycle['record_id']):
+            return ()
+        decision = r.subject.result(cycle)
+        if (decision.intention.behavior not in {'SOCIALIZE','STAY_SILENT'}
+                or not decision.context_fit or decision.context_fit.topic_key != topic):
+            return ()
+        event = r.store.one('subject_events', cycle['subject_event_id'])
+        if cue[0] not in records.read(event['record_id'])['payload']['input']['source_memory_ids']:
             return ()
         return self._video_parents(cue[0], binding, allowed)
 

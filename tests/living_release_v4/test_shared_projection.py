@@ -406,7 +406,8 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path):
+@pytest.mark.parametrize('recovery', [False, True])
+def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
     from nana_core.continuity.world_loop.harness import provider_harness
     from nana_core.life.bilibili import BilibiliSourceAdapter, PublicReading
@@ -453,17 +454,29 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             clock.advance(6 * SECOND)
             offer = app.shared.opportunity()
             assert offer['video_discussion_opportunity'] == topic and not offer['watched']
+            if recovery and choice == 'SOCIALIZE':
+                from nana_core.continuity.subject import PreferenceSignal, SubjectInput
+                for n in range(2):
+                    r.subject.run(SubjectInput(source_key=f'synthetic.video-rest.{n}',
+                        kind='PLAY', origin='ENVIRONMENT', entity_id=r.config.entity_id, scope=r.config.scopes[0],
+                        privacy_class='PROJECT', observed_at_us=clock.utc_now_us(), text='SYNTHETIC rest after activity',
+                        preference_signal=PreferenceSignal(topic='social_recovery_needed', direction='SUPPORT',
+                            interpretation='SYNTHETIC ongoing need for social recovery')))
             for _ in range(8):
                 r.step()
                 q = r.store.one('runtime_queue', offer['queue_id'])
                 if q['state'] == 'DONE':
                     break
             cycle = r.subject.result(r.store.one('subject_cycles', q['cycle_id']))
-            assert cycle.intention.behavior == choice
+            assert cycle.intention.behavior == ('STAY_SILENT' if recovery else choice)
             app.shared.reconcile()
-        item, = app.shared.inbox(privacy=('PROJECT',))['items']
-        assert item['topic'] == 'night-sky' and item['delivery'] == 'NONE'
-        assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
+        if recovery:
+            assert any(m.source == 'SOCIAL_QUIET' for m in cycle.motivations)
+            assert not app.shared.inbox(privacy=('PROJECT',))['items']
+        else:
+            item, = app.shared.inbox(privacy=('PROJECT',))['items']
+            assert item['topic'] == 'night-sky' and item['delivery'] == 'NONE'
+            assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
         assert not r.store.all('actions') and not r.store.all('grants')
         identity = r.identity_id
 
@@ -495,6 +508,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert paraphrase('indirect')['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and {shared, interpreted} <= set(calls[-1]['source_context_refs'])
         assert interpreted not in calls[0]['source_context_refs']
+        if recovery:
+            assert not app.shared.inbox(privacy=('PROJECT',))['items']
+            assert not app.runtime.store.all('actions')
+            app.forget(shared)
+            assert follow('retired')['text'] == '还需要一些线索。'
+            return
         app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='another', topic='night-sky',
             text='另一部也提到这事', approved_summary='BV1t55v6DE2x 也拍了流星轨迹。',
             summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
