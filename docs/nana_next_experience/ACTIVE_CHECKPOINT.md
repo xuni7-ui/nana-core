@@ -275,6 +275,10 @@ A 固定 `48aae7d3dba3576b695c781ac85ee82fb2ce7b65`。沿原 `tools/nana_portabl
 
 A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 26b19fa 的 49114861502 成功。复用环境重连前已完成的 `/tmp/nra.AZ2Z`，`tools/nana_portable_cloud/build.py` 同前批三项功能和锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。313 文件，包 SHA256 `c09d00bdd8e78b864462adb4db900776939fc71a499fb85647facf3867d56a24`，临时本机包未发布。新槽离线安装、空槽预检通过。原目录下 `install/.venv/bin/python -I probe.py` 核对 7 个运行源码与固定版本相同，159 个运行模块均来自安装目录，外部测试与两份开发夹具来自同版源码。QQ 两种撤权重启、观影摘要更正、字幕工具修订与迁移中断接续四项 4.63 秒。回环和本地隔离、无真实外发或费用，未验真模型、平台、真机、实际跨日及 C05/C06。下一步回 S8 长期使用。
 
+## 当前 A Space 长聊后换说法找回用户纠正
+
+`54391f6` 上 Space 私聊第一次未命中，用户关联项目笔记，17 次留存闲聊后重启，再问「海风散场以后咱们去哪里集合来着？」丢失线索。现 `person_self.project` 在近期窗口已满时，从同主体同话题同收件人的至多 8 个关联问题中核当前回执，按共同片段参与原排序，保留原输出与来源预算。修正英文片段分词。`test_explicit_exchange_link_repairs_a_repeat_before_any_generalization` 4.34 秒，同线程 WATCH 西侧小厅，另一线程及撤回后 ASK。测试单独配置本地额度，21 轮共 42 次回环，理解不带答案，无新学习任务、真实调用或外发。待真实模型与平台。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

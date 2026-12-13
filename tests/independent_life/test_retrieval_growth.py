@@ -901,7 +901,9 @@ def test_explicit_exchange_link_repairs_a_repeat_before_any_generalization(tmp_p
     cfg = initialize(home, active=0)
     surface = SurfaceBinding(binding_id='test.space', platform='nana.space',
                              surface='chat.direct', adapter='shadow.local')
-    update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1, 'surface_bindings': (surface,)}),
+    update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1, 'surface_bindings': (surface,),
+                                            'provider_calls_per_day': 48, 'provider_calls_per_hour': 48,
+                                            'per_provider_calls_per_day': 48}),
                   expected_revision=cfg.revision)
     clock = VirtualClock()
 
@@ -929,8 +931,10 @@ def test_explicit_exchange_link_repairs_a_repeat_before_any_generalization(tmp_p
             note = save(app, text='闭幕安排\n西侧小厅', privacy='PROJECT', request_id='finish',
                         surface_binding_id=surface.binding_id, request_digest=digest('finish'),
                         recall_exchange_id=first['recall_exchange_id'])
-            for i, text in enumerate(('风筝线理好了', '面包出炉了')):
-                ask(app, f'chat{i}', text, retain=True)
+            # Retain enough chatter to displace the question from recent dialogue.
+            for i in range(17):
+                ask(app, f'chat{i}', f'第{i}个风筝理好了', retain=True)
+            assert len(calls) == 36
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             assert app.runtime.identity_id == subject
@@ -942,7 +946,7 @@ def test_explicit_exchange_link_repairs_a_repeat_before_any_generalization(tmp_p
             assert note['memory_id'] in calls[-1]['source_context_refs']
             app.forget(first['message_memory_id'])
             withdrawn = ask(app, 'withdrawn', question)
-            assert (withdrawn['judgment'], withdrawn['render_state'], len(calls)) == ('ASK', 'UNVERIFIED_MODEL_WORDING', 12)
+            assert (withdrawn['judgment'], withdrawn['render_state'], len(calls)) == ('ASK', 'UNVERIFIED_MODEL_WORDING', 42)
             assert '西侧小厅' not in str(calls[-1])
             assert not app.runtime.store.all('jobs')
 

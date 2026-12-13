@@ -49,7 +49,7 @@ def language_audience_predicate(column, audience):
 
 
 def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenance=None,
-         sample_audience=None, exchange_audience=None, exchange_entity=None, exchange_cue=None, rejected_hit=None):
+         sample_audience=None, exchange_audience=None, exchange_entity=None, exchange_cue=None, rejected_hit=None, linked_questions=False):
     """Indexed bounded headers first; never open a denied payload."""
     if not privacy:
         return ()
@@ -96,6 +96,10 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
                     json_extract({payload},'$.recall_span[0]')+1,
                     json_extract({payload},'$.recall_span[1]')-json_extract({payload},'$.recall_span[0]'))=?"""
             args.append(exchange_cue)
+        if linked_questions:
+            sql += f""" AND json_extract({payload},'$.judgment') IN ('ASK','WATCH')
+                AND json_type({payload},'$.recall_span')='array'"""
+        if linked_questions or exchange_cue is not None:
             # Repetition without feedback is not another correction. Count
             # only questions with a live note receipt towards this window.
             sql += f""" AND EXISTS (
@@ -326,6 +330,27 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
             records=(cycle.record_id, shared_candidate_id) if shared_candidate_id else (cycle.record_id,))
 
 
+def _fragments(text):
+    return {part for word in re.findall(r'[^\W_]+', text.casefold())
+            for part in ([word] if word.isascii() and len(word) > 2 else
+                         [word[i:i+2] for i in range(len(word)-1)])}
+
+
+def _related_questions(store, scope, topic, audience, focus, recent, allowed):
+    """Recover only a user's own supported correction hints outside recent speech."""
+    known = {r['record_id'] for r in recent}
+    candidates = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
+                      exchange_audience=audience, linked_questions=True, limit=8)
+    related = {r['payload']['user_memory_id']: r for r in candidates
+               if r['record_id'] not in known and focus & _fragments(r['payload']['user_statement'])}
+    if not related:
+        return ()
+    questions = {mid: r['payload']['recall_span'] for mid, r in related.items()}
+    links = _current_note_links(store, scope, questions) or ()
+    supported = {q for q, note, _ in links if allowed is None or allowed(note)}
+    return tuple(r for mid, r in related.items() if mid in supported)
+
+
 def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exchange_audience=None, dialogue_support=None, dialogue_focus=None, dialogue_source_allowed=None):
     """Rebuild the self from existing authority; no serialized second self."""
     from .subject.projections import project_self
@@ -339,8 +364,14 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
     # Significant adopted records are selected independently of dialogue recency.
     terms=tuple(t for t in query_terms if type(t) is str and 2<=len(t)<=64)[:8]
     recent_floor=store.clock.utc_now_us()-48*3_600_000_000
-    available=rows(store,'CONVERSATION_EXCHANGE',scope,privacy,limit=96 if terms else 16,
+    limit = 96 if terms else 16
+    available=rows(store,'CONVERSATION_EXCHANGE',scope,privacy,limit=limit,
                    target=topic,exchange_audience=exchange_audience) if topic else ()
+    focus = _fragments(dialogue_focus) if dialogue_focus else set()
+    if (focus and len(available) == limit and 'PROJECT' in privacy and exchange_audience
+            and exchange_audience[0] == entity_id and dialogue_support is not None):
+        available += _related_questions(store, scope, topic, exchange_audience, focus, available,
+                                        dialogue_source_allowed)
     available=tuple(r for r in available if r['payload']['entity_id']==entity_id)
     if dialogue_source_allowed is not None:
         records = RecordService(store)
@@ -348,15 +379,9 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
                           for mid in records.support(r['record_id'])))
     # Only rerank already readable exchanges. The new turn and its fragments
     # never become durable search terms or additional model-visible evidence.
-    def fragments(text):
-        return {part for word in re.findall(r'[^\\W_]+', text.casefold())
-                for part in ([word] if word.isascii() and len(word)>2 else
-                             [word[i:i+2] for i in range(len(word)-1)])}
-
     overlap = {}
-    if dialogue_focus and any(r['payload'].get('recall_span') for r in available):
-        focus = fragments(dialogue_focus)
-        shared = {r['record_id']: fragments(r['payload']['user_statement']) & focus for r in available}
+    if focus and any(r['payload'].get('recall_span') for r in available):
+        shared = {r['record_id']: _fragments(r['payload']['user_statement']) & focus for r in available}
         # Distinctive shared fragments count more than common question wording.
         from collections import Counter
         frequency = Counter(part for parts in shared.values() for part in parts)
