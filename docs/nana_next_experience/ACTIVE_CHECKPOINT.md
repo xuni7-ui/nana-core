@@ -251,6 +251,10 @@ B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话�
 
 `0795dbd` 的四次关键词误答虽已纠正，仍无合格方法。现从原 Store 当前留存问句、实际给出的来源及纠正回执恢复误答。两条练习推导原问题、被否定标题的共同格式和目标映射，原 G 用另一评价和未见迁移按独立指认判定。未指认的普通聊天不参与。重启后同主体面对新项目，从初排的西楼改选东门，明确问初排或遇不同标题仍保留原出处。用户反证后下个项目即退回原查找，原 G 复核停用。`tests/independent_life/test_retrieval_growth.py::test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart` 加角色、误答、HTTP 与检索次数对照，源码 6 项 8.14 秒。主情境 8 轮合成输入共 16 次回环请求，选学和独立核验零模型、零费用。虚拟时钟跨日只用于隔离额度，真实跨日与固定模型效果未验。下一步合批隔离安装。
 
+## 当前 A S8 Space 与字幕工具合批安装
+
+A 固定 `48aae7d3dba3576b695c781ac85ee82fb2ce7b65`。沿原 `tools/nana_portable_cloud/build.py`，HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。一次构建 313 文件，包 SHA256 `72af58ab9275edc183b0734cd3f37afb032007d2db19d9285b0b9681350ca80f`，本机临时 `/tmp/nra.Rh0U`，未发布二进制。新目录解包离线安装、空槽 PREFLIGHT_PASS。`install/.venv/bin/python -I probe.py` 在固定源码根用同版外部测试和两份开发夹具，5 个变更模块逐字节同源，177 个运行模块均属安装目录。上一节误答迁移及反证、角色匹配、Space HTTP 定向纠正、`test_source_bound_caption_tool_is_repaired_used_then_retired[missing-key]` 包内 4 项通过 5.79 秒。合成资料、回环表达与隔离代码工具，零真实外发及费用。未验固定真实模型、QQ/Space 现场、签发真机、真实跨日、异机灾备或正式 C05/C06。下一步沿原共同观影经历和选择接续。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
