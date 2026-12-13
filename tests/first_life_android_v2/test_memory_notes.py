@@ -296,3 +296,21 @@ def test_opt_in_project_recall_feedback_is_bound_to_the_note_request(running):
     status, result, _ = http(server, 'memories/notes', 'POST', request, headers)
     assert status == 200 and result['data']['result']['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
     assert http(server, 'memories/notes', 'POST', {**request, 'recall_cue': '新说法'}, headers)[0] == 409
+
+
+def test_link_to_existing_note_requires_the_new_feedback_proof(running, monkeypatch):
+    from nana_core.life.live_api import memory_notes
+
+    server, service = running
+    headers = login(server, service)
+    text = '路线·莲池\n到北门'
+    def submit(key, **extra):
+        return http(server, 'memories/notes', 'POST', note(service, key, text, **extra), headers)[1]['data']
+
+    mid = submit('original')['result']['memory_id']
+    linked = submit('associate', target_id=mid, recall_cue='莲池怎么去')
+    assert linked['state'] == 'VERIFIED' and linked['result']['note_unchanged'] is True
+    assert linked['result']['memory_id'] == mid and linked['result']['correction_of'] is None
+    monkeypatch.setattr(memory_notes, 'core_request', lambda *a, **kw: {'ok': True, 'result': linked['result']})
+    unproved = submit('unproved', target_id=mid, recall_cue='另一种问法')
+    assert unproved['state'] == 'UNKNOWN' and not unproved['result']

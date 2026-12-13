@@ -881,17 +881,23 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             subject = app.runtime.identity_id
             for i, name in enumerate(('木棉', '白杨', '云杉', '银杏')):
+                existing = (save(app, text=f'剧场·{name}\n二楼', privacy='PROJECT', request_id=f'saved.{i}')
+                            if i % 2 == 0 else None)
                 reply = ask(app, name)
                 assert reply['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 feedback = {'operation': 'memory-note', 'request_id': f'stage.{i}', 'privacy': 'PROJECT',
                             'text': f'剧场·{name}\n二楼', 'surface_binding_id': surface.binding_id,
-                            'target_id': None, 'request_digest': digest(name),
+                            'target_id': existing['memory_id'] if existing else None, 'request_digest': digest(name),
                             'recall_exchange_id': reply['exchange_record_id']}
                 if i == 0:
                     question_id = reply['message_memory_id']
                     with pytest.raises(CoreError, match='MEMORY_NOTE_RECALL_SOURCE_INVALID'):
                         dispatch(app, {**feedback, 'surface_binding_id': None})
-                assert dispatch(app, feedback)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                receipt = dispatch(app, feedback)
+                assert receipt['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                if existing:
+                    assert receipt['memory_id'] == existing['memory_id'] and receipt['note_unchanged']
+                    assert dispatch(app, feedback) == receipt
             assert len(calls) == 8 and not app.runtime.store.all('jobs')
         with LifeApplication(home, clock=clock) as app:
             work = app.runtime.work

@@ -70,25 +70,28 @@ def query_allowed(profile, terms):
 
 def _cue_snapshot(store, snapshot):
     """Join only current PROJECT notes to their own explicit, revocable feedback."""
-    refs = {"user-note-request:" + n["source_provenance"]["source_reference"][5:]: n
-            for n in snapshot["notes"] if n["privacy_class"] == "PROJECT"}
+    refs = tuple(n["memory_id"] for n in snapshot["notes"] if n["privacy_class"] == "PROJECT")
     if not refs:
         return None
     records = RecordService(store)
     cues = {}
     questions = {}
-    for key, rid in store.db.execute(
-        "SELECT r.target_id,r.record_id FROM continuity_records r JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
-        "WHERE r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.scope=? AND r.privacy_class='PROJECT' "
-        "AND r.target_id IN (SELECT value FROM json_each(?)) AND "
+    # Join on the note itself. A later correction to the lookup can refer to
+    # an older note. It has its own request ID, not a new recording date.
+    for mid, rid in store.db.execute(
+        "SELECT d.parent_id,r.record_id FROM record_dependencies d CROSS JOIN continuity_records r "
+        "ON r.record_id=d.record_id JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+        "WHERE d.parent_kind='MEMORY' AND d.parent_id IN (SELECT value FROM json_each(?)) "
+        "AND r.record_kind='RUNTIME_WORK' AND r.lifecycle='ACTIVE' AND r.scope=? AND r.privacy_class='PROJECT' "
+        "AND r.target_id LIKE 'user-note-request:%' AND "
         "(json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' OR "
-        "json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text')",
-        (snapshot["scope"], canonical(tuple(refs))),
+        "json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text') ORDER BY r.rowid DESC",
+        (canonical(refs), snapshot["scope"]),
     ):
-        if not records.current_support(rid):
+        if mid in cues or not records.current_support(rid):
             continue
         body = records.read(rid)["payload"]
-        if body.get("kind") == "USER_MEMORY_NOTE_RECEIPT" and body["memory_id"] == refs[key]["memory_id"]:
+        if body.get("kind") == "USER_MEMORY_NOTE_RECEIPT" and body["memory_id"] == mid:
             question = body.get("recall_question_id")
             if question:
                 start, end = body["recall_span"]
@@ -98,8 +101,8 @@ def _cue_snapshot(store, snapshot):
                 cues[body["memory_id"]] = body["recall_cue"]
     if not cues:
         return None
-    examples = [(n["memory_id"], cues[n["memory_id"]], n["text"].partition("\n")[0].strip())
-                for n in snapshot["notes"] if n["memory_id"] in cues]
+    titles = {n["memory_id"]: n["text"].partition("\n")[0].strip() for n in snapshot["notes"]}
+    examples = [(mid, cues[mid], titles[mid]) for mid in reversed(cues)]
     return {**snapshot, "cues": examples, "questions": questions, "stamp": digest([snapshot["stamp"], examples]),
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
 

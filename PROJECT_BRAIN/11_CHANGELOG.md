@@ -5027,3 +5027,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜S8 两类交错纠错能分别迁移和暂停，按当次范围复用原检索快照。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-交错纠错后的独立迁移)
 
 - 2026-12-13｜Space 同话题可直接回应原 C 的观影候选，按显式留存的交流回执抑制重复提示，投递状态独立。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-直接回应观影片段与提示去重)
+
+- 2026-12-13｜S8 对已存在的正确笔记补检索反馈不再重写历史，原回执需独立核实本次绑定。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-指回既有笔记保留原始日期)

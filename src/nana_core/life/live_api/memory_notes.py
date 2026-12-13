@@ -108,7 +108,7 @@ def save(service, principal, body):
             raise ApiError("MEMORY_NOTE_UNVERIFIED", 503)
         # Independently reopen the original Store's read-only scope projection;
         # a successful dispatch or a returned ID alone is not a saved note.
-        _verify(service, principal, body, mid)
+        _verify(service, principal, body, mid, command=command, saved=saved)
         return saved
 
     return service._call(
@@ -122,10 +122,16 @@ def save(service, principal, body):
     )
 
 
-def _verify(service, principal, body, mid):
+def _verify(service, principal, body, mid, *, command, saved):
     from ..memory_notes import is_user_note
 
-    note = _read(service, principal, mid)
+    unchanged = mid == body.target_id and (body.recall_exchange_id or body.recall_cue)
+    note = _read(service, principal, mid, proof=command if unchanged else None)
+    if unchanged:
+        if (saved.get("note_unchanged") is not True or saved.get("correction_of") != note["correction_of"]
+                or not is_user_note(note) or note["text"] != body.text or note["privacy_class"] != "PROJECT"):
+            raise ApiError("MEMORY_NOTE_UNVERIFIED", 503)
+        return
     if not is_user_note(note) or (note["text"], note["privacy_class"], note["correction_of"]) != (
         body.text,
         body.privacy_class,
@@ -134,7 +140,7 @@ def _verify(service, principal, body, mid):
         raise ApiError("MEMORY_NOTE_UNVERIFIED", 503)
 
 
-def _read(service, principal, mid):
+def _read(service, principal, mid, *, proof=None):
     import sqlite3
     from ..inspector import _ReadView
     from ...continuity.memory import MemoryService
@@ -151,6 +157,19 @@ def _read(service, principal, mid):
         note = MemoryService(view).read(mid)
         if (note["entity_id"], note["scope"]) != (service.binding.entity_id, service.binding.scope):
             raise ApiError("SCOPE_DENIED", 403)
+        if proof:
+            # A pre-existing ID and unchanged text prove nothing about this
+            # feedback. Check the independent, current Core commit receipt.
+            from ...continuity.records import RecordService
+            from ...storage import digest
+
+            records = RecordService(view)
+            row = db.execute("SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' "
+                             "AND target_id=?", ("user-note-request:" + digest(proof["request_id"]),)).fetchone()
+            data = records.read(row[0])["payload"] if row and records.current_support(row[0]) else {}
+            if (data.get("kind") != "USER_MEMORY_NOTE_RECEIPT" or data.get("note_unchanged") is not True
+                    or data.get("memory_id") != mid or data.get("request_digest") != proof["request_digest"]):
+                raise ApiError("MEMORY_NOTE_UNVERIFIED", 503)
         view.ensure_privacy_current()
         return note
 
@@ -209,7 +228,10 @@ def reconcile(service, key, principal, receipt):
         if current.state != Completion.UNKNOWN:
             return current
         service.ledger.transition(
-            key, Completion.VERIFIED, result=_receipt(body["memory_id"], body.get("correction_of"), body.get("recall_cue") or body.get("recall_question_id"))
+            key, Completion.VERIFIED, result=_receipt(
+                body["memory_id"], body.get("correction_of"), body.get("recall_cue") or body.get("recall_question_id"),
+                unchanged=body.get("note_unchanged", False),
+            )
         )
         service.receipt_privacy[key] = service._privacy_watermark()
         service.receipt_scopes[key] = service.privacy_for(principal)

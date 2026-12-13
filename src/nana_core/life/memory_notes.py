@@ -251,6 +251,11 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
         previous = memory.read(target_id)
         if not is_user_note(previous):
             raise CoreError("MEMORY_NOTE_CORRECTION_TARGET_DENIED")
+        if feedback and previous["privacy_class"] == privacy and previous["text"] == text:
+            # The correction is to our lookup, not the source statement.
+            # Rewriting the note would also move it to today's recording window.
+            return _finish(r, target_id, previous["correction_of"], request_id, request_digest,
+                           {**feedback, "note_unchanged": True})
         predicate = previous["predicate_key"]
     now = r.clock.utc_now_us()
     eid = memory.capture(
@@ -316,12 +321,13 @@ def _finish(runtime, mid, target, request_id, request_digest, feedback):
                     tx, kind="RUNTIME_WORK", scope=note["scope"], payload=payload, target_id=key,
                     memories=(mid, feedback["recall_question_id"]) if "recall_question_id" in feedback else (mid,),
                 )
-    return _receipt(mid, target, bool(feedback))
+    return _receipt(mid, target, bool(feedback), unchanged=feedback.get("note_unchanged", False))
 
 
-def _receipt(mid, target, recall_cue=None):
+def _receipt(mid, target, recall_cue=None, *, unchanged=False):
     return {
         "state": "USER_NOTE_SAVED",
+        **({"note_unchanged": True} if unchanged else {}),
         **({"recall_feedback": "SAVED_NOT_QUALIFIED"} if recall_cue else {}),
         "memory_id": mid,
         "correction_of": target,

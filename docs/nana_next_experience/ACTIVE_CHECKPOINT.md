@@ -155,6 +155,10 @@ Space `POST /memories/notes` 可明确传 `recall_exchange_id` 代替重填 `rec
 
 B 可只读消费原 shared-candidates 的 `shared_video_reply`。私有同话题 `POST /messages` 传 PROJECT 与 `shared_video_candidate_id=candidate_record_id` 可直接接着讨论，原输入必须是该视频的直接触发，不能借前一次决定的间接依赖。与摘要改写、续写互斥。默认临时提问，不写回复标记。显式 `retain_shared_life=true` 的交流在原记录上关联候选，`NO_RETAINED_REPLY` 变为 `RETAINED_REPLY`，后续不再报同条提示，`delivery=NONE`，不推断喜欢或平台已送达。原来源撤回或话题不符拒绝关联。`test_shared_projection.py` 的 video_discussion 和 real_owned_outcome 2 项 3.76s，原 HTTP 幂等对照通过。原每日调用上限生效，使用隔离虚拟时钟换日重启，非真实跨日。零真实调用、外发，未验客户端实际交互、后继包或现场。
 
+## 当前 A S8 指回既有笔记保留原始日期
+
+用户为未答问题选择已有笔记，基线会生成新版本 ID、使旧版退场。现在 `POST /memories/notes` 对同一 PROJECT 笔记传 `target_id`、完全相同正文和 `recall_exchange_id` 或 `recall_cue`，只写有来源的检索反馈。`note_unchanged=true`，保留原记录时间、ID、修订链，修改正文仍走原修订。用原依赖索引按纠错回执顺序取样，同一笔记只取一份，旧 ID 无本次提交证明保持 UNKNOWN。`test_memory_notes.py` 新链接、普通修订与 `test_retrieval_growth.py` 反证 3 项 5.04s，交错迁移及原问混合新旧笔记 2 项 1.83s。受控 HTTP / IPC 和源代码，保存零模型，未入现有便携包。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
