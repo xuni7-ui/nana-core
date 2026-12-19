@@ -924,6 +924,11 @@ def test_explicit_exchange_link_repairs_a_repeat_before_any_generalization(tmp_p
         person = next(json.loads(b['data_json']) for b in json.loads(request['context_json'])['blocks']
                       if b['kind'] == 'PERSON_SELF')
         cues = [x['prior_lookup_cue'] for x in person['recent_exchanges'] if 'prior_lookup_cue' in x]
+        for item in person['recent_exchanges']:
+            if 'prior_lookup_cue' in item:
+                assert item['prior_lookup_cue'] in item['user_statement']
+                assert item['excerpt_ranges']['user_statement']['start'] > 0
+                assert len(item['user_statement']) <= 384
         # Only the initial miss has a literal cue. Rephrasing must use the actual context.
         assert '西侧小厅' not in str(request)
         return {'recall_saved_note': True, 'recall_query_terms': cues or [text.split('，')[-1].split('在哪')[0]]}
@@ -932,7 +937,7 @@ def test_explicit_exchange_link_repairs_a_repeat_before_any_generalization(tmp_p
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             subject = app.runtime.identity_id
-            first = ask(app, 'initial', '海风演出，收尾碰头在哪？', retain=True)
+            first = ask(app, 'initial', '排练记录。'*82+'海风演出，收尾碰头在哪？', retain=True)
             assert first['judgment'] == 'ASK' and not supplied_notes(calls[-1])
             note = save(app, text='闭幕安排\n西侧小厅', privacy='PROJECT', request_id='finish',
                         surface_binding_id=surface.binding_id, request_digest=digest('finish'),
@@ -1300,7 +1305,11 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
     initialize(home, active=0)
     clock = VirtualClock()
     def interpret(request):
-        return {'recall_saved_note':True, 'recall_query_terms':['散场碰头']}
+        text = request['role_input']['dialogue']['text']
+        terms = ['散场碰头']
+        if '《' not in text and '海风' in text:
+            terms.insert(0, '海风')
+        return {'recall_saved_note':True, 'recall_query_terms':terms}
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
@@ -1315,7 +1324,16 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
             app.pause()
             assert '西侧小厅' in app.chat('看完《海风》去哪儿集合？', privacy='PROJECT')['text']
             assert '东门' in app.chat('《春雷》结束后咱们在哪儿见？', privacy='PROJECT')['text']
+            save(app, text='海风开场安排\n北门', privacy='PROJECT', request_id='other')
+            hit = app.chat('海风结束后咱们在哪集合？', privacy='PROJECT')
+            assert '西侧小厅' in hit['text'] and '北门' not in str(calls[-1])
+            save(app, text='海风散场碰头的另一份记录\n停车场', privacy='PROJECT', request_id='conflict')
+            assert app.chat('海风和春雷看完分别去哪？', privacy='PROJECT')['judgment'] == 'ASK'
+            assert not supplied_notes(calls[-1])
+        clock.advance(25 * 3600 * SECOND)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
             for text in ('散场碰头在哪？', '《晨光》结束后呢？', '《海风》和《春雷》分别呢？'):
                 assert app.chat(text, privacy='PROJECT')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1])
-            assert len(calls) == 14
+            assert len(calls) == 18

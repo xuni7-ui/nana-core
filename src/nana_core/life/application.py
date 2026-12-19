@@ -623,10 +623,29 @@ class LifeApplication:
             input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier))
             prefer_joint_terms=len(literal_terms)>1 and all(
                 any(term in fragment for fragment in input_fragments) for term in literal_terms)
+            named_link=None
+            if (privacy=='PROJECT' and privacy in allowed and not _group_message and not _respond_to
+                    and window is None and len(recall_query_terms)==2 and not prefer_joint_terms):
+                # Avoid an OR match on the title alone when the other term
+                # names a previous corrected lookup for this same audience.
+                named=[t for t in recall_query_terms if t in text]
+                inferred=tuple(t for t in recall_query_terms if t not in text)
+                if len(named)==1 and (cue:=general_recall_cue(inferred,text)):
+                    from ..continuity.person_self import confirmed_note_link
+                    named_link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
+                        recipient_context,cue,question_text=text,work_hint=named[0])
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
                 (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=window,
-                prefer_joint_terms=prefer_joint_terms)
+                prefer_joint_terms=prefer_joint_terms or named_link is not None)
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
+            if named_link is not None and gap is None:
+                note_id,proof=named_link
+                if not note_id or any(n['memory_id'] != note_id for n in notes):
+                    # Conflicting current evidence or multiple named works.
+                    saved_note_selection=((),(),None)
+                elif not notes:
+                    feedback_ref=proof
+                    saved_note_selection=((note_id,),(),None)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
             if (privacy=='PROJECT' and privacy in allowed and not _group_message

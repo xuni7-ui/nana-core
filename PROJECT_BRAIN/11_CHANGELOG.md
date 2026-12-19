@@ -5141,3 +5141,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A QQ 只读私聊可由宿主逐条确认共享 PROJECT 摘要，Space 重启回读及撤回通过，HTTP 显示本地绑定检查。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单条共享摘要到-space-及绑定检查)
 
 - 2026-12-19｜A b8cccf5 合批安装验证 QQ 到 Space 摘要、S8 角色复用、共同观影选择与字幕工具退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-双向摘要与人物职责和字幕合批安装)
+
+- 2026-12-19｜A 同词不同片名纠错后允许有依据的省略书名号回读，冲突追问，长问题显示含原词的有界摘录。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名换说法与长问题纠错回读)

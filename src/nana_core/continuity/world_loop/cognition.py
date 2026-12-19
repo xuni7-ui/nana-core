@@ -298,8 +298,10 @@ class OpenAIJSONTransport:
                 inner_hint += ' For direct questions about a saved user note, use CHAT and set recall_saved_note true.'
                 if 'prior_lookup_cue' in request.context_json:
                     inner_hint += (' A prior_lookup_cue is only an earlier search phrase. If the user is asking'
-                                   ' the same question in different words, reuse that exact phrase as the sole'
-                                   ' recall_query_terms entry. Preserve changed subjects or qualifiers instead.')
+                                   ' the same question in different words, reuse that exact phrase in recall_query_terms.'
+                                   ' If an earlier explicitly titled work is now named without title marks, include'
+                                   ' its literal title as a second term. Otherwise use just the prior phrase.'
+                                   ' Preserve changed subjects or qualifiers instead.')
             if body['role_input']['dialogue'].get('video_reference') in {'CHOSE_SILENCE','SHARE_INTENT_DELIVERY_UNVERIFIED'}:
                 inner_hint += (' video_reference records your earlier choice about discussing this clip.'
                     ' Use it only when relevant. It cannot establish delivery, user feedback or viewing beyond'

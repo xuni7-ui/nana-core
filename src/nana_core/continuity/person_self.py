@@ -111,8 +111,11 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
             if rejected_hit is not None:
                 # Override a live match only for the same question and the
                 # exact source previously offered to this recipient.
-                sql += f""" AND json_extract({payload},'$.user_statement')=?
-                    AND json_extract({payload},'$.recall_prediction_id')=?"""
+                # Titled siblings can veto an ambiguous literal answer but
+                # never select a replacement for a different prediction.
+                sql += f""" AND ((json_extract({payload},'$.user_statement')=?
+                    AND json_extract({payload},'$.recall_prediction_id')=?)
+                    OR instr(json_extract({payload},'$.user_statement'),'《')>0)"""
                 args.extend(rejected_hit)
     if sample_provenance is not None:
         # Qualification populations are selected before their existing bounded
@@ -241,12 +244,12 @@ def exchange_memory_use_refs(records, exchange):
                  if mid != data.get('user_memory_id') and mid in support)
 
 
-def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, question_text, rejected_hit=None):
+def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, question_text, rejected_hit=None, work_hint=None):
     """Return a current link, None for none, or (None, None) if unresolved."""
     deadline = time.monotonic() + 0.1
     store.db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
     try:
-        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text, rejected_hit)
+        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text, rejected_hit, work_hint)
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
             return None, None
@@ -267,7 +270,7 @@ def _single_work_title(text):
     return None
 
 
-def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text, rejected_hit):
+def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text, rejected_hit, work_hint):
     audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
     matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
                    exchange_audience=audience, exchange_cue=cue, rejected_hit=rejected_hit, limit=9)
@@ -275,10 +278,39 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
         return None, None
     if not matches:
         return None
-    if rejected_hit is None:
+    if rejected_hit is not None:
+        exact = [m for m in matches if (m['payload']['user_statement'],
+                 m['payload'].get('recall_prediction_id')) == rejected_hit]
+        if not exact:
+            known = {name for m in matches if (name := _single_work_title(m['payload']['user_statement']))}
+            title = _single_work_title(question_text)
+            if title is None or (not title and len(known) > 1) or (title and known and title not in known):
+                return None, None
+            # Existing literal evidence may refer to another work. Do not
+            # present it when this title's explicit link disagrees.
+            if title:
+                siblings = {m['payload']['user_memory_id']: m['payload']['recall_span'] for m in matches
+                            if _single_work_title(m['payload']['user_statement']) == title}
+                links = _current_note_links(store, scope, siblings)
+                if links is None or any(mid != rejected_hit[1] for _, mid, _ in links):
+                    return None, None
+            return None
+        matches = exact
+    else:
         title = _single_work_title(question_text)
         if title is None:
             return None, None
+        if work_hint:
+            # The interpreter can suggest a bare title, but only the current
+            # wording and this recipient's explicitly titled corrections bind it.
+            known = {_single_work_title(m['payload']['user_statement']) for m in matches}
+            if not any(known):
+                return None
+            mentioned = {name for name in known if name and name in question_text}
+            if (mentioned != {work_hint} or title not in ('', work_hint)
+                    or question_text.count(work_hint) != 1):
+                return None, None
+            title = work_hint
         matches = [m for m in matches if _single_work_title(m['payload']['user_statement']) == title]
         if not matches:
             return None  # A distinct question can receive its own correction.
@@ -536,10 +568,10 @@ def compact(view, *, query_terms=(), shown=None):
     excerpts=[]
     for record in selected:
         item={k:record[k] for k in ('epistemic_status','as_of_us')};spans={}
-        if record['user_memory_id'] in view.get('lookup_hint_ids', ()):
-            start, end = record['recall_span']
-            if end <= 384:
-                item['prior_lookup_cue'] = record['user_statement'][start:end]
+        cue_span = record.get('recall_span') if record['user_memory_id'] in view.get('lookup_hint_ids', ()) else None
+        if cue_span:
+            start, end = cue_span
+            item['prior_lookup_cue'] = record['user_statement'][start:end]
         # Only reference the same exchange when both sides are present in full.
         if (shown and shown.get((record['user_memory_id'],'USER'))==record['user_statement']
                 and shown.get((record['user_memory_id'],'ASSISTANT'))==record['assistant_utterance']):
@@ -549,6 +581,9 @@ def compact(view, *, query_terms=(), shown=None):
             original=record[key];start=0
             matches=[m for t in terms if (m:=re.search(re.escape(t),original,re.IGNORECASE))]
             if matches:start=max(0,min(m.start() for m in matches)-96)
+            if key == 'user_statement' and cue_span:
+                # Keep the exact phrase inside its own verbatim excerpt.
+                start = max(cue_span[1] - 384, min(start, cue_span[0]))
             item[key]=original[start:start+384];spans[key]={'start':start,'end':start+len(item[key]),'full_characters':len(original)}
         item['excerpt_ranges']=spans;item['user_memory_id']=record['user_memory_id'];excerpts.append(item)
     return {'identity_id':view['identity_id'],'name':view['identity']['name'],'aliases':view['identity'].get('aliases',()),
