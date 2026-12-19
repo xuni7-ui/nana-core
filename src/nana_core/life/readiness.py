@@ -40,26 +40,34 @@ def budget_report(app, snapshot, *, calls=1):
         "json_extract(CAST(a.payload AS TEXT),'$.request.route_snapshot.provider_profile_id')=?",
         (now - 24 * HOUR, snapshot.provider_profile_id),
     ).fetchone()[0]
-    checks = (
-        (cfg.provider_total_calls_limit is not None and count + calls > cfg.provider_total_calls_limit,
-         "PROVIDER_TOTAL_CALL_BUDGET"),
-        (cfg.provider_total_reserved_cost_micro is not None
-         and cost + calls * cfg.provider_cost_ceiling_micro > cfg.provider_total_reserved_cost_micro,
-         "PROVIDER_TOTAL_RESERVED_COST_BUDGET"),
-        (hour + calls > cfg.provider_calls_per_hour, "PROVIDER_HOURLY_BUDGET"),
-        (day + calls > cfg.provider_calls_per_day, "PROVIDER_DAILY_BUDGET"),
-        (profile + calls > cfg.per_provider_calls_per_day, "PROVIDER_PROFILE_DAILY_BUDGET"),
-    )
-    reason = next((reason for blocked, reason in checks if blocked), None)
     from .presentation import provider_notice
-    return {"reserved_calls_total": count, "reserved_cost_micro_total": cost,
+    report = {"reserved_calls_total": count, "reserved_cost_micro_total": cost,
             "calls_last_hour": hour, "calls_last_day": day,
             "provider_calls_last_day": profile, "minimum_calls_for_dialogue": calls,
             "unknown_reservations_refunded": False,
             "accounting": "CONSERVATIVE_RESERVATIONS_NOT_PROVIDER_BILLING",
             "window": "TRAILING_1H_AND_24H_NOT_LOCAL_MIDNIGHT",
-            "limits": budget_limits(cfg),
-            "block_reason": reason, "block_message": provider_notice(reason) if reason else None}
+            "limits": budget_limits(cfg)}
+    reason = projected_budget_block(report, calls=calls)
+    return {**report, "block_reason": reason, "block_message": provider_notice(reason) if reason else None}
+
+
+def projected_budget_block(report, *, calls):
+    """Apply owner admission order to one snapshot without reserving anything."""
+    limits = report["limits"]
+    total = limits["total_calls"]
+    cost = limits["total_reserved_cost_micro"]
+    if total is not None and report["reserved_calls_total"] + calls > total:
+        return "PROVIDER_TOTAL_CALL_BUDGET"
+    if cost is not None and report["reserved_cost_micro_total"] + calls * limits["per_call_reserved_cost_micro"] > cost:
+        return "PROVIDER_TOTAL_RESERVED_COST_BUDGET"
+    if report["calls_last_hour"] + calls > limits["calls_per_hour"]:
+        return "PROVIDER_HOURLY_BUDGET"
+    if report["calls_last_day"] + calls > limits["calls_per_day"]:
+        return "PROVIDER_DAILY_BUDGET"
+    if report["provider_calls_last_day"] + calls > limits["per_provider_calls_per_day"]:
+        return "PROVIDER_PROFILE_DAILY_BUDGET"
+    return None
 
 
 def budget(app, snapshot, *, calls=1):

@@ -14,8 +14,13 @@ from tests.independent_life.test_dialogue import relay
 
 
 @contextmanager
-def sequence_api(tmp_path,roles=tuple(Role),*,stream_fixture=None,renderer=None,meaning_builder=None,coalesce_continuations=False):
+def sequence_api(tmp_path,roles=tuple(Role),*,stream_fixture=None,renderer=None,meaning_builder=None,coalesce_continuations=False,total_limit=None):
     home,binding,_=owned(tmp_path);setup(home)
+    if total_limit is not None:
+        from nana_core.life.config import load_config, update_config
+        cfg = load_config(home)
+        update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1,
+            "provider_total_calls_limit": total_limit}), expected_revision=cfg.revision)
     with relay(home,'CHAT',stream_fixture=stream_fixture,renderer=renderer,meaning_builder=meaning_builder) as (router,calls),running_owner(home,router,coalesce_continuations=coalesce_continuations) as owner:
         shutil.copyfile(home/'test-providers.json',home/'providers.json')
         supervisor=SimpleNamespace(home=home,binding=binding,provider_live_authorized=False,
@@ -99,6 +104,27 @@ def test_manager_can_correct_a_literal_hit_without_redirecting_the_whole_topic(t
 def body(service,key='sequence'):
     return {**base(service,key),'thread_id':'same-recipient','privacy_class':'PROJECT','require_model':True,
         'messages':[{'client_message_id':'part-'+str(i),'text':'SYNTHETIC sequence input '+str(i)} for i in range(3)]}
+
+
+@pytest.mark.parametrize("retain", [False, True])
+def test_sequence_checks_whole_budget_before_consuming_any_input(tmp_path, retain):
+    with sequence_api(tmp_path, total_limit=4) as (server, service, calls):
+        headers = login(server, service)
+        http(server, "bootstrap", headers=headers)
+        request = {**body(service), "retain_shared_life": retain}
+        if not retain:
+            request["messages"].append({"client_message_id": "part-3", "text": "One last detail"})
+        def submit(value):
+            return http(server, "messages/sequence", "POST", value, headers)[1]["data"]
+
+        rejected = submit(request)
+        assert rejected["state"] == "REJECTED" and rejected["error"] == "PROVIDER_TOTAL_CALL_BUDGET"
+        assert not rejected["dispatch_happened"] and not calls
+        short = {**request, **base(service, "short"), "messages": request["messages"][:-1]}
+        receipt = submit(short)
+        assert receipt["state"] == "VERIFIED" and receipt["result"]["coalesced"] is (not retain)
+        assert submit(short)["state"] == "VERIFIED" and len(calls) == 4
+    assert service.fixture_owner["surface_events"] == len(short["messages"])
 
 
 def test_actual_http_sequence_has_original_receipt_sources_and_idempotency(tmp_path):

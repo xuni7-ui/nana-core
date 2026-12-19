@@ -796,6 +796,17 @@ class GatewayService:
                 except (CoreError,OSError):raise ApiError('PROVIDER_READINESS_UNAVAILABLE',503) from None
                 state=ready.get('result',{}).get('state') if ready.get('ok') is True else 'PROVIDER_READINESS_UNAVAILABLE'
                 if state!='READY_LOCAL_GATES':raise ApiError(state if isinstance(state,str) else 'PROVIDER_READINESS_UNAVAILABLE',409)
+                # SurfaceSession interprets every new input. With no literal
+                # boundary, only retained inputs each need their own render.
+                from ..readiness import projected_budget_block
+                size = len(body.messages)
+                try:
+                    block = projected_budget_block(ready["result"]["budget"],
+                        calls=size * 2 if body.retain_shared_life else size + 1)
+                except (KeyError, TypeError):
+                    raise ApiError("PROVIDER_READINESS_UNAVAILABLE", 503) from None
+                if block:
+                    raise ApiError(block, 409)
 
         def call():
             response=core_request(self.supervisor.home,command)
