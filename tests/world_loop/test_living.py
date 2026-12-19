@@ -463,6 +463,12 @@ def test_reviewed_timing_tool_reads_command_results_without_regeneration(tmp_pat
     review_call_timings(tmp_path, False, report, 1.65)
 
 
+def test_successful_runs_only_after_mixed_install_results(tmp_path):
+    reports = [dict(exit_code=1, output='9.00s call failed'),
+               dict(exit_code=0, output='0.72s call one\n1.32s call two\n1.98s setup x')]
+    review_call_timings(tmp_path, False, reports, 1.32)
+
+
 def review_call_timings(tmp_path, repeated, report, expected):
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -473,23 +479,37 @@ def review_call_timings(tmp_path, repeated, report, expected):
              "    return max([float(row.split()[0].strip('s')) for row in data.split('\\n') "
              "if len(row.split()) > 1 and row.split()[1] == 'call'] + [0.0])\n")
 
+    batch = isinstance(report, list)
+    if batch:
+        valid = valid.replace("for row in data.split", "for run in data if run['exit_code'] == 0 "
+                              "for row in run['output'].split")
+    malformed = valid.replace('def transform(', 'def durations(') if batch else valid.rstrip()[:-1]
+
     def propose(request):
         if request.cognitive_role != 'SKILL':
             return propose_from_context(request)
         attempts.append(request)
         return StructuredProposal(interpretation='Read only call durations.',
             source_refs=request.source_context_refs,
-            skill_source=valid if request.role_input.get('diagnostic') and not repeated else valid.rstrip()[:-1])
+            skill_source=valid if request.role_input.get('diagnostic') and not repeated else malformed)
 
     cases = (LearningCase(case_id='empty', context='timing', data='summary only', expected=0.0),
              LearningCase(case_id='other', context='timing', data='20.5s setup a\n2.72s call x', expected=2.72))
     resource = 'synthetic://skill/data'
+    problem = ('Report the longest pytest call duration in seconds from newline-separated timing rows, '
+               'e.g. 0.3s call module. Ignore other phases. Default 0.0.')
+    if batch:
+        problem += ' Input is a list of command results. Read output only where exit_code equals zero.'
+        cases = (LearningCase(case_id='failed', context='batch',
+                              data=[dict(exit_code=2, output='7.39s call bad')], expected=0.0),
+                 LearningCase(case_id='mixed', context='batch',
+                              data=[dict(exit_code=0, output='20.5s setup a\n2.72s call x'),
+                                    dict(exit_code=1, output='9.8s call y')], expected=2.72))
     path = tmp_path/'s'/'self.db'
     with fresh(path) as r, provider_harness(proposer=propose) as (transport, _):
         configure(r, tmp_path, transport, (resource,))
         skills = r.work.world.skills
-        gap = capture(r, 'install-timing', {'problem': 'Report the longest pytest call duration in seconds '
-            'from newline-separated timing rows, e.g. 0.3s call module. Ignore other phases. Default 0.0.',
+        gap = capture(r, 'install-timing', {'problem': problem,
             'opportunities':[{'topic':'install-timing','value':'HIGH','skill_task':'READ_TIMING'}]})
         task = skills.bind_problem(gap, cases, authority=r.authority)
         r.work.world.observe(gap)
@@ -513,7 +533,8 @@ def review_call_timings(tmp_path, repeated, report, expected):
             r.step()
             if skills.active():
                 break
-        assert len(attempts) == 2 and 'SKILL_SYNTAX_REJECTED' in attempts[1].role_input['diagnostic']
+        reason = 'SKILL_CONTRACT_REJECTED' if batch else 'SKILL_SYNTAX_REJECTED'
+        assert len(attempts) == 2 and reason in attempts[1].role_input['diagnostic']
         assert 'rejected_source' not in attempts[1].role_input
         assert all('2.72s call x' not in req.model_dump_json() for req in attempts)
         if repeated:

@@ -5169,3 +5169,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A QQ 首问只抽取人名和剧名时也能在授权后按完整原句纠正，跨端迁移到 Space。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-分词提问保留完整纠正依据)
 
 - 2026-12-19｜A 安装 9aa2708 验分词纠正、先标注选学、重新邀请及开关生效，保留首次夹具路径错误和复验。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分词纠错与重新邀请合批安装)
+
+- 2026-12-19｜A S9 混合安装回执实际复用，函数契约不符走原一次纠错，重启后独立执行再退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-混合安装回执的隔离纠错)

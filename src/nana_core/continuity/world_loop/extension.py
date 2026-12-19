@@ -312,14 +312,18 @@ class SelfExtensionWork:
                 try:
                     b['candidate_record_id']=self.codes.propose(cycle,spec,proposer,diagnostic=b['diagnostic'])
                 except CoreError as exc:
-                    # A known parse failure ran no candidate. Use only the existing
-                    # repair turn, without forwarding unvalidated code or test data.
-                    if not source or exc.code != 'SKILL_SYNTAX_REJECTED' or not proposer.last_record_id:
+                    # Only known pre-execution failures may use the one repair
+                    # turn. Never forward unvalidated code or independent cases.
+                    hints = {
+                        'SKILL_SYNTAX_REJECTED': 'Regenerate valid Python from the cited problem.',
+                        'SKILL_CONTRACT_REJECTED': 'Return only one function def transform(data) with no decorators or defaults.',
+                    }
+                    if not source or exc.code not in hints or not proposer.last_record_id:
                         raise
                     if stage == 'REPAIR':
                         return self._park(row,'BLOCKED','REPAIR_DID_NOT_PASS')
                     b.update(stage='REPAIR', invalid_proposal=proposer.last_record_id,
-                             diagnostic='SKILL_SYNTAX_REJECTED. Regenerate valid Python from the cited problem.')
+                             diagnostic=f'{exc.code}. {hints[exc.code]}')
                 else:
                     b['stage']='TEST'
             elif stage=='TEST':
