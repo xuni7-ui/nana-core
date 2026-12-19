@@ -323,6 +323,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 原 platform/status 分列磁盘 configuration_revision、owner_configuration_revision 和各行 configured_enabled、enabled、surface_ready、surface_restart_required、runtime_applied。版本不同时不把旧行挂上新账号标签。新增或变动的入口只刷新通道会保持关闭，重启后才按新绑定加载。实际本地 supervisor HTTP 开关与重启确认，配置应用后 activation 仍未配、无新 grant。B 可按上述字段显示提示，未更改客户端。定向权限与回读 7.68 秒，更新后的入口、图像与主机 HTTP 5.17 秒，合成模型、受控账号，零额外付费，未验真实 QQ、手机和跨日。9b92c67 和 8c47145 CI 通过。
 
+## 当前 A S8 两种不同检索线索共同迁移
+
+[实测] 固定回环 INTERPRET 只提取原问全文。四次 ASK 经用户明确关联到相应 PROJECT 笔记，其中两次“某片落幕后碰头”、两次“看完某片去哪儿等”。34f3608 原维护只返回 CHECKED。现 NoteRetrievalGrowth 从前两条不同作品的更正发现两种问法与同一标题结构的关系，未将片名、答案或业务词写入规则。每种必须另有未参与归纳的实例。仍由原 C/D/G 选学、真实检索命中 ID 与独立确认目标对照，评价、迁移均通过。原单问法与字面纠错保留。
+
+[实测] test_different_cues_from_corrected_misses_transfer_both_forms_after_restart 里同一部未教学的《星河》原先 ASK，虚拟 25 小时重启后两种问法都取到南侧小厅，开场问题 ASK。反证重定向后另一种问法随即停止，维护撤课。18 次合成回环请求，2.18 秒，相关回归共 10.63 秒，未付费。只覆盖获准证据中确实出现过的两种结构，未验自由改写、真实模型、现场反馈和跨日。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

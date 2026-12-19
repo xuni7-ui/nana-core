@@ -148,6 +148,43 @@ def _frame(text, cue):
     return before, after
 
 
+def _paired_wording(practice, snapshot):
+    """Learn two forms for one title pattern from actual corrected misses."""
+    if len(practice) != 2 or any((mid, cue) not in snapshot.get("questions", {})
+            or cue in snapshot.get("rejected", {}) for mid, cue, _ in practice):
+        return None
+    parts = [_title_part(cue, title) for _, cue, title in practice]
+    if not all(parts):
+        return None
+    (first, a), (second, b) = parts
+    if a == b or first == second or first[2:] != second[2:]:
+        return None
+    rule = {"forms": (first, second)}
+    if all(_mapped_title(rule, cue) == title for _, cue, title in practice):
+        return rule
+
+
+def _paired_rules(snapshot):
+    # Freeze the first two examples per output shape. A subsequent label
+    # can check or refute them, never substitute for one of the pair.
+    pairs = {}
+    for index, example in enumerate(snapshot["cues"]):
+        if example[:2] not in snapshot.get("questions", {}):
+            continue
+        part = _title_part(example[1], example[2])
+        if not part:
+            continue
+        pair = pairs.setdefault(part[0][2:], [])
+        if len(pair) >= 2:
+            continue
+        pair.append(example)
+        if len(pair) == 2:
+            rule = _paired_wording(pair, snapshot)
+            if rule and not any(item is not pair[0] and _mapped_title(rule, item[1])
+                                for item in snapshot["cues"][:index]):
+                yield _cue_method(rule), rule
+
+
 def _practice_rule(practice, snapshot):
     mapping = induce_title_map(practice, snapshot.get("cue_bodies"))
     if not mapping:
@@ -210,6 +247,7 @@ def _cue_rules(snapshot):
                     break
             else:
                 pending.append(example)
+        rules.update(_paired_rules(snapshot))
         snapshot["cue_rules"] = rules
     return snapshot["cue_rules"]
 
@@ -283,20 +321,27 @@ def induce_title_map(practice, bodies=None):
             return rule
 
 
+def _title_part(cue, title):
+    match = SequenceMatcher(None, cue, title, autojunk=False).find_longest_match()
+    variable = cue[match.a:match.a + match.size]
+    if match.size < 2 or not variable.isalnum() or cue.count(variable) != 1 or title.count(variable) != 1:
+        return None
+    left, _, right = cue.partition(variable)
+    before, _, after = title.partition(variable)
+    if not (left or right) or not (before or after) or (left, right) == (before, after):
+        return None
+    return (left, right, before, after), variable
+
+
 def _single_title_map(practice):
     # Retain the exact original encoding and digest for single-field lessons.
     rules, variables = set(), set()
     for _, cue, title in practice:
-        match = SequenceMatcher(None, cue, title, autojunk=False).find_longest_match()
-        variable = cue[match.a:match.a + match.size]
-        if match.size < 2 or not variable.isalnum() or cue.count(variable) != 1 or title.count(variable) != 1:
+        part = _title_part(cue, title)
+        if not part:
             return None
-        left, _, right = cue.partition(variable)
-        before, _, after = title.partition(variable)
-        if not (left or right) or not (before or after) or (left, right) == (before, after):
-            return None
-        rules.add((left, right, before, after))
-        variables.add(variable)
+        rules.add(part[0])
+        variables.add(part[1])
     return rules.pop() if len(rules) == 1 and len(variables) == 2 else None
 
 
@@ -324,7 +369,7 @@ def _cue_fields(anchors, cue):
 def _matches_body(rule, cue, body):
     if isinstance(rule, dict) and "instead_of" in rule:
         rule = rule["target"]
-    if not isinstance(rule, dict):
+    if not isinstance(rule, dict) or "forms" in rule:
         return True
     fields = _cue_fields(rule["anchors"], cue)
     if not fields:
@@ -340,6 +385,9 @@ def _matches_body(rule, cue, body):
 def _mapped_title(rule, cue):
     if isinstance(rule, dict) and "instead_of" in rule:
         rule = rule["target"]
+    if isinstance(rule, dict) and "forms" in rule:
+        hits = [title for form in rule["forms"] if (title := _mapped_title(form, cue))]
+        return hits[0] if len(hits) == 1 else None
     if isinstance(rule, dict):
         fields = _cue_fields(rule["anchors"], cue)
         index, prefix, suffix = rule["heading"]
@@ -669,7 +717,10 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
         if not example:
             return None
         verified.append(example)
-    rule = _practice_rule(verified[:len(spec.practice)], snapshot)
+    practice = verified[:len(spec.practice)]
+    rule = _practice_rule(practice, snapshot)
+    if _cue_method(rule) != method:
+        rule = _paired_wording(practice, snapshot)
     if not rule or _cue_method(rule) != method:
         return None
     if isinstance(rule, dict) and "instead_of" in rule:
@@ -1406,6 +1457,10 @@ class NoteRetrievalGrowth:
                            or (literal and actual != [snapshot["rejected"].get(terms[0], (None,))[0]])
                            for mid, terms, expected, actual, literal in checked)):
                 return self._finish_review(snapshot, key, len(gaps), None)
+            if isinstance(rule, dict) and "forms" in rule:
+                # Each practice form needs independent, later evidence.
+                if not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in rule["forms"]):
+                    return self._finish_review(snapshot, key, len(gaps), None)
             hypotheses = (cue_method,)
             practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:2]))
             evaluation = (case_for(snapshot, gaps[2][1], "evaluation"),)

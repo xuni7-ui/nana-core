@@ -1022,6 +1022,56 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
             assert selected(app) is None
 
 
+def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def interpret(request):
+        # Same interpreter before and after. No alias expansion or answer key.
+        return {'recall_saved_note': True, 'recall_query_terms': [request['role_input']['dialogue']['text']]}
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            save(app, text='散场安排·星河\n南侧小厅', privacy='PROJECT', request_id='later')
+            query = '看完星河去哪儿等'
+            assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
+            for i, name in enumerate(('海棠', '白露', '立夏', '清明')):
+                cue = f'看完{name}去哪儿等' if i % 2 else f'{name}落幕后碰头'
+                miss = app.chat(cue, privacy='PROJECT', retain_shared_life=True)
+                assert miss['judgment'] == 'ASK'
+                save(app, text=f'散场安排·{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'fix.{i}',
+                     request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
+            app.pause(False)
+            assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+            lesson, method = selected(app)
+            assert method.startswith('NOTE_MAP_') and len(calls) == 10
+            job, = app.runtime.store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
+            results = RecordService(app.runtime.store).read(job[0])['payload']['results']
+            assert results['BASELINE']['passed'] == 0
+            assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+        clock.advance(25 * 3600 * SECOND)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for text in (query, '星河落幕后碰头'):
+                hit = app.chat(text, privacy='PROJECT', retain_shared_life=True)
+                assert '南侧小厅' in hit['text']
+                proof = RecordService(app.runtime.store).read(hit['cycle_record_id'])['payload']['context_fit']
+                assert lesson in proof['source_record_ids']
+            assert app.chat('星河开场前碰头', privacy='PROJECT')['judgment'] == 'ASK'
+            alternative = '新通知·星河\n西门'
+            target = save(app, text=alternative, privacy='PROJECT', request_id='notice')
+            save(app, text=alternative, privacy='PROJECT', request_id='redirect', request_digest=digest('redirect'),
+                 target_id=target['memory_id'], recall_exchange_id=hit['exchange_record_id'])
+            assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
+            assert not supplied_notes(calls[-1]) and len(calls) == 18
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            assert selected(app) is None
+
+
 def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_path):
     home = tmp_path / 'life'
     initialize(home, active=0)
