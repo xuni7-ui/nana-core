@@ -445,7 +445,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         topic = 'night-sky'
         req = session.prepare('video.' + topic, 'INTERPRET', (mid,), pinned_only=True)
         proposal = session.execute(req)['record_id']
-        interpreted = adapter.apply_proposal(mid, session, proposal, enqueue=False)['derived_memory_id']
+        applied = adapter.apply_proposal(mid, session, proposal, enqueue=natural)
+        assert applied['concern_ids'] and applied['queue_id'] is None
+        interpreted = applied['derived_memory_id']
 
         for choice in ('STAY_SILENT', 'SOCIALIZE'):
             if choice == 'SOCIALIZE':

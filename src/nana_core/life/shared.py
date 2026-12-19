@@ -188,6 +188,12 @@ class SharedPresence:
             return {'shared_candidate_record_id':rid,'not_delivered':True,'original_judgment_preserved':True}
         return None
 
+    @staticmethod
+    def video_interest(idea):
+        return (idea["motivation_source"] == "SOCIAL_CONNECTION" and not idea["objective"]
+                and not idea["skill_task"] and "SOCIALIZE" in idea["possible_behaviors"]
+                and idea["expected_value"] != "LOW")
+
     def _video_topics(self, now):
         """A current wish to discuss interpreted material, not a viewing or delivery claim."""
         from .surfaces import recent_summaries
@@ -207,9 +213,7 @@ class SharedPresence:
             try:
                 head = records.read(row["record_id"])
                 idea = head["payload"]
-                if (head["privacy_class"] not in app.policy.readable_privacy
-                        or idea["motivation_source"] != "SOCIAL_CONNECTION" or idea["objective"] or idea["skill_task"]
-                        or "SOCIALIZE" not in idea["possible_behaviors"] or idea["expected_value"] == "LOW"):
+                if head["privacy_class"] not in app.policy.readable_privacy or not self.video_interest(idea):
                     continue
                 derived = r.store.db.execute(
                     "SELECT m.memory_id FROM memories m JOIN continuity_evidence e ON m.source_evidence_id=e.evidence_id "
@@ -404,8 +408,9 @@ class SharedPresence:
         if (binding.platform != recipient.platform or self._group_binding(binding)
                 or 'PROJECT' not in binding.permitted_privacy):
             return None
-        allowed = ('PROJECT',)
-        inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id,
+        allowed = tuple(p for p in ('PUBLIC','PROJECT') if p in binding.permitted_privacy
+                        and p in self.app.policy.readable_privacy)
+        inbox = self.inbox(privacy=('PROJECT',), scope=binding.scope, entity_id=binding.entity_id,
                            _include_reception=False)
         matches = []
         for item in inbox['items']:

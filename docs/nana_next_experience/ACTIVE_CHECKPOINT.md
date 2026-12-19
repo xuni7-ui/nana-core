@@ -287,6 +287,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `66a6ce9` 直接换说法追问，获准留下讨论后仍提示同一视频。现 `LifeApplication._model` 将 RENDER 最终命中的解读与摘要交回 chat，仅在单独获准留存的 PROJECT 私聊、生成回复且两项进入模型记忆块时，`SharedPresence.discussed_candidate` 绑定同人同范围同话题唯一有效的原 C 候选。沿用原回执依赖和通知过滤，不推定喜欢或送达。`test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 4 分支 7.02 秒，收紧单条范围后自然追问 2.61 秒。换说法仍为两次本地回环，虚拟跨日重启不再提示，送达 NONE，未留存或歧义不消提示，撤回停止回读。历史 `bd89cab`、`66a6ce9` CI 成功。未调用付费模型或外发，真实平台、真机、跨日待验。
 
+## 当前 A 手动解读也走共同观影判断
+
+[实测] `f02e7e1` 的 `BilibiliSourceAdapter.interpret → apply_proposal` 默认立即选取通用待办，一条视频分享意愿已在原 D 提供共同经历前入队。现手动入口只从本次接受的关注中排队。开启共同生活且未由 WorldLoop 接管时，视频分享沿用 `SharedPresence._video_topics → opportunity → C`，无共同经历时安静，新增同片摘要后才重新判断。自然回复的匹配也遵守原 PUBLIC 解读与 PROJECT 摘要的组合权限。自然追问分支及 `test_bilibili.py` 3.03 秒，普通探索仍能进队。合成输入，无新增模型调用、外发或费用。真实视频和平台待验。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

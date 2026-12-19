@@ -5093,3 +5093,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-13｜A S8 学习、跨项目复用与 G 撤课可在大于窗口的日记中按相关来源执行，保留原容量与日期消歧。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-大量项目笔记中的纠正与复用)
 
 - 2026-12-19｜A 获准留存的自然追问能消除同一视频提醒，送达与喜好独立。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影自然追问后停止重复提醒)
+
+- 2026-12-19｜A 手动解读视频分享意愿交给原共同观影判断，避免通用队列抢先。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-手动解读也走共同观影判断)

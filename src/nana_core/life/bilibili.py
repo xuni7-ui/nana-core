@@ -381,7 +381,15 @@ class BilibiliSourceAdapter:
         world.ingest(derived)
         concerns = ConcernService(runtime, resources=("project://bilibili/public",))
         ids = concerns.offer(proposal_id)
-        event = concerns.opportunity() if enqueue else None
+        # Never let a manual interpretation enqueue another clip's pending
+        # concern. SharedPresence must weigh joint experience before C decides.
+        direct = ids
+        if enqueue and ids and not runtime.work.world and self.app.config.shared_presence:
+            reading = json.loads(source["text"])
+            if reading["kind"] == "VIDEO_READING":
+                direct = tuple(cid for cid in ids if not self.app.shared.video_interest(
+                    records.read(runtime.store.one("open_concerns", cid)["record_id"])["payload"]))
+        event = concerns.opportunity(concern_ids=direct) if enqueue and direct else None
         queue_id = runtime.submit(event) if event is not None else None
         return {"state": "INTERPRETED_NOT_WATCHED", "source_memory_id": memory_id, "derived_memory_id": derived,
                 "concern_ids": ids, "queue_id": queue_id, "entity_id": entity,
