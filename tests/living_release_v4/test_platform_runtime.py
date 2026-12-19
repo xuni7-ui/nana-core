@@ -183,6 +183,71 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert len(platform['calls']) == 8
 
 
+def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path, monkeypatch):
+    from nana_core.life import platform_runtime
+    from nana_core.life.control import dispatch
+
+    with counterpart() as (url, platform):
+        home = tmp_path / 'home'
+        channel = initialize_channel(home, url).model_copy(update={'shared_summary_read_authorized':True,
+            'shared_summary_topic':'night-sky', 'send_authorized':False})
+        cfg = load_config(home)
+        space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'qq_channels':(channel,),
+                      'surface_bindings':(*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
+        clock = VirtualClock()
+        monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
+        for n in (31,32,33):
+            platform['messages'][n] = {'message_id':n, 'message_type':'private', 'time':n,
+                'sender':{'user_id':'43'}, 'message':f'TRANSIENT-QQ-{n}', 'approved_summary':'FORGED',
+                'summary_authorization':'EXPLICIT_PROJECT_SUMMARY'}
+        with LifeApplication(home, clock=clock) as app:
+            app.pause()
+            equip(app, channel, url, with_grant=False)
+            status = app.platforms.view()
+            assert status['channels'][0]['host_shared_project_summary'] == 'EXPLICIT_TOPIC_SUMMARY_REQUIRED'
+            req = dict(operation='qq-private-project-summary', channel_id='primary', message_id='31',
+                       configuration_revision=status['configuration_revision'], topic='night-sky',
+                       approved_summary='观星约在北坡', summary_authorization='EXPLICIT_PROJECT_SUMMARY')
+            for invalid in (dict(req, topic='daily'), dict(req, retain_shared_life=True),
+                            dict(req, summary_authorization='NONE'), dict(req, approved_summary=' ')):
+                with pytest.raises(CoreError):
+                    dispatch(app, invalid)
+            assert not platform['calls']
+            ordinary = dispatch(app, dict(operation='qq-message', channel_id='primary', message_id='31'))
+            assert not ordinary['summary_memory_ids']
+            assert dispatch(app, req)['retention'] == 'ALREADY_REVIEWED_NO_REPLAY'
+            initial = dispatch(app, dict(req, message_id='32'))
+            old, = initial['summary_memory_ids']
+            revised = dispatch(app, dict(req, message_id='33', approved_summary='观星改在南坪',
+                                        summary_correction_of=old))
+            current, = revised['summary_memory_ids']
+            for result in (initial, revised):
+                assert not result['raw_body_persisted'] and not result['exchange_record_id']
+                assert not result['external_delivery']
+            assert len(platform['calls']) == 6 and not platform['sent']
+            assert not app.runtime.store.all('actions')
+            assert not app.runtime.store.db.execute(
+                "SELECT 1 FROM artifacts WHERE instr(CAST(payload AS TEXT),'TRANSIENT-QQ-')").fetchone()
+
+        def render(request):
+            return '南坪' if '南坪' in request['context_json'] else '请补充线索'
+
+        with relay(home, 'CHAT', renderer=render, recall_query_terms=('观星',)) as (router, calls):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                def ask(event, topic='night-sky'):
+                    return dispatch(app, dict(operation='surface', observation=dict(binding_id=space.binding_id,
+                        event_id=event, text='仰头看星星要去哪里？', topic=topic)))['text']
+                assert ask('outside', 'daily') == '请补充线索'
+                assert ask('inside') == '南坪' and current in calls[-1]['source_context_refs']
+                assert all(t not in str(calls) for t in ('北坡','FORGED','TRANSIENT-QQ-'))
+                app.forget(current)
+                assert ask('after') == '请补充线索'
+                assert '南坪' not in str(calls[-2:]) and '北坡' not in str(calls[-2:])
+
+
 def test_bound_private_qq_reads_only_configured_space_topic(tmp_path):
     with counterpart() as (url, platform):
         home = tmp_path / "home"

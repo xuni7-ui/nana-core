@@ -385,6 +385,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 已查 BilibiliPublicTransport、NanoLink 视频交接和原 World.skills，字幕来源已有 subtitle_segments，现有时间范围投影不返回当前字幕内容。受控播放定位需求用两份已审工具验证。原先较新的预告工具字段改名后答错，直接转生成，playhead 未通过。现在 _try_reuse → InputRename → 隔离 TEST 失败沿原 job 记入 transfer_check，复用和改名合计最多三位父工具。下一次由独立数据验出较早的当前字幕工具可用，新时间点输出 now，未追加 SKILL 调用。退役预告不影响它，退役实际父工具后停用。原没有可用适配时仍生成。test_review_more_than_the_latest_tool_before_generating 1.06 秒，原生成回退 0.59 秒。无外部费用或新增权限。此处为受控需求和 fixture，未关闭真实开放开发。接续 QQ 配置生效与回读。
 
+## 当前 A QQ 单条共享摘要到 Space 及绑定检查
+
+[实测] 从 aeddb45 接续。之前只读 QQ 可以消费 Space 摘要，宿主确认 QQ 留存只有原文方式。新增本机 control.dispatch 的 qq-private-project-summary，须给当前 configuration_revision、channel_id、message_id、显式绑定的 topic、宿主自写 approved_summary 和 summary_authorization=EXPLICIT_PROJECT_SUMMARY，可给 summary_correction_of。仅对唯一已授权只读 PROJECT 私聊、显式共享话题，仍按共享 PROJECT 同话题范围可见。原 qq-message 不变，不能同时选原文、采信转发元数据或事后补留。经 QQReplyWorkflow → QQIngress 核对对端 → SurfaceSession 原摘要族 → 同一 C，回执 summary_memory_ids，沿原 forget 撤回。Space platform/status 新增 qq_binding_check，区分需重启、缺激活及本机核验通过，未联网探测账号。host_shared_project_summary 仅标识逐条确认条件。
+
+受控 OneBot 先拒错话题、原文混选、缺同意、空摘要，0 请求。三条来信共 6 次环回读取，原始标记不在 artifacts，重启后从 Space 对应 surface 换问可见南坪，其他话题、更正前的北坡及伪造摘要不可见，撤回不回退旧值，未外发。test_private_owner_can_share_only_an_approved_qq_summary_with_space 1.15 秒。原 Supervisor 和 HTTP platform/status 在重启前提示 SURFACE_RESTART_REQUIRED，重启配置生效后仍提示 QQ_CANONICAL_ACTIVATION_REQUIRED，0.96 秒。无新增付费，未接真实平台、模型或手机。下一步同源合批安装。
+
 ## 当前 A QQ 单条确认与分词纠错及工具合批安装
 
 [实测] 仅 A `9c825b7ee75d3697a89a1f0839e03c7057188384`，沿用 ede9044 三特性及依赖锁。单次构建 313 文件，包 `/tmp/nra.3Q1K8J/build/nana-first-life-portable-v1.tar.gz` SHA256 `7230e529170f9bafd220055e832fb964aad09081c5090db1fae0f2adff13e390`。校验解包、离线安装、空 home 预检通过，bwrap 可用，无主体与真实模型绑定。`probe.py` 逐字核对 ede9044 以来 10 份变动运行源码，163 个 Core 模块均从安装树加载。安装解释器调用原仓测试及夹具，QQ 私聊确认与纠错、跨端多词重排、群私同入口观影、分词学习、技能语法二次失败及数据纠错 6 项 9.58 秒。另原 Kernel 重读上批实际计时输出与独立解析相符并退役，0.43 秒。probe.log SHA256 `74f8d57f5f84f812bbd73efe299b4eab523655fd605b562e54931b68a5f7e803`。本地临时包，无付费或真实发送。正式 C05/C06、真实 QQ、模型、设备与跨日仍待现场。

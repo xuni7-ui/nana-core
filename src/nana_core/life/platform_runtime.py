@@ -40,6 +40,22 @@ def reserve_inbound_read(kernel, requests, channel, channel_id, reservation):
             tx.update("budgets", dimension, spent=budget["spent"] + amount)
 
 
+class QQProjectSummary(DTO):
+    """Host-supplied shared statement for exactly one verified inbound turn."""
+    topic: str = Field(pattern=r"^[a-z][a-z0-9._-]{0,63}$")
+    approved_summary: str = Field(min_length=1, max_length=512, repr=False)
+    summary_authorization: Literal["EXPLICIT_PROJECT_SUMMARY"]
+    summary_correction_of: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,96}$")
+
+    @model_validator(mode='after')
+    def validate_statement(self):
+        from .memory_notes import screen
+        if not self.approved_summary.strip():
+            raise ValueError("empty statement")
+        screen(self.approved_summary)
+        return self
+
+
 class QQChannelBinding(DTO):
     channel_id: str = Field(pattern=r"^[a-z][a-z0-9._-]{0,63}$")
     binding_id: str = Field(pattern=r"^[A-Za-z0-9._:-]{1,96}$")
@@ -67,6 +83,10 @@ class QQChannelBinding(DTO):
                 and self.enabled and self.read_authorized and not self.send_authorized
                 and self.privacy_class == 'PROJECT' and self.target_kind == 'private'
                 and self.sender_id == self.target_id)
+
+    def allows_host_summary(self, binding):
+        return (self.allows_host_retention(binding) and self.shared_summary_read_authorized
+                and self.shared_summary_topic is not None)
 
     @model_validator(mode='after')
     def backend_ids(self):
@@ -97,6 +117,20 @@ class QQChannelBinding(DTO):
         return value
 
 
+def _qq_ingress(app, channel, transport):
+    return QQIngress(
+        app,
+        transport,
+        channel.binding_id,
+        channel.sender_id,
+        privacy=channel.privacy_class,
+        private_read_authorized=channel.private_read_authorized,
+        target_kind=channel.target_kind,
+        target_id=channel.target_id,
+        activation=channel.activation,
+    )
+
+
 class QQReplyWorkflow:
     def __init__(self, app, channel, transport, *, media_cache=None):
         self.app, self.runtime, self.channel, self.transport = app, app.runtime, channel, transport
@@ -109,18 +143,7 @@ class QQReplyWorkflow:
         self.target = RealizationTarget(
             capability="world.contact", resource=self.resource, operation="CONTACT", resource_class="ORDINARY"
         )
-        self.ingress = QQIngress(
-            app,
-            transport,
-            channel.binding_id,
-            channel.sender_id,
-            privacy=channel.privacy_class,
-            private_read_authorized=channel.private_read_authorized,
-            target_kind=channel.target_kind,
-            target_id=channel.target_id,
-            activation=channel.activation,
-        )
-        from .platform_bridge import qq_platform
+        self.ingress = _qq_ingress(app, channel, transport)
         delivery = DeliveryAdmission(
             self.store,
             DeliveryPolicy(
@@ -155,11 +178,14 @@ class QQReplyWorkflow:
             raise CoreError("QQ_BINDING_REFRESH_REQUIRED")
         self.ingress.require_current_binding()
 
-    def receive(self, message_id, *, retain_shared_life=False):
+    def receive(self, message_id, *, retain_shared_life=False, summary=None):
         if not self.channel.enabled or not self.channel.read_authorized:
             raise CoreError("QQ_CHANNEL_DISABLED_OR_NOT_AUTHORIZED")
         self._require_current()
         binding = self.app.surfaces._binding(self.channel.binding_id)
+        if summary is not None and (type(summary) is not QQProjectSummary or retain_shared_life
+                or not self.channel.allows_host_summary(binding) or summary.topic != self.channel.shared_summary_topic):
+            raise CoreError("QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED")
         from .official_transport import qq_event_id
         event_key = "local.surface." + digest(
             [binding.platform, binding.adapter, binding.surface, digest([binding.binding_id, qq_event_id(self.transport, message_id)])]
@@ -170,7 +196,7 @@ class QQReplyWorkflow:
             (event_key,),
         ).fetchone()
         if prior:
-            if retain_shared_life and not self.channel.send_authorized:
+            if (retain_shared_life or summary is not None) and not self.channel.send_authorized:
                 # A prior turn may have used a different dispatch policy.
                 # Consent cannot retroactively retain or dispatch that turn.
                 return {"platform":"qq", "delivery":"NO_SOCIAL_DISPATCH_REPLY_NOT_REPLAYED",
@@ -212,7 +238,7 @@ class QQReplyWorkflow:
         reserve_inbound_read(self.realization.kernel, 2, "qq", self.channel.channel_id, reservation)
         self.transport.calls = 0
         result = self.ingress.receive(message_id, reply_target=self.target if self.channel.send_authorized else None,
-                                      retain_shared_life=retain_shared_life)
+                                      retain_shared_life=retain_shared_life, summary=summary)
         self._require_current()
         return self._reply(result, message_id)
 
@@ -446,7 +472,7 @@ class PlatformRuntime:
         return {'source_memory_id': source_memory_id, 'content_sha256': selection.content_sha256,
                 'bytes_cached': len(data), 'execution_authority': False}
 
-    def qq(self, channel_id, message_id, *, retain_shared_life=False):
+    def qq(self, channel_id, message_id, *, retain_shared_life=False, summary=None):
         channels = [c for c in self.app.config.qq_channels if c.channel_id == channel_id]
         if len(channels) != 1:
             raise CoreError("QQ_CHANNEL_UNBOUND")
@@ -475,12 +501,41 @@ class PlatformRuntime:
                 self._discard_qq_media_cache(channel_id)
                 entry = None
             flow = QQReplyWorkflow(self.app, channel, transport, media_cache=entry[1] if entry else None)
-            result = flow.receive(message_id, retain_shared_life=retain_shared_life)
+            result = flow.receive(message_id, retain_shared_life=retain_shared_life, summary=summary)
             self.health["qq." + channel_id] = result.get("delivery", result.get("state", "UNKNOWN"))
             return result
         finally:
             if credential is not None:
                 credential.clear()
+
+    def _qq_binding_check(self, channel, pending, surface_ready, present):
+        """Inspect the actual reader binding without fetching a message or reserving a call."""
+        import sqlite3
+        from .live_api.contracts import ApiError
+        from .official_transport import OfficialQQHTTPTransport
+
+        if pending:
+            return "SURFACE_RESTART_REQUIRED"
+        if not channel.enabled or not channel.read_authorized:
+            return "QQ_CHANNEL_DISABLED_OR_NOT_AUTHORIZED"
+        if not surface_ready:
+            return "SURFACE_PRIVACY_NOT_BOUND"
+        if not present:
+            return "QQ_CREDENTIAL_UNAVAILABLE"
+        if not channel.max_events_per_hour:
+            return "QQ_INBOUND_HOURLY_CEILING"
+        if not channel.activation:
+            return "QQ_CANONICAL_ACTIVATION_REQUIRED"
+        try:
+            factory = OfficialQQHTTPTransport if channel.backend == "official" else OneBotHTTPTransport
+            transport = factory(channel.endpoint, channel.account_id, authorized=True,
+                                request_limit=0, realm="AUTHENTICATED_PLATFORM")
+            _qq_ingress(self.app, channel, transport).require_current_binding()
+        except (CoreError, ApiError) as exc:
+            return exc.code
+        except (OSError, sqlite3.Error, ValueError):
+            return "QQ_BINDING_UNVERIFIED"
+        return "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
 
     def view(self):
         channels = []
@@ -504,12 +559,15 @@ class PlatformRuntime:
                         "surface_restart_required": pending,
                         "read_authorized": c.read_authorized,
                         "send_configured": c.send_authorized,
-                        **({"shared_summary_read_authorized": c.shared_summary_read_authorized,
+                        **({"qq_binding_check": self._qq_binding_check(c, pending, surface_ready, present),
+                            "shared_summary_read_authorized": c.shared_summary_read_authorized,
                             "shared_summary_topic_configured": c.shared_summary_topic is not None,
                             "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,
                             "incoming_text_retention": "TRANSIENT_TEXT",
+                            "host_shared_project_summary": ("EXPLICIT_TOPIC_SUMMARY_REQUIRED"
+                                if present and surface_ready and c.allows_host_summary(binding) else "UNAVAILABLE"),
                             "host_single_message_retention": ("EXPLICIT_PROJECT_CONFIRMATION_REQUIRED"
-                                if surface_ready and c.allows_host_retention(binding)
+                                if present and surface_ready and c.allows_host_retention(binding)
                                 else "UNAVAILABLE")} if platform == "qq" else {}),
                         "secret_state": "AVAILABLE" if present else "MISSING",
                         "activation_configured": c.activation is not None,

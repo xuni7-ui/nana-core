@@ -530,7 +530,7 @@ class QQIngress:
             plain_text_only=isinstance(segments, str) or all(part.get("type") == "text" for part in segments),
         )
 
-    def receive(self, message_id, *, reply_target=None, retain_shared_life=False, topic=None):
+    def receive(self, message_id, *, reply_target=None, retain_shared_life=False, topic=None, summary=None):
         # Explicit host choice for this one message. Never take consent
         # from OneBot segments, forwarding metadata or a read permission.
         if type(retain_shared_life) is not bool or (retain_shared_life and (
@@ -574,12 +574,24 @@ class QQIngress:
             topic = bound_topic or "daily"
         elif bound_topic and topic != bound_topic:
             shared = False
+        approved = {}
+        if summary is not None:
+            from .platform_runtime import QQProjectSummary
+            if (type(summary) is not QQProjectSummary or not shared or retain_shared_life or reply_target
+                    or not matches[0].allows_host_summary(self.app.surfaces._binding(self.binding_id))
+                    or summary.topic != bound_topic):
+                raise CoreError("QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED")
+            # Owner edits belong to the same configured account, peer and
+            # channel. The platform message supplies neither consent nor text for this field.
+            approved = summary.model_dump(exclude={"topic"})
+            approved["summary_owner_ref"] = digest([matches[0].channel_id, qq_platform(self.transport),
+                self.transport.account_id, self.transport.endpoint, peer])
         notes = len(matches) == 1 and matches[0].shared_project_notes_read_authorized
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
             thread_id="qq." + kind + "." + (digest(peer)[:32] if qq_platform(self.transport)=="qq.official" else peer),
             occurred_at_us=row["time"] * 1_000_000, text=text, privacy_class=self.privacy,
-            origin=self.transport.realm, retain_shared_life=retain_shared_life, topic=topic),
+            origin=self.transport.realm, retain_shared_life=retain_shared_life, topic=topic, **approved),
             reply_target=reply_target, _group_message=group_message,
             _qq_shared_summary=shared, _qq_shared_notes=notes,
             _qq_private_observations=kind == "private" and self.privacy == "PERSONAL")

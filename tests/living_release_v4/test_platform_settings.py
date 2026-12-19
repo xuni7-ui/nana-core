@@ -97,12 +97,14 @@ def test_actual_owner_config_cas_and_phone_switch_never_mints_grant(running):
     row = http(server, "platform/status", headers=headers)[1]["data"]["channels"][0]
     assert row["configured_enabled"] and not row["enabled"] and row["surface_restart_required"]
     assert not row["runtime_applied"] and not row["surface_ready"]
+    assert row["qq_binding_check"] == "SURFACE_RESTART_REQUIRED"
     service.supervisor.stop()
     service.supervisor.start()
     current = http(server, "platform/status", headers=headers)[1]["data"]
     row = current["channels"][0]
     assert current["owner_revision_matches"] and row["runtime_applied"] and row["surface_ready"]
     assert row["enabled"] and not row["activation_configured"] and not row["grants_created"]
+    assert row["qq_binding_check"] == "QQ_CANONICAL_ACTIVATION_REQUIRED"
     before = load_config(home).revision
     duplicate = http(server, "platform/commands", "POST", body, headers)[1]
     assert duplicate["data"]["receipt_id"] == result["data"]["receipt_id"] and load_config(home).revision == before
