@@ -1285,13 +1285,10 @@ class NoteRetrievalGrowth:
         if snapshot and len(snapshot["notes"]) < 3:
             return None  # no independent practice/evaluation/transfer yet
         if feedback and len(feedback['cues']) >= 4:
-            for method_id, rule in _cue_rules(feedback).items():
-                family = [row for row in feedback['cues'] if _mapped_title(rule, row[1])]
-                if len(family) >= 4:
-                    eligible = [(mid, (cue,)) for mid, cue, _ in family]
-                    review = self._review(feedback, candidates=eligible, cue_method=method_id)
-                    if review and review["note_retrieval"] != "CHECKED":
-                        return review
+            for method_id, eligible in self._review_order(feedback):
+                review = self._review(feedback, candidates=eligible, cue_method=method_id)
+                if review and review["note_retrieval"] != "CHECKED":
+                    return review
         if snapshot is None:
             return {"note_retrieval": "DEFER", "reason": "NOTE_STRATEGY_SCOPE_BOUND"}
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)
@@ -1318,6 +1315,33 @@ class NoteRetrievalGrowth:
             if text_result is not None:
                 return text_result
         return result
+
+    def _review_order(self, feedback):
+        """Prioritize observed failures without selecting a lesson for C."""
+        families = {}
+        for method, rule in _cue_rules(feedback).items():
+            cases = [(mid, (cue,)) for mid, cue, _ in feedback["cues"] if _mapped_title(rule, cue)]
+            if len(cases) >= 4:
+                families[method] = cases
+        if len(families) < 2 or not feedback["questions"]:
+            return families.items()
+
+        r = self.runtime
+        active = {method for _, method, profile, _ in _qualified_methods(
+            r.store, r.authority, r.config.entity_id, feedback["scope"], r.config.privacy_classes)
+            if profile == feedback["profile"]}
+
+        def priority(method):
+            # Keep reassessment of live methods ahead of new practice. Only
+            # practice provenance may break ties, never later answers or scores.
+            if method in active:
+                return 3
+            practice = [(mid, terms[0]) for mid, terms in families[method][:2]]
+            if any(cue in feedback["rejected"] for _, cue in practice):
+                return 2
+            return int(any(key in feedback["questions"] for key in practice))
+
+        return ((method, families[method]) for method in sorted(families, key=priority, reverse=True))
 
     def _credited_notes(self, lesson_record, scope, candidates):
         if not candidates:

@@ -1248,6 +1248,49 @@ def test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart(tmp_
             assert selected(app) is None
 
 
+@pytest.mark.parametrize('missed', [False, True])
+def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path, missed):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def interpret(request):
+        return {'recall_saved_note':True, 'recall_query_terms':[request['role_input']['dialogue']['text']]}
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for i, (team, film) in enumerate(zip(('春分','夏至','白露','大寒'), ('北海','西湖','东江','南山'))):
+                save(app, text=f'日程·{team}\n上午', privacy='PROJECT', request_id=f'day.{i}',
+                     recall_cue=team+'组几点出发', request_digest=digest(team))
+                cue = f'看{film}时聊的镜头'
+                if missed and i < 2:
+                    reply = app.chat(cue, topic='screening', privacy='PROJECT', retain_shared_life=True)
+                    assert reply['judgment'] == 'ASK'
+                    feedback = dict(recall_exchange_id=reply['recall_exchange_id'])
+                else:
+                    feedback = dict(recall_cue=cue)
+                save(app, text=f'{film}·片段\n河面', privacy='PROJECT', request_id=f'clip.{i}',
+                     request_digest=digest(film), **feedback)
+            app.pause(False)
+            assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+            assert len(app.runtime.store.all('lessons')) == 1
+            assert len(calls) == (4 if missed else 0)
+            save(app, text='日程·秋分\n傍晚', privacy='PROJECT', request_id='new.day')
+            save(app, text='云海·片段\n窗边', privacy='PROJECT', request_id='new.clip')
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for text, answer, learned in (('看云海时聊的镜头','窗边',missed), ('秋分组几点出发','傍晚',not missed)):
+                reply = app.chat(text, topic='screening', privacy='PROJECT')
+                assert (answer in reply['text']) == learned
+                assert (reply['judgment']=='ASK') != learned
+            app.pause(False)
+            assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+            assert len(app.runtime.store.all('lessons')) == 2
+
+
 def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
     from nana_core.continuity.context import search_saved_notes
 

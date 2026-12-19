@@ -237,8 +237,9 @@ class QQReplyWorkflow:
             raise CoreError("QQ_INBOUND_HOURLY_CEILING")
         reserve_inbound_read(self.realization.kernel, 2, "qq", self.channel.channel_id, reservation)
         self.transport.calls = 0
+        options = {"summary": summary} if summary is not None else {}
         result = self.ingress.receive(message_id, reply_target=self.target if self.channel.send_authorized else None,
-                                      retain_shared_life=retain_shared_life, summary=summary)
+                                      retain_shared_life=retain_shared_life, **options)
         self._require_current()
         return self._reply(result, message_id)
 
@@ -501,7 +502,8 @@ class PlatformRuntime:
                 self._discard_qq_media_cache(channel_id)
                 entry = None
             flow = QQReplyWorkflow(self.app, channel, transport, media_cache=entry[1] if entry else None)
-            result = flow.receive(message_id, retain_shared_life=retain_shared_life, summary=summary)
+            options = {"summary": summary} if summary is not None else {}
+            result = flow.receive(message_id, retain_shared_life=retain_shared_life, **options)
             self.health["qq." + channel_id] = result.get("delivery", result.get("state", "UNKNOWN"))
             return result
         finally:
