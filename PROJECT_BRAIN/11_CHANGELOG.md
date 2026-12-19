@@ -5119,3 +5119,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A S9 复用已审工具适配视频读取器，独立测试不适用时走原生成，退役父项阻止派生调用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-复用已审实现适配视频读取器)
 
 - 2026-12-19｜A ede9044 受控安装通过 QQ、纠错学习、观影偏好与工具适配对照，保留原现场验收。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-跨端与观影学习合批安装)
+
+- 2026-12-19｜A QQ 共用入口时恢复获准私聊观影依据，群聊、撤回及单条留存分别验证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-同一入口分清私聊与群聊的观影依据)

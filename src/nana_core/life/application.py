@@ -750,7 +750,8 @@ class LifeApplication:
                     and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
                     and not project_status_query and not cycle.context_fit.saved_note_recall
                     and set(discussion).issubset(visible_memory_refs)):
-                candidate_id=self.shared.discussed_candidate(recipient_context,topic,discussion)
+                candidate_id=self.shared.discussed_candidate(recipient_context,topic,discussion,
+                    qq_shared_summary=_qq_shared_summary)
             predicted_note=None
             if (feedback_terms and wording_generated and not feedback_ref
                     and len(saved_note_selection[0])==1 and len(notes)==1

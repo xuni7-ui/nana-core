@@ -406,10 +406,11 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral'])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     opinion = recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
+    mixed_qq = recovery == 'qq'
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -508,6 +509,50 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
 
     def terms(request):
         return {'recall_query_terms': ['卫星过境' if corrected else '流星轨迹']} if '划过' in request['role_input']['dialogue']['text'] else {}
+
+    if mixed_qq:
+        from nana_core.life.config import load_config, update_config
+        from nana_core.life.platform_runtime import QQChannelBinding, QQReplyWorkflow
+        from tests.living_release_v4.test_platform_bridge import counterpart, transport
+
+        with counterpart() as (url, platform):
+            cfg = load_config(home)
+            qq = SurfaceBinding(binding_id='qq.primary', platform='qq.onebot', adapter='qq.onebot',
+                surface='chat.direct', mode='PLATFORM_ADAPTER_NO_SEND', permitted_privacy=('PUBLIC','PROJECT'))
+            common = dict(binding_id=qq.binding_id, endpoint=url, account_id='42', sender_id='43',
+                          enabled=True, read_authorized=True, send_authorized=False)
+            private = QQChannelBinding(**common, channel_id='direct', target_id='43',
+                shared_summary_read_authorized=True, shared_summary_topic=topic)
+            group = QQChannelBinding(**common, channel_id='group', target_id='77', target_kind='group')
+            update_config(home, cfg.model_copy(update={'revision': cfg.revision+1,
+                'surface_bindings': (space,qq), 'qq_channels': (private,group)}), expected_revision=cfg.revision)
+            with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                  LifeApplication(home, clock=clock, router=router) as app):
+                app.pause()
+                from tests.living_release_v4.test_platform_runtime import equip
+                direct = equip(app, private, url, with_grant=False)
+                public = QQReplyWorkflow(app, group, transport(url))
+                for n, flow in enumerate((direct, public, direct, direct), 41):
+                    platform['messages'][n] = {'message_id':n, 'time':n, 'sender':{'user_id':'43'},
+                        'message_type':flow.channel.target_kind, 'group_id':77,
+                        'message': f'怎么看 {bvid}？' if flow is public else '之前那道光划过，你怎么看？'}
+                    if n == 43:
+                        result = direct.ingress.receive(n, retain_shared_life=True)
+                        assert result['exchange_record_id']
+                        current, = app.shared.inbox(privacy=('PROJECT',))['items']
+                        assert current['delivery'] == 'NONE' and current['shared_video_reply'] == 'RETAINED_REPLY'
+                        app.forget(shared)
+                        continue
+                    result = flow.ingress.receive(n, topic=topic) if flow is public else flow.receive(n)
+                    if n == 41:
+                        assert result['text'] == '这是先前字幕片段的解读。'
+                        assert {shared,interpreted} <= set(calls[-1]['source_context_refs'])
+                    else:
+                        assert all(not {shared,interpreted}.intersection(c['source_context_refs']) for c in calls[-2:])
+                        assert '流星轨迹的字幕' not in str(calls[-2:])
+                    assert not result.get('exchange_record_id')
+                assert len(calls) == 8 and not platform['sent'] and not app.runtime.store.all('actions')
+                return
 
     with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):

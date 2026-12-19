@@ -349,6 +349,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 固定 `ede9044856d619487b10578952bec682aca3748a` 单次离线构建、校验解包和安装。`/tmp/nra.XatMl4/build/nana-first-life-portable-v1.tar.gz` SHA256 `0c6eaf1aead8754e7a7f553236df3508e35629433e252b4c48f568f1a895e683`，临时目录可能回收。空 home 预检隔离通过，未绑定真实模型。对比 `899ec85` 的 11 份变动源码与安装文件逐字一致，探针加载 180 个 Core 模块全部来自安装树。安装解释器复用仓库夹具和测试依赖，QQ 私聊指定主题与撤权、owner 切换、三类纠错学习、共同观影偏好对照及读取工具适配和回退共 9 项 15.24 秒通过。`probe.log` SHA256 `1dc06ac48c38f70a517727d98f62a3872fe2ec02f58e16e63d8aec2e7fd4f7f8`。无付费或外发。仅本地受控安装，真实 QQ、多日反馈、模型、设备及 C05/C06 未验。
 
+## 当前 A QQ 同一入口分清私聊与群聊的观影依据
+
+[实测] QQReplyWorkflow → QQIngress 复核当前配置和私聊对端 → chat → SharedPresence.related_discussion / discussion_sources。原来同一 chat.direct 入口只要另配一个群就会丢失获准私聊的观影依据。现仅对经核验的私聊按主题读，保留群审阅与主动通知原限制。重启后私聊用另一种说法追问，受控渲染由索取线索变为可依批准摘要及已有字幕解读回应。同人同主题群聊直给视频编号仍无两份依据。默认未留原文，单条主机显式留存后只记 RETAINED_REPLY，送达仍 NONE。撤回摘要后再问无依据。`test_shared_projection.py` 的 qq、natural、群审阅对照共 5.64 秒，回环模型与模拟 OneBot，未付费、未外发，未验真机或平台。上批 `d03983d` 契约修复远端 CI 已通过。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

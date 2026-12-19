@@ -31,6 +31,16 @@ class SharedPresence:
             for channel in self.app.config.qq_channels
         )
 
+    def _private_discussion(self, binding, recipient, qq_shared_summary):
+        if binding.platform != recipient.platform or 'PROJECT' not in binding.permitted_privacy:
+            return False
+        if binding.platform in {'qq.onebot', 'qq.official'} and binding.mode == 'PLATFORM_ADAPTER_NO_SEND':
+            # QQIngress verified this sender, channel and summary topic. A
+            # sibling group on the same adapter says nothing about this turn.
+            return (qq_shared_summary and binding.surface == 'chat.direct'
+                    and recipient.conversation_id.startswith('qq.private.'))
+        return binding.mode != 'PLATFORM_ADAPTER_NO_SEND' and not self._group_binding(binding)
+
     def _private_binding(self, scope, entity_id, privacy_class):
         return next((binding for binding in self.app.config.surface_bindings
                      if binding.enabled and binding.scope == scope and binding.entity_id == entity_id
@@ -337,9 +347,7 @@ class SharedPresence:
         if len(videos) != 1:
             return ()
         binding = self.app.surfaces._binding(recipient.binding_id)
-        if (binding.platform != recipient.platform or self._group_binding(binding)
-                or 'PROJECT' not in binding.permitted_privacy
-                or (binding.mode == 'PLATFORM_ADAPTER_NO_SEND' and not qq_shared_summary)):
+        if not self._private_discussion(binding, recipient, qq_shared_summary):
             return ()
         r = self.app.runtime
         allowed = tuple(p for p in ('PUBLIC','PROJECT') if p in binding.permitted_privacy
@@ -430,13 +438,12 @@ class SharedPresence:
         inputs = RecordService(store).read(event['record_id'])['payload']['input']['source_memory_ids']
         return tuple(mid for mid in inputs if mid in item['source_memory_ids'])
 
-    def discussed_candidate(self, recipient, topic, discussion):
+    def discussed_candidate(self, recipient, topic, discussion, *, qq_shared_summary=False):
         """Only a unique, current C choice with both rendered parents counts."""
         if not recipient or not self.app.config.shared_presence:
             return None
         binding = self.app.surfaces._binding(recipient.binding_id)
-        if (binding.platform != recipient.platform or self._group_binding(binding)
-                or 'PROJECT' not in binding.permitted_privacy):
+        if not self._private_discussion(binding, recipient, qq_shared_summary):
             return None
         allowed = tuple(p for p in ('PUBLIC','PROJECT') if p in binding.permitted_privacy
                         and p in self.app.policy.readable_privacy)
