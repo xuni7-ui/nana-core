@@ -300,6 +300,10 @@ class OpenAIJSONTransport:
                     inner_hint += (' A prior_lookup_cue is only an earlier search phrase. If the user is asking'
                                    ' the same question in different words, reuse that exact phrase as the sole'
                                    ' recall_query_terms entry. Preserve changed subjects or qualifiers instead.')
+            if body['role_input']['dialogue'].get('video_reference') in {'CHOSE_SILENCE','SHARE_INTENT_DELIVERY_UNVERIFIED'}:
+                inner_hint += (' video_reference records your earlier choice about discussing this clip.'
+                    ' Use it only when relevant. It cannot establish delivery, user feedback or viewing beyond'
+                    ' the supplied coverage. Do not infer reasons for silence or quote internal labels.')
             if body['role_input']['dialogue'].get('unanswered_memory_ids'):
                 inner_hint += (' Interpret the marked unanswered user turns in order together with dialogue.text.'
                     ' They are parts of the current request. A later correction takes precedence; other turns are history.')

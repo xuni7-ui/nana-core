@@ -324,36 +324,36 @@ class SharedPresence:
     def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False):
         """Interpretation may locate a source, never manufacture a video reference."""
         if not self.app.config.shared_presence or not terms or not recipient:
-            return (), False
+            return (), None
         hints = tuple(term.strip().casefold() for term in terms)
         if any(len(term) < 2 or 'bv' in term for term in hints):
-            return (), False
+            return (), None
         matches = [(mid, summary) for mid, summary in summaries
                    if all(term in summary.casefold() for term in hints)]
         videos = {vid for _, summary in matches for vid in _VIDEO_REFERENCE.findall(summary)}
         if len(videos) != 1 or any(not _VIDEO_REFERENCE.search(summary) for _, summary in matches):
-            return (), len(videos) > 1
+            return (), 'MULTIPLE_MATCHES_CLARIFY' if len(videos) > 1 else None
         # A second approved mention of the same clip does not create a
         # second film. The current discussion parent must still match.
-        sources = self.discussion_sources(matches[0][1], topic, privacy, recipient,
+        sources, reference = self.discussion_context(matches[0][1], topic, privacy, recipient,
                                           qq_shared_summary=qq_shared_summary)
-        return (sources if any(mid in sources for mid, _ in matches) else ()), False
+        return (sources, reference) if any(mid in sources for mid, _ in matches) else ((), None)
 
-    def discussion_sources(self, text, topic, privacy, recipient, *, qq_shared_summary=False):
+    def discussion_context(self, text, topic, privacy, recipient, *, qq_shared_summary=False):
         """Answer a new private question from the shared experience, without reviving a prompt."""
         if not self.app.config.shared_presence or 'BV' not in text or not recipient or privacy not in {'PROJECT','PERSONAL'}:
-            return ()
+            return (), None
         videos = set(_VIDEO_REFERENCE.findall(text))
         if len(videos) != 1:
-            return ()
+            return (), None
         binding = self.app.surfaces._binding(recipient.binding_id)
         if not self._private_discussion(binding, recipient, qq_shared_summary):
-            return ()
+            return (), None
         r = self.app.runtime
         allowed = tuple(p for p in ('PUBLIC','PROJECT') if p in binding.permitted_privacy
                         and p in self.app.policy.readable_privacy)
         if depth_boundary(r.store, binding.entity_id, binding.scope, topic, allowed)[0]:
-            return ()
+            return (), None
         bvid = videos.pop()
         occurrence = 'video.' + digest([bvid, topic])
         ref = 'shared-experience:' + occurrence
@@ -365,7 +365,7 @@ class SharedPresence:
             "AND m.scope=? AND m.entity_id=? AND m.privacy_class='PROJECT' ORDER BY m.rowid DESC LIMIT 1",
             (ref, ref + '.joint', binding.scope, binding.entity_id)).fetchone()
         if not cue:
-            return ()
+            return (), None
         # Choosing quiet affects spontaneous delivery, not the existence of
         # the discussion. Bind to the exact C input, independent of inbox size.
         key = 'development.shared.' + str(cue[2] // DAY) + '.' + digest(cue[1].removeprefix('shared-experience:'))
@@ -376,24 +376,39 @@ class SharedPresence:
             (key, binding.entity_id, binding.scope, canonical(allowed))).fetchone()
         records = RecordService(r.store)
         if not cycle:
-            return ()
+            return (), None
         if cue[3] == 'WITHDRAWN':
             # A correction retires the old wish. Its event can locate the
             # independent reading, never authorize a reply or a new prompt.
             event = r.store.one('subject_events', cycle['subject_event_id'])
             if cue[0] not in records.support(event['record_id']):
-                return ()
-            return self._corrected_discussion(cue[0], binding, allowed, bvid, topic)
+                return (), None
+            return self._corrected_discussion(cue[0], binding, allowed, bvid, topic), None
         if not records.current_support(cycle['record_id']):
-            return ()
+            return (), None
         decision = r.subject.result(cycle)
         if (decision.intention.behavior not in {'SOCIALIZE','STAY_SILENT'}
                 or not decision.context_fit or decision.context_fit.topic_key != topic):
-            return ()
+            return (), None
         event = r.store.one('subject_events', cycle['subject_event_id'])
         if cue[0] not in records.read(event['record_id'])['payload']['input']['source_memory_ids']:
-            return ()
-        return self._video_parents(cue[0], binding, allowed)
+            return (), None
+        parents = self._video_parents(cue[0], binding, allowed)
+        # A QQ summary grant does not include a past private decision.
+        # Expose neither motives nor a receipt inferred from a wish to talk.
+        reference = None
+        if (parents and privacy == 'PROJECT' and binding.mode == 'DEVELOPMENT_SHADOW_NO_SEND'
+                and binding.surface == 'chat.direct' and binding.platform not in {'qq.onebot','qq.official'}
+                and decision.evaluation):
+            if decision.intention.behavior == 'SOCIALIZE' and decision.evaluation.normative == 'ENDORSED':
+                reference = 'SHARE_INTENT_DELIVERY_UNVERIFIED'
+            # C represents voluntary quiet as deferred NO_ACTION. A blocked
+            # delivery or an unavailable recipient alone is not this choice.
+            elif (decision.intention.behavior == 'STAY_SILENT' and decision.context_fit.allow_delivery
+                  and decision.evaluation.disposition == 'SUBJECT_DEFERRED'
+                  and any(m.source == 'SOCIAL_QUIET' for m in decision.motivations)):
+                reference = 'CHOSE_SILENCE'
+        return parents, reference
 
     def _corrected_discussion(self, cue_id, binding, allowed, bvid, topic):
         """Use only a current, explicitly revised summary of this same video."""

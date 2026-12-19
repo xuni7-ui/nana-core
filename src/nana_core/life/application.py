@@ -268,7 +268,7 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=()):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -282,7 +282,6 @@ class LifeApplication:
         session=self._session(privacy)
         from .surfaces import recent_summaries
         continuity=()
-        ambiguous_video=False
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
@@ -297,7 +296,7 @@ class LifeApplication:
             if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
                     and not project_status_query and not cycle.context_fit.saved_note_recall
                     and 'bv' not in text.casefold() and recall_query_terms):
-                discussion,ambiguous_video=self.shared.related_discussion(summaries,recall_query_terms,topic,privacy,
+                discussion,video_reference=self.shared.related_discussion(summaries,recall_query_terms,topic,privacy,
                     recipient_context,qq_shared_summary=qq_shared_summary)
         facts=self._fact_sources(privacy)[:1] if not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
         if discussion:
@@ -434,7 +433,7 @@ class LifeApplication:
             project_status_query=LiteralSpanInterpreter().interpret(text).kind=='PROJECT_STATUS'
         descriptor=DialogueContext(recent_history_truncated=truncated or any(t.text_truncated for t in recent),retain_shared_life=retain_shared_life,conversation_decision=cycle.conversation_decision if cycle else None,project_status_query=project_status_query,message_memory_id=mid,topic=topic,privacy_class=privacy,phase=phase,
             recipient_context=recipient_context,
-            video_reference='MULTIPLE_MATCHES_CLARIFY' if ambiguous_video else None,
+            video_reference=video_reference,
             reply_character_limit=2048 if cycle and cycle.realization_target else 16384,
             communication_purpose=CommunicationPurpose(cycle_id=cycle.cycle_id,respond_to_memory_ids=reply_sources,purpose=cycle.intention.purpose,choice=cycle.communication_choice) if cycle else None,
             judgment=cycle.judgment.stance if cycle else None,intention=cycle.intention.kind if cycle else None,context_mode=cycle.context_fit.mode if cycle else None,effect_status='VERIFIED_EFFECT' if facts else 'NONE')
@@ -544,6 +543,7 @@ class LifeApplication:
             from ..continuity.person_self import retain_input
             mid=retain_input(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],text=text,privacy=privacy,message_id=event_key,observed_at_us=surface.observed_at_us if surface else None)
         discussion=()
+        video_reference=None
         proposal=None;recall_query_terms=();saved_note_selection=None
         feedback_terms=()
         feedback_ref=None
@@ -560,8 +560,15 @@ class LifeApplication:
             if kind=='UNCLEAR' and _plain_group_acknowledgement(_group_message,text):
                 kind='CHAT'
                 raise CoreError('LOCAL_GROUP_ACKNOWLEDGEMENT')
-            discussion = _shared_video[1] or self.shared.discussion_sources(text,topic,privacy,recipient_context,
-                qq_shared_summary=_qq_shared_summary) if _group_message is None and not project_status_query else ()
+            if _group_message is None and not project_status_query:
+                if _shared_video[1]:
+                    discussion=_shared_video[1]
+                    if (surface and surface.surface == 'chat.direct'
+                            and recipient_context.platform not in {'qq.onebot','qq.official'}):
+                        video_reference='SHARE_INTENT_DELIVERY_UNVERIFIED'
+                else:
+                    discussion,video_reference=self.shared.discussion_context(text,topic,privacy,recipient_context,
+                        qq_shared_summary=_qq_shared_summary)
             session,rid,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
@@ -716,7 +723,7 @@ class LifeApplication:
                 session,render_rid,discussion=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
-                    private_observations=_qq_private_observations,discussion=discussion)
+                    private_observations=_qq_private_observations,discussion=discussion,video_reference=video_reference)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

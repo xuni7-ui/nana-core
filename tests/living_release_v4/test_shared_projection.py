@@ -504,6 +504,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return '你指哪一部？'
         if 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' in request['context_json']:
             assert interpreted in request['source_context_refs']
+            if '当时' in request['role_input']['dialogue']['text']:
+                choice = request['role_input']['dialogue'].get('video_reference')
+                if choice == 'CHOSE_SILENCE':
+                    return '我当时想先安静一下。'
+                if choice == 'SHARE_INTENT_DELIVERY_UNVERIFIED':
+                    return '我当时有想聊这段字幕。'
             return '这是先前字幕片段的解读。'
         return '还需要一些线索。'
 
@@ -551,6 +557,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         assert all(not {shared,interpreted}.intersection(c['source_context_refs']) for c in calls[-2:])
                         assert '流星轨迹的字幕' not in str(calls[-2:])
                     assert not result.get('exchange_record_id')
+                assert all('video_reference' not in call['role_input']['dialogue'] for call in calls)
                 assert len(calls) == 8 and not platform['sent'] and not app.runtime.store.all('actions')
                 return
 
@@ -570,6 +577,14 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert first['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and {shared, interpreted} <= set(calls[-1]['source_context_refs'])
         assert interpreted not in calls[0]['source_context_refs']
+        if not natural:
+            prior = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='prior',
+                topic=topic, text=f'那段 {bvid}，当时你想跟我聊吗？'))
+            expected = ('这是先前字幕片段的解读。' if corrected else
+                        '我当时想先安静一下。' if recovery else '我当时有想聊这段字幕。')
+            assert prior['text'] == expected and not prior['delivered']
+            assert calls[-1]['role_input']['dialogue'].get('video_reference') == calls[1]['role_input']['dialogue'].get('video_reference')
+            assert 'video_reference' not in calls[-2]['role_input']['dialogue']
         if corrected:
             assert previous not in calls[-1]['source_context_refs'] and '流星轨迹' not in str(calls)
             assert not app.shared.inbox(privacy=('PROJECT',))['items']
@@ -607,6 +622,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         with pytest.raises(CoreError, match='SHARED_VIDEO_REPLY_UNAVAILABLE'):
             respond('wrong-topic', topic='other')
         assert respond('transient')['text'] == '这是先前字幕片段的解读。'
+        assert calls[-1]['role_input']['dialogue']['video_reference'] == 'SHARE_INTENT_DELIVERY_UNVERIFIED'
         assert bool(hints()) == (not natural)
         noted = first if natural else respond('remember-response', retain=True)
         assert noted['exchange_record_id'] and not noted['delivered'] and not hints()

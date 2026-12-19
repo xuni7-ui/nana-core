@@ -162,7 +162,7 @@ class DialogueContext(DTO):
     topic:str=Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
     privacy_class:Literal['PUBLIC','PROJECT','PERSONAL']
     project_status_query:bool=False
-    video_reference: Literal['MULTIPLE_MATCHES_CLARIFY'] | None = None
+    video_reference: Literal['MULTIPLE_MATCHES_CLARIFY','CHOSE_SILENCE','SHARE_INTENT_DELIVERY_UNVERIFIED'] | None = None
     phase:Literal['INTERPRET','RENDER']
     text:str|None=Field(default=None,max_length=2048)
     judgment:str|None=Field(default=None,max_length=64)

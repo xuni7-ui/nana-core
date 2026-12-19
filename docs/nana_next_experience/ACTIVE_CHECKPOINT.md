@@ -373,6 +373,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 `test_install_timing_problem_regenerates_invalid_python_once` 经重启、独立空结果及混合阶段用例、原 world.skill 调用和退役。另将 ede9044 的 `probe.log` 从 slowest 标题起的实际输出传给 `review_call_timings`，6 条 call 最大值 2.33 秒，与独立 re 匹配排序相同，受控全程 0.595 秒。相关 6 项 4.88 秒。输入为实际工程日志，需求由工程交接提出，模型和运行世界为替身，bwrap 实跑，无付费或真实外发。未计真实主体自主发现需求、真实模型开放开发或正式 S10。
 
+## 当前 A 共同观影回问当时的选择
+
+[源码受控] 继承 5904f22。原先重启后问同一片段只能得到字幕解读。现在 Surface → chat → SharedPresence.discussion_context / related_discussion → 原 C 当前支持 → RENDER，在 PROJECT 本地直聊中区分当时想分享与有安静动机且允许表达时主动暂缓。明确选收件箱中的分享也只提供意愿，投递受阻不推断动机。更正不沿用旧决定，撤回后不引用，QQ 摘要授权不附带私人决定。无新权限、发送或反馈推定。test_shared_projection 的 video_discussion 对照中，第一次恢复情形漏读 C 的 SUBJECT_DEFERRED，修正后恢复及换说法两项 3.77 秒，普通与收件箱 2.97 秒，更正和 QQ 在首轮通过。合成解释器与表达，零外部费用。真实模型表现、平台送达和跨日仍待验。接续 S8 多人纠错。
+
 ## 当前 A QQ 单条确认与分词纠错及工具合批安装
 
 [实测] 仅 A `9c825b7ee75d3697a89a1f0839e03c7057188384`，沿用 ede9044 三特性及依赖锁。单次构建 313 文件，包 `/tmp/nra.3Q1K8J/build/nana-first-life-portable-v1.tar.gz` SHA256 `7230e529170f9bafd220055e832fb964aad09081c5090db1fae0f2adff13e390`。校验解包、离线安装、空 home 预检通过，bwrap 可用，无主体与真实模型绑定。`probe.py` 逐字核对 ede9044 以来 10 份变动运行源码，163 个 Core 模块均从安装树加载。安装解释器调用原仓测试及夹具，QQ 私聊确认与纠错、跨端多词重排、群私同入口观影、分词学习、技能语法二次失败及数据纠错 6 项 9.58 秒。另原 Kernel 重读上批实际计时输出与独立解析相符并退役，0.43 秒。probe.log SHA256 `74f8d57f5f84f812bbd73efe299b4eab523655fd605b562e54931b68a5f7e803`。本地临时包，无付费或真实发送。正式 C05/C06、真实 QQ、模型、设备与跨日仍待现场。
