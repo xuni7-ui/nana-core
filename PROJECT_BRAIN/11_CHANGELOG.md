@@ -5187,3 +5187,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A Space 逐条保留后能就某一条纠错并在原线程读回，普通对话角色拿不到纠错字段。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-逐条保留后的纠错)
 
 - 2026-12-19｜A 原模型就绪查询分清可等待的滚动窗口和固定上限，重启复查使用同一份预留。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-模型预算复查时间)
+
+- 2026-12-19｜A S8 复用原 G 独立检验两种全新问法组合，QQ 更正可改善重启后 Space 的分词问句，撤回后停止。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-换序与问法联合迁移)

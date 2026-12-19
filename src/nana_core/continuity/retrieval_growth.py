@@ -216,18 +216,24 @@ def _paired_roles(first, second):
             return {"forms": (a, b)}
 
 
-def _question_variants(rule):
-    """Exchange just the terminal question marks witnessed in two practice forms."""
+def _question_variants(rule, *, whole_tail=False):
+    """Recombine observed endings without moving any role or title binding."""
     if not rule:
         return None
     first, second = rule["forms"]
     def ending(form):
         tail = form["anchors"][-1]
+        if whole_tail:
+            return tail
         return tail[-1:] if tail.endswith(("?", "？")) else ""
 
     left, right = ending(first), ending(second)
     if left == right:
         return None
+    if whole_tail and (not all(any(c.isalnum() for c in t) for t in (left, right))
+                       or left.rstrip("?？") == right.rstrip("?？")):
+        return None
+
     def swap(form, old, new):
         *prefix, tail = form["anchors"]
         return {**form, "anchors": [*prefix, tail.removesuffix(old) + new]}
@@ -236,6 +242,17 @@ def _question_variants(rule):
     if a["anchors"] == second["anchors"] or b["anchors"] == first["anchors"]:
         return None
     return {"forms": (first, second, a, b), "swapped_endings": True}
+
+
+def _role_candidates(rule):
+    # Keep the older encodings first so already qualified trials replay
+    # identically. Only the two practice examples contribute text.
+    if rule:
+        yield rule
+        for whole_tail in (False, True):
+            candidate = _question_variants(rule, whole_tail=whole_tail)
+            if candidate:
+                yield candidate
 
 
 def _paired_rules(snapshot):
@@ -271,7 +288,7 @@ def _paired_rules(snapshot):
             if len(pair) == 2:
                 rule = (_paired_roles(_role_form(pair[0], snapshot), role)
                         if isinstance(shape, frozenset) else _paired_wording(pair, snapshot))
-                variants = (rule, _question_variants(rule)) if isinstance(shape, frozenset) else (rule,)
+                variants = _role_candidates(rule) if isinstance(shape, frozenset) else (rule,)
                 for candidate in variants:
                     if (candidate and all(_mapped_title(candidate, item[1]) == item[2] for item in pair)
                             and not any(item is not pair[0] and _mapped_title(candidate, item[1])
@@ -820,8 +837,7 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
         rule = _paired_wording(practice, snapshot)
     if _cue_method(rule) != method and _corrected_pair(practice, snapshot):
         rule = _paired_roles(*(_role_form(example, snapshot) for example in practice))
-        if _cue_method(rule) != method:
-            rule = _question_variants(rule)
+        rule = next((item for item in _role_candidates(rule) if _cue_method(item) == method), None)
     if not rule or _cue_method(rule) != method:
         return None
     if isinstance(rule, dict) and "instead_of" in rule:
@@ -1619,7 +1635,7 @@ class NoteRetrievalGrowth:
                            for mid, terms, expected, actual, literal in checked)):
                 return self._finish_review(snapshot, key, len(gaps), None)
             if isinstance(rule, dict) and "forms" in rule:
-                # Each wording needs later evidence. If punctuation is
+                # Each wording needs later evidence. If endings are
                 # exchanged, require both unseen combinations specifically.
                 required = rule["forms"][2:] if rule.get("swapped_endings") else rule["forms"]
                 if not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):

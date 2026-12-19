@@ -183,7 +183,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert len(platform['calls']) == 8
 
 
-@pytest.mark.parametrize('crossed', [False, True])
+@pytest.mark.parametrize('crossed', [False, True, "wording"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -210,7 +210,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
         platform['messages'][21] = {'message_id':21, 'message_type':'private', 'time':21,
             'sender':{'user_id':'44'}, 'message':'海棠散场后林青走哪里？'}
 
-        def ask(key, text='山川跟银河走哪边？'):
+        question = '山川跟银河走哪里？' if crossed == "wording" else '山川跟银河走哪边？'
+
+        def ask(key, text=question):
             return app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
                 event_id=key, text=text, retain_shared_life=True))
 
@@ -229,15 +231,26 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 dispatch(app, dict(operation='memory-note', text='剧目·海棠\n场记：林青\n后台', privacy='PROJECT',
                     request_id='first', target_id=None, surface_binding_id='qq.primary',
                     request_digest=digest('first'), recall_exchange_id=miss['recall_exchange_id']))
+                if crossed == "wording":
+                    checks = ('立春散场后白芷走哪边', '云松跟星夜走哪里？')
+                elif crossed:
+                    checks = ('立春散场后白芷走哪里', '云松跟星夜走哪边？')
+                else:
+                    checks = ('立春散场后白芷走哪里？', '云松跟星夜走哪边')
                 for show, name, cue in (('海风','林夏','林夏跟海风走哪边'),
-                                        ('立春','白芷','立春散场后白芷走哪里' if crossed else '立春散场后白芷走哪里？'),
-                                        ('星夜','云松','云松跟星夜走哪边？' if crossed else '云松跟星夜走哪边')):
+                                        ('立春','白芷',checks[0]), ('星夜','云松',checks[1])):
                     save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT',
                          request_id='label.'+digest(cue)[:8], request_digest=digest(cue), recall_cue=cue)
                 app.pause(False)
                 app.runtime.work.note_retrieval_growth.slice('project-work')
                 advance(app)
                 assert selected(app)[1].startswith('NOTE_MAP_')
+                from nana_core.continuity.records import RecordService
+                store = app.runtime.store
+                job, = store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
+                results = RecordService(store).read(job[0])['payload']['results']
+                assert results['BASELINE']['passed'] == 0
+                assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 answer = ask('after')
