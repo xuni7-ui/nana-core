@@ -627,7 +627,7 @@ class LifeApplication:
                 if not notes or (len(notes)==1 and notes[0]['privacy_class']=='PROJECT'):
                     from ..continuity.person_self import confirmed_note_link
                     link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
-                                             recipient_context,recall_query_terms[0],
+                                             recipient_context,recall_query_terms[0],question_text=text,
                                              rejected_hit=(text,notes[0]['memory_id']) if notes else None)
                     if link:
                         note_id,feedback_ref=link

@@ -241,12 +241,12 @@ def exchange_memory_use_refs(records, exchange):
                  if mid != data.get('user_memory_id') and mid in support)
 
 
-def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, rejected_hit=None):
+def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, question_text, rejected_hit=None):
     """Return a current link, None for none, or (None, None) if unresolved."""
     deadline = time.monotonic() + 0.1
     store.db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
     try:
-        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, rejected_hit)
+        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text, rejected_hit)
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
             return None, None
@@ -255,7 +255,19 @@ def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, rejec
         store.db.set_progress_handler(None, 0)
 
 
-def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, rejected_hit):
+def _single_work_title(text):
+    # An explicit title qualifies the lookup even if the interpreter
+    # extracted only the repeated phrase. Do not split a multi-work query.
+    if '《' not in text and '》' not in text:
+        return ''
+    if text.count('《') == text.count('》') == 1:
+        title = re.search(r'《([^《》]+)》', text)
+        if title and title[1].strip():
+            return title[1].strip()
+    return None
+
+
+def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text, rejected_hit):
     audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
     matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
                    exchange_audience=audience, exchange_cue=cue, rejected_hit=rejected_hit, limit=9)
@@ -263,6 +275,13 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, rejecte
         return None, None
     if not matches:
         return None
+    if rejected_hit is None:
+        title = _single_work_title(question_text)
+        if title is None:
+            return None, None
+        matches = [m for m in matches if _single_work_title(m['payload']['user_statement']) == title]
+        if not matches:
+            return None  # A distinct question can receive its own correction.
     questions = {m['payload']['user_memory_id']: m['payload']['recall_span'] for m in matches}
     links = _current_note_links(store, scope, questions)
     if links is None:

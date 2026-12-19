@@ -5105,3 +5105,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 899ec85 合批离线安装验证了长聊更正、原 G 反证、观影偏好和隔离工具复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-长聊纠正与视频偏好和工具复用合批安装)
 
 - 2026-12-19｜A S8 用不同措辞的已纠正误答学会新项目回读，保留限定词和反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-从两种问法学习错误字面命中)
+
+- 2026-12-19｜A 同一私聊可分别纠正两部作品的同名事项，不明指向时追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一私聊相同线索按作品区分)

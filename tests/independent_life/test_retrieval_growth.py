@@ -1183,3 +1183,29 @@ def test_interleaved_corrections_teach_independent_recall_methods(tmp_path):
         assert not lookup('夏至的排练时间')[0] and lookup('去洱海怎么走') == second
         assert lookup('哪天轮到立冬') == other
         assert not r.store.all('cognitive_requests')
+
+
+def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+    def interpret(request):
+        return {'recall_saved_note':True, 'recall_query_terms':['散场碰头']}
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for name, place in (('海风','西侧小厅'), ('春雷','东门')):
+                reply = app.chat(f'《{name}》散场碰头在哪？', privacy='PROJECT', retain_shared_life=True)
+                assert reply['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                save(app, text=f'{name}闭幕安排\n{place}', privacy='PROJECT',
+                     request_id='link.'+name.encode().hex(), request_digest=digest(name),
+                     recall_exchange_id=reply['recall_exchange_id'])
+        clock.advance(25 * 3600 * SECOND)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            assert '西侧小厅' in app.chat('看完《海风》去哪儿集合？', privacy='PROJECT')['text']
+            assert '东门' in app.chat('《春雷》结束后咱们在哪儿见？', privacy='PROJECT')['text']
+            for text in ('散场碰头在哪？', '《晨光》结束后呢？', '《海风》和《春雷》分别呢？'):
+                assert app.chat(text, privacy='PROJECT')['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1])
+            assert len(calls) == 14
