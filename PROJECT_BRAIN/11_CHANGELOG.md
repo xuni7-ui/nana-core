@@ -5173,3 +5173,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A S9 混合安装回执实际复用，函数契约不符走原一次纠错，重启后独立执行再退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-混合安装回执的隔离纠错)
 
 - 2026-12-19｜A S8 问法和问号可由练习重组，经后续独立验证后才在 Space 生效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-问法和句末标点的独立迁移)
+
+- 2026-12-19｜A QQ 重复私聊绑定提前提示并拒绝留存读取，消歧后同消息可按原权限继续。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重复-qq-私聊绑定可在读取前纠正)

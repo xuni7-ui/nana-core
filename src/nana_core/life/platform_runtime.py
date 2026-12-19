@@ -102,6 +102,17 @@ class QQChannelBinding(DTO):
     activation: PlatformActivation | None = None
     max_events_per_hour: int = Field(default=24, ge=0, le=128)
 
+    def private_memory_binding(self, config):
+        from .platform_bridge import private_memory_channels
+        if self.target_kind != "private" or self.sender_id != self.target_id:
+            return "NOT_BOUND"
+        matches = private_memory_channels(config, binding_id=self.binding_id, account=self.account_id,
+            endpoint=self.endpoint, kind=self.target_kind, sender=self.sender_id, peer=self.target_id,
+            privacy=self.privacy_class, activation=self.activation, platform="qq." + self.backend)
+        if self not in matches:
+            return "NOT_BOUND"
+        return "UNIQUE_PRIVATE_BINDING" if len(matches) == 1 else "QQ_PRIVATE_MEMORY_BINDING_AMBIGUOUS"
+
     def allows_host_retention(self, binding):
         return (binding.enabled and binding.surface == "chat.direct" and 'PROJECT' in binding.retention_classes()
                 and self.enabled and self.read_authorized and not self.send_authorized
@@ -244,6 +255,12 @@ class QQReplyWorkflow:
                 "resent": False,
                 "external_delivery": state == "SUCCEEDED",
             }
+        if retain_shared_life or summary is not None:
+            memory_binding = self.channel.private_memory_binding(self.app.config)
+            if memory_binding == "QQ_PRIVATE_MEMORY_BINDING_AMBIGUOUS":
+                raise CoreError(memory_binding)
+            if memory_binding != "UNIQUE_PRIVATE_BINDING":
+                raise CoreError("QQ_RETENTION_REQUIRES_BOUND_PRIVATE_PROJECT")
         # Body-free original admission journal survives source erasure; deletion
         # is not a quota refund and a crash is not permission to replay input.
         reservation = digest([self.channel.channel_id, str(message_id)])
@@ -584,6 +601,9 @@ class PlatformRuntime:
                 present = all(
                     not ref or self.resolver is not None and self.resolver.available(ref) for ref in references
                 )
+                if platform == "qq":
+                    memory_binding = c.private_memory_binding(self.app.config)
+                    host_ready = present and surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
                 channels.append(
                     {
                         "platform": platform,
@@ -598,10 +618,11 @@ class PlatformRuntime:
                             "shared_summary_topic_configured": c.shared_summary_topic is not None,
                             "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,
                             "incoming_text_retention": "TRANSIENT_TEXT",
+                            "qq_private_memory_binding": memory_binding,
                             "host_shared_project_summary": ("EXPLICIT_TOPIC_SUMMARY_REQUIRED"
-                                if present and surface_ready and c.allows_host_summary(binding) else "UNAVAILABLE"),
+                                if host_ready and c.allows_host_summary(binding) else "UNAVAILABLE"),
                             "host_single_message_retention": ("EXPLICIT_PROJECT_CONFIRMATION_REQUIRED"
-                                if present and surface_ready and c.allows_host_retention(binding)
+                                if host_ready and c.allows_host_retention(binding)
                                 else "UNAVAILABLE")} if platform == "qq" else {}),
                         "secret_state": "AVAILABLE" if present else "MISSING",
                         "activation_configured": c.activation is not None,

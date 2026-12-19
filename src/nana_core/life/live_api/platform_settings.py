@@ -50,6 +50,8 @@ def status(service, principal):
             if row['platform'] == 'qq' and not row['runtime_applied']:
                 row['qq_next_read_check'] = ('SURFACE_RESTART_REQUIRED' if row.get('surface_restart_required')
                                              else 'QQ_BINDING_REFRESH_REQUIRED')
+                row['qq_private_memory_binding'] = row['qq_next_read_check']
+                row['host_shared_project_summary'] = row['host_single_message_retention'] = 'UNAVAILABLE'
             if channel is not None and (value['owner_revision_matches'] or row['state'] == 'PENDING_OWNER_RESTART'):
                 row['backend'] = getattr(channel, 'backend', 'account')
                 row['account_label'] = '账号尾号 ' + str(channel.account_id)[-4:]

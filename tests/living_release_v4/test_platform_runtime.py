@@ -265,6 +265,44 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 assert not platform['sent'] and len(platform['calls']) == 2
 
 
+def test_ambiguous_private_memory_binding_can_be_resolved_before_read(tmp_path, monkeypatch):
+    from nana_core.life import platform_runtime
+    from nana_core.life.control import dispatch
+
+    with counterpart() as (url, platform):
+        home = tmp_path / 'home'
+        channel = initialize_channel(home, url).model_copy(update={'shared_summary_read_authorized':True,
+            'shared_summary_topic':'night-sky', 'send_authorized':False})
+        duplicate = channel.model_copy(update={'channel_id':'duplicate', 'endpoint':url+'/'})
+        cfg = load_config(home)
+        cfg = cfg.model_copy(update={'revision':cfg.revision+1, 'qq_channels':(channel,duplicate)})
+        update_config(home, cfg, expected_revision=cfg.revision-1)
+        monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
+        platform['messages'][41] = {'message_id':41, 'message_type':'private', 'time':41,
+            'sender':{'user_id':'43'}, 'message':'TRANSIENT-QQ-41'}
+        with LifeApplication(home, clock=VirtualClock()) as app:
+            app.pause()
+            equip(app, channel, url, with_grant=False)
+            req = dict(channel_id='primary', message_id='41', configuration_revision=cfg.revision)
+            summary = dict(operation='qq-private-project-summary', topic='night-sky',
+                           approved_summary='观星约在北坡', summary_authorization='EXPLICIT_PROJECT_SUMMARY')
+            for options in (summary, dict(operation='qq-private-project-message', retain_shared_life=True)):
+                with pytest.raises(CoreError, match='QQ_PRIVATE_MEMORY_BINDING_AMBIGUOUS'):
+                    dispatch(app, {**req, **options})
+            for row in app.platforms.view()['channels']:
+                assert row['qq_private_memory_binding'] == 'QQ_PRIVATE_MEMORY_BINDING_AMBIGUOUS'
+                assert row['host_shared_project_summary'] == row['host_single_message_retention'] == 'UNAVAILABLE'
+            assert not platform['calls']
+            assert not app.runtime.store.db.execute("SELECT 1 FROM events WHERE kind='platform.qq.ingress_reserved'").fetchone()
+            update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'qq_channels':(channel,)}),
+                          expected_revision=cfg.revision)
+            status = app.platforms.refresh()
+            assert status['channels'][0]['qq_private_memory_binding'] == 'UNIQUE_PRIVATE_BINDING'
+            result = dispatch(app, {**req, **summary, 'configuration_revision':status['configuration_revision']})
+            assert len(result['summary_memory_ids']) == 1 and not result['raw_body_persisted']
+            assert len(platform['calls']) == 2 and not platform['sent']
+
+
 def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path, monkeypatch):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch

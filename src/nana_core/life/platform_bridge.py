@@ -451,6 +451,17 @@ class QQGovernedDelivery(GovernedRealization):
         self.kernel = ActionKernel(self.store, port, authority, registry=port.registry)
 
 
+def private_memory_channels(config, *, binding_id, account, endpoint, kind, sender, peer, privacy, activation, platform):
+    """The same private audience must be unique before admission and after fetch."""
+    return [c for c in config.qq_channels
+            if kind == "private" and c.enabled and c.read_authorized
+            and c.binding_id == binding_id and c.account_id == account
+            and c.endpoint.rstrip('/') == endpoint.rstrip('/')
+            and c.target_kind == kind and c.sender_id == sender and c.target_id == peer
+            and c.privacy_class == privacy and (privacy != "PERSONAL" or c.private_read_authorized)
+            and c.activation == activation and "qq." + c.backend == platform]
+
+
 class QQIngress:
     """Fetch from an authenticated fixed account, then original SurfaceSession/C."""
 
@@ -557,13 +568,9 @@ class QQIngress:
         text = message_text(segments)
         group_message = self._group_message(message_id, segments) if kind == "group" else None
         # A verified sender is not necessarily the person who shared a Space summary.
-        matches = [c for c in self.app.config.qq_channels
-            if kind == "private" and c.enabled and c.read_authorized
-            and c.binding_id == self.binding_id and c.account_id == self.transport.account_id
-            and c.endpoint.rstrip('/') == self.transport.endpoint
-            and c.target_kind == kind and c.sender_id == self.sender_id and c.target_id == peer
-            and c.privacy_class == self.privacy and (self.privacy != "PERSONAL" or c.private_read_authorized)
-            and c.activation == self.activation and "qq." + c.backend == qq_platform(self.transport)]
+        matches = private_memory_channels(self.app.config, binding_id=self.binding_id,
+            account=self.transport.account_id, endpoint=self.transport.endpoint, kind=kind, sender=self.sender_id,
+            peer=peer, privacy=self.privacy, activation=self.activation, platform=qq_platform(self.transport))
         # A summary grant cannot expose same-keyword user notes via the
         # ordinary render fallback. Keep both permissions on this exact peer.
         if retain_shared_life and len(matches) != 1:
