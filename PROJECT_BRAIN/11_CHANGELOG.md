@@ -5161,3 +5161,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A QQ 本地配置、容量与下次读取条件分列，受控验证逐频道恢复时刻、预算和去重。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-下一条读取的本地条件)
 
 - 2026-12-19｜A QQ 未答经原 G 迁移后可在 Space 按职责消歧，撤回后不借旧答案猜测。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单次纠错迁移到-space-的分词提问)
+
+- 2026-12-19｜A 暂停后明确欢迎可让原 C 重新考虑一次共同讨论的片段。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影暂停后重新邀请)

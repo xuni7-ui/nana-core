@@ -406,9 +406,10 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq'])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
-    opinion = recovery if recovery in ('pause','ordinary','welcome','neutral') else None
+    reopen = recovery == 'reopen'
+    opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     mixed_qq = recovery == 'qq'
     corrected = recovery == 'corrected'
@@ -711,8 +712,30 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert hints()
                 assert all(item['video_topic_sharing'] == 'DEFAULT'
                            for item in app.shared.inbox(privacy=('PROJECT',))['items'])
+            if reopen:
+                clock.advance(6 * SECOND)
+                assert not list(app.shared._video_topics(clock.utc_now_us()))
+                review('restore', 'DEFAULT')
+                assert not list(app.shared._video_topics(clock.utc_now_us()))
+                review('reopen', 'WELCOME')
+                renewed = app.shared.opportunity()
+                assert renewed and renewed['video_discussion_opportunity'] == 'night-sky'
+                for _ in range(8):
+                    r.step()
+                    q = r.store.one('runtime_queue', renewed['queue_id'])
+                    if q['state'] == 'DONE':
+                        break
+                renewed_cycle = r.subject.result(r.store.one('subject_cycles', q['cycle_id']))
+                assert renewed_cycle.cycle_id != cycle.cycle_id
+                assert renewed_cycle.intention.behavior == 'SOCIALIZE'
+                app.shared.reconcile()
+                assert len(hints()) == 1
+                assert app.shared.inbox(privacy=('PROJECT',))['items'][0]['delivery'] == 'NONE'
             assert not r.store.all('actions') and not r.store.all('grants')
-        if opinion == 'pause':
+        if reopen:
+            with LifeApplication(home, clock=clock) as app:
+                assert not list(app.shared._video_topics(clock.utc_now_us()))
+        elif opinion == 'pause':
             from nana_core.continuity.lived_language import video_sharing_preference
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
                   LifeApplication(home, clock=clock, router=router) as app):

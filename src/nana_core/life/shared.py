@@ -261,19 +261,23 @@ class SharedPresence:
                     continue
                 topic = idea["topic"]
                 occurrence = "video." + digest([bvid, topic])
-                # A first, solitary interpretation can precede the user's
-                # discussion. Allow one new decision for that transition only.
+                # At most one reconsideration, after a discussion begins
+                # or an explicit welcome replaces a pause on a shared clip.
                 previous = r.store.db.execute(
                     "SELECT m.rowid,m.memory_id,e.observed_time_us FROM continuity_evidence e "
                     "LEFT JOIN memories m ON m.source_evidence_id=e.evidence_id "
                     "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=?",
                     ('shared-experience:' + occurrence,)).fetchone()
+                resume = False
                 if previous:
                     if not previous[0] or self._considered(occurrence + '.joint'):
                         continue
                     prior = json.loads(records.memory.read(previous[1])['text'])
-                    if prior['share_assessment']['relational_relevance'] != 'LOW':
-                        continue
+                    assessment = prior['share_assessment']
+                    if assessment['relational_relevance'] != 'LOW':
+                        if assessment['user_preference'] != 'DECLINED':
+                            continue
+                        resume = True
                 if not records.current_support(row["record_id"]):
                     continue
                 # A direct interpretation may already have admitted this concern.
@@ -282,10 +286,20 @@ class SharedPresence:
                     continue
                 if depth_boundary(r.store, r.config.entity_id, head["scope"], topic, app.policy.readable_privacy)[0]:
                     continue
+                if reviewed is None:
+                    reviewed = bool(r.store.db.execute(
+                        "SELECT 1 FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? "
+                        "AND target_id GLOB 'video-sharing.*' AND lifecycle='ACTIVE' LIMIT 1",
+                        (r.config.scopes[0],)).fetchone())
+                choice, review = (video_sharing_preference(r.store, head["scope"], r.config.entity_id, topic)
+                                  if reviewed else ("DEFAULT", None))
+                if resume and (choice != 'WELCOME' or not r.store.db.execute(
+                        "SELECT 1 FROM memories WHERE memory_id=? AND rowid>?", (review, previous[0])).fetchone()):
+                    continue
                 # The same video in a consented discussion supplies relevance only.
                 # A title, a different topic or the existence of a phone binding cannot.
                 summaries = recent_summaries(app, topic, "PROJECT", literal_focus=bvid,
-                                             after_ordinal=previous[0] if previous else 0)
+                                             after_ordinal=previous[0] if previous and not resume else 0)
                 discussion = next((mid for mid, summary in summaries if bvid in _VIDEO_REFERENCE.findall(summary)), None)
                 if previous:
                     if not discussion:
@@ -297,13 +311,6 @@ class SharedPresence:
                     if not prior_cycle or r.subject.result(prior_cycle).intention.behavior != 'STAY_SILENT':
                         continue
                     occurrence += '.joint'
-                if reviewed is None:
-                    reviewed = bool(r.store.db.execute(
-                        "SELECT 1 FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? "
-                        "AND target_id GLOB 'video-sharing.*' AND lifecycle='ACTIVE' LIMIT 1",
-                        (r.config.scopes[0],)).fetchone())
-                choice, review = (video_sharing_preference(r.store, head["scope"], r.config.entity_id, topic)
-                                  if reviewed else ("DEFAULT", None))
                 # A welcome can prioritize an independently shared clip. It
                 # cannot supply missing joint experience or authorize sending.
                 preferred = choice == "WELCOME" and discussion is not None
