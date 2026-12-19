@@ -5111,3 +5111,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 私聊可按宿主指定的获准话题读 Space 摘要，配置保存、运行中入口与激活分别回执，改权后旧入口停止。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊按授权话题读取与入口生效回执)
 
 - 2026-12-19｜A S8 两类不同问法共用学习到的标题结构，分别经留出验证后用于未教作品，反证同时停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-两种不同检索线索共同迁移)
+
+- 2026-12-19｜A 共同观影 WELCOME 明确反馈后，原 C 优先关注已共同讨论的同主题新片段，不授予发送权限。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影明确偏好影响下次关注顺序)

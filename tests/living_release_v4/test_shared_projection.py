@@ -406,9 +406,9 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary'])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
-    opinion = recovery if recovery in ('pause','ordinary') else None
+    opinion = recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     corrected = recovery == 'corrected'
     recovery = recovery is True
@@ -578,7 +578,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return dispatch(app, {'operation':'language-feedback', 'exchange_record_id':exchange, 'sample':sample})
 
         if opinion:
-            review('first-review', 'PAUSE' if opinion == 'pause' else None)
+            review('first-review', {'pause':'PAUSE', 'welcome':'WELCOME'}.get(opinion))
     clock.advance(86401 * SECOND)
     if opinion:
         with LifeApplication(home, clock=clock) as app, provider_harness(proposer=propose) as (transport, _):
@@ -595,8 +595,21 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='second-clip',
                 topic=topic, text='另一段', approved_summary=f'我们讨论了 {second} 的片尾字幕。',
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+            if opinion in ('welcome', 'neutral'):
+                clock.advance(SECOND)
+                topic = 'ocean'
+                third = 'BV1t55v6DE4b'
+                mid3 = adapter.ingest(PublicReading(third, 'VIDEO_READING', clock.utc_now_us(),
+                    {'bvid':third, 'subtitle_segments':[{'text':'Waves'}],
+                     'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
+                proposal = session.execute(session.prepare('video.third', 'INTERPRET', (mid3,), pinned_only=True))['record_id']
+                adapter.apply_proposal(mid3, session, proposal)
+                app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='third-clip',
+                    topic=topic, text='后来又聊了海浪', approved_summary=f'讨论了 {third} 的海浪。',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
             app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
             offer = app.shared.opportunity()
+            assert offer['video_discussion_opportunity'] == ('ocean' if opinion == 'neutral' else 'night-sky')
             for _ in range(8):
                 r.step()
                 q = r.store.one('runtime_queue', offer['queue_id'])
@@ -605,7 +618,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             cycle = r.subject.result(r.store.one('subject_cycles', q['cycle_id']))
             app.shared.reconcile()
             assert cycle.intention.behavior == ('STAY_SILENT' if opinion == 'pause' else 'SOCIALIZE')
-            assert bool(hints()) == (opinion == 'ordinary')
+            assert bool(hints()) == (opinion != 'pause')
+            if opinion in ('welcome', 'neutral'):
+                latest = app.shared.inbox(privacy=('PROJECT',))['items'][0]
+                assert latest['delivery'] == 'NONE' and latest['shared_video_reply'] == 'NO_RETAINED_REPLY'
+                assert latest['video_topic_sharing'] == ('WELCOME' if opinion == 'welcome' else 'DEFAULT')
             if opinion == 'ordinary':
                 review('later-pause', 'PAUSE')
                 assert not hints()

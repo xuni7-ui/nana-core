@@ -44,7 +44,7 @@ class LanguageSample(DTO):
     provenance_reference: str = Field(default='LOCAL_REVIEW',min_length=1,max_length=512)
     observed_at_us: int = Field(ge=0)
     memory_use: MemoryUseFeedback | None = None
-    video_topic_sharing: Literal['PAUSE','DEFAULT'] | None = None
+    video_topic_sharing: Literal['PAUSE','DEFAULT','WELCOME'] | None = None
 
     @model_serializer(mode='wrap')
     def compatible_memory_use(self,handler):
@@ -301,12 +301,12 @@ def _video_key(store, scope, entity_id, topic):
     return 'video-sharing.' + digest([store.identity['identity_id'], scope, entity_id, topic])
 
 
-def video_sharing_pause(store, scope, entity_id, topic):
-    """Return only the current explicit PROJECT review source, never its wording."""
+def video_sharing_preference(store, scope, entity_id, topic):
+    """An explicit topic choice, never inferred from reply or wording quality."""
     current = _latest_method_review(store, scope, _video_key(store, scope, entity_id, topic), ('PROJECT',))
-    if not current or current[2].get('video_topic_sharing') != 'PAUSE':
-        return None
-    return current[2]['video_review_memory_id']
+    if current and current[2].get('video_topic_sharing') in {'PAUSE', 'WELCOME'}:
+        return current[2]['video_topic_sharing'], current[2]['video_review_memory_id']
+    return 'DEFAULT', None
 
 
 def communication_feedback(store, *, scope, entity_id, topic, recipient_context, privacy):

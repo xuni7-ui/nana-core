@@ -329,6 +329,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] test_different_cues_from_corrected_misses_transfer_both_forms_after_restart 里同一部未教学的《星河》原先 ASK，虚拟 25 小时重启后两种问法都取到南侧小厅，开场问题 ASK。反证重定向后另一种问法随即停止，维护撤课。18 次合成回环请求，2.18 秒，相关回归共 10.63 秒，未付费。只覆盖获准证据中确实出现过的两种结构，未验自由改写、真实模型、现场反馈和跨日。
 
+## 当前 A 共同观影明确偏好影响下次关注顺序
+
+[实测] 固定同一主体、两部均有独立讨论摘要的后续片段、相同文字评价。默认先关注较新的海浪，若上一部星空片段的获准留存回复经 conversation/feedback 明确选 WELCOME，重启后 SharedPresence._video_topics 在既有 16 条窗口优先选星空，携带当前反馈来源进入原 C。无对应摘要不提供优先级。仅变更候选次序，未放宽停聊、恢复、安静时间、通知或执行权限。PAUSE 仍静默，DEFAULT 取消偏好。B 可查 video_topic_welcome 能力和 life/shares 的 video_topic_sharing，未改前端。
+
+[实测] test_video_discussion_needs_matching_shared_context_without_claiming_delivery 同场景两组 3.46 秒，合成首次提议，零外发、无动作和新增授权。受控本地 HTTP messages 43 毫秒、WELCOME 27 毫秒、重启后查阅及 DEFAULT 28 毫秒（28 为写入耗时），保留回复 RETAINED_REPLY，delivery NONE。未付费，未验真实用户或平台。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

@@ -9,7 +9,7 @@ from itertools import chain
 from ..contracts import CoreError
 from ..storage import canonical,digest
 from ..continuity.records import RecordService
-from ..continuity.lived_language import video_sharing_pause
+from ..continuity.lived_language import video_sharing_preference
 from ..continuity.subject.opportunities import ConcernCue,ShareAssessment
 from ..continuity.subject.contracts import SubjectInput
 from ..continuity.subject.context_fit import depth_boundary
@@ -86,9 +86,9 @@ class SharedPresence:
                 if _include_reception and classification == 'PROJECT' and 'PROJECT' in readable and app.config.shared_presence:
                     cue = self._video_cue(item, scope, entity_id)
                     if cue:
-                        paused = bool(video_sharing_pause(s, scope, entity_id, topic))
-                        item['video_topic_sharing'] = 'PAUSE' if paused else 'DEFAULT'
-                        if state == 'ELIGIBLE' and paused:
+                        choice, _ = video_sharing_preference(s, scope, entity_id, topic)
+                        item['video_topic_sharing'] = choice
+                        if state == 'ELIGIBLE' and choice == 'PAUSE':
                             item['state'] = 'DEFER_VIDEO_TOPIC_PAUSED'
                         item['shared_video_reply'] = ('RETAINED_REPLY' if self._has_retained_reply(
                             row['record_id'], scope, readable) else 'NO_RETAINED_REPLY')
@@ -142,7 +142,7 @@ class SharedPresence:
             if candidate['topic'] and depth_boundary(s,entity_id,scope,candidate['topic'],privacy)[0]:continue
             cycle=r.subject.result(s.one('subject_cycles',candidate['cycle_id']))
             if not cycle.evaluation or cycle.evaluation.normative!='ENDORSED':continue
-            if (row['privacy_class'] == 'PROJECT' and video_sharing_pause(s, scope, entity_id, candidate['topic'])
+            if (row['privacy_class'] == 'PROJECT' and video_sharing_preference(s, scope, entity_id, candidate['topic'])[0] == 'PAUSE'
                     and self._video_cue(candidate, scope, entity_id)):
                 continue
             if self._has_retained_reply(candidate['candidate_record_id'], scope, privacy):
@@ -212,6 +212,10 @@ class SharedPresence:
         if not app.config.shared_presence or r.work.world or "PROJECT" not in app.policy.readable_privacy:
             return  # WorldLoop, when present, already owns concern admission.
         records = RecordService(r.store)
+        # Rank only within the existing 16 recent interests. Keep the cheap
+        # first-match path when the user has never reviewed video topics.
+        reviewed = None
+        normal = []
         rows = r.store.db.execute(
             "SELECT c.* FROM open_concerns c JOIN continuity_records h ON h.record_id=c.record_id "
             "WHERE c.state='INTEREST' AND c.next_review_us<=? AND c.updated_at_us>=? "
@@ -283,13 +287,29 @@ class SharedPresence:
                     if not prior_cycle or r.subject.result(prior_cycle).intention.behavior != 'STAY_SILENT':
                         continue
                     occurrence += '.joint'
-                pause = video_sharing_pause(r.store, head["scope"], r.config.entity_id, topic)
-                yield {"video_occurrence": occurrence, "topic": topic, "scope": head["scope"], "privacy_class": "PROJECT",
-                       "source_memory_ids": tuple(mid for mid in (derived[0], discussion, pause) if mid),
-                       "user_preference": "DECLINED" if pause else "UNKNOWN",
-                       "relational_relevance": "RELEVANT" if discussion else "LOW"}
+                if reviewed is None:
+                    reviewed = bool(r.store.db.execute(
+                        "SELECT 1 FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? "
+                        "AND target_id GLOB 'video-sharing.*' AND lifecycle='ACTIVE' LIMIT 1",
+                        (r.config.scopes[0],)).fetchone())
+                choice, review = (video_sharing_preference(r.store, head["scope"], r.config.entity_id, topic)
+                                  if reviewed else ("DEFAULT", None))
+                # A welcome can prioritize an independently shared clip. It
+                # cannot supply missing joint experience or authorize sending.
+                preferred = choice == "WELCOME" and discussion is not None
+                declined = choice == "PAUSE"
+                sources = (derived[0], discussion, review if preferred or declined else None)
+                candidate = {"video_occurrence": occurrence, "topic": topic, "scope": head["scope"],
+                             "privacy_class": "PROJECT", "source_memory_ids": tuple(mid for mid in sources if mid),
+                             "user_preference": "DECLINED" if declined else "ALLOW" if preferred else "UNKNOWN",
+                             "relational_relevance": "RELEVANT" if discussion else "LOW"}
+                if preferred or not reviewed:
+                    yield candidate
+                else:
+                    normal.append(candidate)
             except (CoreError, ValueError):
                 continue
+        yield from normal
 
     def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False):
         """Interpretation may locate a source, never manufacture a video reference."""

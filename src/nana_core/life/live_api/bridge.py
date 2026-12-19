@@ -150,6 +150,7 @@ class GatewayService:
                 "conversation_feedback": True,
                 "memory_use_feedback": True,
                 "video_topic_sharing_feedback": True,
+                "video_topic_welcome": True,
                 "long_reply_feedback": True,
                 "backup_status": True,
                 "body_cache": False,
