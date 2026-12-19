@@ -498,7 +498,7 @@ class LifeApplication:
                     raise
         result=session.execute(request)
         if result['state']!='PROPOSED':raise CoreError(result.get('error_code','DIALOGUE_NOT_PROPOSED'))
-        return session,result['record_id']
+        return session,result['record_id'],discussion
 
     def _remember_recent(self,*turns):
         # More than one recipient may be active. Bound temporary storage by
@@ -560,7 +560,7 @@ class LifeApplication:
                 raise CoreError('LOCAL_GROUP_ACKNOWLEDGEMENT')
             discussion = _shared_video[1] or self.shared.discussion_sources(text,topic,privacy,recipient_context,
                 qq_shared_summary=_qq_shared_summary) if _group_message is None and not project_status_query else ()
-            session,rid=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion)
+            session,rid,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None
@@ -704,7 +704,7 @@ class LifeApplication:
                         feedback_terms=()  # Sources changed while C was deciding.
                     source_refs=(feedback_ref,) if feedback_ref else lesson_refs
                     saved_note_selection=(selected,source_refs if selected else (),gap)
-                session,render_rid=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
+                session,render_rid,discussion=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
                     private_observations=_qq_private_observations,discussion=discussion)
@@ -742,6 +742,13 @@ class LifeApplication:
         if not observed_only and retain_shared_life and len(supports)<=64:
             from ..continuity.person_self import retain_exchange
             visible_memory_refs=session.dialogue_memory_refs(render_rid) if wording_generated else ()
+            candidate_id=_shared_video[0] if discussion else None
+            if (not candidate_id and discussion and wording_generated and privacy=='PROJECT'
+                    and _group_message is None and not support_memory_ids and not _respond_to
+                    and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
+                    and not project_status_query and not cycle.context_fit.saved_note_recall
+                    and set(discussion).issubset(visible_memory_refs)):
+                candidate_id=self.shared.discussed_candidate(recipient_context,topic,discussion)
             predicted_note=None
             if (feedback_terms and wording_generated and not feedback_ref
                     and len(saved_note_selection[0])==1 and len(notes)==1
@@ -752,7 +759,7 @@ class LifeApplication:
             exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,
                 user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
-                shared_candidate_id=_shared_video[0] if discussion else None,
+                shared_candidate_id=candidate_id,
                 recall_terms=feedback_terms if wording_generated else (),predicted_note_id=predicted_note)
             if feedback_terms and wording_generated:
                 retained=RecordService(r.store).read(exchange_id)['payload']

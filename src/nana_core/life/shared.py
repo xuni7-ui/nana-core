@@ -94,7 +94,7 @@ class SharedPresence:
                 break
         return {'items':out,'coverage':'ORIGINAL_C_APPROVED_CANDIDATES_ONLY','external_delivery':False}
     def _has_retained_reply(self, candidate_id, scope, privacy):
-        # A user explicitly chose this item and opted to retain the exchange.
+        # A retained exchange selected this item or used its exact video sources.
         # This is neither a delivery receipt nor evidence that they liked it.
         records = RecordService(self.app.runtime.store)
         for rid, classification in self.app.runtime.store.db.execute(
@@ -395,6 +395,26 @@ class SharedPresence:
         event = store.one('subject_events', cycle['subject_event_id'])
         inputs = RecordService(store).read(event['record_id'])['payload']['input']['source_memory_ids']
         return tuple(mid for mid in inputs if mid in item['source_memory_ids'])
+
+    def discussed_candidate(self, recipient, topic, discussion):
+        """Only a unique, current C choice with both rendered parents counts."""
+        if not recipient or not self.app.config.shared_presence:
+            return None
+        binding = self.app.surfaces._binding(recipient.binding_id)
+        if (binding.platform != recipient.platform or self._group_binding(binding)
+                or 'PROJECT' not in binding.permitted_privacy):
+            return None
+        allowed = ('PROJECT',)
+        inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id,
+                           _include_reception=False)
+        matches = []
+        for item in inbox['items']:
+            if item['topic'] != topic:
+                continue
+            cue = self._video_cue(item, binding.scope, binding.entity_id)
+            if cue and self._video_parents(cue[0], binding, allowed) == discussion:
+                matches.append(item['candidate_record_id'])
+        return matches[0] if len(matches) == 1 else None
 
     def video_reply_sources(self, binding, topic, candidate_id, text):
         """Follow an explicit private inbox choice, even without a title or BV number."""

@@ -283,6 +283,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 基线 `bd89cab` 学会初排与现用场地的区别后，新增 35 条日志再重启，秋水小组又被答成西楼。`NoteRetrievalEvaluator.snapshot` 超量时仅对明确线索法取原范围内的纠正、可能被否定的旧标题和所有推导目标，原 G 与实际回读共用。相关集超过 16/32 仍拒绝截断。`test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart` 回答东门，明确问初排仍回西楼，新反证使 G 撤课。`test_learned_recall_recombines_two_roles_under_a_recording_date` 在 18 条无关日志已存在时学会重新组合，重名两天不猜，限定日期回东站。两项 3.73 秒，分别 16 和 2 次合成回环。普通规范化超界保护单独通过。无付费、外发或现场结论。
 
+## 当前 A 共同观影自然追问后停止重复提醒
+
+[实测] `66a6ce9` 直接换说法追问，获准留下讨论后仍提示同一视频。现 `LifeApplication._model` 将 RENDER 最终命中的解读与摘要交回 chat，仅在单独获准留存的 PROJECT 私聊、生成回复且两项进入模型记忆块时，`SharedPresence.discussed_candidate` 绑定同人同范围同话题唯一有效的原 C 候选。沿用原回执依赖和通知过滤，不推定喜欢或送达。`test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 4 分支 7.02 秒，收紧单条范围后自然追问 2.61 秒。换说法仍为两次本地回环，虚拟跨日重启不再提示，送达 NONE，未留存或歧义不消提示，撤回停止回读。历史 `bd89cab`、`66a6ce9` CI 成功。未调用付费模型或外发，真实平台、真机、跨日待验。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

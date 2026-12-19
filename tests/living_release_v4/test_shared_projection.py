@@ -406,8 +406,9 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected'])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
+    natural = recovery == 'natural'
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -513,11 +514,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
                 topic='night-sky', text=f'上次的 {bvid} 你怎么理解那一段？'))
 
-        def paraphrase(key):
+        def paraphrase(key, retain=False):
             return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
-                topic='night-sky', text='之前说那道光划过天际的片段，你怎么看？'))
+                topic='night-sky', retain_shared_life=retain, text='之前说那道光划过天际的片段，你怎么看？'))
 
-        assert paraphrase('indirect')['text'] == '这是先前字幕片段的解读。'
+        first = paraphrase('indirect', retain=natural)
+        assert first['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and {shared, interpreted} <= set(calls[-1]['source_context_refs'])
         assert interpreted not in calls[0]['source_context_refs']
         if corrected:
@@ -539,7 +541,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='another', topic='night-sky',
             text='另一部也提到这事', approved_summary='BV1t55v6DE2x 也拍了流星轨迹。',
             summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
-        assert paraphrase('ambiguous')['text'] == '你指哪一部？'
+        assert paraphrase('ambiguous', retain=not natural)['text'] == '你指哪一部？'
         assert 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' not in calls[-1]['context_json']
 
         from nana_core.contracts import CoreError
@@ -548,7 +550,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return app.shared.notification_inbox(privacy=('PUBLIC','PROJECT'))['items']
 
         candidate_id = item['candidate_record_id']
-        assert [h['event_id'] for h in hints()] == [candidate_id]
+        assert [h['event_id'] for h in hints()] == ([] if natural else [candidate_id])
         def respond(key, topic='night-sky', retain=False):
             return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
                 topic=topic, text='你刚刚想聊哪一段？', shared_video_candidate_id=candidate_id,
@@ -557,8 +559,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         with pytest.raises(CoreError, match='SHARED_VIDEO_REPLY_UNAVAILABLE'):
             respond('wrong-topic', topic='other')
         assert respond('transient')['text'] == '这是先前字幕片段的解读。'
-        assert hints()
-        noted = respond('remember-response', retain=True)
+        assert bool(hints()) == (not natural)
+        noted = first if natural else respond('remember-response', retain=True)
         assert noted['exchange_record_id'] and not noted['delivered'] and not hints()
         current, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert current['delivery'] == 'NONE' and current['shared_video_reply'] == 'RETAINED_REPLY'
