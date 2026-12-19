@@ -297,12 +297,14 @@ def test_acquired_frame_uses_real_router_original_h1_world_and_source_lifecycle(
     'coverage':'PUBLISHER_STORYBOARD_SAMPLE_NOT_FULL_WATCH'}])
 def test_invalid_frame_locator_is_rejected_before_provider_dispatch(tmp_path,bad_sample):
     from nana_core.continuity.world_loop.semantic_harness import semantic_harness
-    from nana_core.continuity.world_loop.samples import media_samples
     from nana_core.continuity.contracts import EvidenceInput,Provenance,MemoryCandidate,MemoryType
     from nana_core.storage import canonical
     from tests.h1_semantics.test_grounding import ingest,setup as semantic_setup
     with fresh(tmp_path/'self.db') as r,semantic_harness() as (transport,metrics):
-        raw=media_samples()['IMAGE'];base=ingest(r,'IMAGE',raw);memory=MemoryService(r.store)
+        # A frame locator needs a decoded image only, not a video encoder.
+        frame = io.BytesIO()
+        Image.new('RGB', (48, 32), (20, 80, 160)).save(frame, format='PNG')
+        raw=frame.getvalue();base=ingest(r,'IMAGE',raw);memory=MemoryService(r.store)
         body=json.loads(memory.read(base)['text']);body['source']=bad_sample;text=canonical(body)
         eid=memory.capture(EvidenceInput(provenance=Provenance(domain='DEVELOPMENT_PROJECT',
             source_namespace='recorded.project.bilibili.frames',source_reference='synthetic-invalid-locator',

@@ -5097,3 +5097,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 手动解读视频分享意愿交给原共同观影判断，避免通用队列抢先。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-手动解读也走共同观影判断)
 
 - 2026-12-19｜A Space 视频反馈可暂停同话题提醒，重启后影响下一片的原 C 判断。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影分享偏好与措辞评价分开)
+
+- 2026-12-19｜A 帧定位验证只生成所需 PNG，移除无关的 ffmpeg 调用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单帧定位验证独立于视频编码器)
