@@ -148,9 +148,13 @@ def _frame(text, cue):
     return before, after
 
 
+def _corrected_pair(practice, snapshot):
+    return len(practice) == 2 and any(item[:2] in snapshot.get("questions", {}) for item in practice)
+
+
 def _paired_wording(practice, snapshot):
-    """The first correction can use an explicitly annotated second wording."""
-    if (len(practice) != 2 or practice[0][:2] not in snapshot.get("questions", {})
+    """A correction can use a second explicit wording in either order."""
+    if (not _corrected_pair(practice, snapshot)
             or any(cue in snapshot.get("rejected", {}) for _, cue, _ in practice)):
         return None
     parts = [_title_part(cue, title) for _, cue, title in practice]
@@ -213,11 +217,12 @@ def _paired_roles(first, second):
 def _paired_rules(snapshot):
     # Freeze the first two examples per output shape. A subsequent label
     # can check or refute them, never substitute for one of the pair.
+    if not snapshot.get("questions"):
+        return
     pairs = {}
+    annotations = {}
     for index, example in enumerate(snapshot["cues"]):
-        corrected = example[:2] in snapshot.get("questions", {})
-        if not corrected and not pairs:
-            continue
+        corrected = example[:2] in snapshot["questions"]
         part = _title_part(example[1], example[2])
         role = _role_form(example, snapshot)
         shapes = []
@@ -226,14 +231,19 @@ def _paired_rules(snapshot):
         if part:
             shapes.append(part[0][2:])
         for shape in shapes:
-            # A user-supplied recall cue can complete practice after a real
-            # failure. It cannot open a pair or displace a held-out case.
+            # Keep the first prior annotation per shape. It can seed practice
+            # only with a real correction. Other matching labels remain checks.
             if not corrected and shape not in pairs:
+                annotations.setdefault(shape, example)
                 continue
             pair = pairs.setdefault(shape, [])
             if len(pair) >= 2:
                 continue
             pair.append(example)
+            if len(pair) == 1 and shape in annotations:
+                # Consider the earlier label separately. Keep the original
+                # correction-first family reproducible for existing lessons.
+                pair = [annotations[shape], example]
             if len(pair) == 2:
                 rule = (_paired_roles(_role_form(pair[0], snapshot), role)
                         if isinstance(shape, frozenset) else _paired_wording(pair, snapshot))
@@ -782,8 +792,7 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     rule = _practice_rule(practice, snapshot)
     if _cue_method(rule) != method:
         rule = _paired_wording(practice, snapshot)
-    if (_cue_method(rule) != method and len(practice) == 2
-            and practice[0][:2] in snapshot.get("questions", {})):
+    if _cue_method(rule) != method and _corrected_pair(practice, snapshot):
         rule = _paired_roles(*(_role_form(example, snapshot) for example in practice))
     if not rule or _cue_method(rule) != method:
         return None
@@ -1590,7 +1599,12 @@ class NoteRetrievalGrowth:
                 service.specs.pop(old)
         if len(service.specs) >= 16:
             return {"note_retrieval": "DEFER", "reason": "LEARNING_POLICY_BOUND"}
-        _, first_terms, expected, observed = gaps[0]
+        # Preserve chronological practice but ground the need in the
+        # corrected lookup when the annotation predates that failure.
+        proof = gaps[0]
+        if is_cue:
+            proof = next((row for row in gaps[:2] if (row[0], row[1][0]) in snapshot["questions"]), proof)
+        _, first_terms, expected, observed = proof
         spec = LearningSpec(
             learning_key=learning_key,
             domain=DOMAIN,
