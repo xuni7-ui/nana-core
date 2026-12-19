@@ -1022,14 +1022,24 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
             assert selected(app) is None
 
 
-def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path):
+def test_split_correction_needs_one_unbroken_source_span():
+    from nana_core.life.memory_notes import general_recall_cue
+
+    split = ('落幕', '碰头')
+    for statement in ('落幕以后碰头', '碰头落幕', '落幕碰头还是落幕回家', '昨天落幕碰头'):
+        assert not general_recall_cue(split, statement)
+
+
+@pytest.mark.parametrize('split', [False, True])
+def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
     initialize(home, active=0)
     clock = VirtualClock()
 
     def interpret(request):
         # Same interpreter before and after. No alias expansion or answer key.
-        return {'recall_saved_note': True, 'recall_query_terms': [request['role_input']['dialogue']['text']]}
+        text = request['role_input']['dialogue']['text']
+        return {'recall_saved_note': True, 'recall_query_terms': [text[:2], text[2:]] if split else [text]}
 
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
         with LifeApplication(home, clock=clock, router=router) as app:

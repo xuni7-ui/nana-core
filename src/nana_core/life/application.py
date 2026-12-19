@@ -623,13 +623,15 @@ class LifeApplication:
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
             if (privacy=='PROJECT' and privacy in allowed and not _group_message
-                    and not _respond_to and gap is None and window is None and general_recall_cue(recall_query_terms,text)):
+                    and not _respond_to and gap is None and window is None
+                    and (len(recall_query_terms)==1 or (prefer_joint_terms and not notes))
+                    and (cue:=general_recall_cue(recall_query_terms,text))):
                 if retain_shared_life:
-                    feedback_terms=recall_query_terms
+                    feedback_terms=(cue,)
                 if not notes or (len(notes)==1 and notes[0]['privacy_class']=='PROJECT'):
                     from ..continuity.person_self import confirmed_note_link
                     link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
-                                             recipient_context,recall_query_terms[0],question_text=text,
+                                             recipient_context,cue,question_text=text,
                                              rejected_hit=(text,notes[0]['memory_id']) if notes else None)
                     if link:
                         note_id,feedback_ref=link
@@ -638,19 +640,24 @@ class LifeApplication:
                         else:
                             saved_note_selection=((),(),None)
                             feedback_terms=()
-                    elif notes and recall_query_terms[0] in notes[0]['text'].partition('\n')[0]:
-                        # Keep the actual literal result. Only G's separately
-                        # qualified correction of this query shape may replace it.
+                    elif len(recall_query_terms)>1 or (notes and cue in notes[0]['text'].partition('\n')[0]):
+                        # A complete joint miss also excludes the contiguous literal.
+                        # Only G's qualified method may supply a new prediction.
                         from ..continuity.retrieval_growth import recall_with_qualified_method
                         try:
                             revised,proof=recall_with_qualified_method(
                                 r.store,r.authority,r.config.entity_id,(r.config.scopes[0],),allowed,
-                                recall_query_terms,literal=notes,question=text)
+                                (cue,),literal=notes,question=text)
                         except CoreError as exc:
                             if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
                                 raise
+                            if not notes:
+                                saved_note_selection=((),(),exc.code+'_NO_ABSENCE_CLAIM')
+                                feedback_terms=()
                         else:
                             if revised:
+                                if not notes:
+                                    notes=revised
                                 saved_note_selection=((revised[0]['memory_id'],),proof,None)
         event=SubjectInput(realization_target=reply_target,conversation_proposal=proposal,domain='LOCAL_INTERACTION',source_key=event_key,kind='INTERACTION',origin='USER',entity_id='project-user',scope='project-work',observed_at_us=surface.observed_at_us if surface else r.clock.utc_now_us(),occurred_at_us=surface.occurred_at_us if surface else None,privacy_class=privacy,surface=surface,
             text='Local input reviewed meaning: '+kind,source_memory_ids=(*_respond_to,mid),interaction_signal=InteractionSignal(kind=kind,topic_key=topic,basis=basis,proposal_record_id=rid,

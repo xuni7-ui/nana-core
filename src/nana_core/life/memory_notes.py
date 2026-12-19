@@ -136,14 +136,20 @@ def screen(text):
 def general_recall_cue(terms, statement):
     # A date may describe the event OR the recording. Do not guess which
     # one the speaker meant when turning a miss into reusable feedback.
-    if (len(terms) != 1 or _NOTE_DATE.search(statement)
+    if (not terms or _NOTE_DATE.search(statement)
             or re.search(r"\b(?:today|yesterday)\b|今天|昨天", statement, re.I)):
-        return False
+        return None
+    # Segmentation may vary. Never infer missing words, reorder fragments
+    # or join qualifiers from separate parts of a conversation.
+    cue = ''.join(terms)
+    if len(terms) > 1:
+        if cue not in statement or any(statement.find(t) != statement.rfind(t) for t in terms):
+            return None
     try:
-        _screen_cue(terms[0])
+        _screen_cue(cue)
     except CoreError:
-        return False
-    return True
+        return None
+    return cue
 
 
 def _screen_cue(cue):

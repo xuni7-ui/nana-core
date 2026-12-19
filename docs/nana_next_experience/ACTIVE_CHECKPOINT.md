@@ -353,6 +353,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] QQReplyWorkflow → QQIngress 复核当前配置和私聊对端 → chat → SharedPresence.related_discussion / discussion_sources。原来同一 chat.direct 入口只要另配一个群就会丢失获准私聊的观影依据。现仅对经核验的私聊按主题读，保留群审阅与主动通知原限制。重启后私聊用另一种说法追问，受控渲染由索取线索变为可依批准摘要及已有字幕解读回应。同人同主题群聊直给视频编号仍无两份依据。默认未留原文，单条主机显式留存后只记 RETAINED_REPLY，送达仍 NONE。撤回摘要后再问无依据。`test_shared_projection.py` 的 qq、natural、群审阅对照共 5.64 秒，回环模型与模拟 OneBot，未付费、未外发，未验真机或平台。上批 `d03983d` 契约修复远端 CI 已通过。
 
+## 当前 A S8 分词后的连续原句可从漏答中学习
+
+[实测] LifeApplication.chat → search_saved_notes 联合检索未命中 → general_recall_cue → 原 retain_exchange 与用户显式纠错 → 原 C/D/G 练习、独立评价和迁移 → recall_with_qualified_method。先前同一解释器拆成两词即没有 recall_exchange_id。现只对当前单条 PROJECT、本人逐字相邻且唯一、无日期限定的查询，在完整合查无结果后沿用整句纠错。默认不留存，不把分隔、重复、错序词拼接，不改联合命中。固定受控解释器 `test_different_cues_from_corrected_misses_transfer_both_forms_after_restart[True]` 学前追问，四次显式纠错后跨虚拟 25 小时重启，未作纠错示例的星河两种问法均引用原笔记南侧小厅，开场前仍追问，新反证后撤下原方法。18 次回环请求，单场约 2.26 秒，相关 7 项 14.58 秒，无外部付费。真实模型和跨自然日未验。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
