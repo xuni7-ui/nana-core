@@ -764,6 +764,21 @@ class GatewayService:
         return self._call(principal,body,'LANGUAGE_FEEDBACK',Role.MANAGER,call,
             lambda result:result.get('state')=='EXPLICIT_FEEDBACK_SAVED',before)
 
+    def _recall_receipt(self, principal, body, binding_id, row):
+        safe = {}
+        if (Role.MANAGER in principal.roles and body.retain_shared_life and body.privacy_class == "PROJECT"
+                and binding_id == self.binding.surface_binding_id
+                and row.get("raw_body_persisted") is True and row.get("exchange_record_id")):
+            if row.get("judgment") == "ASK" and row.get("recall_exchange_id") == row["exchange_record_id"]:
+                safe["recall_exchange_id"] = row["recall_exchange_id"]
+            elif row.get("judgment") == "WATCH" and row.get("recall_review") == "LINK_DIFFERENT_EXISTING_NOTE":
+                safe["recall_review"] = row["recall_review"]
+            if row.get("judgment") == "WATCH" and row.get("recall_basis") in (
+                "LEARNED_METHOD", "SAVED_NOTE", "CONFIRMED_LINK"
+            ):
+                safe["recall_basis"] = row["recall_basis"]
+        return safe
+
     def send_sequence(self,principal,body):
         if body.privacy_class not in self.privacy_for(principal):raise ApiError('SCOPE_DENIED',403)
         observations=[]
@@ -822,6 +837,7 @@ class GatewayService:
                         and not _verified_silence(row)):
                     raise ApiError('CORE_SEQUENCE_UNVERIFIED',503)
                 safe.append({**{k:v for k,v in row.items() if k in allowed},
+                    **self._recall_receipt(principal, body, self.binding.surface_binding_id, row),
                     'client_message_id':message.client_message_id,'external_delivery':False})
             return {'state':'SUBJECT_SEQUENCE_REVIEWED','results':safe,'coalesced':value.get('coalesced') is True,
                 'external_delivery':False,'completion_kind':'SUBJECT_REVIEW_NOT_SOCIAL_DELIVERY'}
@@ -930,17 +946,7 @@ class GatewayService:
                 )
                 if k in row
             }
-            if (Role.MANAGER in principal.roles and body.retain_shared_life and body.privacy_class == "PROJECT"
-                    and observation["binding_id"] == self.binding.surface_binding_id
-                    and row.get("raw_body_persisted") is True and row.get("exchange_record_id")):
-                if row.get("judgment") == "ASK" and row.get("recall_exchange_id") == row["exchange_record_id"]:
-                    safe["recall_exchange_id"] = row["recall_exchange_id"]
-                elif row.get("judgment") == "WATCH" and row.get("recall_review") == "LINK_DIFFERENT_EXISTING_NOTE":
-                    safe["recall_review"] = row["recall_review"]
-                if row.get("judgment") == "WATCH" and row.get("recall_basis") in (
-                    "LEARNED_METHOD", "SAVED_NOTE", "CONFIRMED_LINK"
-                ):
-                    safe["recall_basis"] = row["recall_basis"]
+            safe.update(self._recall_receipt(principal, body, observation["binding_id"], row))
             if body.approved_summary is not None and not row.get("state", "").startswith("ALREADY_REVIEWED"):
                 ids = row.get("summary_memory_ids")
                 if (type(ids) is not list or len(ids) != 1 or type(ids[0]) is not str

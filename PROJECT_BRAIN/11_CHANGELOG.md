@@ -5183,3 +5183,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A S3/S5 经两次独立观影兴趣改变 S8 同等纠错的选学顺序，来源撤回对照已验。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-持续观影兴趣改变先学哪类问题)
 
 - 2026-12-19｜A Space 必须用模型的连发先核原整批预算，防止中途耗尽仍给出含混回执。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-连发前核对整轮余量)
+
+- 2026-12-19｜A Space 逐条保留后能就某一条纠错并在原线程读回，普通对话角色拿不到纠错字段。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-逐条保留后的纠错)

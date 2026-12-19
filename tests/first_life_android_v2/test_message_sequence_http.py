@@ -127,6 +127,49 @@ def test_sequence_checks_whole_budget_before_consuming_any_input(tmp_path, retai
     assert service.fixture_owner["surface_events"] == len(short["messages"])
 
 
+@pytest.mark.parametrize("manager", [True, False])
+def test_retained_sequence_keeps_each_correction_with_its_own_question(tmp_path, manager):
+    from .test_memory_notes import note
+    from tests.independent_life.test_note_recall import render_from_supplied_sources
+
+    def interpret(request):
+        text = request["role_input"]["dialogue"]["text"]
+        return {"recall_saved_note": True, "recall_query_terms": ["青禾" if "青禾" in text else "ORION"]}
+
+    roles = tuple(Role) if manager else (Role.CONVERSATION, Role.READER)
+    with sequence_api(tmp_path, roles, renderer=render_from_supplied_sources,
+                      meaning_builder=interpret) as (server, service, calls):
+        headers = login(server, service)
+        http(server, "bootstrap", headers=headers)
+        if manager:
+            seed = note(service, "room", "青禾排练室\n西楼")
+            assert http(server, "memories/notes", "POST", seed, headers)[0] == 200
+        request = {**body(service), "retain_shared_life": True, "messages": [
+            {"client_message_id": "room-query", "text": "青禾排练室在哪里？"},
+            {"client_message_id": "project-query", "text": "What did I save about ORION?"},
+        ]}
+        result = http(server, "messages/sequence", "POST", request, headers)[1]["data"]["result"]
+        first, second = result["results"]
+        assert second["judgment"] == "ASK" and first["exchange_record_id"] != second["exchange_record_id"]
+        assert len(calls) == 4 and not result["external_delivery"]
+        if not manager:
+            assert all(not {"recall_exchange_id", "recall_basis", "recall_review"}.intersection(row)
+                       for row in (first, second))
+            return
+        assert "西楼" in first["text"] and first["recall_basis"] == "SAVED_NOTE"
+        assert first["recall_review"] == "LINK_DIFFERENT_EXISTING_NOTE" and "recall_exchange_id" not in first
+        assert second["recall_exchange_id"] == second["exchange_record_id"] and "recall_basis" not in second
+        correction = note(service, "link", "排班·星河\n星期二", recall_exchange_id=second["recall_exchange_id"])
+        saved = http(server, "memories/notes", "POST", correction, headers)[1]["data"]["result"]
+        assert saved["recall_feedback"] == "SAVED_NOT_QUALIFIED"
+        repeat = {**base(service, "repeat"), "retain_shared_life": True, "text": request["messages"][1]["text"]}
+        other = http(server, "messages", "POST", repeat, headers)[1]["data"]["result"]
+        assert other["judgment"] == "ASK" and "星期二" not in other["text"]
+        same = {**repeat, **base(service, "same-thread"), "thread_id": request["thread_id"]}
+        reply = http(server, "messages", "POST", same, headers)[1]["data"]["result"]
+        assert "星期二" in reply["text"] and reply["recall_basis"] == "CONFIRMED_LINK"
+
+
 def test_actual_http_sequence_has_original_receipt_sources_and_idempotency(tmp_path):
     with sequence_api(tmp_path) as (server,service,calls):
         headers=login(server,service)

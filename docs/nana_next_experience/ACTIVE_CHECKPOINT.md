@@ -477,6 +477,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 隔离 HTTP messages/sequence → GatewayService.before → 原 owner provider-readiness → projected_budget_block。require_model 开启且无本地边界时，合并按 N+1、逐条保留按 2N 核对原计数和费用上限。原来总额仅剩 4 次时，合并四条返回 UNKNOWN、保留三条仍返回 VERIFIED。现在均在投入第一条前返回 REJECTED / PROVIDER_TOTAL_CALL_BUDGET，未派发，模型调用 0。新请求复用前几条 ID，合并三条或保留两条恰好 4 次并成功，重读不重扣，原主体只收这些事件。两组加原两阶段核对共 3.53 秒，回环合成，无付费。预检不锁定余量，执行仍逐次核算，未保证真实模型、平台送达或并发下成功。
 
+## 当前 A Space 逐条保留后的纠错
+
+[实测] messages/sequence 原先过滤所有逐条纠错字段。现在和 messages 共用 GatewayService._recall_receipt。只给原绑定下获准保存 PROJECT 原文的管理者返回逐条可复核依据。首条命中青禾排练室给 SAVED_NOTE，第二条 ORION 未命中只用自己的回合 ID 走 memories/notes，得到 SAVED_NOT_QUALIFIED。首次复问用了默认线程，按受众隔离继续 ASK。补同一线程复问后返回星期二和 CONFIRMED_LINK，保留异线程隔离断言。管理者对照 1.83 秒，普通会话角色和原单条回归已过。合成回环，零付费，无外发。没有改前端、模型或取得跨线程及真实平台验收。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
