@@ -44,6 +44,8 @@ def command(app, line):
     name = parts[0]
     if name in {"/status", "/activities"}:
         return app.status()
+    if name == "/platforms":
+        return {"platform_runtime": app.platforms.view()}
     if name in {"/life", "/journal"}:
         return {"life": app.board()}
     if name == "/sources":
@@ -90,6 +92,7 @@ def command(app, line):
     return {
         "commands": [
             "/status",
+            "/platforms",
             "/life",
             "/journal",
             "/activities",

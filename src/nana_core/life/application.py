@@ -176,6 +176,7 @@ class LifeApplication:
         return view
     def status(self):
         r=self.runtime
+        configured = any(c.send_authorized for c in (*self.config.qq_channels, *self.config.bilibili_channels))
         return {'identity_id':r.identity_id,'autonomy':'PAUSED' if r.work.paused else 'RUNNING','provider':'OFFLINE_NO_PROVIDER' if self.router is None else 'CONFIGURED_NOT_QUALITY_QUALIFIED',
             'retention_classes':{b.binding_id:b.retention_classes() for b in self.config.surface_bindings
                                  if b.mode=='DEVELOPMENT_SHADOW_NO_SEND'},
@@ -189,7 +190,8 @@ class LifeApplication:
                 'provider_configured':self.router is not None,'configuration_scope':'HOST_ONLY'},
             'view':runtime_projection(r,'LIVING_RUNTIME',self.policy,scopes=('project-work',),entity_id='project-user'),
             'learning':[{'state':x['state'],'cursor':x['cursor']} for x in r.store.db.execute("SELECT state,cursor FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 4")],
-            'reports':[p.name for p in (self.home/'reports').glob('*.md')], 'pending_authorization':['REAL_PROVIDER_BUDGET_AND_EXPLICIT_SECRET_RESOLVER'] if self.router is None else [],'external_social_delivery':'DISABLED'}
+            'reports':[p.name for p in (self.home/'reports').glob('*.md')], 'pending_authorization':['REAL_PROVIDER_BUDGET_AND_EXPLICIT_SECRET_RESOLVER'] if self.router is None else [],'external_social_delivery':
+                'CONFIGURED_REQUIRES_RUNTIME_AUTHORITY' if configured else 'DISABLED'}
     def provider_readiness(self, *, privacy='PROJECT', operation='COGNITION'):
         from .readiness import provider_readiness
         return provider_readiness(self, privacy=privacy, operation=operation)

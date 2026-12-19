@@ -31,7 +31,45 @@ def provider_notice(code: str) -> str:
     return reasons.get(code, '这次暂时无法生成回复，请查看模型状态。')
 
 
+def _platform_status(runtime):
+    rows = [f"运行中配置版本 {runtime['configuration_revision']}，本次查询未访问平台。"]
+    checks = {
+        'LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED': '本地读取检查通过，账号未探测',
+        'SURFACE_RESTART_REQUIRED': '入口配置待重启',
+        'QQ_CHANNEL_DISABLED_OR_NOT_AUTHORIZED': '通道关闭或未获读取许可',
+        'SURFACE_PRIVACY_NOT_BOUND': '入口未绑定当前隐私范围',
+        'QQ_CREDENTIAL_UNAVAILABLE': '凭据不可用',
+        'QQ_INBOUND_HOURLY_CEILING': '当前小时读取额度不足',
+        'BUDGET_EXHAUSTED': '读取预算不足',
+        'QQ_CANONICAL_ACTIVATION_REQUIRED': '缺少平台激活记录',
+        'QQ_PRIVATE_MEMORY_BINDING_AMBIGUOUS': '私聊绑定重复',
+    }
+    for channel in runtime['channels']:
+        sending = '已配置发送，仍须运行时授权' if channel['send_configured'] else '未配置发送'
+        enabled = '已启用' if channel['enabled'] else '未启用'
+        rows.append(f"{channel['platform']} / {channel['channel_id']}  {enabled}，{sending}")
+        if channel['platform'] != 'qq':
+            continue
+        gate = channel['qq_next_read_check']
+        rows.append('  读取检查  ' + checks.get(gate, gate))
+        if channel['qq_private_memory_binding'] == 'QQ_PRIVATE_MEMORY_BINDING_AMBIGUOUS':
+            rows.append('  私聊绑定重复，无法确认记忆归属。')
+        summary = '已授权' if channel['shared_summary_read_authorized'] else '未授权'
+        notes = '已授权' if channel['shared_project_notes_read_authorized'] else '未授权'
+        rows.append(f'  读取授权配置  共享摘要{summary}，项目笔记{notes}')
+        summary = ('须逐条确认指定话题摘要' if channel['host_shared_project_summary'] ==
+                   'EXPLICIT_TOPIC_SUMMARY_REQUIRED' else '摘要写入不可用')
+        raw = ('须逐条确认保留原文' if channel['host_single_message_retention'] ==
+               'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED' else '原文留存不可用')
+        rows.append(f'  留存条件  默认仅临时上下文，{summary}，{raw}')
+    if not runtime['channels']:
+        rows.append('未配置平台通道。')
+    return '\n'.join(rows)
+
+
 def display(value):
+    if 'platform_runtime' in value and len(value) == 1:
+        return _platform_status(value['platform_runtime'])
     if 'life' in value:
         b=value['life'];rows=['生活视图（派生/非第二记忆） '+b['identity_id'],b['first_life_experience_ready']]
         rows.extend(m['task_type']+' | '+m['source_path']+' | '+m['state']+' | '+m['source_state'] for m in b['materials'])
@@ -52,11 +90,16 @@ def display(value):
         v=value['view'];living=v['living_self'];resources=v['resources']
         goals=', '.join(g['state'] for g in v['goals']) or '无'
         lessons=', '.join(j['state'] for j in value['learning']) or '无'
+        sending = {'DISABLED': '外部发送关闭。',
+                   'CONFIGURED_REQUIRES_RUNTIME_AUTHORITY': '有通道已配置发送，仍须运行时授权。'
+                   }.get(value.get('external_social_delivery'), '外部发送配置未核实。')
+        budget = value.get('provider_readiness', {}).get('budget', {})
         return '\n'.join(('主体 '+value['identity_id'],value['provider']+' | 自主活动 '+value['autonomy'],
             '当前 '+living['current_activity']+' | 目标 '+goals+' | 学习 '+lessons,
             '模型调用 '+str(resources['calls'])+' | 待核验调用 '+str(resources['unresolved_calls']),
             '报告: '+(', '.join(value['reports']) or '尚无'), '来源记忆: '+(', '.join(living['source_memory_ids'][-4:]) or '尚无'),
-            '外部发送关闭；/help 查看命令。'))
+            *((budget['block_message'],) if budget.get('block_message') else ()),
+            sending + '/platforms 查看通道，/help 查看命令。'))
     if value.get('state')=='STARTED':
         r=value['resources'];return '独立主体已启动：'+value['identity_id']+'\n'+value['mode']+'；无需 AstrBot/QQ。\n内存上限 '+str(r['memory_address_space_limit_mb'])+' MiB；CPU affinity '+str(r['affinity_cpus'])+'；cgroup quota '+r['cgroup_cpu_max']+'\n可以直接输入一句话，或 /help。空闲时仅处理已批准的材料。'
     if value.get('state')=='STOPPING':return '已保存并退出；主体 '+value['summary']['identity_id']+'；报告 '+str(len(value['summary']['reports']))+' 份。'

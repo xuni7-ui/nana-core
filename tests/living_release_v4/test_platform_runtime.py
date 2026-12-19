@@ -562,6 +562,39 @@ def test_reply_source_window_and_peer_cannot_authorize_other_or_later_delivery(t
             assert not platform["sent"]
 
 
+def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path):
+    from nana_core.life.__main__ import command
+    from nana_core.life.presentation import display
+
+    with counterpart() as (url, platform):
+        home = tmp_path / "home"
+        channel = initialize_channel(home, url)
+        cfg = load_config(home)
+        readonly = channel.model_copy(update={"send_authorized": False, "shared_summary_read_authorized": True,
+                                              "shared_summary_topic": "night-sky"})
+        update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1,
+                      "qq_channels": (channel,)}), expected_revision=cfg.revision)
+        with LifeApplication(home) as app:
+            app.pause()
+            assert "/platforms" in command(app, "/help")["commands"]
+            status = display(command(app, "/status"))
+            assert "已配置发送" in status and "外部发送关闭" not in status
+            before = display(command(app, "/platforms"))
+            assert "缺少平台激活记录" in before and "原文留存不可用" in before
+            assert "共享摘要未授权" in before and "已配置发送" in before
+            update_config(home, cfg.model_copy(update={"revision": cfg.revision + 2,
+                          "qq_channels": (readonly,)}), expected_revision=cfg.revision + 1)
+            assert display(command(app, "/platforms")) == before
+            app.platforms.refresh()
+            after = display(command(app, "/platforms"))
+            assert "外部发送关闭" in display(command(app, "/status"))
+            assert "未配置发送" in after and "共享摘要已授权" in after and "项目笔记未授权" in after
+            assert "默认仅临时上下文" in after and "须逐条确认指定话题摘要" in after
+            assert "须逐条确认保留原文" in after and "缺少平台激活记录" in after
+            assert url not in before + after and "night-sky" not in after
+            assert not platform["calls"] and not platform["sent"] and not app.runtime.store.all("grants")
+
+
 def test_status_predicts_next_read_capacity_without_fetch_or_retry(tmp_path):
     with counterpart() as (url, platform):
         home = tmp_path / "home"
