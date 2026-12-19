@@ -367,7 +367,7 @@ class LifeApplication:
             return all(current_source(source) for source in (turn.message_memory_id,*turn.support_memory_ids))
 
         quote_path=()
-        quote_parent_ids=set()
+        related_turn_ids=set()
         if group_message is not None and (quote:=group_message.quote_candidate_ref) is not None:
             target=next(((index,turn) for index,turn in reversed(candidates)
                          if turn.group_message.message_ref==quote and current_turn(turn)),None)
@@ -392,7 +392,7 @@ class LifeApplication:
                 # Keep an ordinary reply's direct parent. For a correction,
                 # make room for the earlier same-author chain in the same window.
                 child_index,child=quoted_index,quoted
-                while len(quote_path)+len(quote_parent_ids)<_OPTIONAL_DIALOGUE_WINDOW:
+                while len(quote_path)+len(related_turn_ids)<_OPTIONAL_DIALOGUE_WINDOW:
                     parent_ref=child.group_message.quote_candidate_ref
                     if not parent_ref:break
                     parent=next(((index,turn) for index,turn in reversed(candidates)
@@ -400,11 +400,26 @@ class LifeApplication:
                                  and current_turn(turn)),None)
                     if parent is None:break
                     index,turn=parent
-                    quote_parent_ids.add(turn.message_memory_id)
+                    related_turn_ids.add(turn.message_memory_id)
                     if (not child.group_message.is_correction
                             or turn.group_message.author_ref!=child.group_message.author_ref):
                         break
                     child_index,child=index,turn
+        elif (group_message is not None and not group_message.has_quote
+              and group_message.mentioned_refs and not group_message.mentions_everyone):
+            # An @ mention identifies a speaker, never a quoted statement.
+            # Give each named participant a turn before filling the remaining
+            # window by recency. Do not promote routine acknowledgements.
+            wanted = set(group_message.mentioned_refs)
+            for _, turn in reversed(candidates):
+                author = turn.group_message.author_ref
+                if author not in wanted or _plain_group_acknowledgement(turn.group_message, turn.text):
+                    continue
+                wanted.remove(author)
+                if current_turn(turn):
+                    related_turn_ids.add(turn.message_memory_id)
+                if not wanted or len(related_turn_ids) >= _OPTIONAL_DIALOGUE_WINDOW:
+                    break
         quote_sources={turn.message_memory_id for turn in quote_path}
 
         def pinned(turn):
@@ -412,7 +427,7 @@ class LifeApplication:
 
         picked=[];history_sources=set();truncated=False
         for index,turn in sorted(candidates,key=lambda item:(not pinned(item[1]),
-                item[1].message_memory_id not in quote_parent_ids,-item[0])):
+                item[1].message_memory_id not in related_turn_ids,-item[0])):
             if len(picked)>=_OPTIONAL_DIALOGUE_WINDOW:
                 truncated=True
                 break
@@ -479,8 +494,8 @@ class LifeApplication:
         windows=[recent]
         # Shed interjections before giving up a resolvable history. The
         # original required-only fallback still applies if the chain is large.
-        if quote_parent_ids:
-            linked=[turn for turn in recent if pinned(turn) or turn.message_memory_id in quote_parent_ids]
+        if related_turn_ids:
+            linked=[turn for turn in recent if pinned(turn) or turn.message_memory_id in related_turn_ids]
             if len(required)<len(linked)<len(recent):windows.append(linked)
         if group_message is None and not focused_recall and recent:
             latest=recent[-1].message_memory_id
