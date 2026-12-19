@@ -183,7 +183,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert len(platform['calls']) == 8
 
 
-@pytest.mark.parametrize('crossed', [False, True, "wording"])
+@pytest.mark.parametrize('crossed', [False, True, "wording", "prefix"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -214,6 +214,12 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
 
         question = '山川跟银河走哪里？' if crossed == "wording" else '山川跟银河走哪边？'
 
+        second_cue = '林夏跟海风走哪边'
+        if crossed == "prefix":
+            platform['messages'][21]['message'] = '请问海棠散场后林青走哪里？'
+            second_cue = '我想知道林夏跟海风走哪边'
+            question = '请问山川跟银河走哪边'
+
         def ask(key, text=question):
             return app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
                 event_id=key, text=text, retain_shared_life=True))
@@ -233,13 +239,15 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 dispatch(app, dict(operation='memory-note', text='剧目·海棠\n场记：林青\n后台', privacy='PROJECT',
                     request_id='first', target_id=None, surface_binding_id='qq.primary',
                     request_digest=digest('first'), recall_exchange_id=miss['recall_exchange_id']))
-                if crossed == "wording":
+                if crossed == "prefix":
+                    checks = ('我想知道立春散场后白芷走哪里？', '请问云松跟星夜走哪边')
+                elif crossed == "wording":
                     checks = ('立春散场后白芷走哪边', '云松跟星夜走哪里？')
                 elif crossed:
                     checks = ('立春散场后白芷走哪里', '云松跟星夜走哪边？')
                 else:
                     checks = ('立春散场后白芷走哪里？', '云松跟星夜走哪边')
-                for show, name, cue in (('海风','林夏','林夏跟海风走哪边'),
+                for show, name, cue in (('海风','林夏',second_cue),
                                         ('立春','白芷',checks[0]), ('星夜','云松',checks[1])):
                     save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT',
                          request_id='label.'+digest(cue)[:8], request_digest=digest(cue), recall_cue=cue)

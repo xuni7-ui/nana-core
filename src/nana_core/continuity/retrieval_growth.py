@@ -216,32 +216,39 @@ def _paired_roles(first, second):
             return {"forms": (a, b)}
 
 
-def _question_variants(rule, *, whole_tail=False):
-    """Recombine observed endings without moving any role or title binding."""
+def _question_variants(rule, *, edge):
+    """Recombine one observed phrase without moving a role or title binding."""
     if not rule:
         return None
     first, second = rule["forms"]
-    def ending(form):
+    def phrase(form):
+        if edge == "prefix":
+            return form["anchors"][0]
         tail = form["anchors"][-1]
-        if whole_tail:
+        if edge == "tail":
             return tail
         return tail[-1:] if tail.endswith(("?", "？")) else ""
 
-    left, right = ending(first), ending(second)
+    left, right = phrase(first), phrase(second)
     if left == right:
         return None
-    if whole_tail and (not all(any(c.isalnum() for c in t) for t in (left, right))
-                       or left.rstrip("?？") == right.rstrip("?？")):
+    if edge != "mark" and (not all(any(c.isalnum() for c in t) for t in (left, right))
+                           or left.rstrip("?？") == right.rstrip("?？")):
         return None
 
     def swap(form, old, new):
-        *prefix, tail = form["anchors"]
-        return {**form, "anchors": [*prefix, tail.removesuffix(old) + new]}
+        anchors = list(form["anchors"])
+        if edge == "prefix":
+            anchors[0] = new
+        else:
+            anchors[-1] = anchors[-1].removesuffix(old) + new
+        return {**form, "anchors": anchors}
 
     a, b = swap(first, left, right), swap(second, right, left)
     if a["anchors"] == second["anchors"] or b["anchors"] == first["anchors"]:
         return None
-    return {"forms": (first, second, a, b), "swapped_endings": True}
+    marker = "swapped_prefixes" if edge == "prefix" else "swapped_endings"
+    return {"forms": (first, second, a, b), marker: True}
 
 
 def _role_candidates(rule):
@@ -249,8 +256,8 @@ def _role_candidates(rule):
     # identically. Only the two practice examples contribute text.
     if rule:
         yield rule
-        for whole_tail in (False, True):
-            candidate = _question_variants(rule, whole_tail=whole_tail)
+        for edge in ("mark", "tail", "prefix"):
+            candidate = _question_variants(rule, edge=edge)
             if candidate:
                 yield candidate
 
@@ -1642,9 +1649,9 @@ class NoteRetrievalGrowth:
                            for mid, terms, expected, actual, literal in checked)):
                 return self._finish_review(snapshot, key, len(gaps), None)
             if isinstance(rule, dict) and "forms" in rule:
-                # Each wording needs later evidence. If endings are
-                # exchanged, require both unseen combinations specifically.
-                required = rule["forms"][2:] if rule.get("swapped_endings") else rule["forms"]
+                # Require both unseen combinations when phrases were exchanged.
+                exchanged = rule.get("swapped_endings") or rule.get("swapped_prefixes")
+                required = rule["forms"][2:] if exchanged else rule["forms"]
                 if not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):
                     return self._finish_review(snapshot, key, len(gaps), None)
             hypotheses = (cue_method,)
