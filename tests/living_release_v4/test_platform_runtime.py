@@ -183,7 +183,8 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert len(platform['calls']) == 8
 
 
-def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch):
+@pytest.mark.parametrize('crossed', [False, True])
+def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
     from nana_core.life.memory_notes import save
@@ -207,9 +208,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                       'surface_bindings':(*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
         monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
         platform['messages'][21] = {'message_id':21, 'message_type':'private', 'time':21,
-            'sender':{'user_id':'44'}, 'message':'海棠散场后林青走哪里'}
+            'sender':{'user_id':'44'}, 'message':'海棠散场后林青走哪里？'}
 
-        def ask(key, text='山川跟银河走哪边'):
+        def ask(key, text='山川跟银河走哪边？'):
             return app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
                 event_id=key, text=text, retain_shared_life=True))
 
@@ -229,7 +230,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     request_id='first', target_id=None, surface_binding_id='qq.primary',
                     request_digest=digest('first'), recall_exchange_id=miss['recall_exchange_id']))
                 for show, name, cue in (('海风','林夏','林夏跟海风走哪边'),
-                                        ('立春','白芷','立春散场后白芷走哪里'), ('星夜','云松','云松跟星夜走哪边')):
+                                        ('立春','白芷','立春散场后白芷走哪里' if crossed else '立春散场后白芷走哪里？'),
+                                        ('星夜','云松','云松跟星夜走哪边？' if crossed else '云松跟星夜走哪边')):
                     save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT',
                          request_id='label.'+digest(cue)[:8], request_digest=digest(cue), recall_cue=cue)
                 app.pause(False)
@@ -239,6 +241,11 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 answer = ask('after')
+                if not crossed:
+                    # Two known endings alone cannot qualify a new combination.
+                    assert answer['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    assert '南门' in ask('exact', '山川跟银河走哪边')['text']
+                    return
                 assert '南门' in answer['text'] and answer.get('recall_basis') == 'LEARNED_METHOD'
                 assert len(supplied_notes(calls[-1])) == 1
                 assert '海棠散场后林青走哪里' not in str(calls[-2:])

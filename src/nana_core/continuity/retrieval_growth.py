@@ -214,6 +214,28 @@ def _paired_roles(first, second):
             return {"forms": (a, b)}
 
 
+def _question_variants(rule):
+    """Exchange just the terminal question marks witnessed in two practice forms."""
+    if not rule:
+        return None
+    first, second = rule["forms"]
+    def ending(form):
+        tail = form["anchors"][-1]
+        return tail[-1:] if tail.endswith(("?", "？")) else ""
+
+    left, right = ending(first), ending(second)
+    if left == right:
+        return None
+    def swap(form, old, new):
+        *prefix, tail = form["anchors"]
+        return {**form, "anchors": [*prefix, tail.removesuffix(old) + new]}
+
+    a, b = swap(first, left, right), swap(second, right, left)
+    if a["anchors"] == second["anchors"] or b["anchors"] == first["anchors"]:
+        return None
+    return {"forms": (first, second, a, b), "swapped_endings": True}
+
+
 def _paired_rules(snapshot):
     # Freeze the first two examples per output shape. A subsequent label
     # can check or refute them, never substitute for one of the pair.
@@ -247,10 +269,12 @@ def _paired_rules(snapshot):
             if len(pair) == 2:
                 rule = (_paired_roles(_role_form(pair[0], snapshot), role)
                         if isinstance(shape, frozenset) else _paired_wording(pair, snapshot))
-                if (rule and all(_mapped_title(rule, item[1]) == item[2] for item in pair)
-                        and not any(item is not pair[0] and _mapped_title(rule, item[1])
-                                    for item in snapshot["cues"][:index])):
-                    yield _cue_method(rule), rule
+                variants = (rule, _question_variants(rule)) if isinstance(shape, frozenset) else (rule,)
+                for candidate in variants:
+                    if (candidate and all(_mapped_title(candidate, item[1]) == item[2] for item in pair)
+                            and not any(item is not pair[0] and _mapped_title(candidate, item[1])
+                                        for item in snapshot["cues"][:index])):
+                        yield _cue_method(candidate), candidate
 
 
 def _practice_rule(practice, snapshot):
@@ -794,6 +818,8 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
         rule = _paired_wording(practice, snapshot)
     if _cue_method(rule) != method and _corrected_pair(practice, snapshot):
         rule = _paired_roles(*(_role_form(example, snapshot) for example in practice))
+        if _cue_method(rule) != method:
+            rule = _question_variants(rule)
     if not rule or _cue_method(rule) != method:
         return None
     if isinstance(rule, dict) and "instead_of" in rule:
@@ -1569,8 +1595,10 @@ class NoteRetrievalGrowth:
                            for mid, terms, expected, actual, literal in checked)):
                 return self._finish_review(snapshot, key, len(gaps), None)
             if isinstance(rule, dict) and "forms" in rule:
-                # Each practice form needs independent, later evidence.
-                if not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in rule["forms"]):
+                # Each wording needs later evidence. If punctuation is
+                # exchanged, require both unseen combinations specifically.
+                required = rule["forms"][2:] if rule.get("swapped_endings") else rule["forms"]
+                if not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):
                     return self._finish_review(snapshot, key, len(gaps), None)
             hypotheses = (cue_method,)
             practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:2]))
