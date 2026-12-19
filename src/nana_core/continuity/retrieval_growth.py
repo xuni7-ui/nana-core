@@ -876,8 +876,9 @@ def _matches_role_terms(rule, question, terms):
 
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
                                  event_window_us=None, require_all_terms=False, literal=(), question=None,
-                                 role_terms=()):
+                                 role_terms=(), joint_literal=()):
     """The owner has already tested literal recall at this safe point."""
+    role_applies = False
     evaluator = NoteRetrievalEvaluator(store, entity_id, scopes, privacy_classes)
     bound_hit = False
     for scope in scopes:
@@ -924,8 +925,10 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 rule = _current_cue_rule(store, trial_id, method, snapshot, question=question, cue_term=terms[0])
                 if not rule:
                     continue
-                if role_terms and not _matches_role_terms(rule, terms[0], role_terms):
-                    continue
+                if role_terms:
+                    if not _matches_role_terms(rule, terms[0], role_terms):
+                        continue
+                    role_applies = True
                 if not literal and isinstance(rule, dict) and "instead_of" in rule:
                     continue
                 if literal and not _replaces(rule, terms[0], literal, question):
@@ -954,6 +957,10 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
         bound_hit = bound_hit or bool(exceeded and not normalized_checked)
     if bound_hit:
         raise CoreError('NOTE_STRATEGY_SCOPE_BOUND')
+    # A sole literal containing both names can put them in the wrong
+    # roles. Keep the literal only when no current lesson binds the roles.
+    if role_terms and not role_applies and len(joint_literal) == 1:
+        return joint_literal, ()
     return [], ()
 
 

@@ -195,6 +195,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     def interpret(request):
         query = request['role_input']['dialogue']['text']
         terms = ['银河','山川'] if '银河' in query else ['林青','海棠']
+        if '初雪' in query:
+            terms = ['初雪','远山']
         return {'recall_saved_note':True, 'recall_query_terms':terms}
 
     home = tmp_path / 'home'
@@ -258,6 +260,18 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     # Two known endings alone cannot qualify a new combination.
                     assert answer['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     assert '南门' in ask('exact', '山川跟银河走哪边')['text']
+                    # With only the wrong role present, a unique word match
+                    # would otherwise mask the missing evidence.
+                    save(app, text='剧目·初雪\n场记：天蓝\n司机：远山\n西门',
+                         privacy='PROJECT', request_id='lone-driver')
+                    wrong = ask('missing-role', '远山跟初雪走哪边')
+                    assert wrong['judgment'] == 'ASK' and wrong.get('recall_exchange_id')
+                    assert not supplied_notes(calls[-1]) and '西门' not in str(calls[-1])
+                    save(app, text='剧目·初雪\n场记：远山\n东门',
+                         privacy='PROJECT', request_id='added-recorder')
+                    hit = ask('now-supported', '远山跟初雪走哪边')
+                    assert '东门' in hit['text'] and hit['recall_basis'] == 'LEARNED_METHOD'
+                    assert '西门' not in str(calls[-1])
                     return
                 assert '南门' in answer['text'] and answer.get('recall_basis') == 'LEARNED_METHOD'
                 assert len(supplied_notes(calls[-1])) == 1

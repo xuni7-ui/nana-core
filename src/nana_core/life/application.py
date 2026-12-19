@@ -693,7 +693,7 @@ class LifeApplication:
             # A second entry point can extract only the title and names.
             # Keep the exact statement for role matching, never concatenate
             # disjoint hints or introduce a note outside the joint matches.
-            if (prefer_joint_terms and len(notes)>1 and not lesson_refs and not gap and window is None
+            if (prefer_joint_terms and notes and not lesson_refs and not gap and window is None
                     and privacy=='PROJECT' and not _group_message and not _respond_to
                     and all(n['privacy_class']=='PROJECT' for n in notes)
                     and len({n['text'].partition('\n')[0].strip() for n in notes})==1
@@ -707,18 +707,25 @@ class LifeApplication:
                     if link[0] in saved_note_selection[0]:
                         feedback_ref=link[1]
                         saved_note_selection=((link[0],),(),None)
+                    else:
+                        saved_note_selection=((),(),None)
                 else:
                     try:
                         hits,proof=recall_with_qualified_method(r.store,r.authority,r.config.entity_id,
-                            (r.config.scopes[0],),allowed,(whole,),role_terms=recall_query_terms)
+                            (r.config.scopes[0],),allowed,(whole,),role_terms=recall_query_terms,
+                            joint_literal=notes)
                     except CoreError as exc:
                         if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
                             raise
+                        if len(notes)==1:
+                            saved_note_selection=((),(),exc.code+'_NO_ABSENCE_CLAIM')
                     else:
-                        if len(hits)==1 and hits[0]['memory_id'] in saved_note_selection[0]:
+                        if len(hits)==1 and hits[0]['memory_id'] in role_candidates:
                             notes=hits
                             saved_note_selection=((hits[0]['memory_id'],),proof,None)
-                if retain_shared_life:
+                        elif len(notes)==1:
+                            saved_note_selection=((),(),None)
+                if retain_shared_life and not saved_note_selection[2]:
                     feedback_terms=(whole,)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
