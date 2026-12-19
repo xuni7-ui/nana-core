@@ -5133,3 +5133,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 9c825b7 单次离线安装与同源核验，QQ、S8、观影、S9 受控链及工程日志使用通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单条确认与分词纠错及工具合批安装)
 
 - 2026-12-19｜A 共同观影重启后私聊回问可区分当时想分享与主动安静，不推定送达或反馈。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影回问当时的选择)
+
+- 2026-12-19｜A S8 由获准纠错学习不同语序下的人物职责，独立评价、重启复用和反证撤下已在受控源验证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-两种语序对应同一人物职责)

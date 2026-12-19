@@ -164,6 +164,52 @@ def _paired_wording(practice, snapshot):
         return rule
 
 
+def _role_form(example, snapshot):
+    """Bind complete named fields to their spans in a corrected question."""
+    mid, cue, title = example
+    if (mid, cue) not in snapshot.get("questions", {}) or cue in snapshot.get("rejected", {}):
+        return None
+    spans = []
+    for index, line in enumerate((title, *snapshot["cue_bodies"][mid].splitlines())):
+        line = line.strip()
+        for match in re.finditer(r"[^\W_]{2,}", line):
+            value = match.group()
+            start = cue.find(value)
+            if start < 0:
+                continue
+            if start != cue.rfind(value) or match.span() == (0, len(line)):
+                return None
+            spans.append((start, index == 0, _frame(line, value), value))
+            if len(spans) > 3:
+                return None
+    if len(spans) < 2 or sum(is_title for _, is_title, _, _ in spans) != 1:
+        return None
+    anchors, labels, values = [], [], {}
+    end = 0
+    for i, (start, is_title, frame, value) in enumerate(sorted(spans)):
+        if (i and start <= end) or (is_title, frame) in values:
+            return None  # overlapping, adjacent or repeated fields
+        anchors.append(cue[end:start])
+        end = start + len(value)
+        values[is_title, frame] = value
+        if is_title:
+            heading = (i, *frame)
+        else:
+            labels.append((i, *frame))
+    anchors.append(cue[end:])
+    form = {"anchors": anchors, "heading": heading, "labels": labels}
+    if _mapped_title(form, cue) == title and _matches_body(form, cue, snapshot["cue_bodies"][mid]):
+        return form, values
+
+
+def _paired_roles(first, second):
+    if first and second:
+        a, left = first
+        b, right = second
+        if a != b and left.keys() == right.keys() and all(left[k] != right[k] for k in left):
+            return {"forms": (a, b)}
+
+
 def _paired_rules(snapshot):
     # Freeze the first two examples per output shape. A subsequent label
     # can check or refute them, never substitute for one of the pair.
@@ -172,17 +218,24 @@ def _paired_rules(snapshot):
         if example[:2] not in snapshot.get("questions", {}):
             continue
         part = _title_part(example[1], example[2])
-        if not part:
-            continue
-        pair = pairs.setdefault(part[0][2:], [])
-        if len(pair) >= 2:
-            continue
-        pair.append(example)
-        if len(pair) == 2:
-            rule = _paired_wording(pair, snapshot)
-            if rule and not any(item is not pair[0] and _mapped_title(rule, item[1])
-                                for item in snapshot["cues"][:index]):
-                yield _cue_method(rule), rule
+        role = _role_form(example, snapshot)
+        shapes = []
+        if role:
+            shapes.append(frozenset(role[1]))
+        if part:
+            shapes.append(part[0][2:])
+        for shape in shapes:
+            pair = pairs.setdefault(shape, [])
+            if len(pair) >= 2:
+                continue
+            pair.append(example)
+            if len(pair) == 2:
+                rule = (_paired_roles(_role_form(pair[0], snapshot), role)
+                        if isinstance(shape, frozenset) else _paired_wording(pair, snapshot))
+                if (rule and all(_mapped_title(rule, item[1]) == item[2] for item in pair)
+                        and not any(item is not pair[0] and _mapped_title(rule, item[1])
+                                    for item in snapshot["cues"][:index])):
+                    yield _cue_method(rule), rule
 
 
 def _practice_rule(practice, snapshot):
@@ -369,8 +422,11 @@ def _cue_fields(anchors, cue):
 def _matches_body(rule, cue, body):
     if isinstance(rule, dict) and "instead_of" in rule:
         rule = rule["target"]
-    if not isinstance(rule, dict) or "forms" in rule:
+    if not isinstance(rule, dict):
         return True
+    if "forms" in rule:
+        matching = [form for form in rule["forms"] if _mapped_title(form, cue)]
+        return len(matching) == 1 and _matches_body(matching[0], cue, body)
     fields = _cue_fields(rule["anchors"], cue)
     if not fields:
         return False
@@ -721,6 +777,8 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     rule = _practice_rule(practice, snapshot)
     if _cue_method(rule) != method:
         rule = _paired_wording(practice, snapshot)
+    if _cue_method(rule) != method and len(practice) == 2:
+        rule = _paired_roles(*(_role_form(example, snapshot) for example in practice))
     if not rule or _cue_method(rule) != method:
         return None
     if isinstance(rule, dict) and "instead_of" in rule:

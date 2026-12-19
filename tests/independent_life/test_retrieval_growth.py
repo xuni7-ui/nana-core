@@ -1082,6 +1082,56 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert selected(app) is None
 
 
+def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def interpret(request):
+        return {'recall_saved_note':True, 'recall_query_terms':[request['role_input']['dialogue']['text']]}
+
+    def question(i, show, person):
+        return f'{show}散场后{person}走哪里' if i % 2 else f'{person}跟{show}走哪边'
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for i, (recorder, driver, place) in enumerate((('飞鸟','山川','北门'),('山川','飞鸟','南门'))):
+                save(app, text=f'剧目·银河\n场记：{recorder}\n司机：{driver}\n{place}',
+                     privacy='PROJECT', request_id=f'new.{i}')
+            for i in range(2):
+                assert app.chat(question(i, '银河', '山川'), privacy='PROJECT')['judgment'] == 'ASK'
+            for i, (show, name) in enumerate((('海棠','林青'),('海风','林夏'),('立春','白芷'),('星夜','云松'))):
+                cue = question(i, show, name)
+                miss = app.chat(cue, privacy='PROJECT', retain_shared_life=True)
+                assert miss['judgment'] == 'ASK'
+                save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT', request_id=f'fix.{i}',
+                     request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
+            app.pause(False)
+            assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+            lesson, method = selected(app)
+            assert method.startswith('NOTE_MAP_')
+            job, = app.runtime.store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
+            results = RecordService(app.runtime.store).read(job[0])['payload']['results']
+            assert results['BASELINE']['passed'] == 0
+            assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+        clock.advance(25 * 3600 * SECOND)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for i in range(2):
+                hit = app.chat(question(i, '银河', '山川'), privacy='PROJECT')
+                assert '南门' in hit['text'] and '北门' not in str(calls[-1])
+                assert lesson in RecordService(app.runtime.store).read(hit['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+            save(app, text='剧目·明月\n司机：山林\n西门', privacy='PROJECT', request_id='contrary',
+                 recall_cue=question(1, '明月', '山林'), request_digest=digest('contrary'))
+            assert app.chat(question(0, '银河', '山川'), privacy='PROJECT')['judgment'] == 'ASK'
+            assert not supplied_notes(calls[-1])
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            assert selected(app) is None
+
+
 def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_path):
     home = tmp_path / 'life'
     initialize(home, active=0)
