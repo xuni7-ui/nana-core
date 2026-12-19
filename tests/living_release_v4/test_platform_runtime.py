@@ -135,6 +135,64 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
+def test_bound_private_qq_reads_only_configured_space_topic(tmp_path):
+    with counterpart() as (url, platform):
+        home = tmp_path / "home"
+        channel = initialize_channel(home, url)
+        with pytest.raises(ValueError, match="summary authorization"):
+            QQChannelBinding.model_validate({**channel.model_dump(), "shared_summary_topic": "night-sky"})
+        channel = channel.model_copy(update={"shared_summary_read_authorized": True,
+            "shared_summary_topic": "night-sky", "send_authorized": False})
+        cfg = load_config(home)
+        space = SurfaceBinding(binding_id="test.space", platform="nana.space",
+                               surface="chat.direct", adapter="shadow.local")
+        update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1, "qq_channels": (channel,),
+                      "surface_bindings": (*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
+        clock = VirtualClock()
+        with LifeApplication(home, clock=clock) as app:
+            app.pause()
+            for topic, room in (("daily", "Lighthouse"), ("night-sky", "Glasshouse")):
+                source, = app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
+                    topic=topic, event_id=topic, text="Transient input", approved_summary="ORCHID room " + room,
+                    summary_authorization="EXPLICIT_PROJECT_SUMMARY"))["summary_memory_ids"]
+
+        def render(request):
+            return "Glasshouse" if "Glasshouse" in request["context_json"] else "Unknown"
+
+        with relay(home, "CHAT", renderer=render, recall_query_terms=("ORCHID",)) as (router, requests):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                flow = equip(app, app.config.qq_channels[0], url, with_grant=False)
+                for sequence, expected in ((41, "Glasshouse"), (42, "Unknown")):
+                    platform["messages"][sequence] = {"message_id": sequence, "message_type": "private",
+                        "time": sequence, "sender": {"user_id": "43"}, "message": "那盆兰花在哪儿？",
+                        "topic": "daily", "retain_shared_life": True}
+                    reply = flow.receive(sequence)
+                    assert reply["text"] == expected
+                    assert not reply.get("exchange_record_id") and not reply["external_delivery"]
+                    if sequence == 41:
+                        app.forget(source)
+                assert len(requests) == 4 and not platform["sent"]
+                assert "Lighthouse" not in str(requests) and "Transient input" not in str(requests)
+                assert "Glasshouse" not in str(requests[2:])
+                current = load_config(home)
+                disabled = channel.model_copy(update={"shared_summary_topic": None,
+                                                      "shared_summary_read_authorized": False})
+                update_config(home, current.model_copy(update={"revision": current.revision + 1,
+                    "qq_channels": (disabled,)}), expected_revision=current.revision)
+                before = flow.transport.calls
+                with pytest.raises(CoreError, match="QQ_BINDING_REFRESH_REQUIRED"):
+                    flow.receive(43)
+                assert flow.transport.calls == before and len(requests) == 4
+                app.platforms.refresh()
+                platform["messages"][43] = {**platform["messages"][42], "message_id": 43, "time": 43}
+                with pytest.raises(CoreError, match="QQ_BINDING_REFRESH_REQUIRED"):
+                    flow.receive(43)
+                refreshed = QQReplyWorkflow(app, app.config.qq_channels[0], transport(url))
+                assert refreshed.receive(43)["text"] == "Unknown"
+                assert "Lighthouse" not in str(requests[4:])
+
+
 def test_original_natural_reply_completes_actual_owned_send_and_duplicate_is_receipt_only(tmp_path):
     with counterpart() as (url, platform):
         home = tmp_path / "home"
@@ -878,10 +936,12 @@ def test_actual_qq_ingress_can_use_light_cognition_without_selecting_image(tmp_p
     with counterpart() as (url, platform):
         home = tmp_path/'home'
         channel = initialize_channel(home, url)
+        cfg = load_config(home)
+        update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1, "qq_channels": (channel,)}),
+                      expected_revision=cfg.revision)
         with relay(home, 'CHAT', context_limit=32768, subject_builder=choose) as (router, requests), \
                 LifeApplication(home, clock=VirtualClock(), router=router) as app:
             app.pause()
-            app.config = app.config.model_copy(update={'qq_channels': (channel,)})
             r = app.runtime
             now = r.clock.utc_now_us()
             source = PublicMediaSource(source_id='prior-picture', modality='IMAGE', origin='SYNTHETIC',

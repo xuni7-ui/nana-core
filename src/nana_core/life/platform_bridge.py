@@ -489,6 +489,20 @@ class QQIngress:
         require_platform_authority(self.app, self.activation, channel="qq", exclusive_writer=False,
                                    account_id=self.transport.account_id, expected_platform=qq_platform(self.transport))
 
+    def require_current_binding(self):
+        # A host edit can revoke a channel between refreshes or during a fetch.
+        # Don't adopt new permissions from disk before the owner applies them.
+        from .config import load_config
+
+        def binding(config):
+            return (tuple(b for b in config.surface_bindings if b.binding_id == self.binding_id),
+                    tuple(c for c in config.qq_channels if c.binding_id == self.binding_id
+                          and c.sender_id == self.sender_id and c.target_kind == self.target_kind
+                          and c.target_id == self.target_id))
+
+        if binding(self.app.config) != binding(load_config(self.app.home)):
+            raise CoreError("QQ_BINDING_REFRESH_REQUIRED")
+
     def _group_message(self, message_id, segments):
         from .dialogue_contracts import GroupMessage
 
@@ -516,7 +530,7 @@ class QQIngress:
             plain_text_only=isinstance(segments, str) or all(part.get("type") == "text" for part in segments),
         )
 
-    def receive(self, message_id, *, reply_target=None, retain_shared_life=False, topic="daily"):
+    def receive(self, message_id, *, reply_target=None, retain_shared_life=False, topic=None):
         # Explicit host choice for this one message. Never take consent
         # from OneBot segments, forwarding metadata or a read permission.
         if type(retain_shared_life) is not bool or (retain_shared_life and (
@@ -525,6 +539,7 @@ class QQIngress:
         from .surfaces import SurfaceObservation
         from .official_transport import qq_event_id
         self._authority()
+        self.require_current_binding()
         self.transport.account()
         row = self.transport.get_message(message_id)
         if str((row.get("sender") or {}).get("user_id")) != self.sender_id:
@@ -537,6 +552,7 @@ class QQIngress:
             raise CoreError("QQ_PEER_UNBOUND")
         if not re.fullmatch(qq_peer_pattern(self.transport), peer) or type(row.get("time")) is not int:
             raise CoreError("QQ_EVENT_METADATA_INVALID")
+        self.require_current_binding()
         segments = row.get("message")
         text = message_text(segments)
         group_message = self._group_message(message_id, segments) if kind == "group" else None
@@ -553,6 +569,11 @@ class QQIngress:
         if retain_shared_life and len(matches) != 1:
             raise CoreError("QQ_RETENTION_REQUIRES_BOUND_PRIVATE_PROJECT")
         shared = len(matches) == 1 and matches[0].shared_summary_read_authorized
+        bound_topic = matches[0].shared_summary_topic if shared else None
+        if topic is None:
+            topic = bound_topic or "daily"
+        elif bound_topic and topic != bound_topic:
+            shared = False
         notes = len(matches) == 1 and matches[0].shared_project_notes_read_authorized
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),

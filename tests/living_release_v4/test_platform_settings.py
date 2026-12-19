@@ -75,6 +75,9 @@ def test_actual_owner_config_cas_and_phone_switch_never_mints_grant(running):
         }
     )
     update_config(home, updated, expected_revision=cfg.revision)
+    pending = http(server, "platform/status", headers=headers)[1]["data"]
+    assert pending["owner_configuration_revision"] == cfg.revision and not pending["owner_revision_matches"]
+    assert pending["configuration_revision"] == updated.revision and not pending["channels"][0]["runtime_applied"]
     assert request(home, {"operation": "platform-refresh"})["ok"]
     code, value, _ = http(server, "platform/status", headers=headers)
     assert code == 200 and value["data"]["channels"][0]["state"] == "NOT_OBSERVED"
@@ -88,9 +91,18 @@ def test_actual_owner_config_cas_and_phone_switch_never_mints_grant(running):
     }
     status, result, _ = http(server, "platform/commands", "POST", body, headers)
     assert status == 200 and result["data"]["state"] == "VERIFIED", result
-    assert result["data"]["result"]["runtime_applied"] and not result["data"]["result"]["grants_created"]
+    switch = result["data"]["result"]
+    assert not switch["runtime_applied"] and switch["restart_required"] and not switch["grants_created"]
     assert load_config(home).qq_channels[0].enabled
-    assert request(home, {"operation": "platform-status"})["result"]["channels"][0]["enabled"]
+    row = http(server, "platform/status", headers=headers)[1]["data"]["channels"][0]
+    assert row["configured_enabled"] and not row["enabled"] and row["surface_restart_required"]
+    assert not row["runtime_applied"] and not row["surface_ready"]
+    service.supervisor.stop()
+    service.supervisor.start()
+    current = http(server, "platform/status", headers=headers)[1]["data"]
+    row = current["channels"][0]
+    assert current["owner_revision_matches"] and row["runtime_applied"] and row["surface_ready"]
+    assert row["enabled"] and not row["activation_configured"] and not row["grants_created"]
     before = load_config(home).revision
     duplicate = http(server, "platform/commands", "POST", body, headers)[1]
     assert duplicate["data"]["receipt_id"] == result["data"]["receipt_id"] and load_config(home).revision == before

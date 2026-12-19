@@ -523,6 +523,8 @@ class LifeApplication:
         rest=rest_delivery_signal(text)
         if rest:
             from ..continuity.subject.context_fit import REST_DELIVERY_TOPIC
+            if topic != REST_DELIVERY_TOPIC:
+                _qq_shared_summary=False
             topic=REST_DELIVERY_TOPIC
         r=self.runtime;key=message_id or uid();event_key=source_key or 'local.chat.'+key
         if key in self._chat:return {'message_id':key,'state':'ALREADY_REVIEWED_NO_REPLAY'}

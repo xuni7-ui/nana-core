@@ -28,6 +28,8 @@ def status(service, principal):
             raise ApiError("PLATFORM_OWNER_UNAVAILABLE", 503)
         value = result["result"]
         current = load_config(service.supervisor.home)
+        value['owner_configuration_revision'] = value['configuration_revision']
+        value['owner_revision_matches'] = value['configuration_revision'] == current.revision
         value['configuration_revision'] = current.revision
         value['login'] = {'bilibili_qr':bool(service.allow_platform_login and service.allow_provider_configuration and service.credential_resolver),
                           'qq_official':'EXISTING_AUTHORIZED_HOST', 'qq_onebot':'EXTERNAL_CLIENT_LOGIN'}
@@ -37,11 +39,15 @@ def status(service, principal):
                 if (platform, channel.channel_id) not in existing:
                     value['channels'].append({'platform': platform, 'channel_id': channel.channel_id,
                         'enabled': False, 'read_authorized': False, 'send_configured': False,
+                        'surface_ready': False, 'surface_restart_required': True,
                         'secret_state': 'MISSING', 'state': 'PENDING_OWNER_RESTART', 'grants_created': False})
         for row in value['channels']:
             items = current.qq_channels if row['platform'] == 'qq' else current.bilibili_channels
             channel = next((c for c in items if c.channel_id == row['channel_id']), None)
-            if channel is not None:
+            row['configured_enabled'] = channel.enabled if channel else None
+            row['runtime_applied'] = bool(channel and value['owner_revision_matches']
+                and channel.enabled == row['enabled'] and (not channel.enabled or row.get('surface_ready')))
+            if channel is not None and (value['owner_revision_matches'] or row['state'] == 'PENDING_OWNER_RESTART'):
                 row['backend'] = getattr(channel, 'backend', 'account')
                 row['account_label'] = '账号尾号 ' + str(channel.account_id)[-4:]
                 row['conversation_kind'] = channel.target_kind if row['platform'] == 'qq' else channel.kind
@@ -86,11 +92,16 @@ def configure(service, principal, body):
         )
         update_config(service.supervisor.home, updated, expected_revision=body.configuration_revision)
         refreshed = request(service.supervisor.home, {"operation": "platform-refresh"}, timeout=2)
+        owner = refreshed.get("result") or {}
+        row = next((item for item in owner.get("channels", ())
+                    if item["platform"] == body.platform and item["channel_id"] == body.channel_id), None)
+        switched = (refreshed.get("ok") is True and owner.get("configuration_revision") == updated.revision
+                    and row is not None and row["enabled"] == body.enabled)
         return {
             "configuration_revision": updated.revision,
             "enabled": body.enabled,
-            "runtime_applied": refreshed.get("ok") is True,
-            "restart_required": refreshed.get("ok") is not True,
+            "runtime_applied": bool(switched and (not body.enabled or row.get("surface_ready"))),
+            "restart_required": not switched or bool(body.enabled and row.get("surface_restart_required")),
             "grants_created": False,
             "network_calls": 0,
             "unknown_replayed": False,

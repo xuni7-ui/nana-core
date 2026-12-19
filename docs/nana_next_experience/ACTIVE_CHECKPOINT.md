@@ -317,6 +317,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `8c47145` 中《海风》散场碰头已更正后，问《春雷》同样线索直接 WATCH，无法留下第二次独立纠正。现 `chat → confirmed_note_link` 在原收件人、话题、获准线索内比较原问和新问明确标出的书名号，单个同名才回读，跨作品不借用。固定回环 `test_same_lookup_cue_in_two_named_discussions_keeps_each_correction` 虚拟 25 小时重启后分别答西侧小厅与东门，省略、陌生、多作品均 ASK，14 次合成请求 1.82 秒。未标书名号的既有长聊场景通过。此处验证明确标题，没有自由语义或真实模型结论。
 
+## 当前 A 私聊按授权话题读取与入口生效回执
+
+[实测] 原 QQReplyWorkflow → QQIngress → SurfaceSession → chat。此前常规 QQ 只查 daily，现唯一匹配的 PROJECT 私聊可由宿主在既有 shared_summary_read_authorized 下指定 shared_summary_topic，省略沿用 daily，群聊不开放。重启后问兰花，受控回环读到 night-sky 的 Glasshouse，未带出 daily 同名地点、Space 原文。来信自填 topic、留存标志无效，撤回后答 Unknown。磁盘改权、运行中未刷新时，旧入口在取信前拒绝，刷新后旧工作流失效。未扩大原文、笔记、外发权限。
+
+[实测] 原 platform/status 分列磁盘 configuration_revision、owner_configuration_revision 和各行 configured_enabled、enabled、surface_ready、surface_restart_required、runtime_applied。版本不同时不把旧行挂上新账号标签。新增或变动的入口只刷新通道会保持关闭，重启后才按新绑定加载。实际本地 supervisor HTTP 开关与重启确认，配置应用后 activation 仍未配、无新 grant。B 可按上述字段显示提示，未更改客户端。定向权限与回读 7.68 秒，更新后的入口、图像与主机 HTTP 5.17 秒，合成模型、受控账号，零额外付费，未验真实 QQ、手机和跨日。9b92c67 和 8c47145 CI 通过。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

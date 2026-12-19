@@ -56,6 +56,7 @@ class QQChannelBinding(DTO):
     private_read_authorized: bool = False
     # Host approval for this exact private counterpart, independent of reading QQ itself.
     shared_summary_read_authorized: bool = Field(default=False, strict=True)
+    shared_summary_topic: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9._-]{0,63}$")
     shared_project_notes_read_authorized: bool = Field(default=False, strict=True)
     privacy_class: Literal["PUBLIC", "PROJECT", "PERSONAL"] = "PROJECT"
     activation: PlatformActivation | None = None
@@ -63,6 +64,9 @@ class QQChannelBinding(DTO):
 
     @model_validator(mode='after')
     def backend_ids(self):
+        if self.shared_summary_topic is not None and (
+                not self.shared_summary_read_authorized or self.privacy_class != "PROJECT"):
+            raise ValueError("a shared summary topic requires PROJECT summary authorization")
         if self.shared_project_notes_read_authorized and (self.privacy_class != "PROJECT"
                 or self.target_kind != "private" or self.target_id != self.sender_id):
             raise ValueError("project notes require a bound private PROJECT counterpart")
@@ -78,6 +82,8 @@ class QQChannelBinding(DTO):
         value = handler(self)
         if not self.shared_project_notes_read_authorized:
             value.pop('shared_project_notes_read_authorized', None)
+        if self.shared_summary_topic is None:
+            value.pop('shared_summary_topic', None)
         if not self.shared_summary_read_authorized:
             value.pop('shared_summary_read_authorized', None)
         if self.backend == 'onebot':
@@ -89,6 +95,7 @@ class QQReplyWorkflow:
     def __init__(self, app, channel, transport, *, media_cache=None):
         self.app, self.runtime, self.channel, self.transport = app, app.runtime, channel, transport
         self.store = app.runtime.store
+        self._registered = channel in app.config.qq_channels
         from .platform_bridge import qq_platform
         if qq_platform(transport) != 'qq.' + channel.backend:
             raise CoreError('QQ_BACKEND_TRANSPORT_MISMATCH')
@@ -137,9 +144,15 @@ class QQReplyWorkflow:
         )
         self.realization = QQGovernedDelivery(self.port, app.runtime.authority, host_enabled=True)
 
+    def _require_current(self):
+        if self._registered and self.channel not in self.app.config.qq_channels:
+            raise CoreError("QQ_BINDING_REFRESH_REQUIRED")
+        self.ingress.require_current_binding()
+
     def receive(self, message_id, *, retain_shared_life=False):
         if not self.channel.enabled or not self.channel.read_authorized:
             raise CoreError("QQ_CHANNEL_DISABLED_OR_NOT_AUTHORIZED")
+        self._require_current()
         binding = self.app.surfaces._binding(self.channel.binding_id)
         from .official_transport import qq_event_id
         event_key = "local.surface." + digest(
@@ -189,6 +202,7 @@ class QQReplyWorkflow:
         self.transport.calls = 0
         result = self.ingress.receive(message_id, reply_target=self.target if self.channel.send_authorized else None,
                                       retain_shared_life=retain_shared_life)
+        self._require_current()
         return self._reply(result, message_id)
 
     def _reply(self, result, message_id):
@@ -265,6 +279,7 @@ class PlatformRuntime:
     def __init__(self, app, resolver=None):
         self.app, self.resolver = app, resolver
         self.health = {}
+        self._pending_surfaces = set()
         self._qq_media_caches = {}
         self._owned_qq_media_caches = {}
         self._nanalink_bili_sources = {}
@@ -458,8 +473,13 @@ class PlatformRuntime:
 
     def view(self):
         channels = []
+        bindings = {b.binding_id: b for b in self.app.config.surface_bindings}
         for platform, items in (("qq", self.app.config.qq_channels), ("bilibili", self.app.config.bilibili_channels)):
             for c in items:
+                pending = c.binding_id in self._pending_surfaces
+                binding = bindings.get(c.binding_id)
+                privacy = c.privacy_class if platform == "qq" else ("PERSONAL" if c.kind == "dm" else "PUBLIC")
+                surface_ready = bool(not pending and binding and binding.enabled and privacy in binding.permitted_privacy)
                 references = (c.credential_ref,) if platform == "qq" else (c.cookie_ref, c.csrf_ref)
                 present = all(
                     not ref or self.resolver is not None and self.resolver.available(ref) for ref in references
@@ -469,9 +489,12 @@ class PlatformRuntime:
                         "platform": platform,
                         "channel_id": c.channel_id,
                         "enabled": c.enabled,
+                        "surface_ready": surface_ready,
+                        "surface_restart_required": pending,
                         "read_authorized": c.read_authorized,
                         "send_configured": c.send_authorized,
                         **({"shared_summary_read_authorized": c.shared_summary_read_authorized,
+                            "shared_summary_topic_configured": c.shared_summary_topic is not None,
                             "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,
                             "incoming_text_retention": "TRANSIENT_TEXT"} if platform == "qq" else {}),
                         "secret_state": "AVAILABLE" if present else "MISSING",
@@ -494,11 +517,30 @@ class PlatformRuntime:
         from ..nanalink.private_source import reconcile_revoked_sources
         reconcile_revoked_sources(self.app,current)
         self._nanalink_bili_sources.clear()
+        # Refresh only switches channels. The current SurfaceSession and its
+        # privacy bindings belong to the owner that started this process.
+        active = {b.binding_id: b for b in self.app.config.surface_bindings}
+        self._pending_surfaces = {b.binding_id for b in current.surface_bindings if active.get(b.binding_id) != b}
+
+        def refreshed(platform):
+            field = platform + "_channels"
+            previous = {c.channel_id: c for c in getattr(self.app.config, field)}
+            channels = []
+            for channel in getattr(current, field):
+                if channel.binding_id in self._pending_surfaces:
+                    channel = channel.model_copy(update={"enabled": False})
+                if previous.pop(channel.channel_id, None) != channel:
+                    self.health.pop(platform + "." + channel.channel_id, None)
+                channels.append(channel)
+            for removed in previous:
+                self.health.pop(platform + "." + removed, None)
+            return tuple(channels)
+
         self.app.config = self.app.config.model_copy(
             update={
                 "revision": current.revision,
-                "qq_channels": current.qq_channels,
-                "bilibili_channels": current.bilibili_channels,
+                "qq_channels": refreshed("qq"),
+                "bilibili_channels": refreshed("bilibili"),
             }
         )
         return self.view()
