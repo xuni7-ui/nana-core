@@ -322,12 +322,12 @@ def test_review_more_than_the_latest_tool_before_generating(tmp_path):
         configure(r, tmp_path, transport, ('synthetic://skill/data',), grant=False)
         skills = r.work.world.skills
         skills.test_slice_size = 1
-        def resolve(topic, problem, offset, expected):
+        def resolve(topic, problem, offset, expected, field='segments'):
             source = capture(r, topic, {'problem': problem, 'opportunities': [
                 {'topic':topic, 'value':'HIGH', 'skill_task':'TIMELINE'}]})
             segments = [dict(start=offset+i, end=offset+i+1, text=name) for i,name in enumerate(('a','b'))]
             cases = tuple(LearningCase(case_id=topic+str(i), context='timeline',
-                          data=dict(segments=segments, time=offset+i), expected=answer)
+                          data={field: segments, "time": offset+i}, expected=answer)
                           for i,answer in enumerate(expected))
             task = skills.bind_problem(source, cases, authority=r.authority)
             r.work.world.observe(source)
@@ -345,6 +345,19 @@ def test_review_more_than_the_latest_tool_before_generating(tmp_path):
         assert chosen == first and len(attempts) == 2
         assert skills.codes.invoke(chosen, dict(time=18, segments=[
             dict(start=17,end=18,text='left'), dict(start=18,end=23,text='right')])) == ['right']
+        # The newer future-only transform also accepts a rename. Failure on
+        # current lines should still leave room for the older reviewed tool.
+        adapted = resolve('playhead', 'Return active lines in subtitle_segments.', 15,
+                          [['a'],['b']], 'subtitle_segments')
+        body = skills.codes.require_current(adapted)
+        assert body['input_rename'] == dict(parent=first, old='segments', new='subtitle_segments')
+        assert len(attempts) == 2 and not body['tests']['actual_model_cost_micro']
+        assert skills.codes.invoke(adapted, dict(time=22, subtitle_segments=[
+            dict(start=21,end=22,text='before'), dict(start=22,end=25,text='now')])) == ['now']
+        skills.codes.retire(second, authority=r.authority)
+        assert adapted in dict(skills.active()).values()
+        skills.codes.retire(first, authority=r.authority)
+        assert not skills.active()
         assert not r.store.all('actions') and not r.store.all('grants')
 
 

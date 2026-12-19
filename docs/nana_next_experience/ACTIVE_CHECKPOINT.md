@@ -381,6 +381,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] e1d1d80 上固定本地解释器，已有两份同剧目同人但场记与司机相反的 PROJECT 笔记。两种问法起初都 ASK，四次不同剧目理解失败获准逐条纠正，旧实现仅选 NFKC_CASEFOLD。现在 chat → memory-note 关联回执 → retrieval_growth 从前两次纠错的完整字段与问句位置归纳标题和正文职责、顺序及两套用语，不预设名字、职务、地点。每种问法须有后续独立证据，仍由原 C/D/G 选择与评价。BASELINE 通过 0，EVALUATE 与 TRANSFER 通过。虚拟 25 小时重启后问未用于纠错的银河，两种语序均只取场记对应南门，未给模型北门。反向职责反证立即使另一个问法也退回 ASK，下一次复审撤下方法。test_corrected_questions_learn_role_and_title_in_either_order 2.11 秒，原单字段双问法 2.06 秒。只支持可分隔字段，非真实模型、自然跨日或平台验收，新增费用 0。接续工具复用。
 
+## 当前 A S9 字幕工具适配失败后继续查旧工具
+
+[实测] 已查 BilibiliPublicTransport、NanoLink 视频交接和原 World.skills，字幕来源已有 subtitle_segments，现有时间范围投影不返回当前字幕内容。受控播放定位需求用两份已审工具验证。原先较新的预告工具字段改名后答错，直接转生成，playhead 未通过。现在 _try_reuse → InputRename → 隔离 TEST 失败沿原 job 记入 transfer_check，复用和改名合计最多三位父工具。下一次由独立数据验出较早的当前字幕工具可用，新时间点输出 now，未追加 SKILL 调用。退役预告不影响它，退役实际父工具后停用。原没有可用适配时仍生成。test_review_more_than_the_latest_tool_before_generating 1.06 秒，原生成回退 0.59 秒。无外部费用或新增权限。此处为受控需求和 fixture，未关闭真实开放开发。接续 QQ 配置生效与回读。
+
 ## 当前 A QQ 单条确认与分词纠错及工具合批安装
 
 [实测] 仅 A `9c825b7ee75d3697a89a1f0839e03c7057188384`，沿用 ede9044 三特性及依赖锁。单次构建 313 文件，包 `/tmp/nra.3Q1K8J/build/nana-first-life-portable-v1.tar.gz` SHA256 `7230e529170f9bafd220055e832fb964aad09081c5090db1fae0f2adff13e390`。校验解包、离线安装、空 home 预检通过，bwrap 可用，无主体与真实模型绑定。`probe.py` 逐字核对 ede9044 以来 10 份变动运行源码，163 个 Core 模块均从安装树加载。安装解释器调用原仓测试及夹具，QQ 私聊确认与纠错、跨端多词重排、群私同入口观影、分词学习、技能语法二次失败及数据纠错 6 项 9.58 秒。另原 Kernel 重读上批实际计时输出与独立解析相符并退役，0.43 秒。probe.log SHA256 `74f8d57f5f84f812bbd73efe299b4eab523655fd605b562e54931b68a5f7e803`。本地临时包，无付费或真实发送。正式 C05/C06、真实 QQ、模型、设备与跨日仍待现场。

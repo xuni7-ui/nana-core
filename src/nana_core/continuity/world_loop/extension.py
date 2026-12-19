@@ -176,6 +176,7 @@ class SelfExtensionWork:
 
     def _try_reuse(self, work, source, cases, cycle, spec):
         if work.get('adapter_rejected'):
+            # Legacy cursors lack a complete list of attempted parents.
             return False
         trial = work.get('transfer_check')
         if trial is None or trial.get('rejected'):
@@ -198,6 +199,7 @@ class SelfExtensionWork:
                     if exc.code in {'SKILL_INPUT_RENAME_UNAVAILABLE', 'SKILL_SOURCE_BOUND'}:
                         return False
                     raise
+                work.pop('transfer_check', None)  # previous miss is in rejected_transfers
                 work.update(stage='TEST', candidate_record_id=adapted, adapted_from=rid.parent)
                 return True
             trial = work['transfer_check'] = {'record_id': rid, 'cases': []}
@@ -310,8 +312,11 @@ class SelfExtensionWork:
                 elif body['state']=='REJECTED' and b.get('adapted_from'):
                     # Keep the rejected branch in history, out of the fresh
                     # provider request. A different contract need not invalidate the parent.
-                    b.pop('adapted_from')
-                    b.update(stage='GENERATE', adapter_rejected=tested, candidate_record_id=None)
+                    parent = b.pop('adapted_from')
+                    # Charge a failed rename to the same three-parent budget
+                    # as a direct transfer. The tested branch stays local.
+                    b.update(stage='GENERATE', candidate_record_id=None, transfer_check={
+                        'record_id': parent, 'rejected': True, 'rejected_adapter': tested})
                 elif body['state']=='REJECTED':
                     if b['diagnostic']:return self._park(row,'BLOCKED','REPAIR_DID_NOT_PASS')
                     b['diagnostic']='Independent cases failed; preserve contract and repair transformation'
