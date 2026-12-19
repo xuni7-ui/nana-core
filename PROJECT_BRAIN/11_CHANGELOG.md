@@ -5199,3 +5199,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 共同讨论是否仍有依据改变下一段分享意愿，撤回后只给仍有依据的片段优先权。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影经历与后续关注)
 
 - 2026-12-19｜A 只有一条同剧目同名记录时仍用已验证方法核对职责，角色错位时追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-唯一命中仍核对人物职责)
+
+- 2026-12-19｜A 合批安装 915935a 匹配源码，核验群点名、S8 角色消歧、共享经历与命令回执工具。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-点名更正与职责及共同经历合批安装)
