@@ -222,10 +222,10 @@ class SharedPresence:
         if not app.config.shared_presence or r.work.world or "PROJECT" not in app.policy.readable_privacy:
             return  # WorldLoop, when present, already owns concern admission.
         records = RecordService(r.store)
-        # Rank only within the existing 16 recent interests. Keep the cheap
-        # first-match path when the user has never reviewed video topics.
+        # Within the original 16 interests, prioritize current shared
+        # experiences. Unshared readings can still reach C for quiet review.
         reviewed = None
-        normal = []
+        joint, other = [], []
         rows = r.store.db.execute(
             "SELECT c.* FROM open_concerns c JOIN continuity_records h ON h.record_id=c.record_id "
             "WHERE c.state='INTEREST' AND c.next_review_us<=? AND c.updated_at_us>=? "
@@ -320,13 +320,16 @@ class SharedPresence:
                              "privacy_class": "PROJECT", "source_memory_ids": tuple(mid for mid in sources if mid),
                              "user_preference": "DECLINED" if declined else "ALLOW" if preferred else "UNKNOWN",
                              "relational_relevance": "RELEVANT" if discussion else "LOW"}
-                if preferred or not reviewed:
+                if preferred or (discussion and not reviewed):
                     yield candidate
+                elif discussion and not declined:
+                    joint.append(candidate)
                 else:
-                    normal.append(candidate)
+                    other.append(candidate)
             except (CoreError, ValueError):
                 continue
-        yield from normal
+        yield from joint
+        yield from other
 
     def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False):
         """Interpretation may locate a source, never manufacture a video reference."""

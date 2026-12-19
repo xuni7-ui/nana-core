@@ -406,8 +406,11 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen'])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
+    forget_ocean = recovery == 'forgotten-ocean'
+    if forget_ocean:
+        recovery = 'neutral'
     reopen = recovery == 'reopen'
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
@@ -684,12 +687,15 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                      'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
                 proposal = session.execute(session.prepare('video.third', 'INTERPRET', (mid3,), pinned_only=True))['record_id']
                 adapter.apply_proposal(mid3, session, proposal)
-                app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='third-clip',
+                ocean, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='third-clip',
                     topic=topic, text='后来又聊了海浪', approved_summary=f'讨论了 {third} 的海浪。',
-                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
+                if forget_ocean:
+                    app.forget(ocean)
             app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
             offer = app.shared.opportunity()
-            assert offer['video_discussion_opportunity'] == ('ocean' if opinion == 'neutral' else 'night-sky')
+            chosen = 'ocean' if opinion == 'neutral' and not forget_ocean else 'night-sky'
+            assert offer['video_discussion_opportunity'] == chosen
             for _ in range(8):
                 r.step()
                 q = r.store.one('runtime_queue', offer['queue_id'])
@@ -701,6 +707,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert bool(hints()) == (opinion != 'pause')
             if opinion in ('welcome', 'neutral'):
                 latest = app.shared.inbox(privacy=('PROJECT',))['items'][0]
+                assert latest['topic'] == chosen
                 assert latest['delivery'] == 'NONE' and latest['shared_video_reply'] == 'NO_RETAINED_REPLY'
                 assert latest['video_topic_sharing'] == ('WELCOME' if opinion == 'welcome' else 'DEFAULT')
             if opinion == 'ordinary':
