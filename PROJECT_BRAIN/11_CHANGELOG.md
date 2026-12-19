@@ -5177,3 +5177,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A QQ 重复私聊绑定提前提示并拒绝留存读取，消歧后同消息可按原权限继续。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重复-qq-私聊绑定可在读取前纠正)
 
 - 2026-12-19｜A 同群点名可在插话后找回多位参与者的发言，保留原引用和撤回边界。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊点名后找回各自发言)
+
+- 2026-12-19｜A 本地安装 a098e98 验多方点名、更正迁移、私聊授权和原隔离工具实际处理混合回执。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多方点名与跨端纠错合批安装)
