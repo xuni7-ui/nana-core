@@ -69,11 +69,12 @@ def recent_summaries(app, topic, privacy, limit=8, *, literal_focus=None, relate
     focus_order = "instr(lower(json_extract(CAST(a.payload AS TEXT),'$.summary')),lower(?))>0 DESC," if literal_focus else ''
     focus_args = (literal_focus,) if literal_focus else ()
     # INTERPRET can suggest alternate wording, never a topic or an authorization.
-    # Prefer current literal evidence, then related hits, newest within each tier.
+    # Keep the literal focus first. Count distinct matching hints before
+    # applying the window so a busy topic cannot displace a person+topic hit.
     hints = tuple(dict.fromkeys(t.strip() for t in related_terms[:8] if 2 <= len(t.strip()) <= 64
-                                and t != literal_focus))
+                                and t.strip() != literal_focus))
     if hints:
-        focus_order += """EXISTS (SELECT 1 FROM json_each(?) h
+        focus_order += """(SELECT count(DISTINCT lower(h.value)) FROM json_each(?) h
             WHERE instr(lower(json_extract(CAST(a.payload AS TEXT),'$.summary')),lower(h.value))>0) DESC,"""
         focus_args += (canonical(hints),)
     rows=store.db.execute(

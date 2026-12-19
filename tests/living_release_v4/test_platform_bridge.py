@@ -1118,7 +1118,8 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
                 saved = dispatch(app, {'operation': 'surface', 'observation': {
                     'binding_id': 'cloud.cli', 'event_id': f'v2.summary{i}', 'text': '不要存这句原文',
                     'summary_owner_ref': '1'*64, 'summary_correction_of': old if not i else None,
-                    'approved_summary': '观星集合地点是北坡。' if not i else f'其他讨论 {i}',
+                    'approved_summary': '阿音观星集合地点是北坡。' if not i else (
+                        f'听歌那位阿音讨论了器材 {i}' if i % 2 else f'别人的观星集合安排 {i}'),
                     'summary_authorization': 'EXPLICIT_PROJECT_SUMMARY'}})
                 if not i:
                     source, = saved['summary_memory_ids']
@@ -1129,7 +1130,9 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
             return '北坡' if '北坡' in call['context_json'] else '能再给个线索吗？'
 
         def intent(request):
-            return {'recall_saved_note': '装备' in request['role_input']['dialogue']['text']}
+            equipment = '装备' in request['role_input']['dialogue']['text']
+            return {'recall_saved_note': equipment,
+                    'recall_query_terms': ['观星'] if equipment else ['观星', '阿音', '集合']}
 
         with (relay(home, 'CHAT', recall_query_terms=('观星',), renderer=render, meaning_builder=intent) as (router, calls),
               LifeApplication(home, router=router) as app):
@@ -1138,7 +1141,7 @@ def test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_
 
             def ask(mid, sender='43', kind='private', endpoint=url, remote=platform, *, equipment=False):
                 remote['messages'][mid] = {'message_id': mid, 'message_type': kind, 'time': mid,
-                    'sender': {'user_id': sender}, 'group_id': '77', 'message': '笔记里观星装备在哪？' if equipment else '上次说看星星在哪儿碰头？'}
+                    'sender': {'user_id': sender}, 'group_id': '77', 'message': '笔记里观星装备在哪？' if equipment else '上次说听歌那位看星星在哪儿碰头？'}
                 before = len(calls)
                 reply = QQIngress(app, transport(endpoint), 'qq.platform', sender, target_kind=kind,
                                   target_id='77' if kind == 'group' else sender).receive(mid)

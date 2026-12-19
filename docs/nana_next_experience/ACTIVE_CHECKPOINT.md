@@ -357,6 +357,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] LifeApplication.chat → search_saved_notes 联合检索未命中 → general_recall_cue → 原 retain_exchange 与用户显式纠错 → 原 C/D/G 练习、独立评价和迁移 → recall_with_qualified_method。先前同一解释器拆成两词即没有 recall_exchange_id。现只对当前单条 PROJECT、本人逐字相邻且唯一、无日期限定的查询，在完整合查无结果后沿用整句纠错。默认不留存，不把分隔、重复、错序词拼接，不改联合命中。固定受控解释器 `test_different_cues_from_corrected_misses_transfer_both_forms_after_restart[True]` 学前追问，四次显式纠错后跨虚拟 25 小时重启，未作纠错示例的星河两种问法均引用原笔记南侧小厅，开场前仍追问，新反证后撤下原方法。18 次回环请求，单场约 2.26 秒，相关 7 项 14.58 秒，无外部付费。真实模型和跨自然日未验。
 
+## 当前 A QQ 跨端回读按人物与活动共同重排
+
+[实测] 原 INTERPRET 给出多条相关词时，`recent_summaries` 将任何命中都视为同分。Space 更正后又有八条同人异事或同事异人摘要，原窗口漏掉更正。现保留原话优先级，再按不同线索命中数排序，时间破同分。只用原获准候选，仍取 8 条。`test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_live_source` 重启换说法由补线索改为引用北坡，旧南坡与未授权正文不入请求，撤回后再追问，群聊和其他对端不串。最后定向 2.86 秒，受控模型及 OneBot，无新增调用、付费或真实外发。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
