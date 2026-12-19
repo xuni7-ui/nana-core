@@ -47,6 +47,9 @@ def status(service, principal):
             row['configured_enabled'] = channel.enabled if channel else None
             row['runtime_applied'] = bool(channel and value['owner_revision_matches']
                 and channel.enabled == row['enabled'] and (not channel.enabled or row.get('surface_ready')))
+            if row['platform'] == 'qq' and not row['runtime_applied']:
+                row['qq_next_read_check'] = ('SURFACE_RESTART_REQUIRED' if row.get('surface_restart_required')
+                                             else 'QQ_BINDING_REFRESH_REQUIRED')
             if channel is not None and (value['owner_revision_matches'] or row['state'] == 'PENDING_OWNER_RESTART'):
                 row['backend'] = getattr(channel, 'backend', 'account')
                 row['account_label'] = '账号尾号 ' + str(channel.account_id)[-4:]

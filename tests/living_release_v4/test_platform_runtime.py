@@ -415,6 +415,33 @@ def test_reply_source_window_and_peer_cannot_authorize_other_or_later_delivery(t
             assert not platform["sent"]
 
 
+def test_status_predicts_next_read_capacity_without_fetch_or_retry(tmp_path):
+    with counterpart() as (url, platform):
+        home = tmp_path / "home"
+        channel = initialize_channel(home, url).model_copy(update={"max_events_per_hour":1, "send_authorized":False})
+        cfg = load_config(home)
+        update_config(home, cfg.model_copy(update={"revision":cfg.revision+1, "qq_channels":(channel,)}),
+                      expected_revision=cfg.revision)
+        clock = VirtualClock()
+        with LifeApplication(home, clock=clock) as app:
+            app.pause()
+            flow = equip(app, channel, url, with_grant=False)
+            def status():
+                return app.platforms.view()["channels"][0]
+            assert status()["qq_read_capacity"] == "LOCAL_CAPACITY_AVAILABLE" and not platform["calls"]
+            flow.receive("1")
+            limited = status()
+            assert limited["qq_read_capacity"] == "QQ_INBOUND_HOURLY_CEILING"
+            assert limited["qq_next_read_check"] == "QQ_CANONICAL_ACTIVATION_REQUIRED"
+            clock.advance(limited["qq_hourly_release_at_us"] - clock.utc_now_us() - 1)
+            with pytest.raises(CoreError, match="QQ_INBOUND_HOURLY_CEILING"):
+                flow.receive("2")
+            clock.advance(1)
+            assert status()["qq_read_capacity"] == "LOCAL_CAPACITY_AVAILABLE"
+            assert status()["qq_hourly_release_at_us"] is None
+            assert len(platform["calls"]) == 2 and not platform["sent"]
+
+
 def test_source_read_uses_original_budget_and_cannot_dispatch_when_exhausted(tmp_path):
     with counterpart() as (url, platform):
         home = tmp_path / "home"
@@ -425,6 +452,7 @@ def test_source_read_uses_original_budget_and_cannot_dispatch_when_exhausted(tmp
             flow.realization.kernel.set_budgets(
                 {"external_requests": 1, "cost_micro_units": 1, "write_attempts": 4}, app.runtime.authority
             )
+            assert app.platforms._qq_read_status(channel, False, True, True)["qq_read_capacity"] == "BUDGET_EXHAUSTED"
             with pytest.raises(CoreError, match="BUDGET_EXHAUSTED"):
                 flow.receive("1")
             assert platform["calls"] == [] and not platform["sent"]

@@ -17,6 +17,30 @@ from .platform_authority import PlatformActivation
 from .platform_bridge import OneBotHTTPTransport, QQIngress, QQCapabilityPort, QQGovernedDelivery
 
 
+_QQ_READ_REQUESTS = 2  # account identity and message
+_HOUR_US = 3_600_000_000
+
+
+def _qq_hourly_limit(store, channel):
+    limit = channel.max_events_per_hour
+    if not limit:
+        return True, None
+    # With a reduced ceiling, more than one old admission may need to expire.
+    cutoff = store.clock.utc_now_us() - _HOUR_US
+    row = store.db.execute(
+        "SELECT recorded_at_us FROM events WHERE kind='platform.qq.ingress_reserved' AND recorded_at_us>=? "
+        "AND json_extract(data_json,'$.data.channel_id')=? ORDER BY recorded_at_us DESC LIMIT 1 OFFSET ?",
+        (cutoff, channel.channel_id, limit - 1),
+    ).fetchone()
+    return (True, row[0] + _HOUR_US + 1) if row else (False, None)
+
+
+def _read_budget(store, dimension, requests):
+    budget = store.one("budgets", dimension)
+    if budget and budget["spent"] + budget["held"] + requests <= budget["limit_value"]:
+        return budget
+
+
 def reserve_inbound_read(kernel, requests, channel, channel_id, reservation):
     """Spend the original external/cost ceilings before trusted connector I/O.
 
@@ -34,8 +58,8 @@ def reserve_inbound_read(kernel, requests, channel, channel_id, reservation):
         # These are source observations, not action attempts. Spend atomically
         # in the original budget rows; do not invent an attempts/FK identity.
         for dimension, amount in amounts.items():
-            budget = kernel.store.one("budgets", dimension)
-            if not budget or budget["spent"] + budget["held"] + amount > budget["limit_value"]:
+            budget = _read_budget(kernel.store, dimension, amount)
+            if not budget:
                 raise CoreError("BUDGET_EXHAUSTED")
             tx.update("budgets", dimension, spent=budget["spent"] + amount)
 
@@ -220,7 +244,6 @@ class QQReplyWorkflow:
                 "resent": False,
                 "external_delivery": state == "SUCCEEDED",
             }
-        now = self.store.clock.utc_now_us()
         # Body-free original admission journal survives source erasure; deletion
         # is not a quota refund and a crash is not permission to replay input.
         reservation = digest([self.channel.channel_id, str(message_id)])
@@ -228,14 +251,9 @@ class QQReplyWorkflow:
             "SELECT 1 FROM events WHERE source_namespace='platform.qq.ingress' AND source_key=?", (reservation,)
         ).fetchone():
             return {"platform": "qq", "delivery": "UNKNOWN_INPUT_ADMISSION_NO_AUTORETRY", "external_delivery": False}
-        count = self.store.db.execute(
-            "SELECT count(*) FROM events WHERE kind='platform.qq.ingress_reserved' AND recorded_at_us>=? "
-            "AND json_extract(data_json,'$.data.channel_id')=?",
-            (now - 3600_000000, self.channel.channel_id),
-        ).fetchone()[0]
-        if count >= self.channel.max_events_per_hour:
+        if _qq_hourly_limit(self.store, self.channel)[0]:
             raise CoreError("QQ_INBOUND_HOURLY_CEILING")
-        reserve_inbound_read(self.realization.kernel, 2, "qq", self.channel.channel_id, reservation)
+        reserve_inbound_read(self.realization.kernel, _QQ_READ_REQUESTS, "qq", self.channel.channel_id, reservation)
         self.transport.calls = 0
         options = {"summary": summary} if summary is not None else {}
         result = self.ingress.receive(message_id, reply_target=self.target if self.channel.send_authorized else None,
@@ -539,6 +557,20 @@ class PlatformRuntime:
             return "QQ_BINDING_UNVERIFIED"
         return "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
 
+    def _qq_read_status(self, channel, pending, surface_ready, present):
+        binding = self._qq_binding_check(channel, pending, surface_ready, present)
+        store = self.app.runtime.store
+        limited, release = _qq_hourly_limit(store, channel)
+        capacity = "LOCAL_CAPACITY_AVAILABLE"
+        if limited:
+            capacity = "QQ_INBOUND_HOURLY_CEILING"
+        elif not all(_read_budget(store, key, _QQ_READ_REQUESTS) for key in ("external_requests", "cost_micro_units")):
+            capacity = "BUDGET_EXHAUSTED"
+        return {"qq_binding_check": binding, "qq_read_capacity": capacity,
+                "qq_hourly_release_at_us": release,
+                "qq_next_read_check": (binding if binding != "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
+                                       or capacity == "LOCAL_CAPACITY_AVAILABLE" else capacity)}
+
     def view(self):
         channels = []
         bindings = {b.binding_id: b for b in self.app.config.surface_bindings}
@@ -561,7 +593,7 @@ class PlatformRuntime:
                         "surface_restart_required": pending,
                         "read_authorized": c.read_authorized,
                         "send_configured": c.send_authorized,
-                        **({"qq_binding_check": self._qq_binding_check(c, pending, surface_ready, present),
+                        **({**self._qq_read_status(c, pending, surface_ready, present),
                             "shared_summary_read_authorized": c.shared_summary_read_authorized,
                             "shared_summary_topic_configured": c.shared_summary_topic is not None,
                             "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,
