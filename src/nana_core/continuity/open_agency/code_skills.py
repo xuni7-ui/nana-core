@@ -53,6 +53,34 @@ class InputRename(DTO):
         return CodeCandidate(source=updated)
 
 
+class InputField(DTO):
+    """Apply a reviewed pure transform to one named field of a new input."""
+    parent: str
+    field: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}$")
+
+    def apply(self, source):
+        tree = ast.parse(source)
+        names = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "data"]
+        if not names or any(not isinstance(node.ctx, ast.Load) for node in names):
+            raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+
+        field = self.field
+
+        class ProjectField(ast.NodeTransformer):
+            def visit_Name(self, node):
+                if node.id != "data":
+                    return node
+                return ast.Subscript(value=node, slice=ast.Constant(value=field), ctx=ast.Load())
+
+        updated = ast.unparse(ProjectField().visit(tree))
+        static_check(updated)
+        return CodeCandidate(source=updated)
+
+
+def adapted_parent(body):
+    return (body.get("input_field") or body.get("input_rename") or {}).get("parent")
+
+
 class CodeProposerPort(Protocol):
     def implement(self, spec: CodeSpec, diagnostic: str | None = None) -> CodeCandidate: ...
 
@@ -323,15 +351,16 @@ class CodeSkillService:
             raise CoreError("SKILL_SOURCE_RETIRED")
         lineage = {}
         parents = ()
-        if type(proposer) is InputRename:
+        if type(proposer) in (InputRename, InputField):
             base = self.require_current(proposer.parent)
-            if ("input_rename" in base or base["spec"]["skill_kind"] != spec.skill_kind
+            if (adapted_parent(base) or base["spec"]["skill_kind"] != spec.skill_kind
                     or not base["spec"]["task"].startswith("SOURCE_") or not spec.task.startswith("SOURCE_")
                     or self.records.read(proposer.parent)["scope"] != self.records.read(cycle.record_id)["scope"]):
                 raise CoreError("SKILL_INPUT_RENAME_UNAVAILABLE")
             candidate = proposer.apply(base["source"])
             parents = (proposer.parent,)
-            lineage = {"input_rename": proposer.model_dump(mode="json")}
+            key = "input_field" if type(proposer) is InputField else "input_rename"
+            lineage = {key: proposer.model_dump(mode="json")}
         else:
             candidate = proposer.implement(spec, diagnostic)
         if type(candidate) is not CodeCandidate:
@@ -407,7 +436,7 @@ class CodeSkillService:
             raise CoreError("SKILL_NOT_TESTABLE")
         if not 1 <= len(cases) <= 16:
             raise CoreError("SKILL_TEST_BOUND")
-        self.require_parent(body.get("input_rename", {}).get("parent"))
+        self.require_parent(adapted_parent(body))
         if max_cases is not None and (type(max_cases) != int or not 1 <= max_cases <= 16):
             raise CoreError("SKILL_TEST_BOUND")
         contract = digest([c.model_dump(mode="json") for c in cases])
@@ -470,7 +499,7 @@ class CodeSkillService:
             or not all(x["passed"] for x in b["tests"]["cases"])
         ):
             raise CoreError("SKILL_REVIEW_REJECTED")
-        self.require_parent(b.get("input_rename", {}).get("parent"))
+        self.require_parent(adapted_parent(b))
         # Activation is an application reviewed local realm only. Invoking still
         # requires the ordinary world.skill Kernel Grant/Manager/Budget gates.
         with self.store.transaction(
@@ -509,7 +538,7 @@ class CodeSkillService:
             raise CoreError("SKILL_NOT_ACTIVE")
         if not 1 <= len(cases) <= 16:
             raise CoreError("SKILL_TEST_BOUND")
-        self.require_parent(b.get("input_rename", {}).get("parent"))
+        self.require_parent(adapted_parent(b))
         actual = [
             {"case_id": c.case_id, "input_digest": digest(c.data), "expected_digest": digest(c.expected)} for c in cases
         ]
@@ -643,7 +672,7 @@ class CodeSkillService:
             or static_check(b["source"]) != b["source_digest"]
         ):
             raise CoreError("SKILL_NOT_ACTIVE")
-        self.require_parent(b.get("input_rename", {}).get("parent"))
+        self.require_parent(adapted_parent(b))
         return b
 
     def invoke(self, rid, data):

@@ -458,6 +458,11 @@ def test_install_timing_problem_regenerates_invalid_python_once(tmp_path, repeat
     review_call_timings(tmp_path, repeated, report, 2.33)
 
 
+def test_reviewed_timing_tool_reads_command_results_without_regeneration(tmp_path):
+    report = dict(output='1.65s call test_one\n0.90s call test_two', exit_code=0, wall_time_seconds=3.5)
+    review_call_timings(tmp_path, False, report, 1.65)
+
+
 def review_call_timings(tmp_path, repeated, report, expected):
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -516,8 +521,27 @@ def review_call_timings(tmp_path, repeated, report, expected):
             return
         rid = dict(skills.active())[task]
         assert skills.codes.require_current(rid)['spec']['revision'] == 2
+        active = rid
+        if isinstance(report, dict):
+            source = capture(r, 'command-result', {'problem':'Compute longest pytest call seconds from output.',
+                'opportunities':[{'topic':'command-result','value':'HIGH','skill_task':'READ_RESULT'}]})
+            def wrapped(key, value, oracle):
+                return LearningCase(case_id=key, context='command',
+                    data=dict(output=value, exit_code=0, wall_time_seconds=7.5), expected=oracle)
+            checks = (wrapped('setup','3.28s setup a',0.0), wrapped('slow','1.8s call b\n3.17s call c',3.17))
+            wrapped_task = skills.bind_problem(source, checks, authority=r.authority)
+            assert skills._reuse_candidate(source, (checks[0],wrapped('dup','summary only',0.0)), []) is None
+            r.work.world.observe(source)
+            for _ in range(32):
+                r.clock.source.advance(SECOND)
+                r.step()
+                if wrapped_task in dict(skills.active()):
+                    break
+            active = dict(skills.active())[wrapped_task]
+            assert len(attempts) == 2
+            assert skills.codes.require_current(active)['input_field'] == {'parent':rid, 'field':'output'}
         use = capture(r, 'report-check', {'opportunities':[{'topic':'report-check','value':'HIGH',
-            'resource':resource,'skill_record_id':rid,'data':report,'expected':expected}]})
+            'resource':resource,'skill_record_id':active,'data':report,'expected':expected}]})
         r.work.world.observe(use)
         for _ in range(36):
             r.clock.source.advance(SECOND)
@@ -530,3 +554,6 @@ def review_call_timings(tmp_path, repeated, report, expected):
         assert not skills.active()
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):
             skills.codes.invoke(rid, report)
+        if active != rid:
+            with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE|RECORD_UNAVAILABLE'):
+                skills.codes.invoke(active, report)

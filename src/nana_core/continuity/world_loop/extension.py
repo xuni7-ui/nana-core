@@ -1,8 +1,10 @@
 """C-selected skill need → bounded existing code lifecycle, one slice at a time."""
+import re
+
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
 from ..records import RecordService
-from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename
+from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,adapted_parent
 from ..open_agency.learning import LearningCase
 
 class TransformCodeProposer:
@@ -134,6 +136,8 @@ class SelfExtensionWork:
         request = self.records.memory.metadata(source)
         inputs = {digest(c.data) for c in cases}
         adapter = None
+        problem = self.records.memory.read(source)['text']
+        names = set(re.findall(r'[a-zA-Z0-9_]+', problem))
         for job, rid in self._reviewed():
             if rid in excluded or not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
@@ -152,17 +156,29 @@ class SelfExtensionWork:
                 raise
             if old == first:
                 return rid
-            if (adapter or 'input_rename' in original or type(old) is not dict or type(first) is not dict
-                    or len(old.keys() - first.keys()) != 1 or len(first.keys() - old.keys()) != 1
+            if (adapter or adapted_parent(original) or type(first) is not dict
+                    or any(shape(c.data) != old for c in previous)):
+                continue
+            # Prefer exact reuse. For a wrapped input, project only a single
+            # unambiguous field named by the request, never an oracle-only key.
+            fields = [key for key in first if key in names and re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_]{0,63}', key)
+                      and all(shape(c.data[key]) == old for c in cases)]
+            if len(fields) == 1:
+                field = fields[0]
+                projected = {digest(c.data[field]) for c in cases}
+                if len(projected) == len(cases) and not any(digest(c.data) in projected for c in previous):
+                    adapter = InputField(parent=rid, field=field)
+                    continue
+            if (type(old) is not dict or len(old.keys() - first.keys()) != 1 or len(first.keys() - old.keys()) != 1
                     or any(old[key] != first[key] for key in old.keys() & first.keys())):
                 continue
             missing, = old.keys() - first.keys()
             added, = first.keys() - old.keys()
-            if old[missing] != first[added] or any(shape(c.data) != old for c in previous):
+            if old[missing] != first[added]:
                 continue
             # The reader's field name must be present in the approved
             # problem. Do not copy an oracle-only label into generated code.
-            if added not in self.records.memory.read(source)['text']:
+            if added not in problem:
                 continue
             # A field rename alone cannot make an old test an unseen case.
             normalized = {digest({missing if k == added else k: v for k, v in case.data.items()}) for case in cases}
@@ -192,11 +208,11 @@ class SelfExtensionWork:
                 return False
             if rejected:
                 work['rejected_transfers'] = rejected
-            if isinstance(rid, InputRename):
+            if isinstance(rid, (InputRename, InputField)):
                 try:
                     adapted = self.codes.propose(cycle, spec, rid)
                 except CoreError as exc:
-                    if exc.code in {'SKILL_INPUT_RENAME_UNAVAILABLE', 'SKILL_SOURCE_BOUND'}:
+                    if exc.code in {'SKILL_INPUT_RENAME_UNAVAILABLE', 'SKILL_INPUT_FIELD_UNAVAILABLE', 'SKILL_SOURCE_BOUND'}:
                         return False
                     raise
                 work.pop('transfer_check', None)  # previous miss is in rejected_transfers
