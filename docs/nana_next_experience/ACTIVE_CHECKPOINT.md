@@ -335,6 +335,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] test_video_discussion_needs_matching_shared_context_without_claiming_delivery 同场景两组 3.46 秒，合成首次提议，零外发、无动作和新增授权。受控本地 HTTP messages 43 毫秒、WELCOME 27 毫秒、重启后查阅及 DEFAULT 28 毫秒（28 为写入耗时），保留回复 RETAINED_REPLY，delivery NONE。未付费，未验真实用户或平台。
 
+## 当前 A 观影反馈服务端契约同步
+
+[实测] 34f3608 的 Actions 50475852851 触发契约比对，发现原语言反馈运行实现已接受 video_topic_sharing，三份生成契约缺字段。已从当前 LanguageSample 重生 JSON Schema、OpenAPI、TypeScript 声明，均为可选 PAUSE、DEFAULT、WELCOME 或 null。再生成与暂存内容零差异，未改 B 手写界面。受控 HTTP 行为见上一节，无运行额外请求。0706272 CI 50476082823 通过。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

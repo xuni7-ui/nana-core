@@ -1016,6 +1016,23 @@
             }
           ],
           "default": null
+        },
+        "video_topic_sharing": {
+          "anyOf": [
+            {
+              "enum": [
+                "PAUSE",
+                "DEFAULT",
+                "WELCOME"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Video Topic Sharing"
         }
       },
       "required": [

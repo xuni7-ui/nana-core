@@ -136,6 +136,7 @@ export type LanguageSample = {
   "provenance_reference"?: string;
   "observed_at_us": number;
   "memory_use"?: (MemoryUseFeedback | null);
+  "video_topic_sharing"?: ("PAUSE" | "DEFAULT" | "WELCOME" | null);
 };
 
 export type Login = {
