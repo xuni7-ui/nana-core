@@ -1293,7 +1293,33 @@ def test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart(tmp_
             assert selected(app) is None
 
 
-@pytest.mark.parametrize('missed', [False, True])
+def _encounter_clips(app, history):
+    from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
+    from nana_core.continuity.world_loop.harness import provider_harness
+    from nana_core.life.bilibili import BilibiliSourceAdapter, PublicReading
+
+    def propose(request):
+        return StructuredProposal(interpretation='Read the subtitle passage.', source_refs=request.primary_source_refs,
+            interests=(InterestProposal(topic='screening', motivation_source='SOCIAL_CONNECTION',
+                source_memory_ids=request.primary_source_refs, interpretation='Consider discussing this scene.',
+                expected_value='HIGH', possible_behaviors=('SOCIALIZE','STAY_SILENT')),))
+
+    with provider_harness(proposer=propose) as (transport, _):
+        adapter = BilibiliSourceAdapter(app)
+        session = CognitionSession(app.runtime, transport, app.policy)
+        for bvid in ('BV1t55v6DE2v', 'BV1t55v6DE3a'):
+            mid = adapter.ingest(PublicReading(bvid, 'VIDEO_READING', app.clock.utc_now_us(),
+                {'bvid':bvid, 'subtitle_segments':[{'text':'SYNTHETIC footage'}],
+                 'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
+            proposal = session.execute(session.prepare('clip.'+bvid, 'INTERPRET', (mid,), pinned_only=True))
+            assert adapter.apply_proposal(mid, session, proposal['record_id'], enqueue=False)['concern_ids']
+            if history == 'once':
+                break
+        if history == 'withdrawn':
+            app.forget(mid)
+
+
+@pytest.mark.parametrize('missed', [False, True, 'once', 'repeated', 'withdrawn'])
 def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path, missed):
     home = tmp_path / 'life'
     initialize(home, active=0)
@@ -1305,11 +1331,21 @@ def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
+            both = isinstance(missed, str)
+            if both:
+                _encounter_clips(app, missed)
             for i, (team, film) in enumerate(zip(('春分','夏至','白露','大寒'), ('北海','西湖','东江','南山'))):
+                day = team+'组几点出发'
+                if both and i == 0:
+                    reply = app.chat(day, topic='travel', privacy='PROJECT', retain_shared_life=True)
+                    assert reply['judgment'] == 'ASK'
+                    feedback = dict(recall_exchange_id=reply['recall_exchange_id'])
+                else:
+                    feedback = dict(recall_cue=day)
                 save(app, text=f'日程·{team}\n上午', privacy='PROJECT', request_id=f'day.{i}',
-                     recall_cue=team+'组几点出发', request_digest=digest(team))
+                     request_digest=digest(team), **feedback)
                 cue = f'看{film}时聊的镜头'
-                if missed and i < 2:
+                if missed and i < (1 if both else 2):
                     reply = app.chat(cue, topic='screening', privacy='PROJECT', retain_shared_life=True)
                     assert reply['judgment'] == 'ASK'
                     feedback = dict(recall_exchange_id=reply['recall_exchange_id'])
@@ -1326,10 +1362,13 @@ def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path
             save(app, text='云海·片段\n窗边', privacy='PROJECT', request_id='new.clip')
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
-            for text, answer, learned in (('看云海时聊的镜头','窗边',missed), ('秋分组几点出发','傍晚',not missed)):
+            video_first = missed is True or missed == 'repeated'
+            for text, answer, learned in (('看云海时聊的镜头','窗边',video_first), ('秋分组几点出发','傍晚',not video_first)):
                 reply = app.chat(text, topic='screening', privacy='PROJECT')
+                assert reply['render_state'] == 'UNVERIFIED_MODEL_WORDING'
                 assert (answer in reply['text']) == learned
                 assert (reply['judgment']=='ASK') != learned
+                assert 'SYNTHETIC footage' not in str(calls[-2:])
             app.pause(False)
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
             advance(app)

@@ -112,19 +112,19 @@ def _cue_snapshot(store, snapshot):
               if n["privacy_class"] == "PROJECT"}
     examples = [(mid, cue, titles[mid]) for mid, cue in cues]
     questions = {key: q for key, q in cues.items() if q}
-    rejected = _rejected_hits(store, records, snapshot["scope"], questions, titles, bodies)
+    rejected, topics = _question_context(store, records, snapshot["scope"], questions, titles, bodies)
     stamp = digest([snapshot["stamp"], examples, *([rejected] if rejected else [])])
     return {**snapshot, "cues": examples, "cue_bodies": bodies, "questions": questions,
-            "rejected": rejected, "stamp": stamp,
+            "rejected": rejected, "question_topics": topics, "stamp": stamp,
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
 
 
-def _rejected_hits(store, records, scope, questions, titles, bodies):
-    """Recover actual mistaken predictions, never infer rejection from overlap."""
+def _question_context(store, records, scope, questions, titles, bodies):
+    """Recover topics and actual mistaken predictions from the retained exchange."""
     if not questions:
-        return {}
+        return {}, {}
     sources = {question: cue for (_, cue), question in questions.items()}
-    hits = {}
+    hits, topics = {}, {}
     for question, rid in store.db.execute(
         "SELECT d.parent_id,r.record_id FROM record_dependencies d CROSS JOIN continuity_records r "
         "ON r.record_id=d.record_id WHERE d.parent_kind='MEMORY' AND d.relation_kind='SUPPORT' "
@@ -135,12 +135,14 @@ def _rejected_hits(store, records, scope, questions, titles, bodies):
         if not records.current_support(rid):
             continue
         exchange = records.read(rid)["payload"]
-        mid = exchange.get("recall_prediction_id")
-        if exchange.get("user_memory_id") != question or mid not in bodies:
+        if exchange.get("user_memory_id") != question:
             continue
-        cue, title = sources[question], titles[mid]
-        hits[cue] = (mid, title, exchange["user_statement"])
-    return hits
+        if exchange.get("person_kind") == "CONVERSATION_EXCHANGE" and exchange.get("topic"):
+            topics[question] = exchange["topic"]
+        mid = exchange.get("recall_prediction_id")
+        if mid in bodies:
+            hits[sources[question]] = (mid, titles[mid], exchange["user_statement"])
+    return hits, topics
 
 
 def _frame(text, cue):
@@ -1386,15 +1388,37 @@ class NoteRetrievalGrowth:
             r.store, r.authority, r.config.entity_id, feedback["scope"], r.config.privacy_classes)
             if profile == feedback["profile"]}
 
+        # A repeated current interest can break a tie between actual misses.
+        # It is neither practice material nor authority to change an answer.
+        from ..presence.contracts import DAY
+        records = RecordService(r.store)
+        interests = {}
+
+        def interested(topic):
+            if not topic:
+                return False
+            if topic not in interests:
+                row = r.store.db.execute(
+                    "SELECT c.record_id,h.privacy_class FROM open_concerns c JOIN continuity_records h "
+                    "ON h.record_id=c.record_id WHERE c.concern_key=? AND c.state='INTEREST' "
+                    "AND c.encounters>=2 AND c.updated_at_us>=? AND h.scope=? AND h.lifecycle='ACTIVE' "
+                    "AND h.privacy_class IN ('PUBLIC','PROJECT')",
+                    (digest([feedback["scope"], r.config.entity_id, topic]),
+                     r.clock.utc_now_us()-3*DAY, feedback["scope"])).fetchone()
+                interests[topic] = bool(row and row[1] in r.config.privacy_classes
+                    and records.current_support(row[0]) and records.read(row[0])["payload"]["expected_value"] != "LOW")
+            return interests[topic]
+
         def priority(method):
             # Keep reassessment of live methods ahead of new practice. Only
             # practice provenance may break ties, never later answers or scores.
             if method in active:
-                return 3
+                return 3, False
             practice = [(mid, terms[0]) for mid, terms in families[method][:2]]
-            if any(cue in feedback["rejected"] for _, cue in practice):
-                return 2
-            return int(any(key in feedback["questions"] for key in practice))
+            questions = [feedback["questions"][key] for key in practice if key in feedback["questions"]]
+            rejected = any(cue in feedback["rejected"] for _, cue in practice)
+            return (2 if rejected else int(bool(questions)),
+                    any(interested(feedback["question_topics"].get(q)) for q in questions))
 
         return ((method, families[method]) for method in sorted(families, key=priority, reverse=True))
 
