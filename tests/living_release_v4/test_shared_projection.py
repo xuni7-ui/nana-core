@@ -406,9 +406,10 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural'])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
-    natural = recovery == 'natural'
+    opinion = recovery if recovery in ('pause','ordinary') else None
+    natural = recovery == 'natural' or opinion is not None
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -566,7 +567,56 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert noted['exchange_record_id'] and not noted['delivered'] and not hints()
         current, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert current['delivery'] == 'NONE' and current['shared_video_reply'] == 'RETAINED_REPLY'
+        def review(key, preference=None):
+            from nana_core.life.control import dispatch
+            exchange = noted['exchange_record_id']
+            sample = dict(sample_id=key, review_target=exchange, mode='CASUAL', context='SYNTHETIC',
+                          candidate_response=noted['text'], provenance='USER_PROVIDED_REVIEW',
+                          human_judgment='REJECTED', observed_at_us=clock.utc_now_us())
+            if preference:
+                sample['video_topic_sharing'] = preference
+            return dispatch(app, {'operation':'language-feedback', 'exchange_record_id':exchange, 'sample':sample})
+
+        if opinion:
+            review('first-review', 'PAUSE' if opinion == 'pause' else None)
     clock.advance(86401 * SECOND)
+    if opinion:
+        with LifeApplication(home, clock=clock) as app, provider_harness(proposer=propose) as (transport, _):
+            r = app.runtime
+            assert r.identity_id == identity
+            second = 'BV1t55v6DE3a'
+            adapter = BilibiliSourceAdapter(app)
+            mid2 = adapter.ingest(PublicReading(second, 'VIDEO_READING', clock.utc_now_us(),
+                {'bvid':second, 'subtitle_segments':[{'text':'Another passage'}],
+                 'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
+            session = CognitionSession(r, transport, app.policy)
+            proposal = session.execute(session.prepare('video.second', 'INTERPRET', (mid2,), pinned_only=True))['record_id']
+            adapter.apply_proposal(mid2, session, proposal)
+            app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='second-clip',
+                topic=topic, text='另一段', approved_summary=f'我们讨论了 {second} 的片尾字幕。',
+                summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+            app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
+            offer = app.shared.opportunity()
+            for _ in range(8):
+                r.step()
+                q = r.store.one('runtime_queue', offer['queue_id'])
+                if q['state'] == 'DONE':
+                    break
+            cycle = r.subject.result(r.store.one('subject_cycles', q['cycle_id']))
+            app.shared.reconcile()
+            assert cycle.intention.behavior == ('STAY_SILENT' if opinion == 'pause' else 'SOCIALIZE')
+            assert bool(hints()) == (opinion == 'ordinary')
+            if opinion == 'ordinary':
+                review('later-pause', 'PAUSE')
+                assert not hints()
+                assert all(item['video_topic_sharing'] == 'PAUSE'
+                           for item in app.shared.inbox(privacy=('PROJECT',))['items'])
+                review('restore-default', 'DEFAULT')
+                assert hints()
+                assert all(item['video_topic_sharing'] == 'DEFAULT'
+                           for item in app.shared.inbox(privacy=('PROJECT',))['items'])
+            assert not r.store.all('actions') and not r.store.all('grants')
+        return
     with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):
         assert app.runtime.identity_id == identity

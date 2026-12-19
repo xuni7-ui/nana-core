@@ -44,11 +44,13 @@ class LanguageSample(DTO):
     provenance_reference: str = Field(default='LOCAL_REVIEW',min_length=1,max_length=512)
     observed_at_us: int = Field(ge=0)
     memory_use: MemoryUseFeedback | None = None
+    video_topic_sharing: Literal['PAUSE','DEFAULT'] | None = None
 
     @model_serializer(mode='wrap')
     def compatible_memory_use(self,handler):
         result=handler(self)
         if self.memory_use is None:result.pop('memory_use',None)
+        if self.video_topic_sharing is None:result.pop('video_topic_sharing',None)
         return result
 
 
@@ -295,6 +297,18 @@ def _latest_method_review(store, scope, key, privacy):
     return head['record_id'], rid, records.read(rid)['payload']
 
 
+def _video_key(store, scope, entity_id, topic):
+    return 'video-sharing.' + digest([store.identity['identity_id'], scope, entity_id, topic])
+
+
+def video_sharing_pause(store, scope, entity_id, topic):
+    """Return only the current explicit PROJECT review source, never its wording."""
+    current = _latest_method_review(store, scope, _video_key(store, scope, entity_id, topic), ('PROJECT',))
+    if not current or current[2].get('video_topic_sharing') != 'PAUSE':
+        return None
+    return current[2]['video_review_memory_id']
+
+
 def communication_feedback(store, *, scope, entity_id, topic, recipient_context, privacy):
     """Latest exact-conversation explicit opinion; not an effectiveness verdict.
 
@@ -371,16 +385,21 @@ class LanguageService:
             raise CoreError('MEMORY_USE_REVIEW_BINDING_REQUIRED')
         if exchange_record_id:sample=sample.model_copy(update={'body_storage':'DEPENDENT_RECORD'})
         use=sample.memory_use
+        sharing=sample.video_topic_sharing
+        if sharing and (not exchange_record_id or sample.provenance!='USER_PROVIDED_REVIEW'
+                        or sample.human_judgment=='UNREVIEWED' or privacy!='PROJECT'):
+            raise CoreError('VIDEO_REVIEW_BINDING_REQUIRED')
         # Old binaries strictly parse the sample and evidence. Keep those
         # bodies unchanged; optional use feedback lives in the same generic
         # dependency-bound record envelope, which old readers already ignore.
-        stored_sample=sample.model_copy(update={'memory_use':None})
+        stored_sample=sample.model_copy(update={'memory_use':None,'video_topic_sharing':None})
         old = self.store.db.execute("SELECT data_json FROM events WHERE source_namespace='language.review' AND source_key=?", (sample.sample_id,)).fetchone()
         if old:
             rid = json.loads(old[0])['data']['record_id']
             existing = self.records.read(rid)
             if (existing['scope'] != scope or existing['payload']['sample'] != stored_sample.model_dump(mode='json')
                     or existing['payload'].get('memory_use_feedback') != (use.model_dump(mode='json') if use else None)
+                    or existing['payload'].get('video_topic_sharing') != sharing
                     or existing['payload'].get('response_sha256') != response_sha256
                     or existing['payload'].get('request_digest') != request_digest):
                 raise CoreError('LANGUAGE_REVIEW_COLLISION')
@@ -394,6 +413,9 @@ class LanguageService:
                 raise CoreError('LANGUAGE_REVIEW_TURN_MISMATCH')
             if sample.observed_at_us < exchange['payload']['as_of_us']:
                 raise CoreError('LANGUAGE_REVIEW_TIME_INVALID')
+            if sharing and (exchange['privacy_class']!='PROJECT' or not exchange['payload'].get('shared_candidate_id')
+                            or not self.records.current_support(exchange_record_id)):
+                raise CoreError('VIDEO_REVIEW_BINDING_REQUIRED')
             parents = (exchange_record_id,)
             delivery=delivery_for_exchange(self.records,exchange,observed_at_us=sample.observed_at_us)
             if sample.human_judgment!='UNREVIEWED':communication=communication_for_exchange(self.records,exchange)
@@ -426,11 +448,19 @@ class LanguageService:
             if request_digest is not None:payload['request_digest']=request_digest
             if response_sha256 is not None:payload['response_sha256']=response_sha256
             if use:payload['memory_use_feedback']=use.model_dump(mode='json')
+            if sharing:payload.update(video_topic_sharing=sharing,video_review_memory_id=mid)
             rid = self.records.create(tx, kind='EXPERIENCE_CANDIDATE', scope=scope, target_id=sample.mode, payload=payload, memories=(mid,), records=parents)
             if use:
                 self.records.create(tx,kind='ASSERTION',scope=scope,target_id='memory-use.'+use.memory_id,
                     payload={'person_kind':'MEMORY_USE_FEEDBACK_REFERENCE','review_record_id':rid,
                              'execution_authority':False,'changes_fact_credibility':False},records=(rid,))
+            if sharing:
+                key = _video_key(self.store, scope, entity_id, exchange['payload']['topic'])
+                current = _latest_method_review(self.store, scope, key, (privacy,))
+                if not current or sample.observed_at_us >= current[2]['sample']['observed_at_us']:
+                    self.records.create(tx,kind='ASSERTION',scope=scope,target_id=key,
+                        payload={'person_kind':'VIDEO_SHARING_FEEDBACK_REFERENCE','review_record_id':rid,
+                                 'execution_authority':False},records=(rid,))
             if communication:
                 key = communication_feedback_key(self.store, scope, entity_id, communication['topic'], communication['recipient_context'])
                 current = _latest_method_review(self.store, scope, key, (privacy,))

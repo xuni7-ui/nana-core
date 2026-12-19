@@ -9,6 +9,7 @@ from itertools import chain
 from ..contracts import CoreError
 from ..storage import canonical,digest
 from ..continuity.records import RecordService
+from ..continuity.lived_language import video_sharing_pause
 from ..continuity.subject.opportunities import ConcernCue,ShareAssessment
 from ..continuity.subject.contracts import SubjectInput
 from ..continuity.subject.context_fit import depth_boundary
@@ -85,6 +86,10 @@ class SharedPresence:
                 if _include_reception and classification == 'PROJECT' and 'PROJECT' in readable and app.config.shared_presence:
                     cue = self._video_cue(item, scope, entity_id)
                     if cue:
+                        paused = bool(video_sharing_pause(s, scope, entity_id, topic))
+                        item['video_topic_sharing'] = 'PAUSE' if paused else 'DEFAULT'
+                        if state == 'ELIGIBLE' and paused:
+                            item['state'] = 'DEFER_VIDEO_TOPIC_PAUSED'
                         item['shared_video_reply'] = ('RETAINED_REPLY' if self._has_retained_reply(
                             row['record_id'], scope, readable) else 'NO_RETAINED_REPLY')
                 out.append(item)
@@ -137,6 +142,9 @@ class SharedPresence:
             if candidate['topic'] and depth_boundary(s,entity_id,scope,candidate['topic'],privacy)[0]:continue
             cycle=r.subject.result(s.one('subject_cycles',candidate['cycle_id']))
             if not cycle.evaluation or cycle.evaluation.normative!='ENDORSED':continue
+            if (row['privacy_class'] == 'PROJECT' and video_sharing_pause(s, scope, entity_id, candidate['topic'])
+                    and self._video_cue(candidate, scope, entity_id)):
+                continue
             if self._has_retained_reply(candidate['candidate_record_id'], scope, privacy):
                 continue
             items.append({'event_id':candidate['candidate_record_id'],'page':'home','kind':'SHARED_CANDIDATE_AVAILABLE'})
@@ -275,8 +283,10 @@ class SharedPresence:
                     if not prior_cycle or r.subject.result(prior_cycle).intention.behavior != 'STAY_SILENT':
                         continue
                     occurrence += '.joint'
+                pause = video_sharing_pause(r.store, head["scope"], r.config.entity_id, topic)
                 yield {"video_occurrence": occurrence, "topic": topic, "scope": head["scope"], "privacy_class": "PROJECT",
-                       "source_memory_ids": (derived[0],) + ((discussion,) if discussion else ()),
+                       "source_memory_ids": tuple(mid for mid in (derived[0], discussion, pause) if mid),
+                       "user_preference": "DECLINED" if pause else "UNKNOWN",
                        "relational_relevance": "RELEVANT" if discussion else "LOW"}
             except (CoreError, ValueError):
                 continue
@@ -510,6 +520,7 @@ class SharedPresence:
             if len(support)>32:continue
             designated=self._private_binding(c['scope'], r.config.entity_id, 'PROJECT') is not None
             share=ShareAssessment(relational_relevance=c.get('relational_relevance','RELEVANT' if shared_refs or designated else 'LOW'),
+                                  user_preference=c.get('user_preference','UNKNOWN'),
                                   affect_relevance='RELEVANT' if c.get('outcome')=='FAILURE' else 'LOW')
             cue=cue.model_copy(update={'share_assessment':share})
             mid=capture(r,ref,cue.model_dump(mode='json'),kind='MODEL_DERIVATION',

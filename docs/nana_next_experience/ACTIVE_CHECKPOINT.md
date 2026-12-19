@@ -291,6 +291,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `f02e7e1` 的 `BilibiliSourceAdapter.interpret → apply_proposal` 默认立即选取通用待办，一条视频分享意愿已在原 D 提供共同经历前入队。现手动入口只从本次接受的关注中排队。开启共同生活且未由 WorldLoop 接管时，视频分享沿用 `SharedPresence._video_topics → opportunity → C`，无共同经历时安静，新增同片摘要后才重新判断。自然回复的匹配也遵守原 PUBLIC 解读与 PROJECT 摘要的组合权限。自然追问分支及 `test_bilibili.py` 3.03 秒，普通探索仍能进队。合成输入，无新增模型调用、外发或费用。真实视频和平台待验。
 
+## 当前 A 共同观影分享偏好与措辞评价分开
+
+[实测] 以前只能暂停整个话题。现在 Space `conversation/feedback` 复用 MANAGER、consent、精确回答和当前 PROJECT 视频交流，`sample.video_topic_sharing` 可单独填 `PAUSE` 或 `DEFAULT`。原 LanguageService 按主体、范围、话题取最新明确设置，未填不改变。候选回显现行值，暂停隐藏该话题视频提示，不取消主动提问。`_video_topics → ShareAssessment → C` 沿用原拒绝判断。相同视频与摘要、同为措辞差评，虚拟跨日重启后未表态仍 SOCIALIZE，明确暂停为 STAY_SILENT，两项 3.59 秒。恢复默认仅恢复仍有效的提示，回显分支 2.16 秒。HTTP 普通聊天误绑在分发前拒绝，兼容旧反馈 3.17 秒。未改 B 界面。正向反馈经本地 dispatch，未验正向 HTTP、真实账号、真机、实际送达或真实跨日，未新增模型调用或费用。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

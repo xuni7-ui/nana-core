@@ -412,6 +412,9 @@ def test_explicit_feedback_reaches_original_store_once(running):
     assert saved['state']=='EXPLICIT_FEEDBACK_SAVED' and not saved['delivery_proven']
     assert not saved['human_naturalness_qualified'] and not saved['personality_overwritten']
     assert http(server,'conversation/feedback','POST',request,headers)[1]['data']['result']==saved
+    unrelated={**request,**base(service,'wrong-video'),'sample':{**sample,'video_topic_sharing':'PAUSE'}}
+    refused=http(server,'conversation/feedback','POST',unrelated,headers)[1]['data']
+    assert refused['error']=='VIDEO_REVIEW_BINDING_REQUIRED' and not refused['dispatch_happened']
     wrong={**base(service,'wrong-feedback'),'exchange_record_id':exchange,
         'sample':{**sample,'candidate_response':'NOT THE RETAINED WORDING'},'consent':True}
     rejected=http(server,'conversation/feedback','POST',wrong,headers)[1]['data']

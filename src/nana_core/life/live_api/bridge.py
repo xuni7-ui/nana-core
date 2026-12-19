@@ -149,6 +149,7 @@ class GatewayService:
                 "memory_notes": True,
                 "conversation_feedback": True,
                 "memory_use_feedback": True,
+                "video_topic_sharing_feedback": True,
                 "long_reply_feedback": True,
                 "backup_status": True,
                 "body_cache": False,
@@ -731,6 +732,8 @@ class GatewayService:
             except CoreError:
                 raise ApiError('FEEDBACK_SOURCE_UNAVAILABLE',409) from None
             payload=exchange['payload']
+            if sample.video_topic_sharing and (exchange['privacy_class']!='PROJECT' or not payload.get('shared_candidate_id')):
+                raise ApiError('VIDEO_REVIEW_BINDING_REQUIRED',409)
             if (sample.provenance!='USER_PROVIDED_REVIEW' or sample.human_judgment=='UNREVIEWED'
                     or sample.review_target!=body.exchange_record_id
                     or payload.get('person_kind')!='CONVERSATION_EXCHANGE'
@@ -749,9 +752,10 @@ class GatewayService:
             result=response['result']
             record=read_record(result['sample_record_id'])
             saved=LanguageSample.model_validate_json(canonical(record['payload']['sample']))
-            expected=sample.model_copy(update={'body_storage':'DEPENDENT_RECORD','memory_use':None})
+            expected=sample.model_copy(update={'body_storage':'DEPENDENT_RECORD','memory_use':None,'video_topic_sharing':None})
             use=sample.memory_use.model_dump(mode='json') if sample.memory_use else None
             if (saved!=expected or record['payload'].get('memory_use_feedback')!=use
+                    or record['payload'].get('video_topic_sharing')!=sample.video_topic_sharing
                     or record['payload'].get('response_sha256')!=body.response_sha256):
                 raise ApiError('FEEDBACK_COMMIT_UNVERIFIED',503)
             return {**result,'state':'EXPLICIT_FEEDBACK_SAVED','delivery_proven':False}
