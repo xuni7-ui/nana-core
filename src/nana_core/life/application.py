@@ -411,15 +411,32 @@ class LifeApplication:
             # Give each named participant a turn before filling the remaining
             # window by recency. Do not promote routine acknowledgements.
             wanted = set(group_message.mentioned_refs)
-            for _, turn in reversed(candidates):
+            corrections = []
+            for index, turn in reversed(candidates):
                 author = turn.group_message.author_ref
                 if author not in wanted or _plain_group_acknowledgement(turn.group_message, turn.text):
                     continue
                 wanted.remove(author)
                 if current_turn(turn):
                     related_turn_ids.add(turn.message_memory_id)
+                    if turn.group_message.is_correction:
+                        corrections.append((index, turn))
                 if not wanted or len(related_turn_ids) >= _OPTIONAL_DIALOGUE_WINDOW:
                     break
+            # After giving each speaker a turn, walk one explicit correction
+            # edge per speaker per round. Never infer a parent by recency.
+            if corrections:
+                by_ref = {t.group_message.message_ref: (i, t) for i, t in candidates}
+                while corrections and len(related_turn_ids) < _OPTIONAL_DIALOGUE_WINDOW:
+                    index, turn = corrections.pop(0)
+                    parent = by_ref.get(turn.group_message.quote_candidate_ref)
+                    if (not parent or parent[0] >= index
+                            or parent[1].group_message.author_ref != turn.group_message.author_ref
+                            or not current_turn(parent[1])):
+                        continue
+                    related_turn_ids.add(parent[1].message_memory_id)
+                    if parent[1].group_message.is_correction:
+                        corrections.append(parent)
         quote_sources={turn.message_memory_id for turn in quote_path}
 
         def pinned(turn):

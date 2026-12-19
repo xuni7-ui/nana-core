@@ -929,7 +929,8 @@ def test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without
         assert not platform["sent"]
 
 
-def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path):
+@pytest.mark.parametrize("corrected", [False, True])
+def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path, corrected):
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / 'life'
@@ -938,16 +939,36 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path)
     def render(request):
         dialogue = request['role_input']['dialogue']
         names = dialogue['group_message']['mentioned_refs']
+        turns = {t['group_message']['message_ref']: t for t in dialogue['recent_turns']}
+        if corrected and len(names) >= 2:
+            result = []
+            replaced = {t["group_message"].get("quoted_recent_message_ref") for t in turns.values()}
+            for turn in turns.values():
+                msg = turn['group_message']
+                if msg['author_ref'] not in names:
+                    continue
+                if msg['has_quote']:
+                    parent = turns.get(msg.get('quoted_recent_message_ref'))
+                    if parent and parent['group_message']['author_ref'] == msg['author_ref']:
+                        result.append(parent['text'] + turn['text'])
+                elif msg["message_ref"] not in replaced:
+                    result.append(turn['text'])
+            return ' / '.join(result) or '还缺线索'
         return ' / '.join(t['text'] for t in dialogue['recent_turns']
                           if t['group_message']['author_ref'] in names) or '还缺线索'
 
-    with (counterpart() as (url, platform), relay(home, 'CHAT', renderer=render) as (router, calls),
+    def meaning(request):
+        return {"kind": "CORRECTION"} if request["role_input"]["dialogue"]["text"].startswith("更正") else {}
+
+    with (counterpart() as (url, platform), relay(home, 'CHAT', renderer=render, meaning_builder=meaning) as (router, calls),
           LifeApplication(home, router=router) as app):
         app.pause()
         link = transport(url, request_limit=64)
 
-        def say(mid, sender, text, *, group=77, mentions=()):
+        def say(mid, sender, text, *, group=77, mentions=(), quote=None):
             parts = [dict(type='at', data={'qq':str(peer)}) for peer in mentions]
+            if quote:
+                parts.insert(0, dict(type='reply', data={'id':str(quote)}))
             platform['messages'][mid] = dict(message_id=mid, message_type='group', group_id=group, time=mid,
                 sender={'user_id':sender}, message=[*parts, {'type':'text','data':{'text':text}}])
             return QQIngress(app, link, 'qq.platform', str(sender), target_kind='group', target_id=str(group)).receive(mid)
@@ -955,12 +976,16 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path)
         a = say(1, 43, '我负责剪辑。')
         b = say(2, 44, '我负责收音。')
         say(3, 43, '别组的字幕。', group=78)
-        say(4, 43, '收到。')
+        if corrected:
+            assert say(4, 43, '更正，改成配音。', quote=1)['mode'] == 'CORRECTION'
+        else:
+            say(4, 43, '收到。')
         for mid in range(5, 12):
             say(mid, 45, '收到。')
         def ask(mid):
             return say(mid, 46, '刚才这两位各自负责什么？', mentions=(42, 43, 44))
-        assert ask(12)['text'] == '我负责剪辑。 / 我负责收音。'
+        expected = '我负责收音。 / 我负责剪辑。更正，改成配音。' if corrected else '我负责剪辑。 / 我负责收音。'
+        assert ask(12)['text'] == expected
         for request in calls[-2:]:
             dialogue = request['role_input']['dialogue']
             assert len(dialogue['recent_turns']) <= 6 and dialogue['recent_history_truncated']
