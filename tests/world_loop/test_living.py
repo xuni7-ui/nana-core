@@ -549,9 +549,17 @@ def review_call_timings(tmp_path, repeated, report, expected):
             def wrapped(key, value, oracle):
                 return LearningCase(case_id=key, context='command',
                     data=dict(output=value, exit_code=0, wall_time_seconds=7.5), expected=oracle)
-            checks = (wrapped('setup','3.28s setup a',0.0), wrapped('slow','1.8s call b\n3.17s call c',3.17))
+            # A stored summary omits live command metadata. The approved
+            # field must be present and independently checked in both.
+            compact = LearningCase(case_id='setup', context='command',
+                                   data={'output':'3.28s setup a'}, expected=0.0)
+            checks = (compact, wrapped('slow','1.8s call b\n3.17s call c',3.17))
             wrapped_task = skills.bind_problem(source, checks, authority=r.authority)
             assert skills._reuse_candidate(source, (checks[0],wrapped('dup','summary only',0.0)), []) is None
+            for incomplete in ({'stderr':'1.0s call x'}, {'output':False}):
+                other = checks[1].model_copy(update={'data':incomplete})
+                assert skills._reuse_candidate(source, (checks[0], other), []) is None
+            assert skills._reuse_candidate(source, checks, []) is not None
             r.work.world.observe(source)
             for _ in range(32):
                 r.clock.source.advance(SECOND)

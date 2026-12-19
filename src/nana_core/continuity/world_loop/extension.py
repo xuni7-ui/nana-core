@@ -131,7 +131,8 @@ class SelfExtensionWork:
                     if type(data) is dict else type(data))
 
         first = shape(cases[0].data)
-        if any(shape(case.data) != first for case in cases):
+        uniform = all(shape(case.data) == first for case in cases)
+        if not uniform and not all(type(case.data) is dict for case in cases):
             return None
         request = self.records.memory.metadata(source)
         inputs = {digest(c.data) for c in cases}
@@ -154,7 +155,7 @@ class SelfExtensionWork:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
-            if old == first:
+            if uniform and old == first:
                 return rid
             if (adapter or adapted_parent(original) or type(first) is not dict
                     or any(shape(c.data) != old for c in previous)):
@@ -162,14 +163,17 @@ class SelfExtensionWork:
             # Prefer exact reuse. For a wrapped input, project only a single
             # unambiguous field named by the request, never an oracle-only key.
             fields = [key for key in first if key in names and re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_]{0,63}', key)
-                      and all(shape(c.data[key]) == old for c in cases)]
+                      and all(key in c.data and shape(c.data[key]) == old for c in cases)]
             if len(fields) == 1:
                 field = fields[0]
                 projected = {digest(c.data[field]) for c in cases}
                 if len(projected) == len(cases) and not any(digest(c.data) in projected for c in previous):
                     adapter = InputField(parent=rid, field=field)
                     continue
-            if (type(old) is not dict or len(old.keys() - first.keys()) != 1 or len(first.keys() - old.keys()) != 1
+            # Only projection discards optional wrapper metadata. A rename
+            # still passes the rest of the object to the parent unchanged.
+            if (not uniform or type(old) is not dict
+                    or len(old.keys() - first.keys()) != 1 or len(first.keys() - old.keys()) != 1
                     or any(old[key] != first[key] for key in old.keys() & first.keys())):
                 continue
             missing, = old.keys() - first.keys()

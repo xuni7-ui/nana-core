@@ -5191,3 +5191,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A S8 复用原 G 独立检验两种全新问法组合，QQ 更正可改善重启后 Space 的分词问句，撤回后停止。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-换序与问法联合迁移)
 
 - 2026-12-19｜A 合批安装 93c6775 核对按句纠错、整批用量、经历选学与 QQ 学后 Space 换问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-连发纠错与换序选学合批安装)
+
+- 2026-12-19｜A 实用工具可跨精简和完整回执适配同一指定字段，真实安装输出与独立提取均为 1.72 秒。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-复用精简与完整命令回执)
