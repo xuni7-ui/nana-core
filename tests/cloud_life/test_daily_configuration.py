@@ -53,6 +53,8 @@ def test_blocked_budget_retains_readonly_counts_and_exact_limit_reason(tmp_path)
         report=budget_report(app,snapshot,calls=2)
         assert report['block_reason']=='PROVIDER_DAILY_BUDGET'
         assert '过去24小时' in report['block_message'] and 'PROVIDER_' not in report['block_message']
+        assert report['budget_recheck']=='LIMIT_BELOW_REQUEST' and report['budget_recheck_at_us'] is None
+        assert '等待后仍不足' in report['block_message']
         assert report['calls_last_day']==0 and report['limits']['calls_per_day']==1
         assert report['minimum_calls_for_dialogue']==2 and report['unknown_reservations_refunded'] is False
         assert 'TRAILING' in report['window']

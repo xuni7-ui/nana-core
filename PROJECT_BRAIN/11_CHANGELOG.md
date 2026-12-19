@@ -5185,3 +5185,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A Space 必须用模型的连发先核原整批预算，防止中途耗尽仍给出含混回执。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-连发前核对整轮余量)
 
 - 2026-12-19｜A Space 逐条保留后能就某一条纠错并在原线程读回，普通对话角色拿不到纠错字段。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-逐条保留后的纠错)
+
+- 2026-12-19｜A 原模型就绪查询分清可等待的滚动窗口和固定上限，重启复查使用同一份预留。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-模型预算复查时间)

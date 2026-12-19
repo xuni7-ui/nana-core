@@ -4,6 +4,8 @@ Zero dispatch, credential resolution, reservation, memory/goal mutation or retry
 READY_LOCAL_GATES means local gates pass, never HTTP/model qualification.
 """
 
+from datetime import datetime, timedelta, timezone
+
 from ..contracts import CoreError
 from ..continuity.provider_config import ProviderConfigService, ProviderConfigurationAuthority
 from ..continuity.provider_routing import RouteRequest, ProviderSettingsService
@@ -32,15 +34,15 @@ def budget_report(app, snapshot, *, calls=1):
     day = store.db.execute(
         "SELECT count(*) FROM cognitive_requests WHERE created_at_us>=?", (now - 24 * HOUR,)
     ).fetchone()[0]
-    profile = store.db.execute(
-        "SELECT count(*) FROM cognitive_requests c "
+    profile_source = (
+        " FROM cognitive_requests c "
         "JOIN continuity_records r ON r.record_id=c.record_id "
         "JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
         "WHERE c.created_at_us>=? AND "
-        "json_extract(CAST(a.payload AS TEXT),'$.request.route_snapshot.provider_profile_id')=?",
-        (now - 24 * HOUR, snapshot.provider_profile_id),
-    ).fetchone()[0]
-    from .presentation import provider_notice
+        "json_extract(CAST(a.payload AS TEXT),'$.request.route_snapshot.provider_profile_id')=?"
+    )
+    profile_args = (now - 24 * HOUR, snapshot.provider_profile_id)
+    profile = store.db.execute("SELECT count(*)" + profile_source, profile_args).fetchone()[0]
     report = {"reserved_calls_total": count, "reserved_cost_micro_total": cost,
             "calls_last_hour": hour, "calls_last_day": day,
             "provider_calls_last_day": profile, "minimum_calls_for_dialogue": calls,
@@ -49,7 +51,50 @@ def budget_report(app, snapshot, *, calls=1):
             "window": "TRAILING_1H_AND_24H_NOT_LOCAL_MIDNIGHT",
             "limits": budget_limits(cfg)}
     reason = projected_budget_block(report, calls=calls)
-    return {**report, "block_reason": reason, "block_message": provider_notice(reason) if reason else None}
+    recovery, at, message = _budget_recheck(store, report, reason, now, profile_source, profile_args)
+    return {**report, "block_reason": reason, "block_message": message,
+            "budget_recheck": recovery, "budget_recheck_at_us": at}
+
+
+_WINDOWS = (
+    ("calls_last_hour", "calls_per_hour", HOUR, "过去一小时", "PROVIDER_HOURLY_BUDGET"),
+    ("calls_last_day", "calls_per_day", 24 * HOUR, "过去24小时", "PROVIDER_DAILY_BUDGET"),
+    ("provider_calls_last_day", "per_provider_calls_per_day", 24 * HOUR, "这个模型服务过去24小时",
+     "PROVIDER_PROFILE_DAILY_BUDGET"),
+)
+
+
+def _budget_recheck(store, report, reason, now, profile_source, profile_args):
+    if not reason:
+        return "NOT_BLOCKED", None, None
+    calls = report["minimum_calls_for_dialogue"]
+    if reason in {"PROVIDER_TOTAL_CALL_BUDGET", "PROVIDER_TOTAL_RESERVED_COST_BUDGET"}:
+        item = "剩余次数" if reason == "PROVIDER_TOTAL_CALL_BUDGET" else "可预留费用"
+        return "NO_ROLLING_RESET", None, f"本次授权的{item}不足以支持 {calls} 次调用，等待不会恢复总额度。"
+    limits = report["limits"]
+    for _, key, _, label, _ in _WINDOWS:
+        if limits[key] < calls:
+            message = f"{label}的调用上限为 {limits[key]} 次，这次需要 {calls} 次，等待后仍不足。"
+            return "LIMIT_BELOW_REQUEST", None, message
+
+    releases = []
+    for used, key, duration, _, _ in _WINDOWS:
+        allowed = limits[key] - calls
+        if report[used] <= allowed:
+            continue
+        if used == "provider_calls_last_day":
+            source, args = profile_source, profile_args
+        else:
+            source, args = " FROM cognitive_requests c WHERE c.created_at_us>=?", (now - duration,)
+        # At most 'allowed' reservations may remain. The lower
+        # bound is inclusive, including simultaneous reservations.
+        stamp, = store.db.execute("SELECT c.created_at_us" + source +
+            " ORDER BY c.created_at_us DESC LIMIT 1 OFFSET ?", (*args, allowed)).fetchone()
+        releases.append(stamp + duration + 1)
+    at = max(releases)
+    utc = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=at)
+    message = f"当前余量不足 {calls} 次。若无新增预留，最早可在 {utc.isoformat()} 复查。"
+    return "RECHECK_IF_NO_NEW_RESERVATIONS", at, message
 
 
 def projected_budget_block(report, *, calls):
@@ -61,12 +106,9 @@ def projected_budget_block(report, *, calls):
         return "PROVIDER_TOTAL_CALL_BUDGET"
     if cost is not None and report["reserved_cost_micro_total"] + calls * limits["per_call_reserved_cost_micro"] > cost:
         return "PROVIDER_TOTAL_RESERVED_COST_BUDGET"
-    if report["calls_last_hour"] + calls > limits["calls_per_hour"]:
-        return "PROVIDER_HOURLY_BUDGET"
-    if report["calls_last_day"] + calls > limits["calls_per_day"]:
-        return "PROVIDER_DAILY_BUDGET"
-    if report["provider_calls_last_day"] + calls > limits["per_provider_calls_per_day"]:
-        return "PROVIDER_PROFILE_DAILY_BUDGET"
+    for used, key, _, _, reason in _WINDOWS:
+        if report[used] + calls > limits[key]:
+            return reason
     return None
 
 
