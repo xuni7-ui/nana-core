@@ -406,8 +406,9 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean'])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
+    busy = recovery == 'busy'
     forget_ocean = recovery == 'forgotten-ocean'
     if forget_ocean:
         recovery = 'neutral'
@@ -498,6 +499,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='again',
                 topic=topic, text='记下这个话题', approved_summary=f'下次还想聊 {bvid} 的卫星过境。',
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+        if busy:
+            def mention(i, clip):
+                clock.advance(SECOND)
+                return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=f'recap-{i}',
+                    topic=topic, text='再补充一句', approved_summary=f'{clip} 的流星轨迹，第 {i} 处。',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids'][0]
+
+            other_clip = mention(0, 'BV1t55v6DE2x')
+            for i in range(1, 9):
+                mention(i, bvid)
         assert not r.store.all('actions') and not r.store.all('grants')
         identity = r.identity_id
 
@@ -582,6 +593,18 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
                 topic='night-sky', retain_shared_life=retain, text='之前说那道光划过天际的片段，你怎么看？'))
 
+        if busy:
+            assert paraphrase('two-clips')['text'] == '你指哪一部？'
+            assert not {shared, interpreted, other_clip}.intersection(calls[-1]['source_context_refs'])
+            app.forget(other_clip)
+            assert paraphrase('one-clip')['text'] == '这是先前字幕片段的解读。'
+            assert {shared, interpreted} <= set(calls[-1]['source_context_refs'])
+            assert shared not in calls[-2]['source_context_refs']
+            app.forget(shared)
+            assert paraphrase('no-discussion')['text'] == '还需要一些线索。'
+            assert not {shared, interpreted, other_clip}.intersection(calls[-1]['source_context_refs'])
+            assert len(calls) == 6 and not app.runtime.store.all('actions')
+            return
         first = paraphrase('indirect', retain=natural)
         assert first['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and {shared, interpreted} <= set(calls[-1]['source_context_refs'])

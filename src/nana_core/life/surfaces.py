@@ -54,12 +54,15 @@ class SurfaceObservation(DTO):
     shared_video_candidate_id:str|None=Field(default=None,pattern=r'^[A-Za-z0-9._:-]{1,96}$')
 
 
-def recent_sources(app,topic,privacy,limit=8,*,literal_focus=None,related_terms=()):
+SUMMARY_WINDOW = 8
+
+
+def recent_sources(app,topic,privacy,limit=SUMMARY_WINDOW,*,literal_focus=None,related_terms=()):
     return tuple(mid for mid, _ in recent_summaries(app, topic, privacy, limit,
         literal_focus=literal_focus, related_terms=related_terms))
 
 
-def recent_summaries(app, topic, privacy, limit=8, *, literal_focus=None, related_terms=(), after_ordinal=0):
+def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus=None, related_terms=(), after_ordinal=0):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()

@@ -338,8 +338,23 @@ class SharedPresence:
         hints = tuple(term.strip().casefold() for term in terms)
         if any(len(term) < 2 or 'bv' in term for term in hints):
             return (), None
-        matches = [(mid, summary) for mid, summary in summaries
-                   if all(term in summary.casefold() for term in hints)]
+        binding = self.app.surfaces._binding(recipient.binding_id)
+        if not self._private_discussion(binding, recipient, qq_shared_summary):
+            return (), None
+
+        def matching(rows):
+            return [(mid, summary) for mid, summary in rows
+                    if all(term in summary.casefold() for term in hints)]
+
+        from .surfaces import SUMMARY_WINDOW, recent_summaries
+        matches = matching(summaries)
+        if len(matches) >= SUMMARY_WINDOW and any(_VIDEO_REFERENCE.search(s) for _, s in matches):
+            # A full window of mentions can hide both the original joint
+            # discussion and a competing clip. Keep this wider check local.
+            limit = 32
+            matches = matching(recent_summaries(self.app, topic, privacy, limit + 1, related_terms=terms))
+            if len(matches) > limit:
+                return (), 'MULTIPLE_MATCHES_CLARIFY'
         videos = {vid for _, summary in matches for vid in _VIDEO_REFERENCE.findall(summary)}
         if len(videos) != 1 or any(not _VIDEO_REFERENCE.search(summary) for _, summary in matches):
             return (), 'MULTIPLE_MATCHES_CLARIFY' if len(videos) > 1 else None
