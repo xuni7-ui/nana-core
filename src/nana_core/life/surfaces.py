@@ -142,14 +142,62 @@ class SurfaceSession:
         return o,b
 
     @staticmethod
-    def _summary_family(memory, o, b, key, reference, namespace, when):
+    def _summary_prefix(b, owner, thread, topic, privacy):
+        scope = digest([owner, b.binding_id, thread, topic, privacy,
+                        b.personal_retention_consent_ref if privacy == 'PERSONAL' else None])
+        return 'surface-summary.' + scope[:32] + '.'
+
+    @staticmethod
+    def _require_summary_owner(target, b, prefix, privacy):
+        if (target['lifecycle'] != 'ACTIVE' or target['entity_id'] != b.entity_id or target['scope'] != b.scope
+                or target['privacy_class'] != privacy or target['authority'] != 'DIRECT'
+                or target['source_provenance'].get('coverage') != 'SUMMARY'
+                or not (target['predicate_key'] or '').startswith(prefix)
+                or target['event_time_us'] is None):
+            raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
+
+    def current_project_summary(self, b, owner, thread, topic, mid):
+        """Check local ownership before an authorized platform read spends its reservation."""
+        try:
+            target = MemoryService(self._app.runtime.store).metadata(mid)
+        except CoreError:
+            raise CoreError('SURFACE_SUMMARY_TARGET_DENIED') from None
+        if target['assessment'] != 'CURRENT':
+            raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
+        prefix = self._summary_prefix(b, owner, thread, topic, 'PROJECT')
+        self._require_summary_owner(target, b, prefix, 'PROJECT')
+        return target
+
+    def project_summary_receipt(self, b, owner, thread, event_id, summary):
+        """Recover only the ID of an identical, still-current approved summary."""
+        store = self._app.runtime.store
+        reference = 'summary:' + digest([b.binding_id, event_id])
+        row = store.db.execute(
+            "SELECT m.memory_id FROM continuity_evidence e JOIN memories m ON m.source_evidence_id=e.evidence_id "
+            "WHERE e.source_namespace='recorded.project.surface-summary' AND e.source_reference=? "
+            "AND e.state='AVAILABLE' AND m.lifecycle='ACTIVE' AND m.assessment='CURRENT'",
+            (reference,)).fetchone()
+        if not row:
+            return None
+        try:
+            target = self.current_project_summary(b, owner, thread, summary.topic, row[0])
+            if target['correction_of'] != summary.summary_correction_of:
+                return None
+            body = json.loads(MemoryService(store).read(row[0])['text'])
+        except (CoreError, ValueError):
+            return None
+        if (body.get('event_id') == event_id and body.get('binding_id') == b.binding_id
+                and body.get('topic') == summary.topic and body.get('summary') == summary.approved_summary):
+            return row[0]
+        return None
+
+    @classmethod
+    def _summary_family(cls, memory, o, b, key, reference, namespace, when):
         # Each independent statement starts its own family. Same topic or similar
         # wording alone never gives one statement authority over another.
         if not o.summary_owner_ref:
             return None
-        scope = digest([o.summary_owner_ref, b.binding_id, o.thread_id, o.topic, o.privacy_class,
-                        b.personal_retention_consent_ref if o.privacy_class == 'PERSONAL' else None])
-        prefix = 'surface-summary.' + scope[:32] + '.'
+        prefix = cls._summary_prefix(b, o.summary_owner_ref, o.thread_id, o.topic, o.privacy_class)
         if not o.summary_correction_of:
             return prefix + key[:32]
         try:
@@ -163,11 +211,8 @@ class SurfaceSession:
                 raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
         except CoreError:
             raise CoreError('SURFACE_SUMMARY_TARGET_DENIED') from None
-        if (target['lifecycle'] != 'ACTIVE' or target['entity_id'] != b.entity_id or target['scope'] != b.scope
-                or target['privacy_class'] != o.privacy_class or target['authority'] != 'DIRECT'
-                or target['source_provenance'].get('coverage') != 'SUMMARY'
-                or not (target['predicate_key'] or '').startswith(prefix)
-                or target['event_time_us'] is None or when is None or when < target['event_time_us']):
+        cls._require_summary_owner(target, b, prefix, o.privacy_class)
+        if when is None or when < target['event_time_us']:
             raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
         return target['predicate_key']
 

@@ -514,6 +514,14 @@ class QQIngress:
         if binding(self.app.config) != binding(load_config(self.app.home)):
             raise CoreError("QQ_BINDING_REFRESH_REQUIRED")
 
+    def thread_id(self):
+        peer = digest(self.target_id)[:32] if qq_platform(self.transport) == "qq.official" else self.target_id
+        return "qq." + self.target_kind + "." + peer
+
+    def summary_owner(self, channel):
+        return digest([channel.channel_id, qq_platform(self.transport), self.transport.account_id,
+                       self.transport.endpoint, self.target_id])
+
     def _group_message(self, message_id, segments):
         from .dialogue_contracts import GroupMessage
 
@@ -591,12 +599,11 @@ class QQIngress:
             # Owner edits belong to the same configured account, peer and
             # channel. The platform message supplies neither consent nor text for this field.
             approved = summary.model_dump(exclude={"topic"})
-            approved["summary_owner_ref"] = digest([matches[0].channel_id, qq_platform(self.transport),
-                self.transport.account_id, self.transport.endpoint, peer])
+            approved["summary_owner_ref"] = self.summary_owner(matches[0])
         notes = len(matches) == 1 and matches[0].shared_project_notes_read_authorized
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
-            thread_id="qq." + kind + "." + (digest(peer)[:32] if qq_platform(self.transport)=="qq.official" else peer),
+            thread_id=self.thread_id(),
             occurred_at_us=row["time"] * 1_000_000, text=text, privacy_class=self.privacy,
             origin=self.transport.realm, retain_shared_life=retain_shared_life, topic=topic, **approved),
             reply_target=reply_target, _group_message=group_message,

@@ -367,9 +367,16 @@ def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path
             assert dispatch(app, req)['retention'] == 'ALREADY_REVIEWED_NO_REPLAY'
             initial = dispatch(app, dict(req, message_id='32'))
             old, = initial['summary_memory_ids']
-            revised = dispatch(app, dict(req, message_id='33', approved_summary='观星改在南坪',
-                                        summary_correction_of=old))
+            assert dispatch(app, dict(req, message_id='32'))['summary_memory_ids'] == [old]
+            correction = dict(req, message_id='33', approved_summary='观星改在南坪', summary_correction_of=old)
+            with pytest.raises(CoreError, match='SURFACE_SUMMARY_TARGET_DENIED'):
+                dispatch(app, dict(correction, summary_correction_of='unavailable'))
+            assert len(platform['calls']) == 4
+            revised = dispatch(app, correction)
             current, = revised['summary_memory_ids']
+            assert 'summary_memory_ids' not in dispatch(app, dict(req, message_id='32'))
+            assert 'summary_memory_ids' not in dispatch(app, dict(correction, approved_summary='不同的摘要'))
+            assert 'summary_memory_ids' not in dispatch(app, dict(req, message_id='33', approved_summary='观星改在南坪'))
             for result in (initial, revised):
                 assert not result['raw_body_persisted'] and not result['exchange_record_id']
                 assert not result['external_delivery']
@@ -387,10 +394,16 @@ def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path
                 def ask(event, topic='night-sky'):
                     return dispatch(app, dict(operation='surface', observation=dict(binding_id=space.binding_id,
                         event_id=event, text='仰头看星星要去哪里？', topic=topic)))['text']
+                recovered = dispatch(app, correction)
+                assert recovered['summary_memory_ids'] == [current] and not recovered['external_delivery']
+                assert recovered['retention'] == 'ALREADY_REVIEWED_NO_REPLAY'
+                assert '南坪' not in str(recovered) and not calls and len(platform['calls']) == 6
                 assert ask('outside', 'daily') == '请补充线索'
                 assert ask('inside') == '南坪' and current in calls[-1]['source_context_refs']
                 assert all(t not in str(calls) for t in ('北坡','FORGED','TRANSIENT-QQ-'))
                 app.forget(current)
+                assert 'summary_memory_ids' not in dispatch(app, correction)
+                assert len(platform['calls']) == 6
                 assert ask('after') == '请补充线索'
                 assert '南坪' not in str(calls[-2:]) and '北坡' not in str(calls[-2:])
 

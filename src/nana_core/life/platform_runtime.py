@@ -234,8 +234,15 @@ class QQReplyWorkflow:
             if (retain_shared_life or summary is not None) and not self.channel.send_authorized:
                 # A prior turn may have used a different dispatch policy.
                 # Consent cannot retroactively retain or dispatch that turn.
-                return {"platform":"qq", "delivery":"NO_SOCIAL_DISPATCH_REPLY_NOT_REPLAYED",
-                        "external_delivery":False, "retention":"ALREADY_REVIEWED_NO_REPLAY"}
+                receipt = {"platform":"qq", "delivery":"NO_SOCIAL_DISPATCH_REPLY_NOT_REPLAYED",
+                           "external_delivery":False, "retention":"ALREADY_REVIEWED_NO_REPLAY"}
+                if (summary is not None and
+                        self.channel.private_memory_binding(self.app.config) == "UNIQUE_PRIVATE_BINDING"):
+                    mid = self.app.surfaces.project_summary_receipt(binding, self.ingress.summary_owner(self.channel),
+                        self.ingress.thread_id(), qq_event_id(self.transport, message_id), summary)
+                    if mid:
+                        receipt["summary_memory_ids"] = [mid]
+                return receipt
             cycle = self.runtime.subject.result(dict(prior))
             action = self.store.db.execute(
                 "SELECT action_id FROM actions WHERE effect_slot=?", ("subject:" + cycle.intention_id,)
@@ -268,6 +275,9 @@ class QQReplyWorkflow:
             "SELECT 1 FROM events WHERE source_namespace='platform.qq.ingress' AND source_key=?", (reservation,)
         ).fetchone():
             return {"platform": "qq", "delivery": "UNKNOWN_INPUT_ADMISSION_NO_AUTORETRY", "external_delivery": False}
+        if summary is not None and summary.summary_correction_of:
+            self.app.surfaces.current_project_summary(binding, self.ingress.summary_owner(self.channel),
+                self.ingress.thread_id(), summary.topic, summary.summary_correction_of)
         if _qq_hourly_limit(self.store, self.channel)[0]:
             raise CoreError("QQ_INBOUND_HOURLY_CEILING")
         reserve_inbound_read(self.realization.kernel, _QQ_READ_REQUESTS, "qq", self.channel.channel_id, reservation)
