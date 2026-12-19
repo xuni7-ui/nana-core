@@ -31,6 +31,28 @@ class CodeCandidate(DTO):
     source: str = Field(min_length=1, max_length=8192)
 
 
+class InputRename(DTO):
+    """One literal top-level key change to a reviewed transform."""
+    parent: str
+    old: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}$")
+    new: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}$")
+
+    def apply(self, source):
+        tree = ast.parse(source)
+        changed = False
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name)
+                    and node.value.id == "data" and isinstance(node.slice, ast.Constant)
+                    and node.slice.value == self.old):
+                node.slice.value = self.new
+                changed = True
+        if not changed:
+            raise CoreError("SKILL_INPUT_RENAME_UNAVAILABLE")
+        updated = ast.unparse(tree)
+        static_check(updated)
+        return CodeCandidate(source=updated)
+
+
 class CodeProposerPort(Protocol):
     def implement(self, spec: CodeSpec, diagnostic: str | None = None) -> CodeCandidate: ...
 
@@ -303,7 +325,19 @@ class CodeSkillService:
             raise CoreError("SUBJECT_SKILL_NEED_REQUIRED")
         if not self.records.current_support(cycle.record_id):
             raise CoreError("SKILL_SOURCE_RETIRED")
-        candidate = proposer.implement(spec, diagnostic)
+        lineage = {}
+        parents = ()
+        if type(proposer) is InputRename:
+            base = self.require_current(proposer.parent)
+            if ("input_rename" in base or base["spec"]["skill_kind"] != spec.skill_kind
+                    or not base["spec"]["task"].startswith("SOURCE_") or not spec.task.startswith("SOURCE_")
+                    or self.records.read(proposer.parent)["scope"] != self.records.read(cycle.record_id)["scope"]):
+                raise CoreError("SKILL_INPUT_RENAME_UNAVAILABLE")
+            candidate = proposer.apply(base["source"])
+            parents = (proposer.parent,)
+            lineage = {"input_rename": proposer.model_dump(mode="json")}
+        else:
+            candidate = proposer.implement(spec, diagnostic)
         if type(candidate) is not CodeCandidate:
             raise CoreError("SKILL_PROPOSAL_INVALID")
         candidate = CodeCandidate.model_validate_json(candidate.model_dump_json())
@@ -318,7 +352,7 @@ class CodeSkillService:
                 or record["payload"]["reply"]["proposal"]["skill_source"] != candidate.source
             ):
                 raise CoreError("SKILL_COGNITION_SOURCE_MISMATCH")
-        key = digest([cycle.cycle_id, spec.model_dump(mode="json"), sha])
+        key = digest([cycle.cycle_id, spec.model_dump(mode="json"), sha, *parents])
         old = self.store.db.execute(
             "SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' AND target_id=?", (key,)
         ).fetchone()
@@ -330,6 +364,7 @@ class CodeSkillService:
                 kind="CODE_SKILL",
                 scope=scope,
                 payload={
+                    **lineage,
                     "state": "GENERATED",
                     "spec": spec.model_dump(mode="json"),
                     "source": candidate.source,
@@ -338,7 +373,7 @@ class CodeSkillService:
                     "realm": "BWRAP_LOCAL_DATA_ONLY",
                     "installed": False,
                 },
-                records=(cycle.record_id, *candidate.source_record_ids),
+                records=(cycle.record_id, *candidate.source_record_ids, *parents),
                 target_id=key,
             )
         return rid
@@ -376,6 +411,7 @@ class CodeSkillService:
             raise CoreError("SKILL_NOT_TESTABLE")
         if not 1 <= len(cases) <= 16:
             raise CoreError("SKILL_TEST_BOUND")
+        self.require_parent(body.get("input_rename", {}).get("parent"))
         if max_cases is not None and (type(max_cases) != int or not 1 <= max_cases <= 16):
             raise CoreError("SKILL_TEST_BOUND")
         contract = digest([c.model_dump(mode="json") for c in cases])
@@ -438,6 +474,7 @@ class CodeSkillService:
             or not all(x["passed"] for x in b["tests"]["cases"])
         ):
             raise CoreError("SKILL_REVIEW_REJECTED")
+        self.require_parent(b.get("input_rename", {}).get("parent"))
         # Activation is an application reviewed local realm only. Invoking still
         # requires the ordinary world.skill Kernel Grant/Manager/Budget gates.
         with self.store.transaction(
@@ -476,6 +513,7 @@ class CodeSkillService:
             raise CoreError("SKILL_NOT_ACTIVE")
         if not 1 <= len(cases) <= 16:
             raise CoreError("SKILL_TEST_BOUND")
+        self.require_parent(b.get("input_rename", {}).get("parent"))
         actual = [
             {"case_id": c.case_id, "input_digest": digest(c.data), "expected_digest": digest(c.expected)} for c in cases
         ]
@@ -586,6 +624,17 @@ class CodeSkillService:
         self._enabled.discard(rid)
         return suspended
 
+    def require_parent(self, parent_id):
+        if not parent_id:
+            return
+        original = self.store.one("continuity_records", parent_id)
+        current = self.store.db.execute(
+            "SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' "
+            "AND target_id=? AND lifecycle='ACTIVE'", (original["target_id"],)).fetchone()
+        if not current or self.records.read(current[0])["payload"]["state"] != "ACTIVE":
+            raise CoreError("SKILL_NOT_ACTIVE")
+        self.require_current(current[0])
+
     def require_current(self, rid):
         if rid not in self._enabled:
             raise CoreError("CURRENT_REALM_REVIEW_REQUIRED")
@@ -598,6 +647,7 @@ class CodeSkillService:
             or static_check(b["source"]) != b["source_digest"]
         ):
             raise CoreError("SKILL_NOT_ACTIVE")
+        self.require_parent(b.get("input_rename", {}).get("parent"))
         return b
 
     def invoke(self, rid, data):

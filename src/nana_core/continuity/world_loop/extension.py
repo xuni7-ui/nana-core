@@ -2,7 +2,7 @@
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
 from ..records import RecordService
-from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService
+from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename
 from ..open_agency.learning import LearningCase
 
 class TransformCodeProposer:
@@ -123,7 +123,9 @@ class SelfExtensionWork:
         Shape only selects a trial. The new task's independent cases decide.
         """
         def shape(data):
-            return ({key: type(value) for key, value in data.items()}
+            # JSON timestamps may be integral or fractional. Booleans
+            # remain distinct and the actual values are never coerced.
+            return ({key: float if type(value) in (int, float) else type(value) for key, value in data.items()}
                     if type(data) is dict else type(data))
 
         first = shape(cases[0].data)
@@ -131,6 +133,7 @@ class SelfExtensionWork:
             return None
         request = self.records.memory.metadata(source)
         inputs = {digest(c.data) for c in cases}
+        adapter = None
         for job, rid in self._reviewed():
             if rid in excluded or not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
@@ -138,18 +141,42 @@ class SelfExtensionWork:
             if head['scope'] != request['scope'] or head['privacy_class'] != request['privacy_class']:
                 continue
             _, previous = self.specs[job['task']]
-            if shape(previous[0].data) != first or any(digest(c.data) in inputs for c in previous):
+            old = shape(previous[0].data)
+            if any(digest(c.data) in inputs for c in previous):
                 continue
             try:
-                self.codes.require_current(rid)
+                original = self.codes.require_current(rid)
             except CoreError as exc:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
-            return rid
-        return None
+            if old == first:
+                return rid
+            if (adapter or 'input_rename' in original or type(old) is not dict or type(first) is not dict
+                    or len(old.keys() - first.keys()) != 1 or len(first.keys() - old.keys()) != 1
+                    or any(old[key] != first[key] for key in old.keys() & first.keys())):
+                continue
+            missing, = old.keys() - first.keys()
+            added, = first.keys() - old.keys()
+            if old[missing] != first[added] or any(shape(c.data) != old for c in previous):
+                continue
+            # The reader's field name must be present in the approved
+            # problem. Do not copy an oracle-only label into generated code.
+            if added not in self.records.memory.read(source)['text']:
+                continue
+            # A field rename alone cannot make an old test an unseen case.
+            normalized = {digest({missing if k == added else k: v for k, v in case.data.items()}) for case in cases}
+            if any(digest(c.data) in normalized for c in previous):
+                continue
+            try:
+                adapter = InputRename(parent=rid, old=missing, new=added)
+            except ValueError:
+                continue
+        return adapter
 
-    def _try_reuse(self, work, source, cases):
+    def _try_reuse(self, work, source, cases, cycle, spec):
+        if work.get('adapter_rejected'):
+            return False
         trial = work.get('transfer_check')
         if trial is None or trial.get('rejected'):
             # A wrong answer rules out only this tool. Keep the evidence in
@@ -164,6 +191,15 @@ class SelfExtensionWork:
                 return False
             if rejected:
                 work['rejected_transfers'] = rejected
+            if isinstance(rid, InputRename):
+                try:
+                    adapted = self.codes.propose(cycle, spec, rid)
+                except CoreError as exc:
+                    if exc.code in {'SKILL_INPUT_RENAME_UNAVAILABLE', 'SKILL_SOURCE_BOUND'}:
+                        return False
+                    raise
+                work.update(stage='TEST', candidate_record_id=adapted, adapted_from=rid.parent)
+                return True
             trial = work['transfer_check'] = {'record_id': rid, 'cases': []}
         rid = trial['record_id']
         checked = trial['cases']
@@ -193,6 +229,15 @@ class SelfExtensionWork:
             if not self.records.current_support(row['record_id']):
                 return row, None
             work = head['payload']
+            if work.get('adapted_from'):
+                try:
+                    self.codes.require_parent(work['adapted_from'])
+                except CoreError as exc:
+                    if exc.code == 'CURRENT_REALM_REVIEW_REQUIRED':
+                        continue
+                    if exc.code != 'SKILL_NOT_ACTIVE':
+                        raise
+                    return row, None
             trial = work.get('transfer_check')
             if work['stage'] == 'GENERATE' and trial and not trial.get('rejected'):
                 rid = trial['record_id']
@@ -236,8 +281,8 @@ class SelfExtensionWork:
                     current=self.store.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' AND target_id=? AND lifecycle='ACTIVE' ORDER BY rowid DESC LIMIT 1",(old['target_id'],)).fetchone()
                     if current:b['candidate_record_id']=current[0]
 
-            if stage == 'GENERATE' and source and self._try_reuse(b, source, cases):
-                stage = 'CHECK_TRANSFER'
+            if stage == 'GENERATE' and source and self._try_reuse(b, source, cases, cycle, spec):
+                stage = 'ADAPT_INPUT' if b.get('adapted_from') else 'CHECK_TRANSFER'
             elif stage in {'GENERATE','REPAIR'}:
                 if stage=='REPAIR':spec=spec.model_copy(update={'revision':2})
                 proposer=self.proposer
@@ -250,6 +295,11 @@ class SelfExtensionWork:
             elif stage=='TEST':
                 tested=self.codes.test(b['candidate_record_id'],cases,max_cases=self.test_slice_size);body=self.records.read(tested)['payload'];b['candidate_record_id']=tested
                 if body['state']=='TESTING':b['stage']='TEST'
+                elif body['state']=='REJECTED' and b.get('adapted_from'):
+                    # Keep the rejected branch in history, out of the fresh
+                    # provider request. A different contract need not invalidate the parent.
+                    b.pop('adapted_from')
+                    b.update(stage='GENERATE', adapter_rejected=tested, candidate_record_id=None)
                 elif body['state']=='REJECTED':
                     if b['diagnostic']:return self._park(row,'BLOCKED','REPAIR_DID_NOT_PASS')
                     b['diagnostic']='Independent cases failed; preserve contract and repair transformation'

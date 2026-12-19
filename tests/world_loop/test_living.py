@@ -346,3 +346,94 @@ def test_review_more_than_the_latest_tool_before_generating(tmp_path):
         assert skills.codes.invoke(chosen, dict(time=18, segments=[
             dict(start=17,end=18,text='left'), dict(start=18,end=23,text='right')])) == ['right']
         assert not r.store.all('actions') and not r.store.all('grants')
+
+
+@pytest.mark.parametrize("preview", [False, True])
+def test_reviewed_transform_adapts_the_public_video_reader_input(tmp_path, preview):
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+    from nana_core.life.bilibili import BilibiliPublicTransport
+    from tests.living_release_v4.test_bilibili_material import Opener
+
+    reader = BilibiliPublicTransport(authorized=True)
+    reader.opener = Opener()
+    lines = reader.read_video("BV1t55v6DE2v", comments=False, danmaku=False).payload["subtitle_segments"]
+    attempts = []
+
+    def propose(request):
+        if request.cognitive_role != 'SKILL':
+            return propose_from_context(request)
+        attempts.append(request)
+        if len(attempts) > 1:
+            return StructuredProposal(interpretation='Find upcoming lines.', source_refs=request.source_context_refs,
+                skill_source="def transform(data):\n    return [s['text'] for s in data['subtitle_segments'] "
+                             "if s['from_seconds'] > data['time']]\n")
+        return StructuredProposal(interpretation='Select active lines only.', source_refs=request.source_context_refs,
+            skill_source="def transform(data):\n    return [s['text'] for s in data['segments'] "
+                         "if s['from_seconds'] <= data['time'] < s['to_seconds']]\n")
+
+    def case(key, at, data, expected):
+        return LearningCase(case_id=key+str(at).replace('.', '-'), context='video',
+                            data={'time': at, key: data}, expected=expected)
+
+    base = [dict(from_seconds=4, to_seconds=6, text='example')]
+    first = (case('segments', 4, base, ['example']), case('segments', 6, base, []))
+    second = (case('subtitle_segments', 1.2, lines, [] if preview else [lines[0]['text']]),
+              case('subtitle_segments', 0.7, lines, [lines[0]['text']] if preview else []))
+    resource = 'synthetic://skill/data'
+    with fresh(tmp_path/'s'/'self.db') as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,))
+        skills = r.work.world.skills
+        skills.test_slice_size = 1
+
+        def resolve(topic, cases):
+            mode = 'upcoming' if preview and topic == 'subtitle_segments' else 'active'
+            source = capture(r, topic, {'problem': f'Return {mode} lines in {topic}', 'opportunities': [
+                {'topic': topic, 'value': 'HIGH', 'skill_task': 'CAPTION_CUE'}]})
+            task = skills.bind_problem(source, cases, authority=r.authority)
+            r.work.world.observe(source)
+            for _ in range(36):
+                r.clock.source.advance(SECOND)
+                r.step()
+                if task in dict(skills.active()):
+                    return source, task, dict(skills.active())[task]
+            pytest.fail('No reviewed skill for '+topic)
+
+        gap, task, parent = resolve('segments', first)
+        need, other, rid = resolve('subtitle_segments', second)
+        if preview:
+            assert len(attempts) == 2 and 'input_rename' not in skills.codes.require_current(rid)
+            assert 'rejected_source' not in attempts[-1].role_input and lines[0]['text'] not in attempts[-1].model_dump_json()
+            assert skills.codes.invoke(parent, first[0].data) == ['example']
+            assert skills.codes.invoke(rid, dict(time=0.2, subtitle_segments=lines)) == [lines[0]['text']]
+            return
+        assert len(attempts) == 1 and parent != rid
+        body = skills.codes.require_current(rid)
+        assert body['input_rename'] == dict(parent=parent, old='segments', new='subtitle_segments')
+        assert body['tests']['actual_model_cost_micro'] == 0
+        clock = r.clock.source
+    with fresh(tmp_path/'s'/'self.db', clock) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,), grant=False)
+        skills = r.work.world.skills
+        with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED'):
+            skills.bind_problem(need, second, authority=r.authority)
+        assert not skills.active()
+        skills.bind_problem(gap, first, authority=r.authority)
+        skills.bind_problem(need, second, authority=r.authority)
+        assert dict(skills.active())[other] == rid
+        use = capture(r, 'playback', {'opportunities':[{'topic':'reader-use', 'value':'HIGH',
+            'skill_record_id':rid, 'resource':resource, 'data':dict(time=2.4, subtitle_segments=lines),
+            'expected':[lines[0]['text']]}]})
+        r.work.world.observe(use)
+        for _ in range(36):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if any(g['state']=='COMPLETED' for g in r.store.all('goals')):
+                break
+        assert [(a['capability'],a['state']) for a in r.store.all('actions')] == [('world.skill','SUCCEEDED')]
+        assert len(attempts) == 1
+        skills.codes.retire(parent, authority=r.authority)
+        assert not skills.active()
+        with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE'):
+            skills.codes.invoke(rid, second[0].data)

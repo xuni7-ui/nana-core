@@ -339,6 +339,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 34f3608 的 Actions 50475852851 触发契约比对，发现原语言反馈运行实现已接受 video_topic_sharing，三份生成契约缺字段。已从当前 LanguageSample 重生 JSON Schema、OpenAPI、TypeScript 声明，均为可选 PAUSE、DEFAULT、WELCOME 或 null。再生成与暂存内容零差异，未改 B 手写界面。受控 HTTP 行为见上一节，无运行额外请求。0706272 CI 50476082823 通过。
 
+## 当前 A S9 复用已审实现适配视频读取器
+
+[实测] 对照 BilibiliPublicTransport._subtitles 实际输出字段 subtitle_segments、小数秒与旧区间工具 segments、整数秒，HandsSkills 的固定表单不能直接复用。原 SelfExtensionWork 只试完全相同的键和类型。现在先试已审同形工具，再允许唯一顶层键发生变化。字段须出现在获准来源，复用 Python ast 只改 data 的相应字面下标，先排除改名后输入重复。新分支经原静态检查、bwrap 切片、独立案例和当前环境审核才生效。记录父实现、摘要、测试和新任务，父项无资格或退役时派生不可调用。若适配不适用，保留拒绝记录并按原 C 需要生成，不把留出样例交给提案者。
+
+[实测] test_reviewed_transform_adapts_the_public_video_reader_input 走真实解析器和受控响应，父子合计 1 次合成代码提案。新环境未复核父工具时拒绝，复核后独立的 2.4 秒位置走原 Kernel world.skill 一次成功，退役父项后均不可用。相同输入改问后续字幕时适配测试拒绝，原生成路线通过，原工具仍能用。含技能、迁移、监测回归 13 过 7.91 秒。零实际模型费用，未连平台。适配仅处理一个键的变化，未验现场开放需求和正式 S10-C05/C06。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
