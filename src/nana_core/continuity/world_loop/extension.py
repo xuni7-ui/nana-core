@@ -118,7 +118,7 @@ class SelfExtensionWork:
             if cycle.goal_candidate_id:tx.update('subject_goal_candidates',cycle.goal_candidate_id,state='ADOPTED')
             tx.put('jobs',{'job_id':wid,'occurrence_key':key,'due_at_us':now,'state':'WAITING','body_json':'{}','work_kind':'CODE_DEVELOPMENT','record_id':rid,'revision':1,'cursor':0,'owner_epoch':None,'updated_at_us':now})
         return wid
-    def _reuse_candidate(self, source, cases):
+    def _reuse_candidate(self, source, cases, excluded):
         """One already reviewed pure transform with a matching input shape.
         Shape only selects a trial. The new task's independent cases decide.
         """
@@ -132,7 +132,7 @@ class SelfExtensionWork:
         request = self.records.memory.metadata(source)
         inputs = {digest(c.data) for c in cases}
         for job, rid in self._reviewed():
-            if not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
+            if rid in excluded or not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
             head = self.store.one('continuity_records', rid)
             if head['scope'] != request['scope'] or head['privacy_class'] != request['privacy_class']:
@@ -151,14 +151,21 @@ class SelfExtensionWork:
 
     def _try_reuse(self, work, source, cases):
         trial = work.get('transfer_check')
-        if trial is None:
-            rid = self._reuse_candidate(source, cases)
+        if trial is None or trial.get('rejected'):
+            # A wrong answer rules out only this tool. Keep the evidence in
+            # the existing job chain and bound trials across restarts.
+            rejected = work.get('rejected_transfers', [])
+            if trial:
+                rejected = [*rejected, trial['record_id']]
+            if len(rejected) >= 3:
+                return False
+            rid = self._reuse_candidate(source, cases, rejected)
             if not rid:
                 return False
+            if rejected:
+                work['rejected_transfers'] = rejected
             trial = work['transfer_check'] = {'record_id': rid, 'cases': []}
         rid = trial['record_id']
-        if trial.get('rejected'):
-            return False
         checked = trial['cases']
         for case in cases[len(checked):len(checked)+(self.test_slice_size or len(cases))]:
             result = self.codes.check_transfer(rid, case, authority=self.runtime.authority)

@@ -301,3 +301,48 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         assert not skills.active()
         skills.codes.retire(held,authority=r.authority)
         assert not skills.active()
+
+
+def test_review_more_than_the_latest_tool_before_generating(tmp_path):
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    attempts = []
+    def propose(request):
+        if request.cognitive_role != 'SKILL':
+            return propose_from_context(request)
+        attempts.append(request)
+        condition = "s['start'] > data['time']" if len(attempts) == 2 else "s['start'] <= data['time'] < s['end']"
+        return StructuredProposal(interpretation='Use the time intervals in this request.',
+            source_refs=request.source_context_refs, skill_source=(
+                "def transform(data):\n    return [s['text'] for s in data['segments'] if " + condition + "]\n"))
+
+    with fresh(tmp_path/'s'/'self.db') as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, ('synthetic://skill/data',), grant=False)
+        skills = r.work.world.skills
+        skills.test_slice_size = 1
+        def resolve(topic, problem, offset, expected):
+            source = capture(r, topic, {'problem': problem, 'opportunities': [
+                {'topic':topic, 'value':'HIGH', 'skill_task':'TIMELINE'}]})
+            segments = [dict(start=offset+i, end=offset+i+1, text=name) for i,name in enumerate(('a','b'))]
+            cases = tuple(LearningCase(case_id=topic+str(i), context='timeline',
+                          data=dict(segments=segments, time=offset+i), expected=answer)
+                          for i,answer in enumerate(expected))
+            task = skills.bind_problem(source, cases, authority=r.authority)
+            r.work.world.observe(source)
+            for _ in range(40):
+                r.clock.source.advance(SECOND)
+                r.step()
+                if task in dict(skills.active()):
+                    return dict(skills.active())[task]
+            pytest.fail('No independently reviewed tool for '+topic)
+
+        first = resolve('captions', 'Return current captions, end exclusive.', 2, [['a'],['b']])
+        second = resolve('preview', 'Return future lines only, in sequence.', 7, [['b'],[]])
+        assert first != second and len(attempts) == 2
+        chosen = resolve('voices', 'Which speaker labels are active? Exclude completed turns.', 11, [['a'],['b']])
+        assert chosen == first and len(attempts) == 2
+        assert skills.codes.invoke(chosen, dict(time=18, segments=[
+            dict(start=17,end=18,text='left'), dict(start=18,end=23,text='right')])) == ['right']
+        assert not r.store.all('actions') and not r.store.all('grants')

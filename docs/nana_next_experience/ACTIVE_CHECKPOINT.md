@@ -299,6 +299,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `83a05b2` CI 50445840255 中 49 项通过，2 项在准备 PNG 时因 runner 无 ffmpeg 失败。`test_invalid_frame_locator_is_rejected_before_provider_dispatch` 直接用原 Pillow 生成相同尺寸颜色的 PNG，保留真实解码、缺定位与越界拒绝、零模型请求断言。PATH 不含 ffmpeg 时两例 0.67 秒。未改变视频能力或安装依赖。
 
+## 当前 A S9 多个已审工具按独立结果复用
+
+[实测] `f9833d8` 面对同结构的字幕、预览和发言区间，最新预览工具失败就第三次生成，错过已有字幕工具。核原 HandsSkills、SelfExtensionWork、CodeSkillService 及 bwrap。现在 `SelfExtensionWork._try_reuse` 将不适用的记录留在原任务链，每次仍按原切片预算和独立样例执行，最多试 3 个已审同范围工具。`test_review_more_than_the_latest_tool_before_generating` 受控生成从 3 次降至 2 次。未见发言交界实调只返回 right。连同原修复、恢复、反证、退役用例 3.18 秒。无新增授权、外发或费用。真实未预设需求、模型和 C05/C06 待验。
+
+[实测] 同一版本另验本地 Space HTTP。独立开发实例用一次合成提案预置视频，恢复模型零额度后由原 Supervisor 单写。`messages` 41 毫秒，`conversation/feedback` PAUSE 25 毫秒，重启读 `life/shares` 保持 PAUSE，DEFAULT 29 毫秒，两次 VERIFIED、RETAINED_REPLY、delivery NONE。明确点选入口，离线回复，未验真实平台。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
