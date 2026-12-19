@@ -431,9 +431,18 @@ class LifeApplication:
             project_status_query=True
         elif project_status_query is None:
             project_status_query=LiteralSpanInterpreter().interpret(text).kind=='PROJECT_STATUS'
+        sharing=None
+        if (phase=='RENDER' and discussion and recipient_context and not qq and privacy=='PROJECT'
+                and video_reference in {'CHOSE_SILENCE','SHARE_INTENT_DELIVERY_UNVERIFIED'}
+                and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} and not cycle.context_fit.saved_note_recall):
+            from ..continuity.lived_language import video_sharing_preference
+            choice,proof=video_sharing_preference(self.runtime.store,self.runtime.config.scopes[0],
+                self.runtime.config.entity_id,topic,recipient_context=recipient_context.model_dump(mode='json'))
+            if proof:
+                sharing=choice
         descriptor=DialogueContext(recent_history_truncated=truncated or any(t.text_truncated for t in recent),retain_shared_life=retain_shared_life,conversation_decision=cycle.conversation_decision if cycle else None,project_status_query=project_status_query,message_memory_id=mid,topic=topic,privacy_class=privacy,phase=phase,
             recipient_context=recipient_context,
-            video_reference=video_reference,
+            video_reference=video_reference,video_topic_sharing=sharing,
             reply_character_limit=2048 if cycle and cycle.realization_target else 16384,
             communication_purpose=CommunicationPurpose(cycle_id=cycle.cycle_id,respond_to_memory_ids=reply_sources,purpose=cycle.intention.purpose,choice=cycle.communication_choice) if cycle else None,
             judgment=cycle.judgment.stance if cycle else None,intention=cycle.intention.kind if cycle else None,context_mode=cycle.context_fit.mode if cycle else None,effect_status='VERIFIED_EFFECT' if facts else 'NONE')
@@ -492,7 +501,7 @@ class LifeApplication:
                         or exc.code not in {
                             'INSUFFICIENT_CONTEXT_BUDGET','PERSON_SELF_CONTEXT_BUDGET',
                             'COGNITION_SOURCE_OUTSIDE_CONTEXT_BUDGET','MODEL_REQUEST_TOKEN_BUDGET',
-                            'DIALOGUE_RECALL_SOURCE_OUTSIDE_CONTEXT_BUDGET',
+                            'DIALOGUE_RECALL_SOURCE_OUTSIDE_CONTEXT_BUDGET','DIALOGUE_HISTORY_SUPPORT_BOUND',
                         }):
                     raise
         result=session.execute(request)

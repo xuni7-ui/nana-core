@@ -162,6 +162,7 @@ class DialogueContext(DTO):
     topic:str=Field(pattern=r'^[a-z][a-z0-9._-]{0,63}$')
     privacy_class:Literal['PUBLIC','PROJECT','PERSONAL']
     project_status_query:bool=False
+    video_topic_sharing: Literal['PAUSE','WELCOME'] | None = None
     video_reference: Literal['MULTIPLE_MATCHES_CLARIFY','CHOSE_SILENCE','SHARE_INTENT_DELIVERY_UNVERIFIED'] | None = None
     phase:Literal['INTERPRET','RENDER']
     text:str|None=Field(default=None,max_length=2048)
@@ -173,6 +174,8 @@ class DialogueContext(DTO):
     @model_serializer(mode='wrap')
     def legacy_communication_wire(self, handler):
         value = handler(self)
+        if self.video_topic_sharing is None:
+            value.pop('video_topic_sharing', None)
         if self.video_reference is None:
             value.pop('video_reference', None)
         if self.communication_purpose is None:

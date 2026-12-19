@@ -301,10 +301,13 @@ def _video_key(store, scope, entity_id, topic):
     return 'video-sharing.' + digest([store.identity['identity_id'], scope, entity_id, topic])
 
 
-def video_sharing_preference(store, scope, entity_id, topic):
+def video_sharing_preference(store, scope, entity_id, topic, *, recipient_context=None):
     """An explicit topic choice, never inferred from reply or wording quality."""
     current = _latest_method_review(store, scope, _video_key(store, scope, entity_id, topic), ('PROJECT',))
     if current and current[2].get('video_topic_sharing') in {'PAUSE', 'WELCOME'}:
+        if recipient_context is not None and current[2].get('review_audience') != {
+                'entity_id':entity_id, 'recipient_context':recipient_context}:
+            return 'DEFAULT', None
         return current[2]['video_topic_sharing'], current[2]['video_review_memory_id']
     return 'DEFAULT', None
 

@@ -504,6 +504,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return '你指哪一部？'
         if 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' in request['context_json']:
             assert interpreted in request['source_context_refs']
+            sharing = request['role_input']['dialogue'].get('video_topic_sharing')
+            if sharing == 'PAUSE':
+                return '这次只聊你问的字幕。'
+            if sharing == 'WELCOME':
+                return '记得你愿意再聊这个话题。'
             if '当时' in request['role_input']['dialogue']['text']:
                 choice = request['role_input']['dialogue'].get('video_reference')
                 if choice == 'CHOSE_SILENCE':
@@ -642,6 +647,19 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             review('first-review', {'pause':'PAUSE', 'welcome':'WELCOME'}.get(opinion))
     clock.advance(86401 * SECOND)
     if opinion:
+        with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+              LifeApplication(home, clock=clock, router=router) as app):
+            app.pause()
+            expected = {'pause':'这次只聊你问的字幕。', 'welcome':'记得你愿意再聊这个话题。'}
+            result = follow('revisit')
+            assert result['text'] == expected.get(opinion, '这是先前字幕片段的解读。'), result
+            assert not result['delivered'] and 'video_topic_sharing' not in calls[0]['role_input']['dialogue']
+            assert 'first-review' not in str(calls)
+            other = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='other-thread',
+                topic='night-sky', thread_id='elsewhere', text=f'还记得 {bvid} 吗？'))
+            assert other['text'] == '这是先前字幕片段的解读。'
+            assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
+            app.pause(False)
         with LifeApplication(home, clock=clock) as app, provider_harness(proposer=propose) as (transport, _):
             r = app.runtime
             assert r.identity_id == identity
@@ -694,6 +712,18 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert all(item['video_topic_sharing'] == 'DEFAULT'
                            for item in app.shared.inbox(privacy=('PROJECT',))['items'])
             assert not r.store.all('actions') and not r.store.all('grants')
+        if opinion == 'pause':
+            from nana_core.continuity.lived_language import video_sharing_preference
+            with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                  LifeApplication(home, clock=clock, router=router) as app):
+                app.pause()
+                choice, evidence = video_sharing_preference(app.runtime.store, 'project-work', 'project-user', topic)
+                assert choice == 'PAUSE'
+                assert follow('pending')['text'] == expected['pause']
+                app.forget(evidence)
+                assert follow('withdraw-review')['text'] == '这是先前字幕片段的解读。'
+                assert expected['pause'] not in str(calls[-2:])
+                assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
         return
     with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):

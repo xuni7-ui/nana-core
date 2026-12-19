@@ -306,6 +306,10 @@ class OpenAIJSONTransport:
                 inner_hint += (' video_reference records your earlier choice about discussing this clip.'
                     ' Use it only when relevant. It cannot establish delivery, user feedback or viewing beyond'
                     ' the supplied coverage. Do not infer reasons for silence or quote internal labels.')
+            if body['role_input']['dialogue'].get('video_topic_sharing'):
+                inner_hint += (' video_topic_sharing is explicit feedback about unsolicited clips on this topic.'
+                    ' PAUSE means respond to this question without proposing more clips. WELCOME permits interest,'
+                    ' never a promise to send. Neither proves delivery, enjoyment or viewing. Do not quote labels.')
             if body['role_input']['dialogue'].get('unanswered_memory_ids'):
                 inner_hint += (' Interpret the marked unanswered user turns in order together with dialogue.text.'
                     ' They are parts of the current request. A later correction takes precedence; other turns are history.')
@@ -702,6 +706,8 @@ class CognitionSession:
                         raise CoreError('DIALOGUE_GROUP_QUOTE_UNAVAILABLE')
                 if actual.privacy_class not in allowed_for_role(self.transport,self.policy):raise CoreError('DIALOGUE_PRIVACY_DENIED')
                 purpose=descriptor.communication_purpose
+                if descriptor.video_topic_sharing and purpose is None:
+                    raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
                 if purpose is not None:
                     cycle_row=self.store.one('subject_cycles',purpose.cycle_id)
                     if role!='SOCIAL' or not cycle_row or cycle_row['revision']!=r.subject.revision:raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
@@ -729,6 +735,21 @@ class CognitionSession:
                             or head['scope'] not in req.scopes or not self.records.current_support(cycle.record_id)
                             or PRIVACY_RANK[head['privacy_class']]>PRIVACY_RANK[actual.privacy_class]):
                         raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
+                    if descriptor.video_topic_sharing:
+                        from ..lived_language import video_sharing_preference
+                        if (not surface or surface['surface']!='chat.direct' or group_message
+                                or surface['platform'] in {'qq.onebot','qq.official'}
+                                or descriptor.privacy_class!='PROJECT' or descriptor.topic!=cycle.context_fit.topic_key
+                                or descriptor.video_reference not in {'CHOSE_SILENCE','SHARE_INTENT_DELIVERY_UNVERIFIED'}):
+                            raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
+                        choice,proof=video_sharing_preference(self.store,head['scope'],r.config.entity_id,
+                            descriptor.topic,recipient_context=expected_recipient)
+                        if not proof or choice!=descriptor.video_topic_sharing:
+                            raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
+                        if proof not in history_support and len(history_support)>=64:
+                            raise CoreError('DIALOGUE_HISTORY_SUPPORT_BOUND')
+                        # Preserve withdrawal without supplying the review text to the renderer.
+                        history_support[proof]=False
                     extra_parents=(*extra_parents,cycle.record_id)
                 for turn in actual.recent_turns:
                     if turn.recipient_context!=descriptor.recipient_context:raise CoreError('DIALOGUE_HISTORY_RECIPIENT_DENIED')
