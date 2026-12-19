@@ -183,6 +183,81 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert len(platform['calls']) == 8
 
 
+def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch):
+    from nana_core.life import platform_runtime
+    from nana_core.life.control import dispatch
+    from nana_core.life.memory_notes import save
+    from nana_core.storage import digest
+    from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
+    from tests.independent_life.test_retrieval_growth import advance, selected
+
+    def interpret(request):
+        query = request['role_input']['dialogue']['text']
+        terms = ['银河','山川'] if '银河' in query else [query]
+        return {'recall_saved_note':True, 'recall_query_terms':terms}
+
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    with counterpart() as (url, platform):
+        note_channels(home, url)
+        cfg = load_config(home)
+        space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+                      'surface_bindings':(*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
+        monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
+        platform['messages'][21] = {'message_id':21, 'message_type':'private', 'time':21,
+            'sender':{'user_id':'44'}, 'message':'海棠散场后林青走哪里'}
+
+        def ask(key, text='山川跟银河走哪边'):
+            return app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
+                event_id=key, text=text, retain_shared_life=True))
+
+        with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                equip(app, app.config.qq_channels[1], url, with_grant=False)
+                save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='recorder')
+                driver_text = '剧目·银河\n场记：飞鸟\n司机：山川\n北门'
+                driver = save(app, text=driver_text, privacy='PROJECT', request_id='driver-note')
+                assert ask('before')['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1])
+                miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
+                    message_id='21', retain_shared_life=True, configuration_revision=app.config.revision))
+                assert miss['judgment'] == 'ASK'
+                dispatch(app, dict(operation='memory-note', text='剧目·海棠\n场记：林青\n后台', privacy='PROJECT',
+                    request_id='first', target_id=None, surface_binding_id='qq.primary',
+                    request_digest=digest('first'), recall_exchange_id=miss['recall_exchange_id']))
+                for show, name, cue in (('海风','林夏','林夏跟海风走哪边'),
+                                        ('立春','白芷','立春散场后白芷走哪里'), ('星夜','云松','云松跟星夜走哪边')):
+                    save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT',
+                         request_id='label.'+digest(cue)[:8], request_digest=digest(cue), recall_cue=cue)
+                app.pause(False)
+                app.runtime.work.note_retrieval_growth.slice('project-work')
+                advance(app)
+                assert selected(app)[1].startswith('NOTE_MAP_')
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                answer = ask('after')
+                assert '南门' in answer['text'] and answer.get('recall_basis') == 'LEARNED_METHOD'
+                assert len(supplied_notes(calls[-1])) == 1
+                assert '海棠散场后林青走哪里' not in str(calls[-2:])
+                other_role = ask('different', '银河的司机山川走哪里')
+                assert other_role['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1])
+                assert '南门' not in str(calls[-1])
+                dispatch(app, dict(operation='memory-note', text=driver_text, privacy='PROJECT',
+                    request_id='driver', target_id=driver['memory_id'], surface_binding_id=space.binding_id,
+                    request_digest=digest('driver'), recall_exchange_id=other_role['recall_exchange_id']))
+                fixed = ask('corrected', '银河的司机山川走哪里')
+                assert fixed.get('recall_basis') == 'CONFIRMED_LINK' and '北门' in fixed['text']
+                assert '南门' not in str(calls[-1])
+                app.forget(miss['message_memory_id'])
+                assert ask('withdrawn')['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1]) and '南门' not in str(calls[-1]) and '北门' not in str(calls[-1])
+                assert not platform['sent'] and len(platform['calls']) == 2
+
+
 def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path, monkeypatch):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch

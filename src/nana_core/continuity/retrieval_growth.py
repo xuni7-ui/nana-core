@@ -810,8 +810,20 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     return rule
 
 
+def _matches_role_terms(rule, question, terms):
+    """Only a learned complete question can disambiguate a joint literal hit."""
+    if not isinstance(rule, dict) or 'instead_of' in rule:
+        return False
+    if 'forms' in rule:
+        forms = [form for form in rule['forms'] if _mapped_title(form, question)]
+        return len(forms) == 1 and _matches_role_terms(forms[0], question, terms)
+    fields = _cue_fields(rule['anchors'], question)
+    return bool(fields and rule['labels'] and sorted(fields) == sorted(terms))
+
+
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
-                                 event_window_us=None, require_all_terms=False, literal=(), question=None):
+                                 event_window_us=None, require_all_terms=False, literal=(), question=None,
+                                 role_terms=()):
     """The owner has already tested literal recall at this safe point."""
     evaluator = NoteRetrievalEvaluator(store, entity_id, scopes, privacy_classes)
     bound_hit = False
@@ -822,7 +834,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
         cue_result = None
         for lesson, method, profile, trial_id in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             is_cue = profile in CUE_EVALUATORS.values()
-            if (literal or normalized_checked or cue_result) and not is_cue:
+            if (role_terms or literal or normalized_checked or cue_result) and not is_cue:
                 continue
             capacity = QUALIFICATION_SCOPES[profile]['max_notes']
             if (not is_cue and capacity <= exceeded) or not query_allowed(profile, terms):
@@ -858,6 +870,8 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
             if is_cue:
                 rule = _current_cue_rule(store, trial_id, method, snapshot, question=question, cue_term=terms[0])
                 if not rule:
+                    continue
+                if role_terms and not _matches_role_terms(rule, terms[0], role_terms):
                     continue
                 if not literal and isinstance(rule, dict) and "instead_of" in rule:
                     continue

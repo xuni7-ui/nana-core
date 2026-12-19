@@ -268,7 +268,7 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,conflicting_note_ids=()):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -348,6 +348,8 @@ class LifeApplication:
         checked={}
         dialogue_origins=set()
         def current_source(source):
+            if source in conflicting_note_ids:
+                return False
             if source not in checked:
                 try:
                     m=memory.metadata(source)
@@ -470,7 +472,7 @@ class LifeApplication:
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
                 summary_candidates=optional,
-                dialogue_source_allowed=current_source if qq and not (allow_notes and allow_summaries) else None,
+                dialogue_source_allowed=current_source if conflicting_note_ids or (qq and not (allow_notes and allow_summaries)) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
         required=[turn for turn in recent if pinned(turn)]
@@ -556,6 +558,7 @@ class LifeApplication:
         proposal=None;recall_query_terms=();saved_note_selection=None
         feedback_terms=()
         feedback_ref=None
+        role_candidates=frozenset()
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         allow_notes=(not recipient_context or recipient_context.platform not in {'qq.onebot','qq.official'}
                      or (_qq_shared_notes and _group_message is None and privacy=='PROJECT'))
@@ -655,6 +658,36 @@ class LifeApplication:
                 elif not notes:
                     feedback_ref=proof
                     saved_note_selection=((note_id,),(),None)
+            # A second entry point can extract only the title and names.
+            # Keep the exact statement for role matching, never concatenate
+            # disjoint hints or introduce a note outside the joint matches.
+            if (prefer_joint_terms and len(notes)>1 and not lesson_refs and not gap and window is None
+                    and privacy=='PROJECT' and not _group_message and not _respond_to
+                    and all(n['privacy_class']=='PROJECT' for n in notes)
+                    and len({n['text'].partition('\n')[0].strip() for n in notes})==1
+                    and (whole:=general_recall_cue((text,),text))):
+                from ..continuity.person_self import confirmed_note_link
+                from ..continuity.retrieval_growth import recall_with_qualified_method
+                role_candidates=frozenset(saved_note_selection[0])
+                link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
+                                         recipient_context,whole,question_text=text)
+                if link is not None:
+                    if link[0] in saved_note_selection[0]:
+                        feedback_ref=link[1]
+                        saved_note_selection=((link[0],),(),None)
+                else:
+                    try:
+                        hits,proof=recall_with_qualified_method(r.store,r.authority,r.config.entity_id,
+                            (r.config.scopes[0],),allowed,(whole,),role_terms=recall_query_terms)
+                    except CoreError as exc:
+                        if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
+                            raise
+                    else:
+                        if len(hits)==1 and hits[0]['memory_id'] in saved_note_selection[0]:
+                            notes=hits
+                            saved_note_selection=((hits[0]['memory_id'],),proof,None)
+                if retain_shared_life:
+                    feedback_terms=(whole,)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
             if (privacy=='PROJECT' and privacy in allowed and not _group_message
@@ -741,17 +774,25 @@ class LifeApplication:
         if can_defer and (_defer_render or continuation_waiting()):return deferred_result()
         if not observed_only and cycle.context_fit.mode!='RESPECT_BOUNDARY' and self.router is not None and provider_state=='MODEL_PROPOSAL_ACCEPTED_NOT_QUALITY_QUALIFIED':
             try:
+                conflicts=frozenset()
                 if saved_note_selection is not None and cycle.context_fit.saved_note_recall:
                     note_ids,lesson_refs,gap=saved_note_selection
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
                     if selected != note_ids:
                         feedback_terms=()  # Sources changed while C was deciding.
+                    if role_candidates:
+                        # Neither a competing row nor an earlier reply based on
+                        # it may replace C's decision about this person's role.
+                        if cycle.judgment.stance=='ASK':
+                            selected=()
+                        conflicts=role_candidates.difference(selected)
                     source_refs=(feedback_ref,) if feedback_ref else lesson_refs
                     saved_note_selection=(selected,source_refs if selected else (),gap)
                 session,render_rid,discussion=self._model('life.render.'+key,'RENDER',mid,text,topic,privacy,cycle,retain_shared_life=retain_shared_life,recall_query_terms=recall_query_terms,recipient_context=recipient_context,group_message=_group_message,
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
-                    private_observations=_qq_private_observations,discussion=discussion,video_reference=video_reference)
+                    private_observations=_qq_private_observations,discussion=discussion,video_reference=video_reference,
+                    conflicting_note_ids=conflicts)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'
