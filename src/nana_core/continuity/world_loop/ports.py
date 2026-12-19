@@ -26,6 +26,7 @@ class CognitionCodeProposer:
     def __init__(self, session, source_ids, *, repair_record_id=None):
         self.session, self.source_ids = session, tuple(source_ids)
         self.repair_record_id = repair_record_id
+        self.last_record_id = None
 
     def implement(self,spec,diagnostic=None):
         role_input={'spec':spec.model_dump(mode='json'),'diagnostic':diagnostic}
@@ -34,7 +35,10 @@ class CognitionCodeProposer:
         cid=self.session.prepare('code:'+digest([role_input,self.source_ids]),'SKILL',self.source_ids,role_input=role_input,pinned_only=True)
         reply=_run(self.session,cid)
         if not reply.proposal.skill_source:raise CoreError('SKILL_PROPOSAL_INVALID')
-        return CodeCandidate(source=reply.proposal.skill_source,source_record_ids=(self.session.store.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='COGNITION_PROPOSAL' AND target_id=?",(cid,)).fetchone()[0],))
+        self.last_record_id = self.session.store.db.execute(
+            "SELECT record_id FROM continuity_records WHERE record_kind='COGNITION_PROPOSAL' AND target_id=?", (cid,)
+        ).fetchone()[0]
+        return CodeCandidate(source=reply.proposal.skill_source,source_record_ids=(self.last_record_id,))
 
 def _run(session,cid):
     outcome=session.execute(cid)

@@ -437,3 +437,83 @@ def test_reviewed_transform_adapts_the_public_video_reader_input(tmp_path, previ
         assert not skills.active()
         with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE'):
             skills.codes.invoke(rid, second[0].data)
+
+
+@pytest.mark.parametrize('repeated', [False, True])
+def test_install_timing_problem_regenerates_invalid_python_once(tmp_path, repeated):
+    report = '2.33s call first\n2.30s call second\n\n3.43s teardown last'
+    review_call_timings(tmp_path, repeated, report, 2.33)
+
+
+def review_call_timings(tmp_path, repeated, report, expected):
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    attempts = []
+    valid = ("def transform(data):\n"
+             "    return max([float(row.split()[0].strip('s')) for row in data.split('\\n') "
+             "if len(row.split()) > 1 and row.split()[1] == 'call'] + [0.0])\n")
+
+    def propose(request):
+        if request.cognitive_role != 'SKILL':
+            return propose_from_context(request)
+        attempts.append(request)
+        return StructuredProposal(interpretation='Read only call durations.',
+            source_refs=request.source_context_refs,
+            skill_source=valid if request.role_input.get('diagnostic') and not repeated else valid.rstrip()[:-1])
+
+    cases = (LearningCase(case_id='empty', context='timing', data='summary only', expected=0.0),
+             LearningCase(case_id='other', context='timing', data='20.5s setup a\n2.72s call x', expected=2.72))
+    resource = 'synthetic://skill/data'
+    path = tmp_path/'s'/'self.db'
+    with fresh(path) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,))
+        skills = r.work.world.skills
+        gap = capture(r, 'install-timing', {'problem': 'Report the longest pytest call duration in seconds '
+            'from newline-separated timing rows, e.g. 0.3s call module. Ignore other phases. Default 0.0.',
+            'opportunities':[{'topic':'install-timing','value':'HIGH','skill_task':'READ_TIMING'}]})
+        task = skills.bind_problem(gap, cases, authority=r.authority)
+        r.work.world.observe(gap)
+        for _ in range(32):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if attempts:
+                break
+        job, = [
+            j for j in r.store.all('jobs') if j['work_kind']=='CODE_DEVELOPMENT']
+        assert job['state'] == 'WAITING' and not skills.active()
+        assert 'def transform(data)' in transport.messages(attempts[0])[0]['content']
+        clock = r.clock.source
+
+    with fresh(path, clock) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,), grant=False)
+        skills = r.work.world.skills
+        skills.bind_problem(gap, cases, authority=r.authority)
+        for _ in range(16):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if skills.active():
+                break
+        assert len(attempts) == 2 and 'SKILL_SYNTAX_REJECTED' in attempts[1].role_input['diagnostic']
+        assert 'rejected_source' not in attempts[1].role_input
+        assert all('2.72s call x' not in req.model_dump_json() for req in attempts)
+        if repeated:
+            assert not skills.active() and r.store.one('jobs', job['job_id'])['state'] == 'BLOCKED'
+            return
+        rid = dict(skills.active())[task]
+        assert skills.codes.require_current(rid)['spec']['revision'] == 2
+        use = capture(r, 'report-check', {'opportunities':[{'topic':'report-check','value':'HIGH',
+            'resource':resource,'skill_record_id':rid,'data':report,'expected':expected}]})
+        r.work.world.observe(use)
+        for _ in range(36):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if any(g['state']=='COMPLETED' for g in r.store.all('goals')):
+                break
+        assert [(a['capability'],a['state']) for a in r.store.all('actions')] == [('world.skill','SUCCEEDED')]
+        assert any(g['state']=='COMPLETED' for g in r.store.all('goals'))
+        skills.codes.retire(rid, authority=r.authority)
+        assert not skills.active()
+        with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):
+            skills.codes.invoke(rid, report)

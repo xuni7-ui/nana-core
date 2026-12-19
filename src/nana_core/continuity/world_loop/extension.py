@@ -291,7 +291,19 @@ class SelfExtensionWork:
                     refs = (source,) if source else bounded_sources(self.cognition,self.records.support(cycle.record_id))
                     repair = b['candidate_record_id'] if source and stage == 'REPAIR' else None
                     proposer=CognitionCodeProposer(self.cognition, refs, repair_record_id=repair)
-                b['candidate_record_id']=self.codes.propose(cycle,spec,proposer,diagnostic=b['diagnostic']);b['stage']='TEST'
+                try:
+                    b['candidate_record_id']=self.codes.propose(cycle,spec,proposer,diagnostic=b['diagnostic'])
+                except CoreError as exc:
+                    # A known parse failure ran no candidate. Use only the existing
+                    # repair turn, without forwarding unvalidated code or test data.
+                    if not source or exc.code != 'SKILL_SYNTAX_REJECTED' or not proposer.last_record_id:
+                        raise
+                    if stage == 'REPAIR':
+                        return self._park(row,'BLOCKED','REPAIR_DID_NOT_PASS')
+                    b.update(stage='REPAIR', invalid_proposal=proposer.last_record_id,
+                             diagnostic='SKILL_SYNTAX_REJECTED. Regenerate valid Python from the cited problem.')
+                else:
+                    b['stage']='TEST'
             elif stage=='TEST':
                 tested=self.codes.test(b['candidate_record_id'],cases,max_cases=self.test_slice_size);body=self.records.read(tested)['payload'];b['candidate_record_id']=tested
                 if body['state']=='TESTING':b['stage']='TEST'
@@ -320,7 +332,8 @@ class SelfExtensionWork:
             else:return self._park(row,'BLOCKED','CURRENT_REALM_REVIEW_REQUIRED')
         except CoreError as exc:return self._park(row,'UNKNOWN',exc.code)
         with self.store.transaction('world.skill_development_slice',{'work_id':row['job_id'],'stage':stage}) as tx:
-            parents = (row['record_id'],) + ((b['candidate_record_id'],) if b['candidate_record_id'] else ())
+            proposal = b['candidate_record_id'] or b.get('invalid_proposal')
+            parents = (row['record_id'],) + ((proposal,) if proposal else ())
             rid=self.records.create(tx,kind='SKILL_PROPOSAL',scope=head['scope'],payload=b,records=parents,supersedes=row['record_id'],target_id=b['task'])
             tx.update('jobs',row['job_id'],record_id=rid,state='DONE' if b['stage']=='ACTIVE' else 'WAITING',cursor=row['cursor']+1,revision=row['revision']+1)
         observation=None

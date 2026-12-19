@@ -72,6 +72,10 @@ class FixtureCodeProposer:
         return CodeCandidate(source=source)
 
 
+TRANSFORM_BUILTINS = frozenset({"sum", "len", "sorted", "min", "max", "isinstance", "int", "float", "str", "list", "bool", "enumerate"})
+TRANSFORM_METHODS = frozenset({"split", "casefold", "lower", "strip", "lstrip", "startswith"})
+
+
 def static_check(source):
     if type(source) is not str or len(source.encode()) > 8192:
         raise CoreError("SKILL_SOURCE_BOUND")
@@ -133,26 +137,18 @@ def static_check(source):
         ast.Subscript,
         ast.Slice,
     )
-    names = {"sum", "len", "sorted", "min", "max", "isinstance", "int", "float", "str", "list", "bool", "enumerate"}
     for n in ast.walk(tree):
         if not isinstance(n, allowed):
             raise CoreError("SKILL_STATIC_REJECTED")
         if isinstance(n, ast.Name) and n.id.startswith("_"):
             raise CoreError("SKILL_STATIC_REJECTED")
-        if isinstance(n, ast.Attribute) and n.attr not in {
-            "split",
-            "casefold",
-            "lower",
-            "strip",
-            "lstrip",
-            "startswith",
-        }:
+        if isinstance(n, ast.Attribute) and n.attr not in TRANSFORM_METHODS:
             raise CoreError("SKILL_STATIC_REJECTED")
         if isinstance(n, ast.Call) and not (
-            (isinstance(n.func, ast.Name) and n.func.id in names)
+            (isinstance(n.func, ast.Name) and n.func.id in TRANSFORM_BUILTINS)
             or (
                 isinstance(n.func, ast.Attribute)
-                and n.func.attr in {"split", "casefold", "lower", "strip", "lstrip", "startswith"}
+                and n.func.attr in TRANSFORM_METHODS
             )
         ):
             raise CoreError("SKILL_STATIC_REJECTED")

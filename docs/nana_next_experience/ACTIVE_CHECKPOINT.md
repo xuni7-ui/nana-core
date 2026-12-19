@@ -367,6 +367,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 `test_private_owner_can_confirm_one_project_turn_and_correct_its_miss` 以替换传输构造器的模拟 OneBot 回环核对 owner 分发。首条即使消息携带同意仍瞬时，重提不重读。第二条明确留存的漏答经原 memory-note 关联，重启换说法得西侧小厅，遗忘问题后再问恢复 ASK。四轮 8 次平台读、8 次模型回环，2.25 秒，无付费、无发送。签名转发、负数编号、配置切换与既有发送回执回归 3.95 秒。未验真实平台、手机、真人同意或真实模型。
 
+## 当前 A S9 安装计时需求经语法纠错后实际复用
+
+[实测] 交接需要从 pytest 输出分离 call 耗时。先核原 pytest durations、标准库 re 和已审变换库，独立核验直接用 re，隔离工具复用原 SelfExtensionWork / CognitionCodeProposer、AST 与 bwrap。原 SKILL 路由只有通用 JSON 提示，现由现行函数及方法白名单提供纯变换契约。曾经实测少一个右括号直接停 UNKNOWN。现在仅已绑定来源、已确认语法拒绝时，不执行或回传无效源码，复用一次修正机会，保留来源提议依赖。再错 BLOCKED，隔离失败不重试。
+
+`test_install_timing_problem_regenerates_invalid_python_once` 经重启、独立空结果及混合阶段用例、原 world.skill 调用和退役。另将 ede9044 的 `probe.log` 从 slowest 标题起的实际输出传给 `review_call_timings`，6 条 call 最大值 2.33 秒，与独立 re 匹配排序相同，受控全程 0.595 秒。相关 6 项 4.88 秒。输入为实际工程日志，需求由工程交接提出，模型和运行世界为替身，bwrap 实跑，无付费或真实外发。未计真实主体自主发现需求、真实模型开放开发或正式 S10。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。
