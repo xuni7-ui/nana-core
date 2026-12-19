@@ -5129,3 +5129,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A QQ 本机可信控制接通单条不发送私聊纠错，转发默认仍只传引用，不追溯留存。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-受信本机可确认单条私聊并关联纠错)
 
 - 2026-12-19｜A S9 SKILL 复用静态契约和既有一次纠错，原 Kernel 核对真实离线安装日志并退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-安装计时需求经语法纠错后实际复用)
+
+- 2026-12-19｜A 9c825b7 单次离线安装与同源核验，QQ、S8、观影、S9 受控链及工程日志使用通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单条确认与分词纠错及工具合批安装)
