@@ -596,7 +596,7 @@ class LifeApplication:
                 and RecordService(r.store).read(rid)['payload'].get('saved_note_recall') is True):
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
-            from .memory_notes import note_recording_window, general_recall_cue
+            from .memory_notes import note_recording_window, general_recall_cue, segmented_recall_question
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=[]
             if _respond_to and recipient_context is not None:
@@ -693,7 +693,8 @@ class LifeApplication:
             if (privacy=='PROJECT' and privacy in allowed and not _group_message
                     and not _respond_to and gap is None and window is None
                     and (len(recall_query_terms)==1 or (prefer_joint_terms and not notes))
-                    and (cue:=general_recall_cue(recall_query_terms,text))):
+                    and (cue:=general_recall_cue(recall_query_terms,text)
+                              or segmented_recall_question(recall_query_terms,text))):
                 if retain_shared_life:
                     feedback_terms=(cue,)
                 if not notes or (len(notes)==1 and notes[0]['privacy_class']=='PROJECT'):
@@ -715,7 +716,8 @@ class LifeApplication:
                         try:
                             revised,proof=recall_with_qualified_method(
                                 r.store,r.authority,r.config.entity_id,(r.config.scopes[0],),allowed,
-                                (cue,),literal=notes,question=text)
+                                (cue,),literal=notes,question=text,
+                                role_terms=recall_query_terms if cue!=''.join(recall_query_terms) else ())
                         except CoreError as exc:
                             if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
                                 raise

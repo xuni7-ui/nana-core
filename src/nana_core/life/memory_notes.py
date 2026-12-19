@@ -152,6 +152,23 @@ def general_recall_cue(terms, statement):
     return cue
 
 
+def segmented_recall_question(terms, statement):
+    """Use the intact question when separate field hints lose the relation."""
+    if not 2 <= len(terms) <= 8 or not general_recall_cue((statement,), statement):
+        return None
+    spans = []
+    for term in terms:
+        start = statement.find(term)
+        if len(term) < 2 or start < 0 or start != statement.rfind(term):
+            return None
+        spans.append((start, start + len(term)))
+    spans.sort()
+    # A learned role form also requires a literal anchor between fields.
+    if any(left[1] >= right[0] for left, right in zip(spans, spans[1:])):
+        return None
+    return statement
+
+
 def _screen_cue(cue):
     if (type(cue) is not str or not 2 <= len(cue) <= 64
             or not cue.isprintable() or cue != cue.strip()):

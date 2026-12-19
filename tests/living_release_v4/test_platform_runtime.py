@@ -193,7 +193,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
 
     def interpret(request):
         query = request['role_input']['dialogue']['text']
-        terms = ['银河','山川'] if '银河' in query else [query]
+        terms = ['银河','山川'] if '银河' in query else ['林青','海棠']
         return {'recall_saved_note':True, 'recall_query_terms':terms}
 
     home = tmp_path / 'home'
@@ -224,7 +224,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 assert not supplied_notes(calls[-1])
                 miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                     message_id='21', retain_shared_life=True, configuration_revision=app.config.revision))
-                assert miss['judgment'] == 'ASK'
+                assert miss['judgment'] == 'ASK' and miss.get('recall_exchange_id')
                 dispatch(app, dict(operation='memory-note', text='剧目·海棠\n场记：林青\n后台', privacy='PROJECT',
                     request_id='first', target_id=None, surface_binding_id='qq.primary',
                     request_digest=digest('first'), recall_exchange_id=miss['recall_exchange_id']))

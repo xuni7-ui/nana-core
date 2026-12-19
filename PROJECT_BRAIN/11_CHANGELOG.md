@@ -5165,3 +5165,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 暂停后明确欢迎可让原 C 重新考虑一次共同讨论的片段。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影暂停后重新邀请)
 
 - 2026-12-19｜A S8 一次理解失败可与此前的明确问法标注合学，按更正题提供缺口证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先标注后纠正也能选学)
+
+- 2026-12-19｜A QQ 首问只抽取人名和剧名时也能在授权后按完整原句纠正，跨端迁移到 Space。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-分词提问保留完整纠正依据)

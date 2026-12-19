@@ -1028,9 +1028,12 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
 
 
 def test_split_correction_needs_one_unbroken_source_span():
-    from nana_core.life.memory_notes import general_recall_cue
+    from nana_core.life.memory_notes import general_recall_cue, segmented_recall_question
 
     split = ('落幕', '碰头')
+    assert segmented_recall_question(split[::-1], '落幕以后碰头') == '落幕以后碰头'
+    for statement in ('昨天落幕以后碰头', '落幕以后碰头还是落幕回家', '落幕那次', '碰头落幕'):
+        assert not segmented_recall_question(split, statement)
     for statement in ('落幕以后碰头', '碰头落幕', '落幕碰头还是落幕回家', '昨天落幕碰头'):
         assert not general_recall_cue(split, statement)
 
