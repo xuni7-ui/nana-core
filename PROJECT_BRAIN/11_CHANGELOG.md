@@ -5139,3 +5139,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A S9 单次改名失败不再跳过其余已审工具，沿用三次总上限、独立检查和父工具退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-字幕工具适配失败后继续查旧工具)
 
 - 2026-12-19｜A QQ 只读私聊可由宿主逐条确认共享 PROJECT 摘要，Space 重启回读及撤回通过，HTTP 显示本地绑定检查。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单条共享摘要到-space-及绑定检查)
+
+- 2026-12-19｜A b8cccf5 合批安装验证 QQ 到 Space 摘要、S8 角色复用、共同观影选择与字幕工具退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-双向摘要与人物职责和字幕合批安装)
