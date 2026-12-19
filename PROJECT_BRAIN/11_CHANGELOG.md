@@ -5101,3 +5101,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 帧定位验证只生成所需 PNG，移除无关的 ffmpeg 调用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单帧定位验证独立于视频编码器)
 
 - 2026-12-19｜A 复用失败后继续查既有工具，跨任务减少一次合成生成。Space 视频偏好 HTTP 重启回读通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-多个已审工具按独立结果复用)
+
+- 2026-12-19｜A 899ec85 合批离线安装验证了长聊更正、原 G 反证、观影偏好和隔离工具复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-长聊纠正与视频偏好和工具复用合批安装)
