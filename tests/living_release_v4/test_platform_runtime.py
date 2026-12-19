@@ -135,6 +135,54 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
+def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_path, monkeypatch):
+    from nana_core.life import platform_runtime
+    from nana_core.life.control import dispatch
+    from nana_core.storage import digest
+    from tests.independent_life.test_note_recall import render_from_supplied_sources
+
+    with counterpart() as (url, platform):
+        home = tmp_path / 'home'
+        note_channels(home, url)
+        clock = VirtualClock()
+        # Exercise the owner path using the HTTP counterpart, never a real account.
+        monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
+        for n, question in enumerate(('散场碰头在哪？','散场碰头去哪？','曲终了去哪里等？','还有印象吗？'), 11):
+            platform['messages'][n] = {'message_id':n, 'message_type':'private', 'time':n,
+                'sender':{'user_id':'44'}, 'message':question, 'retain_shared_life':True}
+        with relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('散场碰头',),
+                   meaning_builder=lambda _: {'recall_saved_note':True}) as (router, calls):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                equip(app, app.config.qq_channels[1], url, with_grant=False)
+                status = app.platforms.view()
+                assert [c['host_single_message_retention'] for c in status['channels']] == [
+                    'UNAVAILABLE','EXPLICIT_PROJECT_CONFIRMATION_REQUIRED']
+                ordinary = dict(operation='qq-message', channel_id='other', message_id='11')
+                consent = dict(ordinary, operation='qq-private-project-message', retain_shared_life=True,
+                               configuration_revision=status['configuration_revision'])
+                for invalid in (dict(ordinary, retain_shared_life=True), dict(consent, channel_id='primary'),
+                                dict(consent, configuration_revision=0), dict(consent, retain_shared_life=1)):
+                    with pytest.raises(CoreError):
+                        dispatch(app, invalid)
+                assert not platform['calls']
+                assert not dispatch(app, ordinary)['raw_body_persisted']
+                assert dispatch(app, consent)['retention'] == 'ALREADY_REVIEWED_NO_REPLAY'
+                missed = dispatch(app, dict(consent, message_id='12'))
+                assert missed['raw_body_persisted'] and missed['judgment'] == 'ASK'
+                dispatch(app, dict(operation='memory-note', text='闭幕安排\n西侧小厅', privacy='PROJECT',
+                    request_id='correction', target_id=None, surface_binding_id='qq.primary',
+                    request_digest=digest('correction'), recall_exchange_id=missed['recall_exchange_id']))
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                hit = dispatch(app, dict(ordinary, message_id='13'))
+                assert '西侧小厅' in hit['text'] and not hit['raw_body_persisted']
+                app.forget(missed['message_memory_id'])
+                assert dispatch(app, dict(ordinary, message_id='14'))['judgment'] == 'ASK'
+                assert len(calls) == 8 and not platform['sent'] and not app.runtime.store.all('actions')
+                assert len(platform['calls']) == 8
+
+
 def test_bound_private_qq_reads_only_configured_space_topic(tmp_path):
     with counterpart() as (url, platform):
         home = tmp_path / "home"

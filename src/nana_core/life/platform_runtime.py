@@ -62,6 +62,12 @@ class QQChannelBinding(DTO):
     activation: PlatformActivation | None = None
     max_events_per_hour: int = Field(default=24, ge=0, le=128)
 
+    def allows_host_retention(self, binding):
+        return (binding.enabled and binding.surface == "chat.direct" and 'PROJECT' in binding.retention_classes()
+                and self.enabled and self.read_authorized and not self.send_authorized
+                and self.privacy_class == 'PROJECT' and self.target_kind == 'private'
+                and self.sender_id == self.target_id)
+
     @model_validator(mode='after')
     def backend_ids(self):
         if self.shared_summary_topic is not None and (
@@ -164,6 +170,11 @@ class QQReplyWorkflow:
             (event_key,),
         ).fetchone()
         if prior:
+            if retain_shared_life and not self.channel.send_authorized:
+                # A prior turn may have used a different dispatch policy.
+                # Consent cannot retroactively retain or dispatch that turn.
+                return {"platform":"qq", "delivery":"NO_SOCIAL_DISPATCH_REPLY_NOT_REPLAYED",
+                        "external_delivery":False, "retention":"ALREADY_REVIEWED_NO_REPLAY"}
             cycle = self.runtime.subject.result(dict(prior))
             action = self.store.db.execute(
                 "SELECT action_id FROM actions WHERE effect_slot=?", ("subject:" + cycle.intention_id,)
@@ -496,7 +507,10 @@ class PlatformRuntime:
                         **({"shared_summary_read_authorized": c.shared_summary_read_authorized,
                             "shared_summary_topic_configured": c.shared_summary_topic is not None,
                             "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,
-                            "incoming_text_retention": "TRANSIENT_TEXT"} if platform == "qq" else {}),
+                            "incoming_text_retention": "TRANSIENT_TEXT",
+                            "host_single_message_retention": ("EXPLICIT_PROJECT_CONFIRMATION_REQUIRED"
+                                if surface_ready and c.allows_host_retention(binding)
+                                else "UNAVAILABLE")} if platform == "qq" else {}),
                         "secret_state": "AVAILABLE" if present else "MISSING",
                         "activation_configured": c.activation is not None,
                         "state": self.health.get(platform + "." + c.channel_id, "NOT_OBSERVED"),

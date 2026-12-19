@@ -361,6 +361,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 原 INTERPRET 给出多条相关词时，`recent_summaries` 将任何命中都视为同分。Space 更正后又有八条同人异事或同事异人摘要，原窗口漏掉更正。现保留原话优先级，再按不同线索命中数排序，时间破同分。只用原获准候选，仍取 8 条。`test_onebot_private_rephrase_after_restart_requires_shared_summary_peer_and_live_source` 重启换说法由补线索改为引用北坡，旧南坡与未授权正文不入请求，撤回后再追问，群聊和其他对端不串。最后定向 2.86 秒，受控模型及 OneBot，无新增调用、付费或真实外发。
 
+## 当前 A QQ 受信本机可确认单条私聊并关联纠错
+
+[实测] 原主机 Python 可选单条留存，运行中 owner 的控制接口未接。现仅可信本地 `request` 经 control.dispatch → PlatformRuntime.qq → QQReplyWorkflow → QQIngress 接受独立操作 `qq-private-project-message`，四个附带字段为 `channel_id`、`message_id`、当前 `configuration_revision` 和严格布尔 `retain_shared_life=true`。状态 `host_single_message_retention` 显示是否支持该确认，真实激活、账号、读权限及配置仍需原校验。限已绑定 PROJECT 私聊、chat.direct 且未开放发送。旧事件不补存不重发。不改普通 qq-message、签名转发、手机权限或默认留存。
+
+`test_private_owner_can_confirm_one_project_turn_and_correct_its_miss` 以替换传输构造器的模拟 OneBot 回环核对 owner 分发。首条即使消息携带同意仍瞬时，重提不重读。第二条明确留存的漏答经原 memory-note 关联，重启换说法得西侧小厅，遗忘问题后再问恢复 ASK。四轮 8 次平台读、8 次模型回环，2.25 秒，无付费、无发送。签名转发、负数编号、配置切换与既有发送回执回归 3.95 秒。未验真实平台、手机、真人同意或真实模型。
+
 ## 当前 A 群聊乱序更正同源安装
 
 [实测] 固定 `9a4a6a729cdb07b7758a33c80772e81be4875c27`（包含 `2b46183`），沿原 `HOST_VAULT`、`NANALINK`、`PUBLIC_VIDEO_FRAMES` 及原离线依赖锁单次构建。313 文件，18,107,926 字节，包 SHA-256 `9bfe662555c4bfd2cb7683a1d80686f86771a1a8ad1b0776acf650947a6ecbb4`，锁 `57011da827ec89dd791aa48864a8b70b3df7d1ba4dab9d6a6b333e3f785606b0`。摘要校验、空槽离线安装、无主体预检通过。安装的 application.py 逐字匹配固定源码，145 个运行时导入的 Core 模块均来自安装槽。

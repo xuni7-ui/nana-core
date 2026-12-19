@@ -34,7 +34,15 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
     legacy = getattr(app, 'legacy_imports', None)
     if legacy is not None and op not in ('control', 'provider-candidate-readiness'):
         legacy.reconcile()
-    if op=='qq-message' and set(request)=={'operation','channel_id','message_id'}:
+    # Forwarders submit only qq-message. A host's one-turn consent must
+    # name the current configuration and cannot trigger a social send.
+    retain_qq = op == 'qq-private-project-message'
+    if retain_qq or op == 'qq-message':
+        fields = {'operation','channel_id','message_id'}
+        if retain_qq:
+            fields.update({'configuration_revision','retain_shared_life'})
+        if set(request) != fields:
+            raise CoreError('QQ_TYPED_MESSAGE_REFERENCE_REQUIRED')
         channels = [c for c in getattr(app.config, 'qq_channels', ()) if c.channel_id == request.get('channel_id')]
         pattern = r'[A-Za-z0-9._:-]{1,128}' if len(channels)==1 and channels[0].backend=='official' else r'-?[0-9]{1,20}'
         if (type(request['channel_id']) is not str or not re.fullmatch(r'[a-z][a-z0-9._-]{0,63}',request['channel_id'])
@@ -42,6 +50,13 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
             raise CoreError('QQ_TYPED_MESSAGE_REFERENCE_REQUIRED')
         if shutil.disk_usage(app.home).free < app.config.min_free_disk_mb * 1024 * 1024:
             raise CoreError('CLOUD_DISK_GUARD')
+        if retain_qq:
+            revision = request['configuration_revision']
+            if (request['retain_shared_life'] is not True or type(revision) is not int
+                    or revision != app.config.revision or len(channels) != 1
+                    or not channels[0].allows_host_retention(app.surfaces._binding(channels[0].binding_id))):
+                raise CoreError('QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED')
+            return app.platforms.qq(request['channel_id'],request['message_id'],retain_shared_life=True)
         return app.platforms.qq(request['channel_id'],request['message_id'])
     if op=='bilibili-message' and set(request)=={'operation','channel_id','message_id'}:
         if (type(request['channel_id']) is not str or not re.fullmatch(r'[a-z][a-z0-9._-]{0,63}',request['channel_id'])

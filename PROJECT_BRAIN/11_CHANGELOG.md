@@ -5125,3 +5125,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A S8 连续分词漏答复用原课与撤回链，保留联合检索优先。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-分词后的连续原句可从漏答中学习)
 
 - 2026-12-19｜A QQ 同主题跨端摘要按多线索重排，人物、地点更正和撤回在受控入口通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-跨端回读按人物与活动共同重排)
+
+- 2026-12-19｜A QQ 本机可信控制接通单条不发送私聊纠错，转发默认仍只传引用，不追溯留存。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-受信本机可确认单条私聊并关联纠错)
