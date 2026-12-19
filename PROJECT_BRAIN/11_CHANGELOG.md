@@ -5167,3 +5167,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A S8 一次理解失败可与此前的明确问法标注合学，按更正题提供缺口证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先标注后纠正也能选学)
 
 - 2026-12-19｜A QQ 首问只抽取人名和剧名时也能在授权后按完整原句纠正，跨端迁移到 Space。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-分词提问保留完整纠正依据)
+
+- 2026-12-19｜A 安装 9aa2708 验分词纠正、先标注选学、重新邀请及开关生效，保留首次夹具路径错误和复验。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分词纠错与重新邀请合批安装)
