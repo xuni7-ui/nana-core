@@ -5155,3 +5155,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 同一场景的直接回应使用明确话题反馈，按原受众隔离，撤回保留独立字幕。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影反馈改变下一次直接回应)
 
 - 2026-12-19｜A 原隔离工具可处理点名的结构化结果字段并随父工具退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-执行结果复用已审计时工具)
+
+- 2026-12-19｜A 5514de3 独立安装及实际命令返回值经隔离工具复用和退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次纠错与观影和命令结果合批安装)
