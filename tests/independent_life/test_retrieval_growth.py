@@ -1066,14 +1066,16 @@ def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_p
             assert RecordService(app.runtime.store).memory.read(old['memory_id'])['text'] == '剧场·海棠\n南楼'
 
 
-def test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart(tmp_path):
+@pytest.mark.parametrize('varied', [False, True])
+def test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart(tmp_path, varied):
     home = tmp_path / 'home'
     initialize(home, active=0)
     clock = VirtualClock()
 
     def interpret(request):
         question = request['role_input']['dialogue']['text']
-        return {'recall_saved_note': True, 'recall_query_terms': [question[:6]]}
+        end = question.index('小组彩排') + 4
+        return {'recall_saved_note': True, 'recall_query_terms': [question[end-6:end]]}
 
     def stage(app, name, title='初排'):
         previous = f'{title}·{name}小组彩排\n西楼'
@@ -1092,9 +1094,12 @@ def test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             subject = app.runtime.identity_id
             app.pause()
-            for name in ('木棉','白杨','云杉','银杏'):
+            for i, name in enumerate(('木棉','白杨','云杉','银杏')):
                 target, _ = stage(app, name)
-                reply = app.chat(name+'小组彩排在哪？', privacy='PROJECT', retain_shared_life=True)
+                # Independent examples exchange both wrappers around the same intent.
+                lead = '想确认一下，' if varied and i in (1,2) else ''
+                tail = '去哪儿集合？' if varied and i in (1,3) else '在哪？'
+                reply = app.chat(lead+name+'小组彩排'+tail, privacy='PROJECT', retain_shared_life=True)
                 assert '西楼' in reply['text']
                 assert correct(app, name, reply, target)['note_unchanged']
             app.pause(False)
@@ -1113,7 +1118,8 @@ def test_repeated_wrong_literal_answers_teach_a_scoped_lookup_after_restart(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             assert app.runtime.identity_id == subject
             app.pause()
-            reply = app.chat('秋水小组彩排在哪？', privacy='PROJECT', retain_shared_life=True)
+            question = '秋水小组彩排去哪儿集合？' if varied else '秋水小组彩排在哪？'
+            reply = app.chat(question, privacy='PROJECT', retain_shared_life=True)
             assert '东门' in reply['text']
             refs = RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']
             assert lesson in refs['source_record_ids']

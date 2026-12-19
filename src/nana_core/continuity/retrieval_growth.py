@@ -161,14 +161,27 @@ def _practice_rule(practice, snapshot):
         if title.count(cue) != 1 or title == cue:
             return mapping
         frames.append((_frame(title, cue), _frame(question, cue)))
-    if len(frames) == 2 and frames[0] == frames[1]:
-        return {"instead_of": frames[0], "target": mapping}
+    if len(frames) == 2 and frames[0][0] == frames[1][0]:
+        rule = {"instead_of": frames[0], "target": mapping}
+        if frames[0][1] != frames[1][1]:
+            # Learn only the two observed sides of the cue. G still has
+            # to replay the actual held-out questions against their labels.
+            rule["alternate_frame"] = frames[1][1]
+        return rule
     return mapping
 
 
 def _matches_rejection(rule, cue, title, question):
     (prefix, suffix), (left, right) = rule["instead_of"]
-    return question == left + cue + right and title == prefix + cue + suffix
+    if title != prefix + cue + suffix:
+        return False
+    if "alternate_frame" not in rule:
+        return question == left + cue + right
+    if not question or question.count(cue) != 1:
+        return False
+    other_left, other_right = rule["alternate_frame"]
+    before, after = _frame(question, cue)
+    return before in (left, other_left) and after in (right, other_right)
 
 
 def _replaces(rule, cue, literal, question):
@@ -642,7 +655,7 @@ def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             yield lesson, method, profile, rule["trial_record_id"]
 
 
-def _current_cue_rule(store, trial_id, method, snapshot):
+def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     """Restore G's practice pair. Later feedback can veto, never fit this rule."""
     spec = qualification_spec(RecordService(store), trial_id)
     if not spec or spec.domain != DOMAIN or method not in spec.hypotheses:
@@ -660,10 +673,15 @@ def _current_cue_rule(store, trial_id, method, snapshot):
     if not rule or _cue_method(rule) != method:
         return None
     if isinstance(rule, dict) and "instead_of" in rule:
+        checked_frames = set()
         for _, cue, _ in verified:
             rejected = snapshot["rejected"].get(cue)
             if not rejected or not _matches_rejection(rule, cue, rejected[1], rejected[2]):
                 return None
+            checked_frames.add(_frame(rejected[2], cue))
+        # Never extrapolate a new combination of qualifiers at answer time.
+        if "alternate_frame" in rule and (not question or _frame(question, cue_term) not in checked_frames):
+            return None
     # A later correction may arrive before the next maintenance slice.
     # Abstain immediately, leaving suspension and credit to the original G.
     seen = set()
@@ -723,7 +741,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                     exceeded = capacity
                 continue
             if is_cue:
-                rule = _current_cue_rule(store, trial_id, method, snapshot)
+                rule = _current_cue_rule(store, trial_id, method, snapshot, question=question, cue_term=terms[0])
                 if not rule:
                     continue
                 if not literal and isinstance(rule, dict) and "instead_of" in rule:
