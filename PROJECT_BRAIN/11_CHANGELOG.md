@@ -5147,3 +5147,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A 修复 50508346110 的 QQ 普通消息兼容问题。原 G 前的学习顺序由实际纠错经历改变，重启可复用，保留另一项机会。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-普通入口兼容及-s8-基于实际纠错的选学)
 
 - 2026-12-19｜A 8ea1dcf 独立安装验证 QQ 兼容、跨端、纠正和经历影响选学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-长聊消歧与选学合批安装)
+
+- 2026-12-19｜A 检索依据随授权回执返回，独立核对和反证分别关闭与重开原需求。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-检索依据和后续独立核对)

@@ -786,21 +786,30 @@ class LifeApplication:
                 candidate_id=self.shared.discussed_candidate(recipient_context,topic,discussion,
                     qq_shared_summary=_qq_shared_summary)
             predicted_note=None
+            recall_lesson=None
             if (feedback_terms and wording_generated and not feedback_ref
                     and len(saved_note_selection[0])==1 and len(notes)==1
                     and notes[0]['privacy_class']=='PROJECT'):
                 # A literal hit can be as misleading as a learned association.
                 # retain_exchange also requires C and the renderer to have used it.
                 predicted_note=saved_note_selection[0][0]
+                if saved_note_selection[1]:
+                    recall_lesson,=saved_note_selection[1]
             exchange_id=retain_exchange(r.store,entity_id=r.config.entity_id,scope=r.config.scopes[0],topic=topic,
                 user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
                 shared_candidate_id=candidate_id,
-                recall_terms=feedback_terms if wording_generated else (),predicted_note_id=predicted_note)
+                recall_terms=feedback_terms if wording_generated else (),predicted_note_id=predicted_note,
+                recall_lesson_id=recall_lesson)
             if feedback_terms and wording_generated:
                 retained=RecordService(r.store).read(exchange_id)['payload']
                 if retained.get('recall_prediction_id'):
-                    recall_feedback={'recall_review':'LINK_DIFFERENT_EXISTING_NOTE'}
+                    recall_feedback={'recall_review':'LINK_DIFFERENT_EXISTING_NOTE',
+                        'recall_basis':'LEARNED_METHOD' if retained.get('recall_lesson_record_id') else 'SAVED_NOTE'}
+                elif (feedback_ref and feedback_ref in cycle.context_fit.source_record_ids
+                      and cycle.judgment.stance=='WATCH' and len(saved_note_selection[0])==1
+                      and saved_note_selection[0][0] in visible_memory_refs):
+                    recall_feedback={'recall_basis':'CONFIRMED_LINK'}
                 elif retained.get('recall_span'):
                     recall_feedback={'recall_exchange_id':exchange_id}
         if _group_message is not None or (render_state=='UNVERIFIED_MODEL_WORDING' and len(supports)<=64):

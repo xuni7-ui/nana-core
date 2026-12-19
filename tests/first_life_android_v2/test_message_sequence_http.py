@@ -78,13 +78,16 @@ def test_manager_can_correct_a_literal_hit_without_redirecting_the_whole_topic(t
         question = "青禾这次在哪里碰头？"
         reply = ask("first", question, retain=True)
         assert "西楼" in reply["text"]
+        assert reply["recall_basis"] == "SAVED_NOTE"
         assert reply["recall_review"] == "LINK_DIFFERENT_EXISTING_NOTE"
         corrected = remember("redirect", notice, target_id=target["memory_id"],
                              recall_exchange_id=reply["exchange_record_id"])
         assert corrected["note_unchanged"]
-        assert "东门" in ask("repeat", question)["text"]
+        repeat = ask("repeat", question, retain=True)
+        assert "东门" in repeat["text"] and repeat["recall_basis"] == "CONFIRMED_LINK"
         assert "西楼" not in str(calls[-2:])
-        assert "西楼" in ask("room", "青禾排练室在哪里？")["text"]
+        room = ask("room", "青禾排练室在哪里？")
+        assert "西楼" in room["text"] and "recall_basis" not in room
         alternative = remember("alternative", "备选地点\n北站")
         remember("conflict", "备选地点\n北站", target_id=alternative["memory_id"],
                  recall_exchange_id=reply["exchange_record_id"])

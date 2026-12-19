@@ -926,6 +926,10 @@ class GatewayService:
                     safe["recall_exchange_id"] = row["recall_exchange_id"]
                 elif row.get("judgment") == "WATCH" and row.get("recall_review") == "LINK_DIFFERENT_EXISTING_NOTE":
                     safe["recall_review"] = row["recall_review"]
+                if row.get("judgment") == "WATCH" and row.get("recall_basis") in (
+                    "LEARNED_METHOD", "SAVED_NOTE", "CONFIRMED_LINK"
+                ):
+                    safe["recall_basis"] = row["recall_basis"]
             if body.approved_summary is not None and not row.get("state", "").startswith("ALREADY_REVIEWED"):
                 ids = row.get("summary_memory_ids")
                 if (type(ids) is not list or len(ids) != 1 or type(ids[0]) is not str

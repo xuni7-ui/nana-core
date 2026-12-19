@@ -1125,9 +1125,41 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path):
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             for i in range(2):
-                hit = app.chat(question(i, '银河', '山川'), privacy='PROJECT')
+                hit = app.chat(question(i, '银河', '山川'), privacy='PROJECT', retain_shared_life=True)
+                assert hit['recall_basis'] == 'LEARNED_METHOD'
+                retained = RecordService(app.runtime.store).read(hit['exchange_record_id'])['payload']
+                assert retained['recall_lesson_record_id'] == lesson
                 assert '南门' in hit['text'] and '北门' not in str(calls[-1])
                 assert lesson in RecordService(app.runtime.store).read(hit['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+            # A rendered result alone cannot settle the need. Supply a new
+            # independent label for a later note, then let G evaluate the lookup.
+            clock.advance(SECOND)
+            script = '剧目·初雪\n场记：远山\n东门'
+            target = save(app, text=script, privacy='PROJECT', request_id='later')
+            later = question(1, '初雪', '远山')
+            hit = app.chat(later, privacy='PROJECT', retain_shared_life=True)
+            assert hit['recall_basis'] == 'LEARNED_METHOD' and '东门' in hit['text']
+            store = app.runtime.store
+            assert not store.all('strategy_assessments')
+
+            # A separate lookup can open a different need on the same slice.
+            origin = store.db.execute(
+                "SELECT e.result_memory_id FROM experiences e JOIN lessons l USING(experience_id) WHERE l.record_id=?",
+                (lesson,),
+            ).fetchone()[0]
+
+            def need():
+                return project_need(store, DOMAIN, scope='project-work', privacy_classes=('PROJECT',),
+                                    source_memory_ids=(origin,)).state
+
+            assert need() == 'OPEN'
+            save(app, text=script, privacy='PROJECT', request_id='label', target_id=target['memory_id'],
+                 recall_cue=later, request_digest=digest('label'))
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            assert [a['verdict'] for a in store.all('strategy_assessments')] == ['SUCCESS']
+            assert need() == 'SETTLED'
+            app.pause()
             save(app, text='剧目·明月\n司机：山林\n西门', privacy='PROJECT', request_id='contrary',
                  recall_cue=question(1, '明月', '山林'), request_digest=digest('contrary'))
             assert app.chat(question(0, '银河', '山川'), privacy='PROJECT')['judgment'] == 'ASK'
@@ -1135,6 +1167,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path):
             app.pause(False)
             app.runtime.work.note_retrieval_growth.slice('project-work')
             assert selected(app) is None
+            assert need() == 'OPEN'
 
 
 def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_path):
