@@ -149,9 +149,9 @@ def _frame(text, cue):
 
 
 def _paired_wording(practice, snapshot):
-    """Learn two forms for one title pattern from actual corrected misses."""
-    if len(practice) != 2 or any((mid, cue) not in snapshot.get("questions", {})
-            or cue in snapshot.get("rejected", {}) for mid, cue, _ in practice):
+    """The first correction can use an explicitly annotated second wording."""
+    if (len(practice) != 2 or practice[0][:2] not in snapshot.get("questions", {})
+            or any(cue in snapshot.get("rejected", {}) for _, cue, _ in practice)):
         return None
     parts = [_title_part(cue, title) for _, cue, title in practice]
     if not all(parts):
@@ -167,7 +167,7 @@ def _paired_wording(practice, snapshot):
 def _role_form(example, snapshot):
     """Bind complete named fields to their spans in a corrected question."""
     mid, cue, title = example
-    if (mid, cue) not in snapshot.get("questions", {}) or cue in snapshot.get("rejected", {}):
+    if cue in snapshot.get("rejected", {}):
         return None
     spans = []
     for index, line in enumerate((title, *snapshot["cue_bodies"][mid].splitlines())):
@@ -215,7 +215,8 @@ def _paired_rules(snapshot):
     # can check or refute them, never substitute for one of the pair.
     pairs = {}
     for index, example in enumerate(snapshot["cues"]):
-        if example[:2] not in snapshot.get("questions", {}):
+        corrected = example[:2] in snapshot.get("questions", {})
+        if not corrected and not pairs:
             continue
         part = _title_part(example[1], example[2])
         role = _role_form(example, snapshot)
@@ -225,6 +226,10 @@ def _paired_rules(snapshot):
         if part:
             shapes.append(part[0][2:])
         for shape in shapes:
+            # A user-supplied recall cue can complete practice after a real
+            # failure. It cannot open a pair or displace a held-out case.
+            if not corrected and shape not in pairs:
+                continue
             pair = pairs.setdefault(shape, [])
             if len(pair) >= 2:
                 continue
@@ -777,7 +782,8 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     rule = _practice_rule(practice, snapshot)
     if _cue_method(rule) != method:
         rule = _paired_wording(practice, snapshot)
-    if _cue_method(rule) != method and len(practice) == 2:
+    if (_cue_method(rule) != method and len(practice) == 2
+            and practice[0][:2] in snapshot.get("questions", {})):
         rule = _paired_roles(*(_role_form(example, snapshot) for example in practice))
     if not rule or _cue_method(rule) != method:
         return None

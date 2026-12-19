@@ -1035,7 +1035,7 @@ def test_split_correction_needs_one_unbroken_source_span():
         assert not general_recall_cue(split, statement)
 
 
-@pytest.mark.parametrize('split', [False, True])
+@pytest.mark.parametrize('split', [False, True, 'mixed'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
     initialize(home, active=0)
@@ -1054,6 +1054,10 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
             for i, name in enumerate(('海棠', '白露', '立夏', '清明')):
                 cue = f'看完{name}去哪儿等' if i % 2 else f'{name}落幕后碰头'
+                if split == 'mixed' and i:
+                    save(app, text=f'散场安排·{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'cue.{i}',
+                         request_digest=digest(cue), recall_cue=cue)
+                    continue
                 miss = app.chat(cue, privacy='PROJECT', retain_shared_life=True)
                 assert miss['judgment'] == 'ASK'
                 save(app, text=f'散场安排·{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'fix.{i}',
@@ -1062,7 +1066,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
             advance(app)
             lesson, method = selected(app)
-            assert method.startswith('NOTE_MAP_') and len(calls) == 10
+            assert method.startswith('NOTE_MAP_') and len(calls) == (4 if split == 'mixed' else 10)
             job, = app.runtime.store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
             results = RecordService(app.runtime.store).read(job[0])['payload']['results']
             assert results['BASELINE']['passed'] == 0
@@ -1081,13 +1085,14 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             save(app, text=alternative, privacy='PROJECT', request_id='redirect', request_digest=digest('redirect'),
                  target_id=target['memory_id'], recall_exchange_id=hit['exchange_record_id'])
             assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
-            assert not supplied_notes(calls[-1]) and len(calls) == 18
+            assert not supplied_notes(calls[-1]) and len(calls) == (12 if split == 'mixed' else 18)
             app.pause(False)
             app.runtime.work.note_retrieval_growth.slice('project-work')
             assert selected(app) is None
 
 
-def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path):
+@pytest.mark.parametrize('one_failure', [False, True])
+def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
     initialize(home, active=0)
     clock = VirtualClock()
@@ -1108,6 +1113,10 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path):
                 assert app.chat(question(i, '银河', '山川'), privacy='PROJECT')['judgment'] == 'ASK'
             for i, (show, name) in enumerate((('海棠','林青'),('海风','林夏'),('立春','白芷'),('星夜','云松'))):
                 cue = question(i, show, name)
+                if one_failure and i:
+                    save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT', request_id=f'label.{i}',
+                         request_digest=digest(cue), recall_cue=cue)
+                    continue
                 miss = app.chat(cue, privacy='PROJECT', retain_shared_life=True)
                 assert miss['judgment'] == 'ASK'
                 save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT', request_id=f'fix.{i}',
