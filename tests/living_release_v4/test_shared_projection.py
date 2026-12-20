@@ -794,12 +794,35 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert latest['delivery'] == 'NONE' and latest['shared_video_reply'] == 'NO_RETAINED_REPLY'
                 assert latest['video_topic_sharing'] == ('WELCOME' if opinion == 'welcome' else 'DEFAULT')
             if opinion == 'ordinary':
+                # Two different clips, one topic still waiting for a reply.
+                first_hint, = hints()
+                clock.advance(6 * SECOND)
+                another = 'BV1t55v6DE5c'
+                mid4 = adapter.ingest(PublicReading(another, 'VIDEO_READING', clock.utc_now_us(),
+                    {'bvid':another, 'subtitle_segments':[{'text':'Further passage'}],
+                     'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
+                proposal = session.execute(session.prepare('video.more', 'INTERPRET', (mid4,), pinned_only=True))['record_id']
+                adapter.apply_proposal(mid4, session, proposal)
+                app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='more-clip',
+                    topic=topic, text='还有一段', approved_summary=f'我们讨论了 {another} 的开头字幕。',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+                more = app.shared.opportunity()
+                assert more['video_discussion_opportunity'] == topic
+                for _ in range(8):
+                    r.step()
+                    if r.store.one('runtime_queue', more['queue_id'])['state'] == 'DONE':
+                        break
+                app.shared.reconcile()
+                pending = [c for c in app.shared.inbox(privacy=('PROJECT',))['items']
+                           if c['shared_video_reply'] == 'NO_RETAINED_REPLY']
+                assert len(pending) == 2 and all(c['delivery'] == 'NONE' for c in pending)
+                assert hints() == [first_hint]
                 review('later-pause', 'PAUSE')
                 assert not hints()
                 assert all(item['video_topic_sharing'] == 'PAUSE'
                            for item in app.shared.inbox(privacy=('PROJECT',))['items'])
                 review('restore-default', 'DEFAULT')
-                assert hints()
+                assert hints() == [first_hint]
                 assert all(item['video_topic_sharing'] == 'DEFAULT'
                            for item in app.shared.inbox(privacy=('PROJECT',))['items'])
             if reopen:
@@ -825,6 +848,17 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         if reopen:
             with LifeApplication(home, clock=clock) as app:
                 assert not list(app.shared._video_topics(clock.utc_now_us()))
+        elif opinion == 'ordinary':
+            with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                  LifeApplication(home, clock=clock, router=router) as app):
+                app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
+                assert hints() == [first_hint]
+                candidate_id = first_hint['event_id']
+                reply = respond('follow-waiting', retain=True)
+                assert reply['exchange_record_id'] and not reply['delivered']
+                next_hint, = hints()
+                assert next_hint['event_id'] == pending[0]['candidate_record_id']
+                assert not app.runtime.store.all('actions')
         elif opinion == 'welcome':
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
                   LifeApplication(home, clock=clock, router=router) as app):
@@ -849,6 +883,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                           expected_revision=cfg.revision)
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
                   LifeApplication(home, clock=clock, router=router) as app):
+                app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
+                assert not hints()
                 app.pause()
                 disabled = follow('sharing-disabled')
                 assert len(calls) == 2, disabled

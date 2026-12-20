@@ -5287,3 +5287,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 连发更正词优先于推测词，冷启找回获准的南厅摘要，撤回恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-连发更正参与获准摘要排序)
 
 - 2026-12-20｜A QQ 更正学到的职责关系可跨到不带分隔符的 Space 连发，互换姓名能换答案。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端分条复用学到的字段关系)
+
+- 2026-12-20｜A 同题观影意愿保留两条，订阅只提示一个，冷启回应后才提示下一段。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同题观影提示等待已有回应)

@@ -146,19 +146,26 @@ class SharedPresence:
                 or not recipient.observed_at_us<=now<recipient.expires_at_us):
             return {'items':[],'state':'SILENT_UNAVAILABLE_BUSY_OR_QUIET','private_body_in_notification':False}
         items=[]
+        waiting = {}
         for candidate in inbox['items']:
             row=s.one('continuity_records',candidate['candidate_record_id'])
             if row['privacy_class'] not in recipient.permitted_privacy or now-row['created_at_us']>7*DAY:continue
             if candidate['topic'] and depth_boundary(s,entity_id,scope,candidate['topic'],privacy)[0]:continue
             cycle=r.subject.result(s.one('subject_cycles',candidate['cycle_id']))
             if not cycle.evaluation or cycle.evaluation.normative!='ENDORSED':continue
-            if (row['privacy_class'] == 'PROJECT' and video_sharing_preference(s, scope, entity_id, candidate['topic'])[0] == 'PAUSE'
-                    and self._video_cue(candidate, scope, entity_id)):
-                continue
             if self._has_retained_reply(candidate['candidate_record_id'], scope, privacy):
                 continue
-            items.append({'event_id':candidate['candidate_record_id'],'page':'home','kind':'SHARED_CANDIDATE_AVAILABLE'})
-            if len(items)>=8:break
+            video_topic = None
+            if row['privacy_class'] == 'PROJECT' and self._video_cue(candidate, scope, entity_id):
+                video_topic = candidate['topic']
+                if not app.config.shared_presence or video_sharing_preference(s, scope, entity_id, video_topic)[0] == 'PAUSE':
+                    continue
+                # Newest first. Keep the oldest still eligible hint stable
+                # while another clip on the same topic waits in the inbox.
+                waiting[video_topic] = candidate['candidate_record_id']
+            items.append((video_topic, candidate['candidate_record_id']))
+        items = [{'event_id':rid, 'page':'home', 'kind':'SHARED_CANDIDATE_AVAILABLE'}
+                 for topic, rid in items if topic is None or waiting[topic] == rid][:8]
         return {'items':items,'state':'SUBSCRIPTION_HINTS_NOT_SOCIAL_DELIVERY','private_body_in_notification':False}
     def candidates(self):
         app=self.app;s=app.runtime.store;records=RecordService(s);out=[]
