@@ -614,6 +614,19 @@ class PlatformRuntime:
                 if platform == "qq":
                     memory_binding = c.private_memory_binding(self.app.config)
                     host_ready = present and surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
+                    checks = self._qq_read_status(c, pending, surface_ready, present)
+                    # Local eligibility for a new inbound message. A configured
+                    # grant alone says nothing about account reachability.
+                    eligible = []
+                    if host_ready and checks["qq_next_read_check"] == "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED":
+                        if c.shared_summary_read_authorized:
+                            eligible.append("READ_SHARED_SUMMARY")
+                        if c.shared_project_notes_read_authorized:
+                            eligible.append("READ_PROJECT_NOTES")
+                        if c.allows_host_summary(binding):
+                            eligible.append("CONFIRM_SUMMARY")
+                        if c.allows_host_retention(binding):
+                            eligible.append("CONFIRM_RAW_TEXT")
                 channels.append(
                     {
                         "platform": platform,
@@ -623,7 +636,7 @@ class PlatformRuntime:
                         "surface_restart_required": pending,
                         "read_authorized": c.read_authorized,
                         "send_configured": c.send_authorized,
-                        **({**self._qq_read_status(c, pending, surface_ready, present),
+                        **({**checks, "qq_next_message_memory": eligible,
                             "shared_summary_read_authorized": c.shared_summary_read_authorized,
                             "shared_summary_topic_configured": c.shared_summary_topic is not None,
                             "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,

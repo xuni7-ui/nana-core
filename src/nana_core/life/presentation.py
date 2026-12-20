@@ -57,11 +57,19 @@ def _platform_status(runtime):
         summary = '已授权' if channel['shared_summary_read_authorized'] else '未授权'
         notes = '已授权' if channel['shared_project_notes_read_authorized'] else '未授权'
         rows.append(f'  读取授权配置  共享摘要{summary}，项目笔记{notes}')
+        if gate != 'LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED':
+            rows.append('  当前无法读取新消息，以上授权暂不可用。')
+        else:
+            eligible = channel['qq_next_message_memory']
+            available = [label for key, label in (('READ_SHARED_SUMMARY', '共享摘要'),
+                         ('READ_PROJECT_NOTES', '项目笔记')) if key in eligible]
+            rows.append('  新消息可按需读取  ' + '、'.join(available) if available
+                        else '  新消息不读取共享摘要或项目笔记。')
         summary = ('须逐条确认指定话题摘要' if channel['host_shared_project_summary'] ==
                    'EXPLICIT_TOPIC_SUMMARY_REQUIRED' else '摘要写入不可用')
         raw = ('须逐条确认保留原文' if channel['host_single_message_retention'] ==
                'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED' else '原文留存不可用')
-        rows.append(f'  留存条件  默认仅临时上下文，{summary}，{raw}')
+        rows.append(f'  成功读取后的留存条件  默认仅临时上下文，{summary}，{raw}')
     if not runtime['channels']:
         rows.append('未配置平台通道。')
     return '\n'.join(rows)

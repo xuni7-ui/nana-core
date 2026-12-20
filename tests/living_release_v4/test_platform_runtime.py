@@ -594,7 +594,7 @@ def test_reply_source_window_and_peer_cannot_authorize_other_or_later_delivery(t
             assert not platform["sent"]
 
 
-def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path):
+def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, monkeypatch):
     from nana_core.life.__main__ import command
     from nana_core.life.presentation import display
 
@@ -624,6 +624,21 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path):
             assert "默认仅临时上下文" in after and "须逐条确认指定话题摘要" in after
             assert "须逐条确认保留原文" in after and "缺少平台激活记录" in after
             assert url not in before + after and "night-sky" not in after
+            assert "当前无法读取新消息" in after
+            assert not app.platforms.view()["channels"][0]["qq_next_message_memory"]
+            monkeypatch.setattr(app.platforms, "_qq_binding_check",
+                                lambda *_: "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED")
+            flow = equip(app, readonly, url, with_grant=False)
+            eligible = app.platforms.view()["channels"][0]["qq_next_message_memory"]
+            assert eligible == ["READ_SHARED_SUMMARY", "CONFIRM_SUMMARY", "CONFIRM_RAW_TEXT"]
+            local = display(command(app, "/platforms"))
+            assert "账号未探测" in local and "新消息可按需读取  共享摘要" in local
+            flow.realization.kernel.set_budgets(
+                {"external_requests": 1, "cost_micro_units": 1, "write_attempts": 4}, app.runtime.authority
+            )
+            limited = display(command(app, "/platforms"))
+            assert "读取预算不足" in limited and "新消息可按需读取" not in limited
+            assert not app.platforms.view()["channels"][0]["qq_next_message_memory"]
             assert not platform["calls"] and not platform["sent"] and not app.runtime.store.all("grants")
 
 

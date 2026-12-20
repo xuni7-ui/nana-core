@@ -99,6 +99,7 @@ def test_actual_owner_config_cas_and_phone_switch_never_mints_grant(running):
     assert not row["runtime_applied"] and not row["surface_ready"]
     assert row["qq_binding_check"] == row["qq_next_read_check"] == "SURFACE_RESTART_REQUIRED"
     assert row["qq_private_memory_binding"] == "SURFACE_RESTART_REQUIRED"
+    assert row["qq_next_message_memory"] == []
     assert row["host_single_message_retention"] == row["host_shared_project_summary"] == "UNAVAILABLE"
     service.supervisor.stop()
     service.supervisor.start()

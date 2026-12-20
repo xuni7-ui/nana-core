@@ -5231,3 +5231,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 6754ae2 原分支安装复核 QQ 混合引用、反复失败选学与完整姓名。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-混合引用与反复失败及多词职责合批安装)
 
 - 2026-12-20｜A Space 降权后收起更正字段，连续消息在出回执前撤回也不显示正文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-按当前身份和来源投递回执)
+
+- 2026-12-20｜A QQ 和 Space 区分配置与下一条消息可用的记忆权限，重启待生效、无激活或预算不足时不报可用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-新消息权限与配置分开显示)
