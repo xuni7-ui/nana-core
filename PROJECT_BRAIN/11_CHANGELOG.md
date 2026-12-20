@@ -5271,3 +5271,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A Space 连发可复用 QQ 更正学到的角色关系，撤回失效，待答片段仅用于本轮查找。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-由-qq-更正迁移到-space-连发)
 
 - 2026-12-20｜A 9b57ba9 合批离线安装走通 QQ 纠错到 Space HTTP 连发的学习前、重启后、撤回后三段对照。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-纠错后-space-http-连发合批实测)
+
+- 2026-12-20｜A 同一私聊跨日重聊影片可改变同分查找任务的先学顺序，换线程或撤回不加权。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影回访影响选学顺序)

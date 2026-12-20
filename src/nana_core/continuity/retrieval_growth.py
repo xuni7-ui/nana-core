@@ -112,10 +112,10 @@ def _cue_snapshot(store, snapshot):
               if n["privacy_class"] == "PROJECT"}
     examples = [(mid, cue, titles[mid]) for mid, cue in cues]
     questions = {key: q for key, q in cues.items() if q}
-    rejected, topics = _question_context(store, records, snapshot["scope"], questions, titles, bodies)
+    rejected, discussions = _question_context(store, records, snapshot["scope"], questions, titles, bodies)
     stamp = digest([snapshot["stamp"], examples, *([rejected] if rejected else [])])
     return {**snapshot, "cues": examples, "cue_bodies": bodies, "questions": questions,
-            "rejected": rejected, "question_topics": topics, "stamp": stamp,
+            "rejected": rejected, "question_discussions": discussions, "stamp": stamp,
             "profile": CUE_EVALUATORS[snapshot["max_notes"]]}
 
 
@@ -124,7 +124,7 @@ def _question_context(store, records, scope, questions, titles, bodies):
     if not questions:
         return {}, {}
     sources = {question: cue for (_, cue), question in questions.items()}
-    hits, topics = {}, {}
+    hits, discussions = {}, {}
     for question, rid in store.db.execute(
         "SELECT d.parent_id,r.record_id FROM record_dependencies d CROSS JOIN continuity_records r "
         "ON r.record_id=d.record_id WHERE d.parent_kind='MEMORY' AND d.relation_kind='SUPPORT' "
@@ -138,11 +138,13 @@ def _question_context(store, records, scope, questions, titles, bodies):
         if exchange.get("user_memory_id") != question:
             continue
         if exchange.get("person_kind") == "CONVERSATION_EXCHANGE" and exchange.get("topic"):
-            topics[question] = exchange["topic"]
+            recipient = exchange.get("recipient_context") or {}
+            discussions[question] = (exchange["topic"], recipient.get("binding_id"),
+                                     recipient.get("platform"), recipient.get("conversation_id"))
         mid = exchange.get("recall_prediction_id")
         if mid in bodies:
             hits[sources[question]] = (mid, titles[mid], exchange["user_statement"])
-    return hits, topics
+    return hits, discussions
 
 
 def _frame(text, cue):
@@ -1116,8 +1118,9 @@ class NoteRetrievalGrowth:
     independent trials, lessons and source invalidation stay in original G.
     """
 
-    def __init__(self, runtime):
+    def __init__(self, runtime, *, revisited_discussions=None):
         self.runtime = runtime
+        self.revisited_discussions = revisited_discussions
         self.max_notes = runtime.config.living.note_retrieval_notes_limit if runtime.config.living else MAX_NOTES
         self.evaluator = NoteRetrievalEvaluator(
             runtime.store, runtime.config.entity_id, runtime.config.scopes, runtime.config.privacy_classes
@@ -1504,18 +1507,34 @@ class NoteRetrievalGrowth:
                     and records.current_support(row[0]) and records.read(row[0])["payload"]["expected_value"] != "LOW")
             return interests[topic]
 
+        # Only the two practice examples may influence ordering. A return
+        # is specific to the original private discussion and confers no label.
+        discussions = feedback["question_discussions"]
+        practice_questions = {
+            method: {feedback["questions"][(mid, terms[0])] for mid, terms in cases[:2]
+                     if (mid, terms[0]) in feedback["questions"]}
+            for method, cases in families.items() if method not in active
+        }
+        topics = {discussions[q][0] for questions in practice_questions.values()
+                  for q in questions if q in discussions}
+        returns = set()
+        if (self.revisited_discussions and topics and feedback["scope"] == r.config.scopes[0]
+                and sum(bool(q) for q in practice_questions.values()) >= 2):
+            returns = self.revisited_discussions(topics, r.clock.utc_now_us())
+
         def priority(method):
             # Keep reassessment of live methods ahead of new practice. Only
             # practice provenance may break ties, never later answers or scores.
             if method in active:
-                return 3, 0, False
+                return 3, 0, False, False
             practice = [(mid, terms[0]) for mid, terms in families[method][:2]]
-            questions = {feedback["questions"][key] for key in practice if key in feedback["questions"]}
+            questions = practice_questions[method]
             rejected = any(cue in feedback["rejected"] for _, cue in practice)
             # Two distinct corrected misses give stronger evidence of a
             # recurring need than one miss plus an illustrative label.
             return (2 if rejected else int(bool(questions)), len(questions),
-                    any(interested(feedback["question_topics"].get(q)) for q in questions))
+                    any(interested(discussions[q][0]) for q in questions if q in discussions),
+                    any(discussions.get(q) in returns for q in questions))
 
         return ((method, families[method]) for method in sorted(families, key=priority, reverse=True))
 

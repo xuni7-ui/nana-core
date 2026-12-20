@@ -212,10 +212,13 @@ class SharedPresence:
                 and not idea["skill_task"] and "SOCIALIZE" in idea["possible_behaviors"]
                 and idea["expected_value"] != "LOW")
 
-    def _revisited_video_topics(self, topics, now):
+    def revisited_video_discussions(self, topics, now):
         """Break attention ties using current returns to one private discussion."""
         r = self.app.runtime
         scope, entity = r.config.scopes[0], r.config.entity_id
+        if (not topics or not self.app.config.shared_presence or 'PROJECT' not in r.config.privacy_classes
+                or 'PROJECT' not in self.app.policy.readable_privacy):
+            return set()
         binding = self._private_binding(scope, entity, 'PROJECT')
         if not binding or binding.mode == 'PLATFORM_ADAPTER_NO_SEND':
             return set()
@@ -241,10 +244,11 @@ class SharedPresence:
         latest = {}
         revisited = set()
         for rid, topic, at, item, thread in replies:
-            if not thread or topic in revisited or not records.current_support(rid, read_payload=False):
+            audience = (topic, binding.binding_id, binding.platform, thread)
+            if not thread or audience in revisited or not records.current_support(rid, read_payload=False):
                 continue
             if latest.setdefault((item, topic, thread), at) - at >= DAY:
-                revisited.add(topic)
+                revisited.add(audience)
         return revisited
 
     def _video_topics(self, now):
@@ -367,7 +371,7 @@ class SharedPresence:
         # It grants no preference, delivery or access to the previous dialogue.
         topics = {c['topic'] for c in joint}
         if len(topics) > 1:
-            revisited = self._revisited_video_topics(topics, now)
+            revisited = {key[0] for key in self.revisited_video_discussions(topics, now)}
             joint.sort(key=lambda c: c['topic'] not in revisited)
         yield from joint
         yield from other

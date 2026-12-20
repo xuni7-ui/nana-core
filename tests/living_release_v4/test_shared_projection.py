@@ -406,13 +406,62 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
+def _study_after_discussion(home, clock, history):
+    from nana_core.life.memory_notes import save
+    from nana_core.life.surfaces import SurfaceObservation
+    from nana_core.storage import digest
+    from tests.independent_life.test_dialogue import relay
+    from tests.independent_life.test_note_recall import render_from_supplied_sources
+    from tests.independent_life.test_retrieval_growth import advance
+
+    def interpret(request):
+        return {'recall_saved_note':True, 'recall_query_terms':[request['role_input']['dialogue']['text']]}
+
+    def ask(key, topic, text, retain=False):
+        return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+            topic=topic, text=text, thread_id='elsewhere' if history == 'study-other' else 'daily',
+            retain_shared_life=retain))
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for i, (team, film) in enumerate(zip(('春分','夏至','白露','大寒'), ('北海','西湖','东江','南山'))):
+                for topic, cue, note in (('travel', team+'组几点出发', '日程·'+team+'\n上午'),
+                                         ('night-sky', '看'+film+'时聊的镜头', film+'·片段\n河面')):
+                    if i == 0:
+                        reply = ask('miss.'+topic, topic, cue, retain=True)
+                        assert reply['judgment'] == 'ASK' and not reply['delivered']
+                        feedback = dict(recall_exchange_id=reply['recall_exchange_id'])
+                    else:
+                        feedback = dict(recall_cue=cue)
+                    save(app, text=note, privacy='PROJECT', surface_binding_id='cloud.cli',
+                         request_id=f'{topic}.{i}', request_digest=digest(cue), **feedback)
+            app.pause(False)
+            assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+            assert len(app.runtime.store.all('lessons')) == 1
+            save(app, text='日程·秋分\n傍晚', privacy='PROJECT', request_id='new.day')
+            save(app, text='云海·片段\n窗边', privacy='PROJECT', request_id='new.clip')
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for topic, cue, answer in (('night-sky','看云海时聊的镜头','窗边'), ('travel','秋分组几点出发','傍晚')):
+                reply = ask('later.'+topic, topic, cue)
+                learned = (history == 'study') == (topic == 'night-sky')
+                assert (answer in reply['text']) == learned, reply
+                assert (reply['judgment'] == 'ASK') != learned and not reply['delivered']
+            assert 'first-review' not in str(calls)
+
+
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
-                                      'return', 'forgotten-return', 'other-thread'])
+                                      'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     busy = recovery == 'busy'
     forget_ocean = recovery == 'forgotten-ocean'
+    study = recovery if str(recovery).startswith('study') else None
     revisit = recovery if recovery in ('return', 'forgotten-return', 'other-thread') else None
+    if study:
+        revisit = 'forgotten-return' if study == 'study-forgotten' else 'return'
     if forget_ocean or revisit:
         recovery = 'neutral'
     reopen = recovery == 'reopen'
@@ -696,6 +745,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             if revisit == 'forgotten-return':
                 app.forget(result['message_memory_id'])
             app.pause(False)
+        if study:
+            return _study_after_discussion(home, clock, study)
         with LifeApplication(home, clock=clock) as app, provider_harness(proposer=propose) as (transport, _):
             r = app.runtime
             assert r.identity_id == identity

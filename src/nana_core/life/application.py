@@ -127,8 +127,6 @@ class LifeApplication:
                     from .skills import DocumentSkills
                     self.runtime.work.skill_development=DocumentSkills(self, specs[-1])
                 self.runtime.work.activity_source=PortfolioOpportunities(self)
-            from ..continuity.retrieval_growth import NoteRetrievalGrowth
-            self.runtime.work.note_retrieval_growth=NoteRetrievalGrowth(self.runtime)
             old=self.runtime.store.one('core_meta','runtime.life_control');self.control=json.loads(old['value_json']) if old else {'paused':False,'messages':0}
             self.runtime.work.paused=self.control['paused']
             self.policy=ContextPolicy(policy_id='independent-life',allowed_scopes=('project-work',),readable_privacy=('PUBLIC','PROJECT','PERSONAL'),remote_privacy=self.config.remote_privacy)
@@ -138,6 +136,9 @@ class LifeApplication:
             self.ingress=SurfaceIngress(self)
             from .shared import SharedPresence,LifeOpportunities
             self.shared=SharedPresence(self)
+            from ..continuity.retrieval_growth import NoteRetrievalGrowth
+            self.runtime.work.note_retrieval_growth=NoteRetrievalGrowth(
+                self.runtime, revisited_discussions=self.shared.revisited_video_discussions)
             if self.config.shared_presence:self.runtime.work.activity_source=LifeOpportunities(self.runtime.work.activity_source,self.shared)
             self.advanced=None
             if self.config.advanced_life:
