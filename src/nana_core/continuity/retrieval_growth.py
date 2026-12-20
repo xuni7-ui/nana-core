@@ -892,7 +892,24 @@ def _matches_role_terms(rule, question, terms):
         forms = [form for form in rule['forms'] if _mapped_title(form, question)]
         return len(forms) == 1 and _matches_role_terms(forms[0], question, terms)
     fields = _cue_fields(rule['anchors'], question, rule.get("word_counts"))
-    return bool(fields and rule['labels'] and sorted(fields) == sorted(terms))
+    if not fields or not rule['labels']:
+        return False
+    if sorted(fields) == sorted(terms):
+        return True
+    if not rule.get('word_counts'):
+        return False
+    # A second entry point may return individual words in relevance order.
+    # Preserve field boundaries and require one unambiguous, complete cover.
+    remaining = list(terms)
+    for field in fields:
+        while field:
+            choices = [term for term in remaining if field == term or field.startswith(term + ' ')]
+            if len(choices) != 1:
+                return False
+            term, = choices
+            remaining.remove(term)
+            field = field[len(term) + 1:]
+    return not remaining
 
 
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,

@@ -1182,14 +1182,20 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             assert need() == 'OPEN'
 
 
-@pytest.mark.parametrize("separator", [": ", " "])
-def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separator):
+@pytest.mark.parametrize("separator,split", [(": ", False), (" ", False), (": ", True)], ids=[": ", " ", "split"])
+def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separator, split):
     home = tmp_path / 'life'
     initialize(home, active=0)
     clock = VirtualClock()
 
     def interpret(request):
-        return {'recall_saved_note':True, 'recall_query_terms':[request['role_input']['dialogue']['text']]}
+        text = request['role_input']['dialogue']['text']
+        terms = [text]
+        if split and 'Hidden Lake' in text:
+            terms = ['Lake', 'Hidden', 'Lee']
+            if 'Kim Lee' in text:
+                terms.append('Kim')
+        return {'recall_saved_note':True, 'recall_query_terms':terms}
 
     def ask(text):
         return app.chat(text, privacy='PROJECT', retain_shared_life=True)
