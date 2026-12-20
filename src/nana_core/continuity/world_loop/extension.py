@@ -374,6 +374,7 @@ class SelfExtensionWork:
                     # turn. Never forward unvalidated code or independent cases.
                     hints = {
                         'SKILL_SYNTAX_REJECTED': 'Regenerate valid Python from the cited problem.',
+                        'SKILL_ITERATION_REJECTED': 'Replace zip or range with enumerate on an input list and indexed access.',
                         'SKILL_MEMBERSHIP_REJECTED': 'Replace membership comparisons with equality checks in a comprehension.',
                         'SKILL_CONTRACT_REJECTED': 'Return only one function def transform(data) with no decorators or defaults.',
                     }

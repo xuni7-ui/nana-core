@@ -652,3 +652,61 @@ def review_call_timings(tmp_path, repeated, report, expected, *, membership=Fals
         if active != rid:
             with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE|RECORD_UNAVAILABLE'):
                 skills.codes.invoke(active, report)
+
+
+def test_switch_usage_repair_keeps_iteration_outside_sandbox(tmp_path):
+    from itertools import accumulate
+    from nana_core.continuity.open_agency.code_skills import static_check
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    with pytest.raises(CoreError, match='SKILL_STATIC_REJECTED'):
+        static_check("def transform(data): return zip(data, unknown(data))")
+    with pytest.raises(CoreError, match='SKILL_ITERATION_REJECTED'):
+        static_check("def transform(data): return list(range(len(data)))")
+
+    def trial(label, actual, plan):
+        return LearningCase(case_id=label, context='switch',
+            data=[[i, total, n] for i, (total, n) in enumerate(zip(accumulate(actual), plan, strict=True), 1)],
+            expected=[[i, n - count] for i, (count, n) in enumerate(zip(actual, plan, strict=True), 1)])
+
+    attempts = []
+
+    def propose(req):
+        if req.cognitive_role != 'SKILL':
+            return propose_from_context(req)
+        attempts.append(req)
+        assert 'held-out' not in req.model_dump_json() and 'rejected_source' not in req.role_input
+        expr = '[[row[0], row[2]-row[1]+prev[1]] for prev,row in zip([[0,0,0]]+data,data)]'
+        if len(attempts) > 1:
+            assert 'SKILL_ITERATION_REJECTED' in req.role_input['diagnostic']
+            expr = '[[row[0], row[2]-row[1]+(data[i-1][1] if i else 0)] for i,row in enumerate(data)]'
+        return StructuredProposal(interpretation='Find missing calls by phase.', source_refs=req.source_context_refs,
+                                  skill_source=f'def transform(data):\n    return {expr}\n')
+
+    resource = 'synthetic://skill/data'
+    with fresh(tmp_path/'s'/'self.db') as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,))
+        skills = r.work.world.skills
+        gap = capture(r, 'phase-usage', {
+            'problem':'For rows [epoch, cumulative calls, planned calls for epoch] return '
+                      '[epoch, planned minus actual increment] for each, starting from zero.',
+            'opportunities':[{'topic':'phase-usage','value':'HIGH','skill_task':'PHASE_USAGE'}]})
+        cases = (trial('single', [5], [6]), trial('held-out', [3,3,0], [2,4,0]))
+        task = skills.bind_problem(gap, cases, authority=r.authority)
+        r.work.world.observe(gap)
+        for _ in range(32):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if task in dict(skills.active()):
+                break
+        rid = dict(skills.active())[task]
+        assert len(attempts) == 2 and skills.codes.require_current(rid)['spec']['revision'] == 2
+        # Controlled retrieval-switch owner counts, never exposed to the provider.
+        for sample in (trial('short', [0,6,0,6,0], [0,6,0,8,6]),
+                       trial('complete', [0,6,0,8,6,8], [0,6,0,8,6,8])):
+            assert skills.codes.invoke(rid, sample.data) == sample.expected
+        skills.codes.retire(rid, authority=r.authority)
+        with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):
+            skills.codes.invoke(rid, sample.data)

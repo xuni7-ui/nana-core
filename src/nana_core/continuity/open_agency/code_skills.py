@@ -166,6 +166,7 @@ def static_check(source):
         ast.Slice,
     )
     membership = False
+    unsupported_iteration = False
     for n in ast.walk(tree):
         if isinstance(n, (ast.In, ast.NotIn)):
             # Still reject before compilation. Check the entire tree so a
@@ -178,6 +179,11 @@ def static_check(source):
             raise CoreError("SKILL_STATIC_REJECTED")
         if isinstance(n, ast.Attribute) and n.attr not in TRANSFORM_METHODS:
             raise CoreError("SKILL_STATIC_REJECTED")
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"zip", "range"}:
+            # No execution or disclosure of this source. Finish checking the
+            # rest of the tree before classifying a replaceable iterator.
+            unsupported_iteration = True
+            continue
         if isinstance(n, ast.Call) and not (
             (isinstance(n.func, ast.Name) and n.func.id in TRANSFORM_BUILTINS)
             or (
@@ -186,6 +192,8 @@ def static_check(source):
             )
         ):
             raise CoreError("SKILL_STATIC_REJECTED")
+    if unsupported_iteration:
+        raise CoreError("SKILL_ITERATION_REJECTED")
     if membership:
         raise CoreError("SKILL_MEMBERSHIP_REJECTED")
     compile(tree, "generated-skill", "exec")  # compilation only; execution is isolated
