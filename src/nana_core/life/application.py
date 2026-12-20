@@ -585,7 +585,7 @@ class LifeApplication:
             first-=1
         del self._recent[:first]
 
-    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,())):
+    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,()),_qq_recall_ref=None):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
             raise CoreError('DIALOGUE_SEQUENCE_BOUND')
         if type(text) is not str or not 1<=len(text)<=2048:raise CoreError('LOCAL_MESSAGE_BOUND')
@@ -937,7 +937,7 @@ class LifeApplication:
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
                 shared_candidate_id=candidate_id,
                 recall_terms=feedback_terms if wording_generated else (),predicted_note_id=predicted_note,
-                recall_lesson_id=recall_lesson)
+                recall_lesson_id=recall_lesson,qq_recall_ref=_qq_recall_ref)
             if feedback_terms and wording_generated:
                 retained=RecordService(r.store).read(exchange_id)['payload']
                 if retained.get('recall_prediction_id'):

@@ -5251,3 +5251,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A Space 按记录日回读也使用 QQ 更正学得的角色方法，过滤同名错职务和前次答案。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-限定记录日期后的角色回读)
 
 - 2026-12-20｜A aa90f23 合批安装核验日期回读、角色消歧和工具纠错复用，保留原安装及发布边界。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-记录日期与工具纠错合批安装)
+
+- 2026-12-20｜A QQ 已授权私聊原回执丢失后可重查仍有效的更正编号，不回放正文或重做认知，忘记依据即失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-冷启恢复更正编号)

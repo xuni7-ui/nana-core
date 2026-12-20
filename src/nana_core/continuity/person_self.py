@@ -352,7 +352,7 @@ def _current_note_links(store, scope, questions):
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
                     recipient_context=None, render_memory_refs=None, recall_terms=(), shared_candidate_id=None,
-                    predicted_note_id=None, recall_lesson_id=None):
+                    predicted_note_id=None, recall_lesson_id=None, qq_recall_ref=None):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
     statement = records.memory.read(user_memory_id)['text']
@@ -367,6 +367,8 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
         if miss or prediction:
             start = statement.index(recall_terms[0])
             gap['recall_span'] = [start, start + len(recall_terms[0])]
+            if qq_recall_ref:
+                gap['qq_recall_ref'] = qq_recall_ref
             if prediction:
                 gap['recall_prediction_id'] = predicted_note_id
                 if recall_lesson_id and recall_lesson_id in cycle.context_fit.source_record_ids:

@@ -135,7 +135,8 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
-def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_path, monkeypatch):
+@pytest.mark.parametrize("prediction", [False, True])
+def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_path, monkeypatch, prediction):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
     from nana_core.storage import digest
@@ -168,16 +169,36 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert not platform['calls']
                 assert not dispatch(app, ordinary)['raw_body_persisted']
                 assert dispatch(app, consent)['retention'] == 'ALREADY_REVIEWED_NO_REPLAY'
+                if prediction:
+                    from nana_core.life.memory_notes import save
+                    note = save(app, text='散场碰头\n旧大厅', privacy='PROJECT', request_id='old')
                 missed = dispatch(app, dict(consent, message_id='12'))
-                assert missed['raw_body_persisted'] and missed['judgment'] == 'ASK'
+                assert missed['raw_body_persisted'] and missed['judgment'] == ('WATCH' if prediction else 'ASK')
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                retry = dict(consent, message_id='12')
+                assert 'recall_exchange_id' not in dispatch(app, dict(ordinary, message_id='12'))
+                recovered = dispatch(app, retry)
+                assert not recovered['external_delivery'] and 'text' not in recovered
+                assert '散场' not in str(recovered) and len(platform['calls']) == 4 and len(calls) == 4
+                if prediction:
+                    assert recovered['exchange_record_id'] == missed['exchange_record_id']
+                    assert recovered['recall_review'] == 'LINK_DIFFERENT_EXISTING_NOTE'
+                    assert '旧大厅' not in str(recovered)
+                    app.forget(note['memory_id'])
+                    assert 'exchange_record_id' not in dispatch(app, retry)
+                    assert not platform['sent'] and not app.runtime.store.all('actions')
+                    return
+                assert recovered['recall_exchange_id'] == missed['recall_exchange_id']
                 dispatch(app, dict(operation='memory-note', text='闭幕安排\n西侧小厅', privacy='PROJECT',
                     request_id='correction', target_id=None, surface_binding_id='qq.primary',
-                    request_digest=digest('correction'), recall_exchange_id=missed['recall_exchange_id']))
+                    request_digest=digest('correction'), recall_exchange_id=recovered['recall_exchange_id']))
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 hit = dispatch(app, dict(ordinary, message_id='13'))
                 assert '西侧小厅' in hit['text'] and not hit['raw_body_persisted']
                 app.forget(missed['message_memory_id'])
+                assert 'recall_exchange_id' not in dispatch(app, retry)
                 assert dispatch(app, dict(ordinary, message_id='14'))['judgment'] == 'ASK'
                 assert len(calls) == 8 and not platform['sent'] and not app.runtime.store.all('actions')
                 assert len(platform['calls']) == 8

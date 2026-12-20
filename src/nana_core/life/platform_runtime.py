@@ -213,6 +213,33 @@ class QQReplyWorkflow:
             raise CoreError("QQ_BINDING_REFRESH_REQUIRED")
         self.ingress.require_current_binding()
 
+    def _recall_receipt(self, binding, cycle_record_id, message_id):
+        """Return only a current correction handle, never the retained exchange."""
+        from ..continuity.records import RecordService
+
+        channel = self.channel
+        if (not channel.allows_host_retention(binding) or not channel.shared_project_notes_read_authorized
+                or channel.private_memory_binding(self.app.config) != "UNIQUE_PRIVATE_BINDING"):
+            return {}
+        ref = self.ingress.recall_receipt_ref(channel, message_id)
+        records = RecordService(self.store)
+        for rid, in self.store.db.execute(
+                "SELECT r.record_id FROM record_dependencies d JOIN continuity_records r ON r.record_id=d.record_id "
+                "WHERE d.parent_kind='RECORD' AND d.parent_id=? AND d.relation_kind='SUPPORT' "
+                "AND r.record_kind='RELATIONSHIP_EVENT' AND r.scope=? AND r.lifecycle='ACTIVE' "
+                "AND r.privacy_class='PROJECT'", (cycle_record_id, binding.scope)):
+            if not records.current_support(rid):
+                continue
+            data = records.read(rid)['payload']
+            if (data.get('person_kind') != 'CONVERSATION_EXCHANGE' or data.get('qq_recall_ref') != ref
+                    or data.get('entity_id') != binding.entity_id or not data.get('recall_span')):
+                continue
+            if data.get('judgment') == 'ASK':
+                return {'recall_exchange_id': rid}
+            if data.get('judgment') == 'WATCH' and data.get('recall_prediction_id'):
+                return {'exchange_record_id': rid, 'recall_review': 'LINK_DIFFERENT_EXISTING_NOTE'}
+        return {}
+
     def receive(self, message_id, *, retain_shared_life=False, summary=None):
         if not self.channel.enabled or not self.channel.read_authorized:
             raise CoreError("QQ_CHANNEL_DISABLED_OR_NOT_AUTHORIZED")
@@ -242,6 +269,8 @@ class QQReplyWorkflow:
                         self.ingress.thread_id(), qq_event_id(self.transport, message_id), summary)
                     if mid:
                         receipt["summary_memory_ids"] = [mid]
+                elif retain_shared_life:
+                    receipt.update(self._recall_receipt(binding, prior['record_id'], message_id))
                 return receipt
             cycle = self.runtime.subject.result(dict(prior))
             action = self.store.db.execute(

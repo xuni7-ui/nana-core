@@ -613,6 +613,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `aa90f233324f2a7a99ea607389715686ed942d0f` 临时安装包 `/tmp/nra.XrLAEp/build/nana-first-life-portable-v1.tar.gz`，SHA256 `e5f2c89a9fb60f78edaeb12adbf983980bcd57ac7ee73997ccae0263a966a44f`。预检及 bwrap 通过，`/tmp/nra.XrLAEp/install/.venv/bin/python -I -B /tmp/nra.XrLAEp/probe.py` 在 A 根目录运行。相较 `8668d306` 六个运行文件字节匹配，161 个模块全来自安装。合成 QQ 更正到 Space 重启首尾换序和按记录日回读各 1.68s，多词重排 1.36s，字幕生成器修复及迁移退役 0.93s，四项共 5.75s。另以 `8668d306` 对照实测行执行原 world.skill、反向复用、退役共 0.519s，差值重现。零外部费用。未触及正式安装、真实平台、真机与自然跨日，受控预检无真实模型或主体。
 
+## 当前 A QQ 冷启恢复更正编号
+
+[实测] 逐条同意保留 PROJECT 原文、获准读项目笔记的只读私聊，首次回执遗失后原先只能看到 ALREADY_REVIEWED_NO_REPLAY。现 `QQIngress → SurfaceSession → retain_exchange` 在原可更正交流内附通道、账号、对端、绑定、配置版本及事件的摘要标识。原控制请求重查时从原周期反查当前依赖，仅恢复 ASK 的更正编号，或 WATCH 的既有笔记改指编号及类型。无旧记录推断，无新 Store。普通转发不返回编号，正文和表达均不重放。受控重启实测用恢复的编号更正后再启动换说法答西侧小厅，忘记提问后编号消失并恢复 ASK，1.57s。另一次已答的记录忘记笔记后也不再给编号，1.26s。重查无新平台读取、模型调用、发送或费用。真实账号未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

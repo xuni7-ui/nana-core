@@ -219,7 +219,7 @@ class SurfaceSession:
             raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
         return target['predicate_key']
 
-    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False):
+    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_qq_recall_ref=None):
         o,b=self.validate_observation(observation,reply_target=reply_target)
         if _group_message is not None:
             from .dialogue_contracts import GroupMessage
@@ -282,7 +282,7 @@ class SurfaceSession:
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
             reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message,
-            _qq_shared_summary=_qq_shared_summary,_qq_shared_notes=_qq_shared_notes,
+            _qq_shared_summary=_qq_shared_summary,_qq_shared_notes=_qq_shared_notes,_qq_recall_ref=_qq_recall_ref,
             _qq_private_observations=_qq_private_observations,_shared_video=(o.shared_video_candidate_id,discussion))
         return {**result,'binding_id':b.binding_id,'source_key':canonical_key,'summary_memory_ids':summary,
             'state':'CORE_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='C_CHOSE_SILENCE' else 'SHADOW_INPUT_REVIEWED_NO_REPLY' if result.get('render_state')=='DEFERRED_TO_CONTINUATION' else 'SHADOW_REPLY_CANDIDATE' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'CORE_REPLY_CANDIDATE',
