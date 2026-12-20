@@ -782,6 +782,18 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert follow('no-preference')['text'] == '这是先前字幕片段的解读。'
                 assert all(old not in str(calls[-2:]) for old in expected.values())
                 assert all(item['delivery'] == 'NONE' for item in app.shared.inbox(privacy=('PROJECT',))['items'])
+            from nana_core.life.config import load_config, update_config
+            cfg = load_config(home)
+            update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'shared_presence':False,
+                                                       'provider_calls_per_day':16}),
+                          expected_revision=cfg.revision)
+            with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                  LifeApplication(home, clock=clock, router=router) as app):
+                app.pause()
+                disabled = follow('sharing-disabled')
+                assert len(calls) == 2, disabled
+                assert all(old not in str(calls) for old in expected.values())
+                assert not app.runtime.store.all('actions')
         elif opinion == 'pause':
             from nana_core.continuity.lived_language import video_sharing_preference
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),

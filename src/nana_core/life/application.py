@@ -366,8 +366,10 @@ class LifeApplication:
         checked={}
         dialogue_origins=set()
         from ..continuity.lived_language import current_video_feedback, has_video_feedback
-        video_reviews = self.config.shared_presence and privacy != 'PUBLIC' and has_video_feedback(
-            self.runtime.store, self.runtime.config.scopes[0], self.runtime.config.entity_id, topic)
+        # Turning off shared presence also closes the history path for
+        # replies grounded in an earlier sharing preference.
+        video_reviews = privacy != 'PUBLIC' and (not self.config.shared_presence or has_video_feedback(
+            self.runtime.store, self.runtime.config.scopes[0], self.runtime.config.entity_id, topic))
         def current_source(source):
             if source not in checked:
                 try:
@@ -379,7 +381,8 @@ class LifeApplication:
                         and (allow_summaries or provenance.get('coverage') != 'SUMMARY'))
                     if (video_reviews and checked[source] and m['privacy_class']=='PROJECT'
                             and provenance.get('source_namespace')=='recorded.conversation.feedback'):
-                        checked[source]=current_video_feedback(self.runtime.store,m,topic,recipient_context)
+                        checked[source]=current_video_feedback(self.runtime.store, m, topic,
+                            recipient_context if self.config.shared_presence else None)
                     if is_dialogue_origin(provenance):
                         dialogue_origins.add(source)
                 except CoreError:
