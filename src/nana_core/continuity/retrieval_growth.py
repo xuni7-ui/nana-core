@@ -314,12 +314,12 @@ def _movable_fields(first, second):
     if any(names[i].startswith(names[j]) for i, j in permutations(range(3), 2)):
         return None
 
-    def arrange(order):
+    def arrange(order, markers=names):
         def move(field):
             i, before, after = field
             return order.index(i), before, after
 
-        form = {"anchors": [names[order[0]], joiner + names[order[1]], joiner + names[order[2]], anchors[-1]],
+        form = {"anchors": [markers[order[0]], joiner + markers[order[1]], joiner + markers[order[2]], anchors[-1]],
                 "heading": move(first["heading"]), "labels": sorted(map(move, first["labels"]))}
         if "word_counts" in first:
             form["word_counts"] = tuple(first["word_counts"][i] for i in order)
@@ -327,10 +327,35 @@ def _movable_fields(first, second):
 
     # Each marker must move with the same role in both demonstrations.
     orders = tuple(permutations(range(3)))
-    if not any(all(i != index for index, i in enumerate(order)) and arrange(order) == second for order in orders):
+    moved = [order for order in orders if all(i != index for index, i in enumerate(order))]
+    if any(arrange(order) == second for order in moved):
+        others = [form for order in orders if (form := arrange(order)) not in (first, second)]
+        return {"forms": (first, second, *others), "movable_fields": True}
+
+    # Align by the corrected note's fields, independent of question order.
+    # All three names must exhibit exactly the same change of suffix.
+    from os.path import commonprefix
+    other = second["anchors"]
+    if any(not part.startswith(joiner) for part in other[1:-1]):
         return None
-    others = [form for order in orders if (form := arrange(order)) not in (first, second)]
-    return {"forms": (first, second, *others), "movable_fields": True}
+    observed = [other[0], *(part[len(joiner):] for part in other[1:-1])]
+    if any(joiner in name or not re.fullmatch(r"[^\W_]+[^\w]*", name) for name in observed):
+        return None
+    for order in moved:
+        aligned = [observed[order.index(i)] for i in range(3)]
+        if arrange(order, aligned) != second:
+            continue
+        stems = [commonprefix(pair) for pair in zip(names, aligned)]
+        if (any(len(stem) < 2 or not stem.isalnum() for stem in stems)
+                or any(stems[i].startswith(stems[j]) for i, j in permutations(range(3), 2))):
+            return None
+        changes = {(a[len(stem):], b[len(stem):]) for a, b, stem in zip(names, aligned, stems)}
+        if len(changes) != 1:
+            return None
+        # A style is a unit. Never mix markers within an unseen question.
+        others = [arrange(p, style) for style in (names, aligned) for p in orders
+                  if p not in (orders[0], order)]
+        return {"forms": (first, second, *others), "movable_fields": True, "paired_markers": True}
 
 
 def _role_candidates(rule):
@@ -1825,9 +1850,16 @@ class NoteRetrievalGrowth:
                     # Test general order independence on distinct new orders
                     # in evaluation and transfer. Never fit to these examples.
                     new_orders = rule["forms"][2:]
-                    evaluation_order = next((f for f in new_orders if _mapped_title(f, gaps[2][1][0])), None)
-                    if not evaluation_order or not any(
-                        _mapped_title(form, row[1][0]) for form in new_orders if form != evaluation_order
+                    # Parallel styles enumerate exactly the same new orders.
+                    # Evaluation and transfer must change both style and order.
+                    half = len(new_orders) // 2
+                    evaluation = next((i for i, form in enumerate(new_orders)
+                                       if _mapped_title(form, gaps[2][1][0])), None)
+                    if evaluation is None or not any(
+                        _mapped_title(form, row[1][0])
+                        for i, form in enumerate(new_orders) if i != evaluation
+                        and (not rule.get("paired_markers") or
+                             (i // half != evaluation // half and i % half != evaluation % half))
                         for row in gaps[3:]
                     ):
                         return self._finish_review(snapshot, key, len(gaps), None)

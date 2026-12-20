@@ -1429,8 +1429,10 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
         assert not path.exists()
 
 
-@pytest.mark.parametrize("separator", ["是", "："], ids=["spoken", "colon"])
-def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator):
+@pytest.mark.parametrize("separator,labels", [
+    ("是", "是是是"), ("：", "：：："), ("是", "：是："), ("是", "：是是"),
+], ids=["spoken", "colon", "two-styles", "unchecked-style"])
+def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
     from nana_core.life.memory_notes import save
@@ -1448,7 +1450,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
 
     def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
         if separator == "是":
-            parts = text.split("，", 2)
+            parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
             seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(binding_id="test.space",
                 event_id=f"{key}-{i}", text=part) for i, part in enumerate(parts)))
             assert seq["coalesced"] and not seq["delivered"]
@@ -1487,8 +1489,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     ('星夜','云松','白雪','剧目是星夜，司机是白雪，场记是云松，哪里集合？'),
                 )):
                     save(app, text=f'剧目·{film}\n场记：{name}\n司机：{driver}\n后台', privacy='PROJECT',
-                         request_id=f'label.{i}', request_digest=digest([cue, separator]),
-                         recall_cue=cue.replace('是', separator))
+                         request_id=f'label.{i}', request_digest=digest([cue, labels[i]]),
+                         recall_cue=cue.replace('是', labels[i]))
                 app.pause(False)
                 app.runtime.work.note_retrieval_growth.slice('project-work')
                 advance(app)
@@ -1496,6 +1498,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             clock.advance(86400 * 1_000_000)
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
+                if labels == '：是是':
+                    # Both held-outs exercise only the first style.
+                    assert ask('after')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    return
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
