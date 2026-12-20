@@ -62,7 +62,7 @@ def recent_sources(app,topic,privacy,limit=SUMMARY_WINDOW,*,literal_focus=None,r
         literal_focus=literal_focus, related_terms=related_terms))
 
 
-def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus=None, related_terms=(), after_ordinal=0):
+def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus=None, related_terms=(), after_ordinal=0, query_fragments=()):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()
@@ -72,16 +72,29 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
     focus_order = "instr(lower(json_extract(CAST(a.payload AS TEXT),'$.summary')),lower(?))>0 DESC," if literal_focus else ''
     focus_args = (literal_focus,) if literal_focus else ()
     # INTERPRET can suggest alternate wording, never a topic or an authorization.
-    # Keep the literal focus first. Count distinct matching hints before
-    # applying the window so a busy topic cannot displace a person+topic hit.
     from ..continuity.open_agency.world import nfkc_casefold
     hints = {nfkc_casefold(t.strip()) for t in related_terms[:8] if 2 <= len(t.strip()) <= 64}
     if hints:
-        # SQLite lower() folds ASCII only. Normalize for ranking, never for
-        # authorization, topic identity, stored text or platform identifiers.
+        # Prefer literal terms in the newest fragment, then earlier pending
+        # fragments, then inferred hints. Each term gets one vote, in its
+        # most recent tier. Normalize only for ranking, never authorization.
+        remaining = hints.copy()
+        tiers = []
+        for fragment in query_fragments[:4]:
+            wording = nfkc_casefold(fragment)
+            direct = {term for term in remaining if term in wording}
+            if direct:
+                tiers.append(direct)
+                remaining -= direct
+        if remaining:
+            tiers.append(remaining)
+
         def hits(summary):
             folded = nfkc_casefold(summary)
-            return sum(hint in folded for hint in hints)
+            score = 0
+            for terms in tiers:
+                score = score * (len(terms) + 1) + sum(term in folded for term in terms)
+            return score
 
         focus_order += "nana_summary_hits(json_extract(CAST(a.payload AS TEXT),'$.summary')) DESC,"
     sql = f"""WITH eligible AS MATERIALIZED (

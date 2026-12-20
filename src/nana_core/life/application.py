@@ -287,6 +287,29 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
+    def _pending_fragments(self, pending, recipient_context, topic, privacy):
+        """Current, same-thread fragments in receipt order, excluding ordinary history."""
+        r=self.runtime
+        memory=MemoryService(r.store)
+        earlier={}
+        if pending and recipient_context is not None:
+            for turn in self._recent:
+                if (turn.message_memory_id not in pending or turn.speaker != 'USER'
+                        or turn.recipient_context != recipient_context or turn.topic != topic
+                        or turn.privacy_class != privacy or turn.group_message is not None):
+                    continue
+                try:
+                    source=memory.read(turn.message_memory_id)
+                except CoreError as exc:
+                    if exc.code not in {'MEMORY_UNAVAILABLE','MEMORY_NOT_CURRENT','EVIDENCE_UNAVAILABLE'}:
+                        raise
+                    continue
+                if (source['entity_id']==r.config.entity_id and source['scope']==r.config.scopes[0]
+                        and source['privacy_class']==privacy):
+                    stated_at=source['event_time_us']
+                    earlier[turn.message_memory_id]=(turn.text,source['observed_time_us'] if stated_at is None else stated_at)
+        return earlier
+
     def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
@@ -304,12 +327,12 @@ class LifeApplication:
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
-            literal_focus=None
+            fragments=()
             if phase=='RENDER' and recall_query_terms:
-                # Direct wording outranks inferred search hints from this turn.
-                current=text.lower()
-                literal_focus=max((term for term in recall_query_terms if term.lower() in current), key=len, default=None)
-            summaries=recent_summaries(self,topic,privacy,literal_focus=literal_focus,
+                pending=tuple(source for source in reply_sources if source!=mid)
+                earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
+                fragments=(text,*(fragment for fragment,_ in reversed(earlier.values())))
+            summaries=recent_summaries(self,topic,privacy,query_fragments=fragments,
                                         related_terms=recall_query_terms if phase=='RENDER' else ())
             continuity=tuple(source for source, _ in summaries)
             if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
@@ -674,23 +697,7 @@ class LifeApplication:
             from .memory_notes import (note_recording_window, general_recall_cue,
                                        segmented_recall_question, role_recall_question)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
-            earlier={}
-            if _respond_to and recipient_context is not None:
-                for turn in self._recent:
-                    if (turn.message_memory_id not in _respond_to or turn.speaker != 'USER'
-                            or turn.recipient_context != recipient_context or turn.topic != topic
-                            or turn.privacy_class != privacy or turn.group_message is not None):
-                        continue
-                    try:
-                        source=memory.read(turn.message_memory_id)
-                    except CoreError as exc:
-                        if exc.code not in {'MEMORY_UNAVAILABLE','MEMORY_NOT_CURRENT','EVIDENCE_UNAVAILABLE'}:
-                            raise
-                        continue
-                    if (source['entity_id']==r.config.entity_id and source['scope']==r.config.scopes[0]
-                            and source['privacy_class']==privacy):
-                        stated_at=source['event_time_us']
-                        earlier[turn.message_memory_id]=(turn.text,source['observed_time_us'] if stated_at is None else stated_at)
+            earlier=self._pending_fragments(_respond_to,recipient_context,topic,privacy)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
             window=note_recording_window(text,self.config.timezone,observed_at_us=stated_at)
             if window is None and earlier:

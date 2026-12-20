@@ -1490,3 +1490,41 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 app.forget(miss['message_memory_id'])
                 assert ask('withdrawn')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 assert not platform['sent']
+
+
+def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path):
+    home = tmp_path / "home"
+    initialize(home)
+    cfg = load_config(home)
+    space = SurfaceBinding(binding_id="test.space", platform="nana.space",
+                           surface="chat.direct", adapter="shadow.local")
+    update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1,
+        "surface_bindings": (space,)}), expected_revision=cfg.revision)
+    clock = VirtualClock()
+
+    def observation(key, text, **values):
+        return SurfaceObservation(binding_id=space.binding_id, event_id=key, text=text, **values)
+
+    with LifeApplication(home, clock=clock) as app:
+        app.pause()
+        for i in range(11):
+            summary = "林青的 ＯＲＣＨＩＤ 放在南厅" if not i else f"小梅的 ORCHID 兰花在北厅 {i}"
+            result = app.surfaces.receive(observation(f"summary-{i}", "临时原话",
+                approved_summary=summary, summary_authorization="EXPLICIT_PROJECT_SUMMARY"))
+            if not i:
+                source, = result["summary_memory_ids"]
+
+    def render(request):
+        return "南厅" if "南厅" in request["context_json"] else "请再说说？"
+
+    with relay(home, "CHAT", renderer=render, recall_query_terms=("小梅", "林青", "ORCHID", "兰花")) as (router, calls):
+        for n, expected in enumerate(("南厅", "请再说说？")):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                seq = app.surfaces.receive_sequence(tuple(observation(f"part-{n}-{i}", text)
+                    for i, text in enumerate(("小梅那盆", "说错了，是林青的", "ORCHID 在哪儿？"))))
+                assert seq["coalesced"] and not seq["delivered"]
+                assert seq["results"][-1]["text"] == expected
+                if not n:
+                    app.forget(source)
+        assert "临时原话" not in str(calls) and "南厅" not in str(calls[4:])
