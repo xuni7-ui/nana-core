@@ -295,6 +295,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     assert '南门' in yesterday['text'] and len(supplied_notes(calls[-1])) == 1
                     assert '北门' not in str(calls[-1]) and '西门' not in str(calls[-1])
                     assert not yesterday.get('recall_exchange_id')
+                    absent = ask('not-on-file', '2025-01-01 记下的，' + question)
+                    assert absent['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    assert '南门' not in str(calls[-1]) and not absent.get('recall_exchange_id')
                     today = ask('today', '今天记下的，' + question)
                     assert today['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     assert '南门' not in str(calls[-1]) and '西门' not in str(calls[-1])

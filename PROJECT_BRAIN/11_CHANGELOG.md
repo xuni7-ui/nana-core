@@ -5253,3 +5253,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A aa90f23 合批安装核验日期回读、角色消歧和工具纠错复用，保留原安装及发布边界。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-记录日期与工具纠错合批安装)
 
 - 2026-12-20｜A QQ 已授权私聊原回执丢失后可重查仍有效的更正编号，不回放正文或重做认知，忘记依据即失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-冷启恢复更正编号)
+
+- 2026-12-20｜A 共同观影有多片竞争时排除单片暗示，指定记录日期没有命中时也排除旧答案。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多片澄清和空日期回读)

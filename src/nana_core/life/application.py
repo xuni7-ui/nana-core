@@ -316,7 +316,13 @@ class LifeApplication:
                     and 'bv' not in text.casefold() and recall_query_terms):
                 discussion,video_reference=self.shared.related_discussion(summaries,recall_query_terms,topic,privacy,
                     recipient_context,qq_shared_summary=qq_shared_summary)
-        facts=self._fact_sources(privacy)[:1] if not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
+        clarify_video = video_reference == 'MULTIPLE_MATCHES_CLARIFY'
+        if clarify_video:
+            # Keep all pending questions, but don't answer the ambiguity by
+            # reintroducing one clip through summaries, notes or old replies.
+            continuity = ()
+            recall_query_terms = ()
+        facts=self._fact_sources(privacy)[:1] if not discussion and not clarify_video and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
         if discussion:
             continuity = tuple(source for source in continuity if source not in discussion)
         from ..continuity.memory import PRIVACY_RANK
@@ -371,6 +377,8 @@ class LifeApplication:
         video_reviews = privacy != 'PUBLIC' and (not self.config.shared_presence or has_video_feedback(
             self.runtime.store, self.runtime.config.scopes[0], self.runtime.config.entity_id, topic))
         def current_source(source):
+            if clarify_video and source != mid and source not in reply_sources:
+                return False
             if source not in checked:
                 try:
                     m=memory.metadata(source)
@@ -534,7 +542,7 @@ class LifeApplication:
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
                 summary_candidates=optional,
-                dialogue_source_allowed=current_source if (role_note_ids is not None or video_reviews
+                dialogue_source_allowed=current_source if (clarify_video or role_note_ids is not None or video_reviews
                     or (qq and not (allow_notes and allow_summaries))) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
@@ -865,9 +873,9 @@ class LifeApplication:
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
                     if selected != note_ids:
                         feedback_terms=()  # Sources changed while C was deciding.
-                    if role_candidates:
-                        # Neither a competing row nor an earlier reply based on
-                        # it may replace C's decision about this person's role.
+                    if role_candidates or window is not None:
+                        # A competing role or a reply from another recording
+                        # day cannot supply an answer, even on an empty day.
                         if cycle.judgment.stance=='ASK':
                             selected=()
                         # A previous answer can depend on a note older

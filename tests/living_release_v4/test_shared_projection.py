@@ -507,8 +507,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids'][0]
 
             other_clip = mention(0, 'BV1t55v6DE2x')
-            for i in range(1, 9):
-                mention(i, bvid)
+            recaps = {mention(i, bvid) for i in range(1, 9)}
         assert not r.store.all('actions') and not r.store.all('grants')
         identity = r.identity_id
 
@@ -596,6 +595,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         if busy:
             assert paraphrase('two-clips')['text'] == '你指哪一部？'
             assert not {shared, interpreted, other_clip}.intersection(calls[-1]['source_context_refs'])
+            assert recaps.isdisjoint(calls[-1]["source_context_refs"])
+            assert bvid not in str(calls[-1])
             app.forget(other_clip)
             assert paraphrase('one-clip')['text'] == '这是先前字幕片段的解读。'
             assert {shared, interpreted} <= set(calls[-1]['source_context_refs'])
@@ -637,6 +638,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             text='另一部也提到这事', approved_summary='BV1t55v6DE2x 也拍了流星轨迹。',
             summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
         assert paraphrase('ambiguous', retain=not natural)['text'] == '你指哪一部？'
+        assert bvid not in str(calls[-1]) and '这是先前字幕片段的解读。' not in str(calls[-1])
         assert 'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING' not in calls[-1]['context_json']
 
         from nana_core.contracts import CoreError
