@@ -1182,6 +1182,50 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             assert need() == 'OPEN'
 
 
+def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def interpret(request):
+        return {'recall_saved_note':True, 'recall_query_terms':[request['role_input']['dialogue']['text']]}
+
+    def ask(text):
+        return app.chat(text, privacy='PROJECT', retain_shared_life=True)
+
+    question = 'Which exit for Kim Lee after Hidden Lake?'
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for i, (name, driver, door) in enumerate((('Kim Lee','Eva Lee','south'),('Eva Lee','Kim Lee','north'))):
+                save(app, text=f'Film: Hidden Lake\nEditor: {name}\nDriver: {driver}\n{door}',
+                     privacy='PROJECT', request_id=f'film.{i}')
+            assert ask(question)['judgment'] == 'ASK'
+            for i, (film, name) in enumerate((('Blue Moon','Mo Yu'), ('Ice Storm','May Ho'),
+                                              ('River Bend','Lea Sun'), ('Red Kite','Ivy Ko'))):
+                cue = (f'Which exit for {name} after {film}?' if i % 2 else
+                       f'After {film}, which exit for {name}?')
+                if not i:
+                    miss = ask(cue)
+                    assert miss['judgment'] == 'ASK'
+                    label = dict(recall_exchange_id=miss['recall_exchange_id'])
+                else:
+                    label = dict(recall_cue=cue)
+                save(app, text=f'Film: {film}\nEditor: {name}\nbackstage', privacy='PROJECT',
+                     request_id=f'case.{i}', request_digest=digest(cue), **label)
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            advance(app)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            assert ask('Which exit for Lee after Hidden Lake?')['judgment'] == 'ASK'
+            hit = ask(question)
+            assert hit.get('recall_basis') == 'LEARNED_METHOD' and 'south' in hit['text']
+            assert 'north' not in str(calls[-1])
+            app.forget(miss['message_memory_id'])
+            assert ask(question)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+
+
 def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_path):
     home = tmp_path / 'life'
     initialize(home, active=0)

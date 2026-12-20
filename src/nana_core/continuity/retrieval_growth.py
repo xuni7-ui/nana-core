@@ -178,7 +178,9 @@ def _role_form(example, snapshot):
     spans = []
     for index, line in enumerate((title, *snapshot["cue_bodies"][mid].splitlines())):
         line = line.strip()
-        for match in re.finditer(r"[^\W_]{2,}", line):
+        # Keep an observed name intact. Never learn a surname or a
+        # fragment of the title as a second independent role.
+        for match in re.finditer(r"[^\W_]{2,}(?: [^\W_]{2,})*", line):
             value = match.group()
             start = cue.find(value)
             if start < 0:
@@ -204,6 +206,9 @@ def _role_form(example, snapshot):
             labels.append((i, *frame))
     anchors.append(cue[end:])
     form = {"anchors": anchors, "heading": heading, "labels": labels}
+    widths = tuple(value.count(' ') + 1 for value in values.values())
+    if any(width > 1 for width in widths):
+        form["word_counts"] = widths
     if _mapped_title(form, cue) == title and _matches_body(form, cue, snapshot["cue_bodies"][mid]):
         return form, values
 
@@ -467,7 +472,7 @@ def _cue_method(rule):
     return "NOTE_MAP_" + digest(rule)[:48] if rule else None
 
 
-def _cue_fields(anchors, cue):
+def _cue_fields(anchors, cue, word_counts=None):
     if not cue.startswith(anchors[0]) or not cue.endswith(anchors[-1]):
         return None
     remaining = cue[len(anchors[0]):len(cue)-len(anchors[-1])]
@@ -479,7 +484,10 @@ def _cue_fields(anchors, cue):
         value, _, remaining = remaining.partition(anchor)
         fields.append(value)
     fields.append(remaining)
-    if any(len(v) < 2 or not v.isalnum() for v in fields):
+    if word_counts and tuple(v.count(' ') + 1 for v in fields) != tuple(word_counts):
+        return None
+    if any(len(word) < 2 or not word.isalnum()
+           for v in fields for word in (v.split(' ') if word_counts else (v,))):
         return None
     return fields
 
@@ -492,7 +500,7 @@ def _matches_body(rule, cue, body):
     if "forms" in rule:
         matching = [form for form in rule["forms"] if _mapped_title(form, cue)]
         return len(matching) == 1 and _matches_body(matching[0], cue, body)
-    fields = _cue_fields(rule["anchors"], cue)
+    fields = _cue_fields(rule["anchors"], cue, rule.get("word_counts"))
     if not fields:
         return False
     lines = [line.strip() for line in body.splitlines()]
@@ -510,7 +518,7 @@ def _mapped_title(rule, cue):
         hits = [title for form in rule["forms"] if (title := _mapped_title(form, cue))]
         return hits[0] if len(hits) == 1 else None
     if isinstance(rule, dict):
-        fields = _cue_fields(rule["anchors"], cue)
+        fields = _cue_fields(rule["anchors"], cue, rule.get("word_counts"))
         index, prefix, suffix = rule["heading"]
         return prefix + fields[index] + suffix if fields else None
     if len(rule) == 3:
@@ -877,7 +885,7 @@ def _matches_role_terms(rule, question, terms):
     if 'forms' in rule:
         forms = [form for form in rule['forms'] if _mapped_title(form, question)]
         return len(forms) == 1 and _matches_role_terms(forms[0], question, terms)
-    fields = _cue_fields(rule['anchors'], question)
+    fields = _cue_fields(rule['anchors'], question, rule.get("word_counts"))
     return bool(fields and rule['labels'] and sorted(fields) == sorted(terms))
 
 

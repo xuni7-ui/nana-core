@@ -5225,3 +5225,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A S8 同类需求按照不同原问题的实际失败选学，示例不算额外失败。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-同等条件下先学反复失败的问法)
 
 - 2026-12-20｜A QQ 引用一人再点名他人时，原六条窗口可同时保留更正和真实引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-同时引用与点名时保留各自分工)
+
+- 2026-12-20｜A S8 多词片名和姓名可按原 G 评价后完整迁移，缺少名字时保守追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-迁移完整的多词片名和人名)
