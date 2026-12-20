@@ -5275,3 +5275,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 同一私聊跨日重聊影片可改变同分查找任务的先学顺序，换线程或撤回不加权。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影回访影响选学顺序)
 
 - 2026-12-20｜A S8 从同剧多人职责纠错学习三项换序，独立留出和迁移须使用不同新顺序，支持反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-从多人纠错归纳可换序字段)
+
+- 2026-12-20｜A 合批安装 9273a2b 由 9b57ba9 独立核对，回退保留新增经历，恢复后继续复用新方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-可换序查找和观影选学安装回退)
