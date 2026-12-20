@@ -21,6 +21,7 @@ BASE = "59e206898f20c317ff17e0d205b97e035a09f1e916c3c81e13faa899ed60c46c"
 CANDIDATE = "1a66159edf9937c2cb02fb8dbc94e972530e04f9747989aa571b62d516417a0c"
 
 
+PAIRED_CANDIDATE = "d5e3fde36f8ba9656f8d6f365d7cabf0424a3b2f0eafdae01eaa8ecbb2857966"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
 
@@ -120,14 +121,20 @@ def ask(text, answer=None, *, learned=False, terms=None):
     return "ask", (text, answer, learned), (text, terms)
 
 
-def phases(old, new):
+def phases(old, new, *, paired=False):
+    def wording(text, *, written=False):
+        if not paired:
+            return text
+        marked = text.replace("展出", "展出是")
+        return marked.replace("是", "：") if written else marked
+
     study = ("study", None, None)
     legacy = ask("ORION", "SYNTHETIC ＯＲＩＯＮ window Thursday", learned=True)
     first = "展览·北辰\n队长：青田\n讲解：青山\n东馆"
     second = "展览·北辰\n队长：青山\n讲解：青田\n西馆"
     terms = ["青田", "北辰", "青山"]
-    east = "解说是青山、领队是青田、展出北辰，去哪集合？"
-    west = "领队是青山、展出北辰、解说是青田，去哪集合？"
+    east = wording("解说是青山、领队是青田、展出北辰，去哪集合？")
+    west = wording("领队是青山、展出北辰、解说是青田，去哪集合？", written=True)
     gap = ask(east, terms=terms)
     swapped = ask(west, second, learned=True, terms=terms)
     receipt = "回程凭证\n约在红楼"
@@ -137,11 +144,11 @@ def phases(old, new):
             for i, word in enumerate(("ＯＲＩＯＮ", "ＡＴＬＡＳ", "ＬＹＲＡ"))]
     yield old, [*wide, study, note("alpha", first), note("bravo", second)]
     yield old, [
-        ask("展出沧海、领队是秋山、解说是南风，去哪集合？"),
+        ask(wording("展出沧海、领队是秋山、解说是南风，去哪集合？")),
         note("one", "展览·沧海\n队长：秋山\n讲解：南风\n大厅", "correct"),
-        note("two", "展览·落日\n队长：云虹\n讲解：秋雨\n大厅", "领队是云虹、解说是秋雨、展出落日，去哪集合？"),
-        note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", "解说是山岩、展出流云、领队是雪松，去哪集合？"),
-        note("four", "展览·月色\n队长：飞雪\n讲解：小白\n大厅", "展出月色、解说是小白、领队是飞雪，去哪集合？"),
+        note("two", "展览·落日\n队长：云虹\n讲解：秋雨\n大厅", wording("领队是云虹、解说是秋雨、展出落日，去哪集合？", written=True)),
+        note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", wording("解说是山岩、展出流云、领队是雪松，去哪集合？")),
+        note("four", "展览·月色\n队长：飞雪\n讲解：小白\n大厅", wording("展出月色、解说是小白、领队是飞雪，去哪集合？", written=True)),
         study, gap, legacy,
     ]
     yield new, [study]
@@ -150,7 +157,7 @@ def phases(old, new):
     yield new, [ask("转场便笺", change), return_trip, swapped, legacy]
 
 
-def shadow_check(old, new, deps, fixtures, work, identity, queries, history, lessons):
+def shadow_check(old, new, deps, fixtures, work, identity, queries, history, lessons, schedule):
     """Before the first switch, compare stopped copies under the older judge."""
     from nana_core.life.live_api.supervisor import existing_identity
 
@@ -162,7 +169,6 @@ def shadow_check(old, new, deps, fixtures, work, identity, queries, history, les
     check(source.count(before) == 1, "UNEXPECTED_METHOD_FILTER")
     fault = work.parent / "cues_only.py"
     fault.write_text(source.replace(before, "if not is_cue:"))
-    schedule = list(phases(old, new))
     gap, improved = schedule[1][1][-2], schedule[3][1][0]
     check(gap[2] == improved[2] and gap[1][1] is None and improved[1][1], "NO_FIXED_COMPARISON")
     # Introduce the unseen note only AFTER study, on each private copy.
@@ -208,12 +214,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("previous", "candidate", "test_packages"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--shadow-check", action="store_true", help="Use the pinned 8f9fdd24 candidate and check stopped copies before switching.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--paired-markers", action="store_true", help="Compare 8f9fdd24 with 452e6037 on spoken and written cues.")
+    mode.add_argument("--shadow-check", action="store_true", help="Use the pinned 8f9fdd24 candidate and check stopped copies before switching.")
     args = parser.parse_args()
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
-    verify_install(old, BASE)
-    verify_install(new, SHADOW_CANDIDATE if args.shadow_check else CANDIDATE)
+    verify_install(old, SHADOW_CANDIDATE if args.paired_markers else BASE)
+    verify_install(new, PAIRED_CANDIDATE if args.paired_markers else SHADOW_CANDIDATE if args.shadow_check else CANDIDATE)
     sys.path.insert(0, str(old / "src"))
     from nana_core.life.live_api.supervisor import existing_identity
 
@@ -231,9 +239,10 @@ def main():
         work.mkdir(mode=0o700)
         identity = None
         history, lessons, queries = {}, set(), []
-        for i, (bundle, cases) in enumerate(phases(old, new)):
-            if i == 2 and args.shadow_check:
-                shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons)
+        schedule = list(phases(old, new, paired=args.paired_markers))
+        for i, (bundle, cases) in enumerate(schedule):
+            if i == 2 and (args.shadow_check or args.paired_markers):
+                shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)
             inputs = [(op, None if op == "ask" else key, data) for op, key, data in cases]
             answers = [key for op, key, _ in cases if op == "ask"]
             queries.extend(answers)
