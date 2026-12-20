@@ -659,7 +659,8 @@ class LifeApplication:
                 and RecordService(r.store).read(rid)['payload'].get('saved_note_recall') is True):
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
-            from .memory_notes import note_recording_window, general_recall_cue, segmented_recall_question
+            from .memory_notes import (note_recording_window, general_recall_cue,
+                                       segmented_recall_question, recording_scoped_question)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=[]
             if _respond_to and recipient_context is not None:
@@ -724,19 +725,22 @@ class LifeApplication:
             # A second entry point can extract only the title and names.
             # Keep the exact statement for role matching, never concatenate
             # disjoint hints or introduce a note outside the joint matches.
-            if (prefer_joint_terms and notes and not lesson_refs and not gap and window is None
+            if (prefer_joint_terms and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message and not _respond_to
                     and all(n['privacy_class']=='PROJECT' for n in notes)
-                    and (whole:=general_recall_cue((text,),text))
+                    and (whole:=(general_recall_cue((text,),text) if window is None
+                                 else recording_scoped_question(recall_query_terms,text)))
                     # One title can also occur inside another title. Only
                     # consider that ambiguity for intact, separate fields.
                     and (len({n['text'].partition('\n')[0].strip() for n in notes})==1
-                         or segmented_recall_question(recall_query_terms,text))):
+                         or segmented_recall_question(recall_query_terms,whole))):
                 from ..continuity.person_self import confirmed_note_link
                 from ..continuity.retrieval_growth import recall_with_qualified_method
                 role_candidates=frozenset(saved_note_selection[0])
-                link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
-                                         recipient_context,whole,question_text=text)
+                # An undated direct correction cannot override the requested
+                # recording day or become feedback about another day.
+                link=None if window is not None else confirmed_note_link(
+                    r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,question_text=text)
                 if link is not None:
                     if (link[0] in role_candidates or (len(notes)==4 and link[0]
                             and _confirmed_joint_note(r,link[0],recall_query_terms))):
@@ -748,7 +752,7 @@ class LifeApplication:
                     try:
                         hits,proof=recall_with_qualified_method(r.store,r.authority,r.config.entity_id,
                             (r.config.scopes[0],),allowed,(whole,),role_terms=recall_query_terms,
-                            joint_literal=notes)
+                            joint_literal=notes,event_window_us=window)
                     except CoreError as exc:
                         if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
                             raise
@@ -765,7 +769,7 @@ class LifeApplication:
                             saved_note_selection=((hits[0]['memory_id'],),proof,None)
                         elif len(notes)==1:
                             saved_note_selection=((),(),None)
-                if retain_shared_life and not saved_note_selection[2]:
+                if window is None and retain_shared_life and not saved_note_selection[2]:
                     feedback_terms=(whole,)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.

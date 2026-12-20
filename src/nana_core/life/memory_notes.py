@@ -152,6 +152,21 @@ def general_recall_cue(terms, statement):
     return cue
 
 
+def recording_scoped_question(terms, statement):
+    """Recover an intact question after a separate, already resolved recording day."""
+    parts = re.split(r"[,，:：]", statement, maxsplit=1)
+    if len(parts) != 2:
+        return None
+    prefix, question = (part.strip() for part in parts)
+    day = re.match(rf"(?:今天|昨天|{_CALENDAR_DATE})", prefix)
+    if day:
+        if not _DATE_BEFORE_SAVE.fullmatch(prefix[day.end():].removesuffix("的")):
+            return None
+    elif not re.fullmatch(rf"{_ENGLISH_SAVE}\s+(?:today|yesterday|on\s+{_CALENDAR_DATE})", prefix, re.I):
+        return None
+    return segmented_recall_question(terms, question)
+
+
 def segmented_recall_question(terms, statement):
     """Use the intact question when separate field hints lose the relation."""
     if not 2 <= len(terms) <= 8 or not general_recall_cue((statement,), statement):

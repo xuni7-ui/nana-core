@@ -605,6 +605,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 原 pytest durations 与已审工具可列行或取最大值，当前环境未见 pytest 报告插件。要核对同场景安装减源码耗时，复用标准库 re 和 Decimal 独立计算，原 `SelfExtensionWork` 查无匹配后走 `CognitionCodeProposer → bwrap → 独立用例 → world.skill`。首次隔离返回生成器，旧版 SKILL_SANDBOX_FAILED。现在仅把执行完成后 JSON 序列化类型或值错误识别为 SKILL_TRANSFORM_NON_JSON，保留原一次修正。未转发数据、结果、栈或异常文本，隔离失败仍不重试。合成替代提议方修成有序列表，通过三组独立输入，含空格参数名。用本轮转录的四组实测行执行成功，再反向复用并退役，调用返回 RECORD_UNAVAILABLE。临时复核 `PYTHONPATH=src:. python /tmp/nra.vbyOlC/delta.py` 0.654s。8668d30 安装减当批源码单次 call 的毫秒差为 S8 0、QQ −10、观影 −310、字幕工具 +40，非性能结论。重启复用字幕场景 0.98s。未接真实模型，无外部费用，仍缺自主开放开发及 C05/C06 验收。
 
+## 当前 A Space 限定记录日期后的角色回读
+
+[实测] QQ 私聊更正学得的角色方法此前在 Space 问「昨天记下的，山川跟银河走哪边？」时失效，场记与司机两条都给了表达层。`note_recording_window → recording_scoped_question → recall_with_qualified_method(event_window_us)` 现在只为已解析的独立日期前缀还原完整问句，按原日期限制候选，保留原 G 训练与反证来源核对。重启并推移虚拟时钟一天后，昨天只取场记南门，今天只有同名司机则 ASK，不带南门或西门，撤回失败来源后昨天也 ASK。限日期的问题不创建通用更正链接。受控合成 1.77s，无平台外发或费用，自然跨日未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

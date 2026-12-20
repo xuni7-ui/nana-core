@@ -183,7 +183,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert len(platform['calls']) == 8
 
 
-@pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both"])
+@pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -263,8 +263,24 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 results = RecordService(store).read(job[0])['payload']['results']
                 assert results['BASELINE']['passed'] == 0
                 assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+            if crossed == 'dated':
+                clock.advance(86400 * 1_000_000)
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
+                if crossed == 'dated':
+                    save(app, text='剧目·银河\n场记：白羽\n司机：山川\n西门',
+                         privacy='PROJECT', request_id='today-driver')
+                    yesterday = ask('after', '昨天记下的，' + question)
+                    assert '南门' in yesterday['text'] and len(supplied_notes(calls[-1])) == 1
+                    assert '北门' not in str(calls[-1]) and '西门' not in str(calls[-1])
+                    assert not yesterday.get('recall_exchange_id')
+                    today = ask('today', '今天记下的，' + question)
+                    assert today['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    assert '南门' not in str(calls[-1]) and '西门' not in str(calls[-1])
+                    app.forget(miss['message_memory_id'])
+                    assert ask('forgot', '昨天记下的，' + question)['judgment'] == 'ASK'
+                    assert not supplied_notes(calls[-1]) and not platform['sent']
+                    return
                 answer = ask('after')
                 if not crossed:
                     # Two known endings alone cannot qualify a new combination.
