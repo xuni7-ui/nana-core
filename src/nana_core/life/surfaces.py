@@ -74,14 +74,17 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
     # INTERPRET can suggest alternate wording, never a topic or an authorization.
     # Keep the literal focus first. Count distinct matching hints before
     # applying the window so a busy topic cannot displace a person+topic hit.
-    hints = tuple(dict.fromkeys(t.strip() for t in related_terms[:8] if 2 <= len(t.strip()) <= 64
-                                and t.strip() != literal_focus))
+    from ..continuity.open_agency.world import nfkc_casefold
+    hints = {nfkc_casefold(t.strip()) for t in related_terms[:8] if 2 <= len(t.strip()) <= 64}
     if hints:
-        focus_order += """(SELECT count(DISTINCT lower(h.value)) FROM json_each(?) h
-            WHERE instr(lower(json_extract(CAST(a.payload AS TEXT),'$.summary')),lower(h.value))>0) DESC,"""
-        focus_args += (canonical(hints),)
-    rows=store.db.execute(
-        f"""WITH eligible AS MATERIALIZED (
+        # SQLite lower() folds ASCII only. Normalize for ranking, never for
+        # authorization, topic identity, stored text or platform identifiers.
+        def hits(summary):
+            folded = nfkc_casefold(summary)
+            return sum(hint in folded for hint in hints)
+
+        focus_order += "nana_summary_hits(json_extract(CAST(a.payload AS TEXT),'$.summary')) DESC,"
+    sql = f"""WITH eligible AS MATERIALIZED (
             SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal,
                    coalesce(m.event_time_us,m.observed_time_us,m.created_at_us) AS topic_time_us
               FROM memories m JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
@@ -97,9 +100,15 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
         WHERE CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN
             json_extract(CAST(a.payload AS TEXT),'$.topic')=?
             AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' ELSE 0 END
-        ORDER BY {focus_order} m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?""",
-        (after_ordinal,app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,*focus_args,limit),
-    ).fetchall()
+        ORDER BY {focus_order} m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?"""
+    args = (after_ordinal,app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,*focus_args,limit)
+    if hints:
+        store.db.create_function('nana_summary_hits', 1, hits, deterministic=True)
+    try:
+        rows = store.db.execute(sql, args).fetchall()
+    finally:
+        if hints:
+            store.db.create_function('nana_summary_hits', 1, None)
     memory=MemoryService(store);out=[]
     for row in rows:
         try:

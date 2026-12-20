@@ -376,7 +376,8 @@ class SharedPresence:
         """Interpretation may locate a source, never manufacture a video reference."""
         if not self.app.config.shared_presence or not terms or not recipient:
             return (), None
-        hints = tuple(term.strip().casefold() for term in terms)
+        from ..continuity.open_agency.world import nfkc_casefold
+        hints = tuple(nfkc_casefold(term.strip()) for term in terms)
         if any(len(term) < 2 or 'bv' in term for term in hints):
             return (), None
         binding = self.app.surfaces._binding(recipient.binding_id)
@@ -384,8 +385,12 @@ class SharedPresence:
             return (), None
 
         def matching(rows):
-            return [(mid, summary) for mid, summary in rows
-                    if all(term in summary.casefold() for term in hints)]
+            matches = []
+            for mid, summary in rows:
+                folded = nfkc_casefold(summary)
+                if all(term in folded for term in hints):
+                    matches.append((mid, summary))
+            return matches
 
         from .surfaces import SUMMARY_WINDOW, recent_summaries
         matches = matching(summaries)

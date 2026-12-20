@@ -472,7 +472,8 @@ def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path
                 assert '南坪' not in str(calls[-2:]) and '北坡' not in str(calls[-2:])
 
 
-def test_bound_private_qq_reads_only_configured_space_topic(tmp_path):
+@pytest.mark.parametrize('busy', [False, True])
+def test_bound_private_qq_reads_only_configured_space_topic(tmp_path, busy):
     with counterpart() as (url, platform):
         home = tmp_path / "home"
         channel = initialize_channel(home, url)
@@ -490,19 +491,26 @@ def test_bound_private_qq_reads_only_configured_space_topic(tmp_path):
             app.pause()
             for topic, room in (("daily", "Lighthouse"), ("night-sky", "Glasshouse")):
                 source, = app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
-                    topic=topic, event_id=topic, text="Transient input", approved_summary="ORCHID room " + room,
+                    topic=topic, event_id=topic, text="Transient input",
+                    approved_summary=("林青 ＯＲＣＨＩＤ" if busy else "ORCHID") + " room " + room,
                     summary_authorization="EXPLICIT_PROJECT_SUMMARY"))["summary_memory_ids"]
+            if busy:
+                for i in range(10):
+                    app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id, topic='night-sky',
+                        event_id=f'recent-{i}', text='other', approved_summary=f'林青的其他花卉记录 {i}',
+                        summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
 
         def render(request):
             return "Glasshouse" if "Glasshouse" in request["context_json"] else "Unknown"
 
-        with relay(home, "CHAT", renderer=render, recall_query_terms=("ORCHID",)) as (router, requests):
+        terms = ('林青', 'ORCHID') if busy else ('ORCHID',)
+        with relay(home, "CHAT", renderer=render, recall_query_terms=terms) as (router, requests):
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 flow = equip(app, app.config.qq_channels[0], url, with_grant=False)
                 for sequence, expected in ((41, "Glasshouse"), (42, "Unknown")):
                     platform["messages"][sequence] = {"message_id": sequence, "message_type": "private",
-                        "time": sequence, "sender": {"user_id": "43"}, "message": "那盆兰花在哪儿？",
+                        "time": sequence, "sender": {"user_id": "43"}, "message": "林青那盆兰花在哪儿？" if busy else "那盆兰花在哪儿？",
                         "topic": "daily", "retain_shared_life": True}
                     reply = flow.receive(sequence)
                     assert reply["text"] == expected
