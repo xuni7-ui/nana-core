@@ -33,6 +33,33 @@ class SelfExtensionWork:
         self.runtime,self.store=runtime,runtime.store;self.records=RecordService(self.store)
         self.codes=CodeSkillService(self.store,runtime.authority);self.specs=dict(specs) if specs is not None else default_skill_specs();self.proposer=proposer or TransformCodeProposer();self.cognition=None;self.publish_opportunity=publish_opportunity;self.test_slice_size=test_slice_size
 
+        # Local proof cursors only. A historical job can never authorize
+        # a different use of its implementation in a new execution realm.
+        self._transfers = {}
+
+    def _transfer_key(self, work, rid):
+        # Monitoring may advance the record without changing the implementation.
+        target = self.store.one('continuity_records', rid)['target_id']
+        return work['task'], target, work['oracle_digest']
+
+    def _restore_transfers(self, rid, authority):
+        try:
+            self.codes.require_current(rid)
+        except CoreError as exc:
+            if exc.code == 'CURRENT_REALM_REVIEW_REQUIRED':
+                return  # The original problem has not been rebound yet.
+            raise
+        for body, current in self._reviewed():
+            if current != rid or not body.get('reused_skill') or body['task'] not in self.specs:
+                continue
+            key = self._transfer_key(body, rid)
+            cases = self.specs[body['task']][1]
+            if (self._transfers.get(key) == len(cases)
+                    or body['oracle_digest'] != digest([c.model_dump(mode='json') for c in cases])):
+                continue
+            if all(self.codes.check_transfer(rid, c, authority=authority)['passed'] for c in cases):
+                self._transfers[key] = len(cases)
+
     def bind_problem(self, source_id, cases, *, authority):
         """Host supplies the independent oracle, never the implementation or a grant."""
         if authority is not self.runtime.authority:
@@ -54,13 +81,18 @@ class SelfExtensionWork:
         cases = tuple(LearningCase.model_validate_json(c.model_dump_json()) for c in cases)
         # A completed job attests an earlier realm only. The host must supply
         # the original independent cases again, never the candidate's answers.
+        implementations = set()
         for body, rid in self._reviewed(task):
+            implementations.add(rid)
             if (body.get('problem_source') != source_id
                     or body.get('oracle_digest') != digest([c.model_dump(mode='json') for c in cases])):
                 if body.get('reused_skill'):
                     self.specs.pop(task, None)
+                    self._transfers.pop(self._transfer_key(body, rid), None)
                 else:
                     self.codes.disable_in_realm(rid, authority=authority)
+                    target = self.store.one('continuity_records', rid)['target_id']
+                    self._transfers = {k: n for k, n in self._transfers.items() if k[1] != target}
                 raise CoreError('SKILL_POLICY_CHANGED')
             if body.get('reused_skill'):
                 # A transfer contract never enables the original implementation.
@@ -73,6 +105,8 @@ class SelfExtensionWork:
                     raise
                 self.codes.revalidate(rid, cases, authority=authority)
         self.specs[task] = spec, cases
+        for rid in implementations:
+            self._restore_transfers(rid, authority)
         return task
 
     def select_concern(self, cycle, idea):
@@ -239,15 +273,21 @@ class SelfExtensionWork:
             trial = work['transfer_check'] = {'record_id': rid, 'cases': []}
         rid = trial['record_id']
         checked = trial['cases']
-        for case in cases[len(checked):len(checked)+(self.test_slice_size or len(cases))]:
-            result = self.codes.check_transfer(rid, case, authority=self.runtime.authority)
-            checked.append(result)
+        key = self._transfer_key(work, rid)
+        start = min(len(checked), self._transfers.get(key, 0))
+        for index in range(start, min(len(cases), start + (self.test_slice_size or len(cases)))):
+            result = self.codes.check_transfer(rid, cases[index], authority=self.runtime.authority)
+            if index == len(checked):
+                checked.append(result)
+            elif not result['passed']:
+                trial['replay_failure'] = result
             if not result['passed']:
                 # This is evidence about applicability, not a counterexample
                 # to the original task. Keep the original method available.
                 trial['rejected'] = True
                 return True
-        if len(checked) == len(cases):
+            self._transfers[key] = index + 1
+        if self._transfers.get(key) == len(cases):
             work.update(stage='ACTIVE', candidate_record_id=rid, reused_skill=True)
         return True
 
@@ -415,8 +455,10 @@ class SelfExtensionWork:
         results=[]
         for body, rid in self._reviewed():
             if body.get('problem_source'):
-                if body.get('reused_skill') and body['task'] not in self.specs:
-                    continue
+                if body.get('reused_skill'):
+                    contract = self.specs.get(body['task'])
+                    if not contract or self._transfers.get(self._transfer_key(body, rid)) != len(contract[1]):
+                        continue
                 try:
                     self.codes.require_current(rid)
                 except CoreError as exc:

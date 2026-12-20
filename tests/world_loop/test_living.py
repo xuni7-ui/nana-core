@@ -252,6 +252,17 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
             assert r.store.one('jobs', pending['job_id'])['record_id'] == pending['record_id']
             assert not skills.active() and len(attempts) == 2
         skills.bind_problem(gap,cases,authority=r.authority)
+        if same_operation:
+            checked = []
+            original = skills.codes.runner.run
+            def track(source, data):
+                checked.append(data)
+                return original(source, data)
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(skills.codes.runner, 'run', track)
+                skills.test_slice_size = 1
+                skills.slice()
+                assert checked == [turns[0].data] and new_task not in dict(skills.active())
         for _ in range(36):
             r.clock.source.advance(SECOND)
             r.step()
@@ -274,6 +285,29 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
             assert len(attempts)==3 and new_task not in dict(skills.active())
             assert dict(skills.active())[task] == rid
             assert 'hidden-' not in attempts[-1].model_dump_json()
+    with fresh(tmp_path/'s'/'self.db', clock) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r,tmp_path,transport,(resource,),grant=False)
+        skills=r.work.world.skills
+        if same_operation:
+            # A different host may pass the original caption checks yet get
+            # the unseen speaker handoff wrong. Restore in both orders.
+            run = skills.codes.runner.run
+            def shifted(source, data):
+                return ['hidden-a'] if data == turns[1].data else run(source, data)
+            parent_first = failure == 'boundary'
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(skills.codes.runner, 'run', shifted)
+                if parent_first:
+                    skills.bind_problem(gap,cases,authority=r.authority)
+                skills.bind_problem(new_gap,turns,authority=r.authority)
+                if not parent_first:
+                    assert not skills.active()
+                    skills.bind_problem(gap,cases,authority=r.authority)
+                assert dict(skills.active()) == {task:rid}
+            skills.bind_problem(new_gap,turns,authority=r.authority)
+            assert dict(skills.active()) == {task:rid,new_task:rid} and len(attempts)==2
+        else:
+            skills.bind_problem(gap,cases,authority=r.authority)
         later=case('another-video',7,[segment(3,4,'early'),segment(6,8,'present')])
         use=capture(r,'new-video',{'opportunities':[{'topic':'caption-use','value':'HIGH','skill_record_id':rid,
             'resource':resource,'data':later.data,'expected':later.expected}]})

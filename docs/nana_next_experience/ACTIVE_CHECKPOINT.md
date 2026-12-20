@@ -670,6 +670,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 [实测] 原 verify-binary-rollback 只验既有 DEV 空载接回。本次复用 stopped owner 与 existing_identity，增加隔离实用演练。旧安装 9b57ba9 的解释器和外部判据核对两个安装清单与原库，安装代码和夹具只读，bwrap 无外网，一次仅给一版同一临时家目录写权。新任务是按展览领队与讲解员换序查集合点。旧版 ASK，新版自主复盘原资料，冷启后不同职责分别只答东馆和西馆。旧版回退后恢复 ASK，仍会原全角查找并能读回新版新增回程凭证。再次切新版后保留回退期新增转场便笺并复用西馆方法。初演用尽 12 次合成日额度，未把前次输出记为本次调用，修正夹具逐轮要求实际解释和表达。最终各阶段使用虚拟日，预算未改，6 个连续 STOPPED 纪元、14 轮、28 次合成请求、25 条原项目陈述内容不变、0 外发或实际费用，12.095 秒含隔离启动。旧进程依原库逐条核查输出、证据和身份，候选没有评分写权限。
 复核命令 `"$old/.venv/bin/python" -I -B tools/nana_next_experience/qualification/verify_retrieval_switch.py "$old" "$new" /workspace/nana-test-env/lib/python3.12/site-packages`。old 与 new 分别为 /tmp/nra.VCsYAy/install 和 /tmp/nra.gEv1Es/install 或同摘要安装目录。仅核受控 Core 版本切回、学习和经历连续。无生产准入、真实模型、平台、设备、自然跨日或自动 Core 改写，S10-C05/C06 未关闭。
 
+## 当前 A S9 复用工具在新环境独立复验
+
+[实测] 已审字幕工具被另一来源借用于说话人查找，冷启后只复验字幕的原用例。注入仅影响说话人交接点的错误，修前 active 仍多列一项。现在 SelfExtensionWork.bind_problem 依原独立用例摘要、实现与任务，先要求原实现可调用，再走 CodeSkillService.check_transfer。任一不符不列迁移用途，字幕仍可用。两种绑定顺序均验，恢复后重新绑定可返用，未增加生成请求。未完成的迁移跨进程先按原分片上限重跑旧输入，不改写首份回执，再续后续独立用例。新环境复验用临时游标，不新建 Store。源码字幕、字段适配实测 5.10 秒，增加分片回放断言和原多个工具选择回归后 5.55 秒。合成模型、实际 bwrap、world.skill 与停用，未接账号、未付费。9fa18c0 与 9273a2b 远端 CI 成功。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
