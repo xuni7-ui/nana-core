@@ -1182,7 +1182,8 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             assert need() == 'OPEN'
 
 
-def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path):
+@pytest.mark.parametrize("separator", [": ", " "])
+def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separator):
     home = tmp_path / 'life'
     initialize(home, active=0)
     clock = VirtualClock()
@@ -1198,7 +1199,7 @@ def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path):
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             for i, (name, driver, door) in enumerate((('Kim Lee','Eva Lee','south'),('Eva Lee','Kim Lee','north'))):
-                save(app, text=f'Film: Hidden Lake\nEditor: {name}\nDriver: {driver}\n{door}',
+                save(app, text=f'Film{separator}Hidden Lake\nEditor{separator}{name}\nDriver{separator}{driver}\n{door}',
                      privacy='PROJECT', request_id=f'film.{i}')
             assert ask(question)['judgment'] == 'ASK'
             for i, (film, name) in enumerate((('Blue Moon','Mo Yu'), ('Ice Storm','May Ho'),
@@ -1211,7 +1212,7 @@ def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path):
                     label = dict(recall_exchange_id=miss['recall_exchange_id'])
                 else:
                     label = dict(recall_cue=cue)
-                save(app, text=f'Film: {film}\nEditor: {name}\nbackstage', privacy='PROJECT',
+                save(app, text=f'Film{separator}{film}\nEditor{separator}{name}\nbackstage', privacy='PROJECT',
                      request_id=f'case.{i}', request_digest=digest(cue), **label)
             app.pause(False)
             app.runtime.work.note_retrieval_growth.slice('project-work')

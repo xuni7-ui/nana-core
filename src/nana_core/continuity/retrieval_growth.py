@@ -182,10 +182,16 @@ def _role_form(example, snapshot):
         # fragment of the title as a second independent role.
         for match in re.finditer(r"[^\W_]{2,}(?: [^\W_]{2,})*", line):
             value = match.group()
+            if value == line and value not in cue:
+                # An unpunctuated field may use one leading label. It
+                # must recur across examples with different whole values.
+                label, space, rest = line.partition(" ")
+                if space and label not in cue:
+                    value = rest
             start = cue.find(value)
             if start < 0:
                 continue
-            if start != cue.rfind(value) or match.span() == (0, len(line)):
+            if start != cue.rfind(value) or value == line:
                 return None
             spans.append((start, index == 0, _frame(line, value), value))
             if len(spans) > 3:
