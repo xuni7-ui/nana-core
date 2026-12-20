@@ -5221,3 +5221,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 观影偏好改变后，短期与获准历史均排除旧偏好所支持的回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改变观影分享偏好后停用旧回答)
 
 - 2026-12-20｜A 49dcd2b 受控安装验证相近片名、旧偏好清理和命令回执实际复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名职责与偏好更正及工具复用合批安装)
+
+- 2026-12-20｜A S8 同类需求按照不同原问题的实际失败选学，示例不算额外失败。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-同等条件下先学反复失败的问法)

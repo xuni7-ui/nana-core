@@ -1443,11 +1443,13 @@ class NoteRetrievalGrowth:
             # Keep reassessment of live methods ahead of new practice. Only
             # practice provenance may break ties, never later answers or scores.
             if method in active:
-                return 3, False
+                return 3, 0, False
             practice = [(mid, terms[0]) for mid, terms in families[method][:2]]
-            questions = [feedback["questions"][key] for key in practice if key in feedback["questions"]]
+            questions = {feedback["questions"][key] for key in practice if key in feedback["questions"]}
             rejected = any(cue in feedback["rejected"] for _, cue in practice)
-            return (2 if rejected else int(bool(questions)),
+            # Two distinct corrected misses give stronger evidence of a
+            # recurring need than one miss plus an illustrative label.
+            return (2 if rejected else int(bool(questions)), len(questions),
                     any(interested(feedback["question_topics"].get(q)) for q in questions))
 
         return ((method, families[method]) for method in sorted(families, key=priority, reverse=True))
