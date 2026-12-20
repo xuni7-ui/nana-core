@@ -5213,3 +5213,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 沿用 02067e0 离线安装核对回执恢复、S8 迁移与长聊消歧。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-回执与问法迁移及长聊观影合批安装)
 
 - 2026-12-20｜A S9 字段复用隔离需求原文、路由元数据和独立评价数据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-复用只采用需求明确给出的字段)
+
+- 2026-12-20｜A 跨端换问法后可在相近片名中按已学职责取证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端分词后区分相近片名与同名角色)

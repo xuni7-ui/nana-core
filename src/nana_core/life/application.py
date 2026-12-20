@@ -698,8 +698,11 @@ class LifeApplication:
             if (prefer_joint_terms and notes and not lesson_refs and not gap and window is None
                     and privacy=='PROJECT' and not _group_message and not _respond_to
                     and all(n['privacy_class']=='PROJECT' for n in notes)
-                    and len({n['text'].partition('\n')[0].strip() for n in notes})==1
-                    and (whole:=general_recall_cue((text,),text))):
+                    and (whole:=general_recall_cue((text,),text))
+                    # One title can also occur inside another title. Only
+                    # consider that ambiguity for intact, separate fields.
+                    and (len({n['text'].partition('\n')[0].strip() for n in notes})==1
+                         or segmented_recall_question(recall_query_terms,text))):
                 from ..continuity.person_self import confirmed_note_link
                 from ..continuity.retrieval_growth import recall_with_qualified_method
                 role_candidates=frozenset(saved_note_selection[0])
