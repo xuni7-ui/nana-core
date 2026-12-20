@@ -1426,3 +1426,67 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
             assert path.is_dir()
             assert not app.runtime.store.all('actions') and not app.runtime.store.all('grants')
         assert not path.exists()
+
+
+@pytest.mark.parametrize("separator", ["是", "："], ids=["spoken", "colon"])
+def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator):
+    from nana_core.life import platform_runtime
+    from nana_core.life.control import dispatch
+    from nana_core.life.memory_notes import save
+    from nana_core.storage import digest
+    from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
+    from tests.independent_life.test_retrieval_growth import advance
+
+    def interpret(request):
+        query = request['role_input']['dialogue']['text']
+        terms = ['银河','山川','飞鸟'] if '银河' in query else ['霜叶','林青','海棠']
+        return {'recall_saved_note':True, 'recall_query_terms':terms}
+
+    def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
+        return app.surfaces.receive(SurfaceObservation(binding_id='test.space', event_id=key,
+                                                       text=text.replace('是', separator)))
+
+    home = tmp_path / 'home'
+    clock = VirtualClock()
+    with counterpart() as (url, platform):
+        note_channels(home, url)
+        cfg = load_config(home)
+        space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+                      'surface_bindings':(*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
+        monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
+        platform['messages'][22] = {'message_id':22, 'message_type':'private', 'time':22,
+            'sender':{'user_id':'44'}, 'message':'剧目是海棠，场记是林青，司机是霜叶，哪里集合？'.replace('是', separator)}
+        with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                equip(app, app.config.qq_channels[1], url, with_grant=False)
+                save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='one')
+                save(app, text='剧目·银河\n场记：飞鸟\n司机：山川\n北门', privacy='PROJECT', request_id='two')
+                assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
+                    message_id='22', retain_shared_life=True, configuration_revision=app.config.revision))
+                assert miss['judgment'] == 'ASK'
+                dispatch(app, dict(operation='memory-note', text='剧目·海棠\n场记：林青\n司机：霜叶\n后台',
+                    privacy='PROJECT', request_id='first', target_id=None, surface_binding_id='qq.primary',
+                    request_digest=digest('first'), recall_exchange_id=miss['recall_exchange_id']))
+                for i, (film, name, driver, cue) in enumerate((
+                    ('海风','林夏','秋林','场记是林夏，司机是秋林，剧目是海风，哪里集合？'),
+                    ('立春','白芷','蓝天','司机是蓝天，剧目是立春，场记是白芷，哪里集合？'),
+                    ('星夜','云松','白雪','剧目是星夜，司机是白雪，场记是云松，哪里集合？'),
+                )):
+                    save(app, text=f'剧目·{film}\n场记：{name}\n司机：{driver}\n后台', privacy='PROJECT',
+                         request_id=f'label.{i}', request_digest=digest([cue, separator]),
+                         recall_cue=cue.replace('是', separator))
+                app.pause(False)
+                app.runtime.work.note_retrieval_growth.slice('project-work')
+                advance(app)
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
+                assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
+                assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
+                app.forget(miss['message_memory_id'])
+                assert ask('withdrawn')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                assert not platform['sent']

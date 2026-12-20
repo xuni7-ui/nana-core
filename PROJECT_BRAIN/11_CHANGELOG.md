@@ -5279,3 +5279,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 合批安装 9273a2b 由 9b57ba9 独立核对，回退保留新增经历，恢复后继续复用新方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-可换序查找和观影选学安装回退)
 
 - 2026-12-20｜A S9 已审工具迁移用途重启后要在当前隔离环境复验，原用途独立可用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-复用工具在新环境独立复验)
+
+- 2026-12-20｜A QQ 明说职责可教会跨端三项换序，冷启两名互换会换答案，撤回失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-更正后-space-明说职责可换序查找)

@@ -172,6 +172,10 @@ def _paired_wording(practice, snapshot):
         return rule
 
 
+_FIELD_WORDS = re.compile(r"[^\W_]{2,}(?: [^\W_]{2,})*")
+_NAMED_FIELD = re.compile(rf"({_FIELD_WORDS.pattern})[^\w\s]+ *({_FIELD_WORDS.pattern})")
+
+
 def _role_form(example, snapshot):
     """Bind complete named fields to their spans in a corrected question."""
     mid, cue, title = example
@@ -180,9 +184,16 @@ def _role_form(example, snapshot):
     spans = []
     for index, line in enumerate((title, *snapshot["cue_bodies"][mid].splitlines())):
         line = line.strip()
-        # Keep an observed name intact. Never learn a surname or a
-        # fragment of the title as a second independent role.
-        for match in re.finditer(r"[^\W_]{2,}(?: [^\W_]{2,})*", line):
+        # Keep a spoken label in the question frame when it precedes
+        # its complete value. The practice pair must still agree on roles.
+        offset = 0
+        named = _NAMED_FIELD.fullmatch(line)
+        if named and named[1] in cue and named[2] in cue:
+            if cue.find(named[1]) != cue.rfind(named[1]) or cue.index(named[1]) >= cue.index(named[2]):
+                return None
+            offset = named.start(2)
+        # Never learn a surname or title fragment as a second role.
+        for match in _FIELD_WORDS.finditer(line, offset):
             value = match.group()
             if value == line and value not in cue:
                 # An unpunctuated field may use one leading label. It
@@ -298,7 +309,7 @@ def _movable_fields(first, second):
         return None
     joiner = separator.group()
     names = [anchors[0], *(part[len(joiner):] for part in anchors[1:-1])]
-    if any(not name.strip() or not name.strip().isalnum() for name in names):
+    if any(joiner in name or not re.fullmatch(r"[^\W_]+[^\w]*", name) for name in names):
         return None
     if any(names[i].startswith(names[j]) for i, j in permutations(range(3), 2)):
         return None
