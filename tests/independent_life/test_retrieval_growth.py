@@ -1182,8 +1182,10 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             assert need() == 'OPEN'
 
 
-@pytest.mark.parametrize("separator,split", [(": ", False), (" ", False), (": ", True)], ids=[": ", " ", "split"])
-def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separator, split):
+@pytest.mark.parametrize("separator,split,vary", [
+    (": ", False, False), (" ", False, False), (": ", True, False), (": ", True, True)
+], ids=[": ", " ", "split", "lengths"])
+def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separator, split, vary):
     home = tmp_path / 'life'
     initialize(home, active=0)
     clock = VirtualClock()
@@ -1208,8 +1210,12 @@ def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separa
                 save(app, text=f'Film{separator}Hidden Lake\nEditor{separator}{name}\nDriver{separator}{driver}\n{door}',
                      privacy='PROJECT', request_id=f'film.{i}')
             assert ask(question)['judgment'] == 'ASK'
-            for i, (film, name) in enumerate((('Blue Moon','Mo Yu'), ('Ice Storm','May Ho'),
-                                              ('River Bend','Lea Sun'), ('Red Kite','Ivy Ko'))):
+            examples = (('Blue Moon','Mo Yu'), ('Ice Storm','May Ho'),
+                        ('River Bend','Lea Sun'), ('Red Kite','Ivy Ko'))
+            if vary:
+                examples = (('Blue Moon','Mo Yu'), ('Ice Storm Rising','May Ho'),
+                            ('Black River Bend','Lea Sun'), ('Red Kite','Ivy Ko'))
+            for i, (film, name) in enumerate(examples):
                 cue = (f'Which exit for {name} after {film}?' if i % 2 else
                        f'After {film}, which exit for {name}?')
                 if not i:
@@ -1229,6 +1235,15 @@ def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separa
             hit = ask(question)
             assert hit.get('recall_basis') == 'LEARNED_METHOD' and 'south' in hit['text']
             assert 'north' not in str(calls[-1])
+            if vary:
+                save(app, text='Film: Deep Cove\nDriver: Mei Wu\nwest', privacy='PROJECT',
+                     request_id='contrary', recall_cue='Which exit for Mei Wu after Deep Cove?',
+                     request_digest=digest('contrary'))
+                assert ask(question)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                app.pause(False)
+                app.runtime.work.note_retrieval_growth.slice('project-work')
+                assert selected(app) is None
+                return
             app.forget(miss['message_memory_id'])
             assert ask(question)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
 

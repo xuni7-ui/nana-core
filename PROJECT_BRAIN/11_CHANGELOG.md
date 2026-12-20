@@ -5255,3 +5255,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A QQ 已授权私聊原回执丢失后可重查仍有效的更正编号，不回放正文或重做认知，忘记依据即失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-冷启恢复更正编号)
 
 - 2026-12-20｜A 共同观影有多片竞争时排除单片暗示，指定记录日期没有命中时也排除旧答案。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多片澄清和空日期回读)
+
+- 2026-12-20｜A S8 可从获准纠错和标注迁移不同长度的完整片名到另一语序，两向都需验证，反证后撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-片名长度跨语序迁移)

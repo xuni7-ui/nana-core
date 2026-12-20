@@ -262,6 +262,27 @@ def _question_variants(rule, *, edge):
     return {"forms": (first, second, a, b), marker: True}
 
 
+def _role_width_variant(first, second):
+    """Carry complete observed field lengths across word orders, by role."""
+    if first["anchors"] == second["anchors"]:
+        return None
+
+    def align(form, other):
+        # _paired_roles has verified identical heading and label frames.
+        sizes = other.get("word_counts", (1,) * (len(other["anchors"]) - 1))
+        labels = {(before, after): sizes[i] for i, before, after in other["labels"]}
+        fields = {i: labels[before, after] for i, before, after in form["labels"]}
+        fields[form["heading"][0]] = sizes[other["heading"][0]]
+        return tuple(fields[i] for i in range(len(fields)))
+
+    left, right = align(first, second), align(second, first)
+    if left != first.get("word_counts", (1,) * len(left)):
+        a = {**first, "word_counts": left}
+        b = {**second, "word_counts": right}
+        return {"forms": (first, second, a, b),
+                "swapped_widths": True}
+
+
 def _role_candidates(rule):
     # Keep the older encodings first so already qualified trials replay
     # identically. Only the two practice examples contribute text.
@@ -280,6 +301,10 @@ def _role_candidates(rule):
             if outer:
                 yield {"forms": (*rule["forms"], *outer["forms"][2:]),
                        "swapped_prefixes": True, "swapped_endings": True}
+
+        widths = _role_width_variant(*rule["forms"])
+        if widths:
+            yield widths
 
 
 def _paired_rules(snapshot):
@@ -1691,8 +1716,8 @@ class NoteRetrievalGrowth:
                            for mid, terms, expected, actual, literal in checked)):
                 return self._finish_review(snapshot, key, len(gaps), None)
             if isinstance(rule, dict) and "forms" in rule:
-                # Require both unseen combinations when phrases were exchanged.
-                exchanged = rule.get("swapped_endings") or rule.get("swapped_prefixes")
+                # Require both unseen combinations for every exchanged feature.
+                exchanged = any(rule.get(k) for k in ("swapped_endings", "swapped_prefixes", "swapped_widths"))
                 required = rule["forms"][2:] if exchanged else rule["forms"]
                 if not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):
                     return self._finish_review(snapshot, key, len(gaps), None)

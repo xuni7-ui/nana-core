@@ -621,6 +621,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 基线 9930b9ff。两片都命中时，LifeApplication._model 已收到 MULTIPLE_MATCHES_CLARIFY，但 SOCIAL 仍带较新影片的多条摘要。现在只保留待答输入，关闭本次附加检索，排除旧解读与单片摘要。撤回另一片恢复原字幕解读，撤回原讨论后无解读。QQ 更正迁移到 Space 后，先问昨天可定位南门，再问没有笔记的 2025-01-01，原来 ASK 仍夹带昨天的回答。现在 chat 在限定记录日时始终按 C 选中的笔记过滤历史依赖，空日追问且不给学习编号。源码 test_shared_projection 的 busy、False、natural 和 test_platform_runtime 的 dated 合计 7.60 秒。临时 Store、合成理解与表达，无新增模型轮次、真实外发或费用。未验真实模型与平台。
 
+## 当前 A S8 片名长度跨语序迁移
+
+[实测] 48de9d96 同问 Which exit for Kim Lee after Hidden Lake? 在一次纠错、另一条授权标注和两条独立检查后仍 ASK。retrieval_growth._role_candidates 现在按标题和正文标签对齐两个练习问句的完整字段词数。两种交叉组合均须有独立样本，经原 C 选择和 G 评价迁移后，冷启从乱序分词命中 Editor 的 south，Driver 的 north 不入表达，只说姓仍追问。新增一条把同类问题指向司机的反证，本轮即停用，维护后无获选方法。固定合成理解与表达，lengths 单跑 1.55 秒，与原多词、QQ 双端换问法对照合计 7.74 秒，未增加模型调用和费用。尚无真实现场固定模型前后对照。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
