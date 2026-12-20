@@ -5235,3 +5235,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A QQ 和 Space 区分配置与下一条消息可用的记忆权限，重启待生效、无激活或预算不足时不报可用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-新消息权限与配置分开显示)
 
 - 2026-12-20｜A S8 修复空格分栏时多词片名和人名无法从更正迁移，复用原主体的学习、复审和撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-空格分栏的完整人名)
+
+- 2026-12-20｜A S9 单个父工具不支持字段改写时继续查找旧工具，复用成功后无需新生成。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-字段适配失败后继续复用)

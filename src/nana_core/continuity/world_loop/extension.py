@@ -227,7 +227,11 @@ class SelfExtensionWork:
                     adapted = self.codes.propose(cycle, spec, rid)
                 except CoreError as exc:
                     if exc.code in {'SKILL_INPUT_RENAME_UNAVAILABLE', 'SKILL_INPUT_FIELD_UNAVAILABLE', 'SKILL_SOURCE_BOUND'}:
-                        return False
+                        # Matching input shapes do not guarantee the source
+                        # uses this key. Count only this parent as exhausted.
+                        work['transfer_check'] = {
+                            'record_id': rid.parent, 'rejected': True, 'reason': exc.code}
+                        return True
                     raise
                 work.pop('transfer_check', None)  # previous miss is in rejected_transfers
                 work.update(stage='TEST', candidate_record_id=adapted, adapted_from=rid.parent)

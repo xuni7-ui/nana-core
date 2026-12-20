@@ -303,7 +303,8 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         assert not skills.active()
 
 
-def test_review_more_than_the_latest_tool_before_generating(tmp_path):
+@pytest.mark.parametrize("uses_segments", [True, False])
+def test_review_more_than_the_latest_tool_before_generating(tmp_path, uses_segments):
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -313,6 +314,9 @@ def test_review_more_than_the_latest_tool_before_generating(tmp_path):
         if request.cognitive_role != 'SKILL':
             return propose_from_context(request)
         attempts.append(request)
+        if len(attempts) == 2 and not uses_segments:
+            return StructuredProposal(interpretation='Read only the clock.',
+                source_refs=request.source_context_refs, skill_source="def transform(data):\n    return [data['time']]\n")
         condition = "s['start'] > data['time']" if len(attempts) == 2 else "s['start'] <= data['time'] < s['end']"
         return StructuredProposal(interpretation='Use the time intervals in this request.',
             source_refs=request.source_context_refs, skill_source=(
@@ -339,14 +343,17 @@ def test_review_more_than_the_latest_tool_before_generating(tmp_path):
             pytest.fail('No independently reviewed tool for '+topic)
 
         first = resolve('captions', 'Return current captions, end exclusive.', 2, [['a'],['b']])
-        second = resolve('preview', 'Return future lines only, in sequence.', 7, [['b'],[]])
+        if uses_segments:
+            second = resolve('preview', 'Return future lines only, in sequence.', 7, [['b'],[]])
+        else:
+            second = resolve('clock', 'Return just the playhead time in a list.', 7, [[7],[8]])
         assert first != second and len(attempts) == 2
         chosen = resolve('voices', 'Which speaker labels are active? Exclude completed turns.', 11, [['a'],['b']])
         assert chosen == first and len(attempts) == 2
         assert skills.codes.invoke(chosen, dict(time=18, segments=[
             dict(start=17,end=18,text='left'), dict(start=18,end=23,text='right')])) == ['right']
-        # The newer future-only transform also accepts a rename. Failure on
-        # current lines should still leave room for the older reviewed tool.
+        # Both a wrong answer and an unavailable rename should leave
+        # room for the older reviewed tool.
         adapted = resolve('playhead', 'Return active lines in subtitle_segments.', 15,
                           [['a'],['b']], 'subtitle_segments')
         body = skills.codes.require_current(adapted)
