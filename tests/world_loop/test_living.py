@@ -414,6 +414,13 @@ def test_reviewed_transform_adapts_the_public_video_reader_input(tmp_path, previ
             pytest.fail('No reviewed skill for '+topic)
 
         gap, task, parent = resolve('segments', first)
+        if not preview:
+            # Neither a substring nor a field in routing metadata is an
+            # instruction to translate a key seen only in the independent cases.
+            for i, problem in enumerate(('Use raw_subtitle_segments.', 'Return active lines.')):
+                unrelated = capture(r, f'other-{i}', {'problem':problem, 'opportunities':[
+                    {'topic':'subtitle_segments' if i else 'captions', 'value':'HIGH'}]})
+                assert skills._reuse_candidate(unrelated, second, []) is None
         need, other, rid = resolve('subtitle_segments', second)
         if preview:
             assert len(attempts) == 2 and 'input_rename' not in skills.codes.require_current(rid)

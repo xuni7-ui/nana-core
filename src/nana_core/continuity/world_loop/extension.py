@@ -1,4 +1,5 @@
 """C-selected skill need → bounded existing code lifecycle, one slice at a time."""
+import json
 import re
 
 from ...contracts import CoreError
@@ -137,8 +138,17 @@ class SelfExtensionWork:
         request = self.records.memory.metadata(source)
         inputs = {digest(c.data) for c in cases}
         adapter = None
-        problem = self.records.memory.read(source)['text']
-        names = set(re.findall(r'[a-zA-Z0-9_]+', problem))
+        text = self.records.memory.read(source)['text']
+        try:
+            request_body = json.loads(text)
+        except ValueError:
+            request_body = text
+        except RecursionError:
+            request_body = None
+        # The host may supply either plain text or a structured observation.
+        # Routing metadata cannot authorize a field seen in the oracle.
+        problem = request_body.get('problem') if isinstance(request_body, dict) else request_body
+        names = set(re.findall(r'[a-zA-Z0-9_]+', problem)) if isinstance(problem, str) else set()
         for job, rid in self._reviewed():
             if rid in excluded or not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
@@ -182,7 +192,7 @@ class SelfExtensionWork:
                 continue
             # The reader's field name must be present in the approved
             # problem. Do not copy an oracle-only label into generated code.
-            if added not in problem:
+            if added not in names:
                 continue
             # A field rename alone cannot make an old test an unseen case.
             normalized = {digest({missing if k == added else k: v for k, v in case.data.items()}) for case in cases}
