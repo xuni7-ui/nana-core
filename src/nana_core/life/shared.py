@@ -212,6 +212,41 @@ class SharedPresence:
                 and not idea["skill_task"] and "SOCIALIZE" in idea["possible_behaviors"]
                 and idea["expected_value"] != "LOW")
 
+    def _revisited_video_topics(self, topics, now):
+        """Break attention ties using current returns to one private discussion."""
+        r = self.app.runtime
+        scope, entity = r.config.scopes[0], r.config.entity_id
+        binding = self._private_binding(scope, entity, 'PROJECT')
+        if not binding or binding.mode == 'PLATFORM_ADAPTER_NO_SEND':
+            return set()
+        # Select only linked reply metadata, before applying the local window.
+        # No transcript, candidate wording or personal exchange enters ranking.
+        records = RecordService(r.store)
+        replies = r.store.db.execute("""
+            SELECT h.record_id,h.target_id,h.created_at_us,d.parent_id,
+                   json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id')
+              FROM continuity_records h JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
+              JOIN record_dependencies d ON d.record_id=h.record_id
+             WHERE h.scope=? AND h.privacy_class='PROJECT' AND h.lifecycle='ACTIVE'
+               AND h.record_kind='RELATIONSHIP_EVENT' AND h.created_at_us BETWEEN ? AND ?
+               AND h.target_id IN (SELECT value FROM json_each(?))
+               AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
+               AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
+               AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
+               AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id
+               AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context.binding_id')=?
+               AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context.platform')=?
+             ORDER BY h.created_at_us DESC,h.rowid DESC LIMIT 16""",
+            (scope, now-3*DAY, now, canonical(sorted(topics)), entity, binding.binding_id, binding.platform))
+        latest = {}
+        revisited = set()
+        for rid, topic, at, item, thread in replies:
+            if not thread or topic in revisited or not records.current_support(rid, read_payload=False):
+                continue
+            if latest.setdefault((item, topic, thread), at) - at >= DAY:
+                revisited.add(topic)
+        return revisited
+
     def _video_topics(self, now):
         """A current wish to discuss interpreted material, not a viewing or delivery claim."""
         from .surfaces import recent_summaries
@@ -320,7 +355,7 @@ class SharedPresence:
                              "privacy_class": "PROJECT", "source_memory_ids": tuple(mid for mid in sources if mid),
                              "user_preference": "DECLINED" if declined else "ALLOW" if preferred else "UNKNOWN",
                              "relational_relevance": "RELEVANT" if discussion else "LOW"}
-                if preferred or (discussion and not reviewed):
+                if preferred:
                     yield candidate
                 elif discussion and not declined:
                     joint.append(candidate)
@@ -328,6 +363,12 @@ class SharedPresence:
                     other.append(candidate)
             except (CoreError, ValueError):
                 continue
+        # A return changes only which already eligible topic reaches C first.
+        # It grants no preference, delivery or access to the previous dialogue.
+        topics = {c['topic'] for c in joint}
+        if len(topics) > 1:
+            revisited = self._revisited_video_topics(topics, now)
+            joint.sort(key=lambda c: c['topic'] not in revisited)
         yield from joint
         yield from other
 

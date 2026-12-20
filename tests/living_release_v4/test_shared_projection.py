@@ -406,11 +406,13 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy'])
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+                                      'return', 'forgotten-return', 'other-thread'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     busy = recovery == 'busy'
     forget_ocean = recovery == 'forgotten-ocean'
-    if forget_ocean:
+    revisit = recovery if recovery in ('return', 'forgotten-return', 'other-thread') else None
+    if forget_ocean or revisit:
         recovery = 'neutral'
     reopen = recovery == 'reopen'
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
@@ -680,14 +682,17 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
               LifeApplication(home, clock=clock, router=router) as app):
             app.pause()
             expected = {'pause':'这次只聊你问的字幕。', 'welcome':'记得你愿意再聊这个话题。'}
-            result = follow('revisit')
+            result = follow('revisit', retain=revisit in ('return', 'forgotten-return'))
             assert result['text'] == expected.get(opinion, '这是先前字幕片段的解读。'), result
             assert not result['delivered'] and 'video_topic_sharing' not in calls[0]['role_input']['dialogue']
             assert 'first-review' not in str(calls)
             other = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='other-thread',
-                topic='night-sky', thread_id='elsewhere', text=f'还记得 {bvid} 吗？'))
+                topic='night-sky', thread_id='elsewhere', text=f'还记得 {bvid} 吗？',
+                retain_shared_life=revisit == 'other-thread'))
             assert other['text'] == '这是先前字幕片段的解读。'
             assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
+            if revisit == 'forgotten-return':
+                app.forget(result['message_memory_id'])
             app.pause(False)
         with LifeApplication(home, clock=clock) as app, provider_harness(proposer=propose) as (transport, _):
             r = app.runtime
@@ -719,7 +724,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     app.forget(ocean)
             app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
             offer = app.shared.opportunity()
-            chosen = 'ocean' if opinion == 'neutral' and not forget_ocean else 'night-sky'
+            chosen = 'ocean' if opinion == 'neutral' and not forget_ocean and revisit != 'return' else 'night-sky'
             assert offer['video_discussion_opportunity'] == chosen
             for _ in range(8):
                 r.step()
