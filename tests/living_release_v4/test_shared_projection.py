@@ -585,9 +585,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
           LifeApplication(home, clock=clock, router=router) as app):
         assert identity == app.runtime.identity_id
         assert not list(app.shared._video_topics(clock.utc_now_us()))
-        def follow(key):
+        def follow(key, retain=False):
             return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
-                topic='night-sky', text=f'上次的 {bvid} 你怎么理解那一段？'))
+                topic='night-sky', retain_shared_life=retain, text=f'上次的 {bvid} 你怎么理解那一段？'))
 
         def paraphrase(key, retain=False):
             return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
@@ -765,6 +765,23 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         if reopen:
             with LifeApplication(home, clock=clock) as app:
                 assert not list(app.shared._video_topics(clock.utc_now_us()))
+        elif opinion == 'welcome':
+            with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                  LifeApplication(home, clock=clock, router=router) as app):
+                app.pause()
+                invited = follow('invited', retain=True)
+                assert invited['text'] == expected['welcome'] and invited['exchange_record_id']
+                review('changed-mind', 'PAUSE')
+                quiet = follow('now-quiet', retain=True)
+                assert quiet['text'] == expected['pause'] and quiet['exchange_record_id']
+                assert expected['welcome'] not in str(calls[-2:])
+                review('clear-preference', 'DEFAULT')
+            with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                  LifeApplication(home, clock=clock, router=router) as app):
+                app.pause()
+                assert follow('no-preference')['text'] == '这是先前字幕片段的解读。'
+                assert all(old not in str(calls[-2:]) for old in expected.values())
+                assert all(item['delivery'] == 'NONE' for item in app.shared.inbox(privacy=('PROJECT',))['items'])
         elif opinion == 'pause':
             from nana_core.continuity.lived_language import video_sharing_preference
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),

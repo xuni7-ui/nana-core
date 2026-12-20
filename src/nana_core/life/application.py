@@ -365,6 +365,9 @@ class LifeApplication:
         memory=MemoryService(self.runtime.store)
         checked={}
         dialogue_origins=set()
+        from ..continuity.lived_language import current_video_feedback, has_video_feedback
+        video_reviews = self.config.shared_presence and privacy != 'PUBLIC' and has_video_feedback(
+            self.runtime.store, self.runtime.config.scopes[0], self.runtime.config.entity_id, topic)
         def current_source(source):
             if source not in checked:
                 try:
@@ -374,6 +377,9 @@ class LifeApplication:
                         and (not provenance.get('source_reference', '').startswith('note:')
                              or (allow_notes and (role_note_ids is None or source in role_note_ids)))
                         and (allow_summaries or provenance.get('coverage') != 'SUMMARY'))
+                    if (video_reviews and checked[source] and m['privacy_class']=='PROJECT'
+                            and provenance.get('source_namespace')=='recorded.conversation.feedback'):
+                        checked[source]=current_video_feedback(self.runtime.store,m,topic,recipient_context)
                     if is_dialogue_origin(provenance):
                         dialogue_origins.add(source)
                 except CoreError:
@@ -521,7 +527,8 @@ class LifeApplication:
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
                 summary_candidates=optional,
-                dialogue_source_allowed=current_source if role_note_ids is not None or (qq and not (allow_notes and allow_summaries)) else None,
+                dialogue_source_allowed=current_source if (role_note_ids is not None or video_reviews
+                    or (qq and not (allow_notes and allow_summaries))) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
         required=[turn for turn in recent if pinned(turn)]

@@ -5217,3 +5217,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 跨端换问法后可在相近片名中按已学职责取证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端分词后区分相近片名与同名角色)
 
 - 2026-12-20｜A 不扩大字面窗口即可核对被近似标题挤出的正确笔记，追问时排除旧角色回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-职责判断可核实被近似标题挤出的旧记录)
+
+- 2026-12-20｜A 观影偏好改变后，短期与获准历史均排除旧偏好所支持的回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改变观影分享偏好后停用旧回答)

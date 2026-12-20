@@ -312,6 +312,33 @@ def video_sharing_preference(store, scope, entity_id, topic, *, recipient_contex
     return 'DEFAULT', None
 
 
+def has_video_feedback(store, scope, entity_id, topic):
+    # Include withdrawn reviews so a later withdrawal cannot revive an older
+    # opinion. The target index keeps ordinary conversation off this path.
+    return store.db.execute(
+        "SELECT 1 FROM continuity_records WHERE record_kind='ASSERTION' AND target_id=? AND scope=? LIMIT 1",
+        (_video_key(store, scope, entity_id, topic), scope)).fetchone() is not None
+
+
+def current_video_feedback(store, memory, topic, recipient):
+    """A reply based on a previous sharing choice cannot speak for today's choice."""
+    sample_id = memory['source_provenance']['source_reference']
+    event = store.db.execute(
+        "SELECT data_json FROM events WHERE source_namespace='language.review' AND source_key=?",
+        (sample_id,)).fetchone()
+    if not event:
+        return False
+    rid = json.loads(event[0])['data']['record_id']
+    review = RecordService(store).read(rid)['payload']
+    if not review.get('video_topic_sharing'):
+        return True
+    if not recipient:
+        return False
+    _, proof = video_sharing_preference(store, memory['scope'], memory['entity_id'], topic,
+                                        recipient_context=recipient.model_dump(mode='json'))
+    return proof == memory['memory_id']
+
+
 def communication_feedback(store, *, scope, entity_id, topic, recipient_context, privacy):
     """Latest exact-conversation explicit opinion; not an effectiveness verdict.
 
