@@ -5295,3 +5295,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 8f9fdd2 已合批离线安装，旧宿主拦截固定题改善但未见题退步的隔离版本，合格版回退再启保住新增。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-合批安装与切换前拦截未见题退步)
 
 - 2026-12-20｜A 原身份检查与回执读连接立即关闭，重复查询停止依赖垃圾回收，切换和恢复闸门保留。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-身份与回执查询及时释放只读连接)
+
+- 2026-12-20｜A QQ 原问回执冷启后区分直接笔记与已学方法，撤回后不再回传依据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊更正回执保留查找依据)

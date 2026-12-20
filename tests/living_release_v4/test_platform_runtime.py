@@ -184,6 +184,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 if prediction:
                     assert recovered['exchange_record_id'] == missed['exchange_record_id']
                     assert recovered['recall_review'] == 'LINK_DIFFERENT_EXISTING_NOTE'
+                    assert recovered['recall_basis'] == missed['recall_basis'] == 'SAVED_NOTE'
                     assert '旧大厅' not in str(recovered)
                     app.forget(note['memory_id'])
                     assert 'exchange_record_id' not in dispatch(app, retry)
@@ -1498,6 +1499,25 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
+                if separator == '：':
+                    platform['messages'][23] = dict(platform['messages'][22], message_id=23, time=23,
+                        message='司机：飞鸟，场记：山川，剧目：银河，哪里集合？')
+                    request = dict(operation='qq-private-project-message', channel_id='other',
+                                   message_id='23', retain_shared_life=True, configuration_revision=app.config.revision)
+                    reply = dispatch(app, request)
+                    assert '南门' in reply['text'] and reply['recall_basis'] == 'LEARNED_METHOD'
+                    counts = len(calls), len(platform['calls'])
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                if separator == '：':
+                    receipt = dispatch(app, request)
+                    assert receipt['recall_basis'] == reply['recall_basis']
+                    assert receipt['exchange_record_id'] == reply['exchange_record_id']
+                    assert '南门' not in str(receipt) and 'text' not in receipt
+                    assert counts == (len(calls), len(platform['calls']))
+                    app.forget(reply['message_memory_id'])
+                    assert 'recall_basis' not in dispatch(app, request)
+                    assert counts == (len(calls), len(platform['calls']))
                 app.forget(miss['message_memory_id'])
                 assert ask('withdrawn')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 assert not platform['sent']

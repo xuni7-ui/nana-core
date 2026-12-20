@@ -237,7 +237,8 @@ class QQReplyWorkflow:
             if data.get('judgment') == 'ASK':
                 return {'recall_exchange_id': rid}
             if data.get('judgment') == 'WATCH' and data.get('recall_prediction_id'):
-                return {'exchange_record_id': rid, 'recall_review': 'LINK_DIFFERENT_EXISTING_NOTE'}
+                return {'exchange_record_id': rid, 'recall_review': 'LINK_DIFFERENT_EXISTING_NOTE',
+                        'recall_basis': 'LEARNED_METHOD' if data.get('recall_lesson_record_id') else 'SAVED_NOTE'}
         return {}
 
     def receive(self, message_id, *, retain_shared_life=False, summary=None):
