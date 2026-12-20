@@ -358,7 +358,10 @@ class SelfExtensionWork:
                 elif body['state']=='REJECTED':
                     if b['diagnostic']:return self._park(row,'BLOCKED','REPAIR_DID_NOT_PASS')
                     b['diagnostic']='Independent cases failed; preserve contract and repair transformation'
-                    if any(case.get('error') == 'SKILL_TRANSFORM_DATA_ERROR' for case in body['tests']['cases']):
+                    errors = {case.get('error') for case in body['tests']['cases']}
+                    if 'SKILL_TRANSFORM_NON_JSON' in errors:
+                        b['diagnostic']='SKILL_TRANSFORM_NON_JSON: return a concrete finite JSON value, not a generator'
+                    elif 'SKILL_TRANSFORM_DATA_ERROR' in errors:
                         b['diagnostic']='SKILL_TRANSFORM_DATA_ERROR: check the input structure and operations against the original contract'
                     b['stage']='REPAIR'
                 else:b['stage']='REVIEW'

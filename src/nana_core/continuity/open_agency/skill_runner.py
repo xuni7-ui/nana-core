@@ -59,7 +59,13 @@ def main():
         # boundary. Startup, resource and isolation failures remain unknown.
         sys.stdout.write('{"error":"SKILL_TRANSFORM_DATA_ERROR"}')
         return
-    raw = json.dumps({"result": output}, allow_nan=False, sort_keys=True, separators=(",", ":"))
+    try:
+        raw = json.dumps({"result": output}, allow_nan=False, sort_keys=True, separators=(",", ":"))
+    except (TypeError, ValueError):
+        # The transform returned, but its value violates the JSON contract.
+        # Do not iterate a lazy result or send any part of it back for repair.
+        sys.stdout.write('{"error":"SKILL_TRANSFORM_NON_JSON"}')
+        return
     if len(raw.encode()) > 8192:
         raise ValueError("OUTPUT_LIMIT")
     sys.stdout.write(raw)

@@ -318,8 +318,8 @@ class IsolatedSkillRunner:
                 raise CoreError("SKILL_OUTPUT_BOUND")
             try:
                 response = json.loads((root / "out").read_text())
-                if response == {"error": "SKILL_TRANSFORM_DATA_ERROR"}:
-                    raise CoreError("SKILL_TRANSFORM_DATA_ERROR")
+                if response in ({"error": "SKILL_TRANSFORM_DATA_ERROR"}, {"error": "SKILL_TRANSFORM_NON_JSON"}):
+                    raise CoreError(response["error"])
                 value = response["result"]
             except (ValueError, KeyError, UnicodeError):
                 raise CoreError("SKILL_OUTPUT_INVALID") from None
@@ -409,7 +409,7 @@ class CodeSkillService:
         try:
             actual = digest(self.runner.run(source, case.data))
         except CoreError as exc:
-            if exc.code != "SKILL_TRANSFORM_DATA_ERROR":
+            if exc.code not in {"SKILL_TRANSFORM_DATA_ERROR", "SKILL_TRANSFORM_NON_JSON"}:
                 raise
             return {**result, "actual_digest": None, "passed": False, "error": exc.code}
         return {**result, "actual_digest": actual, "passed": actual == expected}

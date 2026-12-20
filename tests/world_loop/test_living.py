@@ -125,7 +125,7 @@ def test_deleted_concern_history_does_not_exhaust_hot_attention_capacity(tmp_pat
         assert r.store.one('open_concerns',old)  # erased source cannot return; opaque history remains
 
 
-@pytest.mark.parametrize('failure', ['boundary', 'missing-key'])
+@pytest.mark.parametrize('failure', ['boundary', 'missing-key', 'lazy-result'])
 def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failure):
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -152,9 +152,15 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
             source = source.replace("s['caption']", "s['text']").replace("<= s['to_seconds']", "< s['to_seconds']")
         else:
             field = 'caption' if failure == 'missing-key' else 'text'
-            op = '<' if failure == 'missing-key' else '<='
+            op = '<=' if failure == 'boundary' else '<'
             source = (f"def transform(data):\n    return [s['{field}'] for s in data['segments'] "
                       f"if s['from_seconds'] <= data['time'] {op} s['to_seconds']]\n")
+        if failure == 'lazy-result':
+            if diagnostic:
+                assert 'SKILL_TRANSFORM_NON_JSON' in diagnostic
+                source = source.replace('return (', 'return [').removesuffix(')\n') + ']\n'
+            else:
+                source = source.replace('return [', 'return (').removesuffix(']\n') + ')\n'
         return StructuredProposal(interpretation='Find active lines, keeping their original order.',
                                   source_refs=request.source_context_refs, skill_source=source)
 
@@ -216,9 +222,10 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         # The same schema can also ask a different question about the timeline.
         turns = (case('speaking', 4, [segment(2,5,'hidden-speaker')]),
                  case('handoff', 6, [segment(5,6,'hidden-a'),segment(6,9,'hidden-b')]))
-        if failure == 'missing-key':
+        same_operation = failure != 'missing-key'
+        if not same_operation:
             turns = tuple(c.model_copy(update={'expected': []}) for c in turns)
-        new_gap = capture(r,'speaker-turns',{'problem': 'Report active speakers' if failure == 'boundary'
+        new_gap = capture(r,'speaker-turns',{'problem': 'Report active speakers' if same_operation
                           else 'Report only speakers with missing names',
                           'opportunities':[{'topic':'speaker-turns','value':'HIGH','skill_task':'FIND_SPEAKERS'}]})
         new_task=skills.bind_problem(new_gap,turns,authority=r.authority)
@@ -239,7 +246,7 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         configure(r,tmp_path,transport,(resource,),grant=False)
         skills = r.work.world.skills
         assert skills.bind_problem(new_gap,turns,authority=r.authority) == new_task
-        if failure == 'boundary':
+        if same_operation:
             # Restoring the new problem alone cannot authorize the old tool.
             assert skills.slice() is None
             assert r.store.one('jobs', pending['job_id'])['record_id'] == pending['record_id']
@@ -254,7 +261,7 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
             "WHERE j.work_kind='CODE_DEVELOPMENT' AND h.target_id=?", (new_task,)).fetchone()
         transfer=skills.records.read(proof)['payload']['transfer_check']
         assert transfer['record_id']==rid and transfer['cases'][:1]==partial['cases']
-        if failure == 'boundary':
+        if same_operation:
             assert [result['passed'] for result in transfer['cases']] == [True,True]
             assert len(attempts)==2 and dict(skills.active())[new_task] == rid
             with pytest.raises(CoreError, match='SKILL_POLICY_CHANGED'):
