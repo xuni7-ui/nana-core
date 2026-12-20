@@ -5285,3 +5285,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A c6a1b5b 安装按真实时钟等到原维护自主学习，Space 连发重启后只答南门，撤回后恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-后台自主学到跨端职责与隔离复用安装)
 
 - 2026-12-20｜A 连发更正词优先于推测词，冷启找回获准的南厅摘要，撤回恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-连发更正参与获准摘要排序)
+
+- 2026-12-20｜A QQ 更正学到的职责关系可跨到不带分隔符的 Space 连发，互换姓名能换答案。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端分条复用学到的字段关系)

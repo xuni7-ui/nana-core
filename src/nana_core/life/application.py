@@ -772,7 +772,8 @@ class LifeApplication:
                     try:
                         hits,proof=recall_with_qualified_method(r.store,r.authority,r.config.entity_id,
                             (r.config.scopes[0],),allowed,(whole,),role_terms=recall_query_terms,
-                            joint_literal=notes,event_window_us=window)
+                            joint_literal=notes,event_window_us=window,
+                            role_fragments=(*(t for t,_ in earlier.values()),text) if earlier and window is None else ())
                     except CoreError as exc:
                         if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
                             raise

@@ -640,6 +640,33 @@ def _valid_hypotheses(profile, hypotheses):
     return hypotheses == QUALIFICATION_METHODS[profile][1:]
 
 
+def _framed_question(rule, cue, fragments):
+    """A message break can stand for the learned separator between whole fields."""
+    if (not fragments or not isinstance(rule, dict) or not rule.get('movable_fields')
+            or not 2 <= len(fragments) <= 3 or ''.join(fragments) != cue
+            or _mapped_title(rule, cue)):
+        return cue
+    joiner = re.match(r"[^\w]+", rule["forms"][0]["anchors"][1]).group()
+    framed = joiner.join(fragments)
+    if len(framed) > 64:
+        return cue
+    # A split inside a label, a name or the question ending cannot be
+    # repaired. Only positions immediately following a full value qualify.
+    breaks = {len(joiner.join(fragments[:i])) for i in range(1, len(fragments))}
+    for form in rule["forms"]:
+        anchors = form["anchors"]
+        fields = _cue_fields(anchors, framed, form.get("word_counts"))
+        if fields:
+            ends = set()
+            offset = 0
+            for anchor, field in zip(anchors, fields[:-1]):
+                offset += len(anchor) + len(field)
+                ends.add(offset)
+            if breaks <= ends:
+                return framed
+    return cue
+
+
 class NoteRetrievalEvaluator:
     """App-owned real Store reads, plus original evaluator for other domains."""
 
@@ -649,7 +676,7 @@ class NoteRetrievalEvaluator:
         self.privacy = tuple(p for p in privacy_classes if p in {"PUBLIC", "PROJECT"})
         self.fallback = fallback or IndependentEvaluator()
 
-    def snapshot(self, scope, *, timeout_ms=100, max_notes=MAX_NOTES, profile=None, event_window_us=None, cue_terms=()):
+    def snapshot(self, scope, *, timeout_ms=100, max_notes=MAX_NOTES, profile=None, event_window_us=None, cue_terms=(), role_fragments=()):
         if scope not in self.scopes or not self.privacy or type(max_notes) is not int or max_notes not in {MAX_NOTES, EXPANDED_MAX_NOTES}:
             raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
         if profile is not None and (profile not in QUALIFICATION_SCOPES
@@ -702,7 +729,7 @@ class NoteRetrievalEvaluator:
             # title, even if a later correction names a different title.
             cues = {cue for _, cue, _ in labels['cues']}
             titles = {title for rule in _cue_rules(labels).values() for cue in cues.union(cue_terms)
-                      if (title := _mapped_title(rule, cue))}
+                      if (title := _mapped_title(rule, _framed_question(rule, cue, role_fragments)))}
             rows = headers("""
                 AND m.privacy_class='PROJECT' AND (
                     m.memory_id IN (SELECT value FROM json_each(?))
@@ -1001,7 +1028,7 @@ def _matches_role_terms(rule, question, terms):
 
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
                                  event_window_us=None, require_all_terms=False, literal=(), question=None,
-                                 role_terms=(), joint_literal=()):
+                                 role_terms=(), joint_literal=(), role_fragments=()):
     """The owner has already tested literal recall at this safe point."""
     role_applies = False
     evaluator = NoteRetrievalEvaluator(store, entity_id, scopes, privacy_classes)
@@ -1031,7 +1058,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 else:
                     snapshot = evaluator.snapshot(scope, max_notes=capacity, profile=profile,
                                                   event_window_us=None if dated_cue else event_window_us,
-                                                  cue_terms=terms if is_cue else ())
+                                                  cue_terms=terms if is_cue else (), role_fragments=role_fragments)
                     if dated_cue:
                         start, end = event_window_us
                         snapshot['notes'] = [n for n in snapshot['notes']
@@ -1046,20 +1073,23 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 else:
                     exceeded = capacity
                 continue
+            lookup_terms = terms
             if is_cue:
                 rule = _current_cue_rule(store, trial_id, method, snapshot, question=question, cue_term=terms[0])
                 if not rule:
                     continue
                 if role_terms:
-                    if not _matches_role_terms(rule, terms[0], role_terms):
+                    framed = _framed_question(rule, terms[0], role_fragments)
+                    if not _matches_role_terms(rule, framed, role_terms):
                         continue
                     role_applies = True
+                    lookup_terms = (framed,)
                 if not literal and isinstance(rule, dict) and "instead_of" in rule:
                     continue
                 if literal and not _replaces(rule, terms[0], literal, question):
                     continue
                 snapshot = {**snapshot, "cue_rules": {method: rule}}
-            rows = evaluator._normalized_lookup(method, terms, snapshot,
+            rows = evaluator._normalized_lookup(method, lookup_terms, snapshot,
                                                 require_all_terms=require_all_terms)
             if is_cue:
                 if not rows:
@@ -1067,7 +1097,9 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 # A direct correction outranks the method. Two different
                 # qualified answers cannot be resolved by lesson recency.
                 declared = evaluator.oracle(snapshot, terms)
-                if not declared or declared == [rows[0]["memory_id"]]:
+                if lookup_terms != tuple(terms):
+                    declared += evaluator.oracle(snapshot, lookup_terms)
+                if not declared or set(declared) == {rows[0]["memory_id"]}:
                     if cue_result and cue_result[0][0]["memory_id"] != rows[0]["memory_id"]:
                         return [], ()
                     cue_result = cue_result or (rows, (lesson,))

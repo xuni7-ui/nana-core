@@ -1438,11 +1438,20 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_retrieval_growth import advance
 
     def interpret(request):
-        query = request['role_input']['dialogue']['text']
-        terms = ['银河','山川','飞鸟'] if '银河' in query else ['霜叶','林青','海棠']
+        dialogue = request['role_input']['dialogue']
+        pending = dialogue.get('unanswered_memory_ids', ())
+        parts = [t['text'] for t in dialogue.get('recent_turns', ()) if t['message_memory_id'] in pending]
+        parts.append(dialogue['text'])
+        terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
         return {'recall_saved_note':True, 'recall_query_terms':terms}
 
     def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
+        if separator == "是":
+            parts = text.split("，", 2)
+            seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(binding_id="test.space",
+                event_id=f"{key}-{i}", text=part) for i, part in enumerate(parts)))
+            assert seq["coalesced"] and not seq["delivered"]
+            return seq["results"][-1]
         return app.surfaces.receive(SurfaceObservation(binding_id='test.space', event_id=key,
                                                        text=text.replace('是', separator)))
 
@@ -1482,6 +1491,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 app.pause(False)
                 app.runtime.work.note_retrieval_growth.slice('project-work')
                 advance(app)
+            # Separate daily budgets across cold starts.
+            clock.advance(86400 * 1_000_000)
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
