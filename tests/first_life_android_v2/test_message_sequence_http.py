@@ -168,6 +168,19 @@ def test_retained_sequence_keeps_each_correction_with_its_own_question(tmp_path,
         same = {**repeat, **base(service, "same-thread"), "thread_id": request["thread_id"]}
         reply = http(server, "messages", "POST", same, headers)[1]["data"]["result"]
         assert "星期二" in reply["text"] and reply["recall_basis"] == "CONFIRMED_LINK"
+        count = len(calls)
+        service.auth.roles = (Role.CONVERSATION, Role.READER)
+        limited = login(server, service)
+        recalled = http(server, "receipts/same-thread", headers=limited)[1]["data"]["result"]
+        assert recalled["text"] == reply["text"] and "recall_basis" not in recalled
+        replay = http(server, "messages/sequence", "POST", request, limited)[1]["data"]["result"]
+        assert all(not {"recall_exchange_id", "recall_basis", "recall_review"}.intersection(row)
+                   for row in replay["results"])
+        service.auth.roles = tuple(Role)
+        restored = login(server, service)
+        original = http(server, "receipts/sequence", headers=restored)[1]["data"]["result"]
+        assert original == result
+        assert len(calls) == count
 
 
 def test_actual_http_sequence_has_original_receipt_sources_and_idempotency(tmp_path):
@@ -248,14 +261,32 @@ def test_reader_does_not_acquire_conversation_write_permission(tmp_path):
         assert not calls and service.ledger.revision==0
 
 
-def test_withdrawal_withholds_the_whole_multi_source_cached_reply(tmp_path):
+@pytest.mark.parametrize('before_receipt', [False, True])
+def test_withdrawal_withholds_the_whole_multi_source_cached_reply(tmp_path, monkeypatch, before_receipt):
     from nana_core.life.control import request
+    from nana_core.life.live_api import bridge
+
+    def withdraw(result):
+        mid = result['results'][0]['message_memory_id']
+        assert request(service.supervisor.home, {'operation':'forget', 'memory_id':mid})['ok']
+
+    original = bridge.core_request
+
+    def dispatch(home, command, **kwargs):
+        response = original(home, command, **kwargs)
+        if command['operation'] == 'surface-sequence' and before_receipt:
+            withdraw(response['result'])
+        return response
+
     with sequence_api(tmp_path) as (server,service,calls):
         headers=login(server,service);http(server,'bootstrap',headers=headers)
+        monkeypatch.setattr(bridge, 'core_request', dispatch)
         saved=http(server,'messages/sequence','POST',body(service),headers)[1]['data']
         assert saved['state']=='VERIFIED'
-        mid=saved['result']['results'][0]['message_memory_id']
-        assert request(service.supervisor.home,{'operation':'forget','memory_id':mid})['ok']
+        if before_receipt:
+            assert saved['result'] == {'state':'BODY_WITHHELD_SOURCE_CHANGED'}
+        else:
+            withdraw(saved['result'])
         receipt=http(server,'receipts/sequence',headers=headers)[1]['data']
         assert receipt['state']=='VERIFIED' and receipt['result']=={'state':'BODY_WITHHELD_SOURCE_CHANGED'}
         assert 'A deliberately synthetic language response' not in str(receipt) and len(calls)==4

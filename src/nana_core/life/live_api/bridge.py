@@ -112,12 +112,31 @@ class GatewayService:
             receipt=reconcile(self,key,principal,receipt)
         if receipt.state==Completion.UNKNOWN and receipt.operation=='LANGUAGE_FEEDBACK':
             receipt=self.reconcile_language_feedback(key,principal,receipt)
-        if receipt.result and (
+        # Only a warm receipt whose body was withheld has a cleared
+        # watermark. A cold receipt still has no in-process metadata.
+        withheld = self.receipt_privacy.get(key, "") is None
+        if withheld or (receipt.result and (
             self.receipt_privacy.get(key) != self._privacy_watermark()
             or not set(self.receipt_scopes.get(key, ())) <= set(self.privacy_for(principal))
-        ):
+        )):
             self.ledger.volatile.pop(key, None)
+            if key in self.receipt_privacy:
+                self.receipt_privacy[key] = None
             return receipt.model_copy(update={"result": {"state": "BODY_WITHHELD_SOURCE_CHANGED"}})
+        if (receipt.result and receipt.operation in {"MESSAGE", "MESSAGE_SEQUENCE"}
+                and Role.MANAGER not in principal.roles):
+            # A new login can retain the same principal ID with fewer roles.
+            # Project the current view without rewriting the original receipt.
+            restricted = {"recall_exchange_id", "recall_basis", "recall_review",
+                          "summary_memory_ids", "summary_correction_of"}
+
+            def visible(row):
+                return {key: value for key, value in row.items() if key not in restricted}
+
+            result = visible(receipt.result)
+            if receipt.operation == "MESSAGE_SEQUENCE" and "results" in result:
+                result["results"] = [visible(row) for row in result["results"]]
+            return receipt.model_copy(update={"result": result})
         return receipt
 
     def privacy_for(self, principal=None):
@@ -843,7 +862,8 @@ class GatewayService:
                 'external_delivery':False,'completion_kind':'SUBJECT_REVIEW_NOT_SOCIAL_DELIVERY'}
 
         return self._call(principal,body,'MESSAGE_SEQUENCE',Role.CONVERSATION,call,
-            lambda result:result.get('state')=='SUBJECT_SEQUENCE_REVIEWED',before)
+            lambda result:result.get('state')=='SUBJECT_SEQUENCE_REVIEWED',before,
+            bind_privacy_before=True)
 
     def send(self, principal, body, *, surface_binding_id=None, progress=None):
         principal.require(Role.CONVERSATION)
