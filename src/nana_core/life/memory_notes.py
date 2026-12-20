@@ -152,9 +152,9 @@ def general_recall_cue(terms, statement):
     return cue
 
 
-def recording_scoped_question(terms, statement):
+def recording_scoped_question(terms, statement, earlier=()):
     """Recover an intact question after a separate, already resolved recording day."""
-    parts = re.split(r"[,，:：]", statement, maxsplit=1)
+    parts = (*earlier, statement) if earlier else re.split(r"[,，:：]", statement, maxsplit=1)
     if len(parts) != 2:
         return None
     prefix, question = (part.strip() for part in parts)
@@ -165,6 +165,23 @@ def recording_scoped_question(terms, statement):
     elif not re.fullmatch(rf"{_ENGLISH_SAVE}\s+(?:today|yesterday|on\s+{_CALENDAR_DATE})", prefix, re.I):
         return None
     return segmented_recall_question(terms, question)
+
+
+def role_recall_question(terms, statement, *, earlier, dated):
+    """Read-only lookup across unanswered messages. Never turn a join into a label."""
+    if dated:
+        return recording_scoped_question(terms, statement, earlier)
+    if not earlier:
+        return general_recall_cue((statement,), statement)
+    fragments = (*earlier, statement)
+    if any(not any(t in part for t in terms) for part in fragments):
+        return None
+    # Keep the speaker's order and every character. Each break must touch
+    # a complete field, never split a name or skip a correction.
+    if any(not any(left.endswith(t) or right.startswith(t) for t in terms)
+           for left, right in zip(fragments, fragments[1:])):
+        return None
+    return segmented_recall_question(terms, ''.join(fragments))
 
 
 def segmented_recall_question(terms, statement):

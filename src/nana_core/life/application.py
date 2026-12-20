@@ -671,9 +671,9 @@ class LifeApplication:
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
             from .memory_notes import (note_recording_window, general_recall_cue,
-                                       segmented_recall_question, recording_scoped_question)
+                                       segmented_recall_question, role_recall_question)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
-            earlier=[]
+            earlier={}
             if _respond_to and recipient_context is not None:
                 for turn in self._recent:
                     if (turn.message_memory_id not in _respond_to or turn.speaker != 'USER'
@@ -689,13 +689,13 @@ class LifeApplication:
                     if (source['entity_id']==r.config.entity_id and source['scope']==r.config.scopes[0]
                             and source['privacy_class']==privacy):
                         stated_at=source['event_time_us']
-                        earlier.append((turn.text,source['observed_time_us'] if stated_at is None else stated_at))
+                        earlier[turn.message_memory_id]=(turn.text,source['observed_time_us'] if stated_at is None else stated_at)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
             window=note_recording_window(text,self.config.timezone,observed_at_us=stated_at)
             if window is None and earlier:
                 # Apply date edits in receipt order within the pending reply.
                 # Resolve relative days using the time of each statement.
-                for fragment,fragment_time in earlier:
+                for fragment,fragment_time in earlier.values():
                     revision=note_recording_window(fragment,self.config.timezone,
                         observed_at_us=fragment_time,continuation=window is not None)
                     if revision is not None:
@@ -707,7 +707,7 @@ class LifeApplication:
             # A qualifier can occur in another part of this input. Ordinary
             # history and inferred hints cannot promote a joint literal match.
             literal_terms={term.casefold() for term in recall_query_terms}
-            input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier))
+            input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier.values()))
             prefer_joint_terms=len(literal_terms)>1 and all(
                 any(term in fragment for fragment in input_fragments) for term in literal_terms)
             named_link=None
@@ -737,10 +737,11 @@ class LifeApplication:
             # Keep the exact statement for role matching, never concatenate
             # disjoint hints or introduce a note outside the joint matches.
             if (prefer_joint_terms and notes and not lesson_refs and not gap
-                    and privacy=='PROJECT' and not _group_message and not _respond_to
+                    and privacy=='PROJECT' and not _group_message
                     and all(n['privacy_class']=='PROJECT' for n in notes)
-                    and (whole:=(general_recall_cue((text,),text) if window is None
-                                 else recording_scoped_question(recall_query_terms,text)))
+                    and tuple(earlier)==_respond_to
+                    and (whole:=role_recall_question(recall_query_terms, text,
+                        earlier=[t for t,_ in earlier.values()], dated=window is not None))
                     # One title can also occur inside another title. Only
                     # consider that ambiguity for intact, separate fields.
                     and (len({n['text'].partition('\n')[0].strip() for n in notes})==1
@@ -750,7 +751,7 @@ class LifeApplication:
                 role_candidates=frozenset(saved_note_selection[0])
                 # An undated direct correction cannot override the requested
                 # recording day or become feedback about another day.
-                link=None if window is not None else confirmed_note_link(
+                link=None if window is not None or _respond_to else confirmed_note_link(
                     r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,question_text=text)
                 if link is not None:
                     if (link[0] in role_candidates or (len(notes)==4 and link[0]
@@ -780,7 +781,7 @@ class LifeApplication:
                             saved_note_selection=((hits[0]['memory_id'],),proof,None)
                         elif len(notes)==1:
                             saved_note_selection=((),(),None)
-                if window is None and retain_shared_life and not saved_note_selection[2]:
+                if window is None and not _respond_to and retain_shared_life and not saved_note_selection[2]:
                     feedback_terms=(whole,)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
