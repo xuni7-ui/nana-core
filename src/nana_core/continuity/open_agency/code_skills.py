@@ -165,7 +165,13 @@ def static_check(source):
         ast.Subscript,
         ast.Slice,
     )
+    membership = False
     for n in ast.walk(tree):
+        if isinstance(n, (ast.In, ast.NotIn)):
+            # Still reject before compilation. Check the entire tree so a
+            # disallowed call cannot be recategorized as a repairable operator.
+            membership = True
+            continue
         if not isinstance(n, allowed):
             raise CoreError("SKILL_STATIC_REJECTED")
         if isinstance(n, ast.Name) and n.id.startswith("_"):
@@ -180,6 +186,8 @@ def static_check(source):
             )
         ):
             raise CoreError("SKILL_STATIC_REJECTED")
+    if membership:
+        raise CoreError("SKILL_MEMBERSHIP_REJECTED")
     compile(tree, "generated-skill", "exec")  # compilation only; execution is isolated
     return digest(source.encode())
 

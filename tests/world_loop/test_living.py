@@ -490,7 +490,14 @@ def test_successful_runs_only_after_mixed_install_results(tmp_path):
     review_call_timings(tmp_path, False, reports, 1.32)
 
 
-def review_call_timings(tmp_path, repeated, report, expected):
+def test_unsupported_membership_regenerates_without_relaxing_static_policy(tmp_path):
+    from nana_core.continuity.open_agency.code_skills import static_check
+    with pytest.raises(CoreError, match='SKILL_STATIC_REJECTED'):
+        static_check("def transform(data): return data not in unknown(data)")
+    review_call_timings(tmp_path, False, '2.50s call example', 2.5, membership=True)
+
+
+def review_call_timings(tmp_path, repeated, report, expected, *, membership=False):
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -505,6 +512,8 @@ def review_call_timings(tmp_path, repeated, report, expected):
         valid = valid.replace("for row in data.split", "for run in data if run['exit_code'] == 0 "
                               "for row in run['output'].split")
     malformed = valid.replace('def transform(', 'def durations(') if batch else valid.rstrip()[:-1]
+    if membership:
+        malformed = valid.replace("== 'call'", "in ['call']")
 
     def propose(request):
         if request.cognitive_role != 'SKILL':
@@ -555,6 +564,8 @@ def review_call_timings(tmp_path, repeated, report, expected):
             if skills.active():
                 break
         reason = 'SKILL_CONTRACT_REJECTED' if batch else 'SKILL_SYNTAX_REJECTED'
+        if membership:
+            reason = 'SKILL_MEMBERSHIP_REJECTED'
         assert len(attempts) == 2 and reason in attempts[1].role_input['diagnostic']
         assert 'rejected_source' not in attempts[1].role_input
         assert all('2.72s call x' not in req.model_dump_json() for req in attempts)
