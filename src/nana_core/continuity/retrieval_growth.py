@@ -285,6 +285,43 @@ def _role_width_variant(first, second):
                 "swapped_widths": True}
 
 
+def _movable_fields(first, second):
+    """Discover independently named clauses from two differently ordered corrections."""
+    from itertools import permutations
+
+    # _role_form bounds the search to one heading and two body fields.
+    if len(first["labels"]) != 2 or first["anchors"][-1] != second["anchors"][-1]:
+        return None
+    anchors = first["anchors"]
+    separator = re.match(r"[^\w]+", anchors[1])
+    if not separator or not anchors[2].startswith(separator.group()):
+        return None
+    joiner = separator.group()
+    names = [anchors[0], *(part[len(joiner):] for part in anchors[1:-1])]
+    if any(not name.strip() or not name.strip().isalnum() for name in names):
+        return None
+    if any(names[i].startswith(names[j]) for i, j in permutations(range(3), 2)):
+        return None
+
+    def arrange(order):
+        def move(field):
+            i, before, after = field
+            return order.index(i), before, after
+
+        form = {"anchors": [names[order[0]], joiner + names[order[1]], joiner + names[order[2]], anchors[-1]],
+                "heading": move(first["heading"]), "labels": sorted(map(move, first["labels"]))}
+        if "word_counts" in first:
+            form["word_counts"] = tuple(first["word_counts"][i] for i in order)
+        return form
+
+    # Each marker must move with the same role in both demonstrations.
+    orders = tuple(permutations(range(3)))
+    if not any(all(i != index for index, i in enumerate(order)) and arrange(order) == second for order in orders):
+        return None
+    others = [form for order in orders if (form := arrange(order)) not in (first, second)]
+    return {"forms": (first, second, *others), "movable_fields": True}
+
+
 def _role_candidates(rule):
     # Keep the older encodings first so already qualified trials replay
     # identically. Only the two practice examples contribute text.
@@ -307,6 +344,9 @@ def _role_candidates(rule):
         widths = _role_width_variant(*rule["forms"])
         if widths:
             yield widths
+        movable = _movable_fields(*rule["forms"])
+        if movable:
+            yield movable
 
 
 def _paired_rules(snapshot):
@@ -1738,7 +1778,17 @@ class NoteRetrievalGrowth:
                 # Require both unseen combinations for every exchanged feature.
                 exchanged = any(rule.get(k) for k in ("swapped_endings", "swapped_prefixes", "swapped_widths"))
                 required = rule["forms"][2:] if exchanged else rule["forms"]
-                if not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):
+                if rule.get("movable_fields"):
+                    # Test general order independence on distinct new orders
+                    # in evaluation and transfer. Never fit to these examples.
+                    new_orders = rule["forms"][2:]
+                    evaluation_order = next((f for f in new_orders if _mapped_title(f, gaps[2][1][0])), None)
+                    if not evaluation_order or not any(
+                        _mapped_title(form, row[1][0]) for form in new_orders if form != evaluation_order
+                        for row in gaps[3:]
+                    ):
+                        return self._finish_review(snapshot, key, len(gaps), None)
+                elif not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):
                     return self._finish_review(snapshot, key, len(gaps), None)
             hypotheses = (cue_method,)
             practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:2]))

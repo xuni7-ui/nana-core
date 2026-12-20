@@ -1530,3 +1530,75 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
                 assert app.chat(text, privacy='PROJECT')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1])
             assert len(calls) == 18
+
+
+@pytest.mark.parametrize("independent", [True, False])
+def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def interpret(request):
+        text = request['role_input']['dialogue']['text']
+        terms = ['林夏', '银河', '白芷'] if '银河' in text else [text]
+        return {'recall_saved_note':True, 'recall_query_terms':terms}
+
+    def question(film, name, driver, order):
+        parts = (f'放映{film}', f'记板的是{name}', f'开车的是{driver}')
+        return '，'.join(parts[i] for i in order) + '，在哪集合？'
+
+    def note(film, name, driver, door):
+        return f'剧目·{film}\n场记：{name}\n司机：{driver}\n{door}'
+
+    def ask(text):
+        return app.chat(text, privacy='PROJECT', retain_shared_life=True)
+
+    query = question('银河', '林夏', '白芷', (2,1,0))
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            right = note('银河', '林夏', '白芷', '南楼')
+            other = note('银河', '白芷', '林夏', '北楼')
+            save(app, text=right, privacy='PROJECT', request_id='right')
+            alternative = save(app, text=other, privacy='PROJECT', request_id='other')
+            assert ask(query)['judgment'] == 'ASK'
+            examples = [('飞雪','飞鸟','山川',(0,1,2)), ('晴天','绿柳','江南',(1,2,0)),
+                        ('夜曲','辰星','万里',(2,0,1)), ('逐风','蓝桥','云松',(0,2,1) if independent else (2,0,1))]
+            for i, (film, name, driver, order) in enumerate(examples):
+                cue = question(film, name, driver, order)
+                if not i:
+                    miss = ask(cue)
+                    assert miss['judgment'] == 'ASK'
+                    feedback = dict(recall_exchange_id=miss['recall_exchange_id'])
+                else:
+                    feedback = dict(recall_cue=cue)
+                save(app, text=note(film, name, driver, '后台'), privacy='PROJECT', request_id=f'fix.{i}',
+                     request_digest=digest(cue), **feedback)
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            advance(app)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            hit = ask(query)
+            if not independent:
+                # Ordinary normalization can still qualify independently.
+                from nana_core.continuity.retrieval_growth import CUE_EVALUATORS
+                r = app.runtime
+                assert qualified_method(r.store, r.authority, r.config.entity_id, 'project-work',
+                                        r.config.privacy_classes, profile=CUE_EVALUATORS[16]) is None
+                assert hit['judgment'] == 'ASK' and 'recall_basis' not in hit
+                return
+            job, = app.runtime.store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
+            results = RecordService(app.runtime.store).read(job[0])['payload']['results']
+            assert results['BASELINE']['passed'] == 0
+            assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+            assert hit.get('recall_basis') == 'LEARNED_METHOD' and '南楼' in hit['text'], hit
+            assert '北楼' not in str(calls[-1])
+            swapped = question('银河', '白芷', '林夏', (1,0,2))
+            assert '北楼' in ask(swapped)['text'] and '南楼' not in str(calls[-1])
+            save(app, text=other, privacy='PROJECT', request_id='redirect', target_id=alternative['memory_id'],
+                 request_digest=digest(query), recall_exchange_id=hit['exchange_record_id'])
+            assert ask(swapped)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+            app.pause(False)
+            app.runtime.work.note_retrieval_growth.slice('project-work')
+            assert selected(app) is None
