@@ -5,6 +5,7 @@ the source before publishing; activation revokes every old grant. Host settings
 are explicitly supplied on the destination, never copied from the package.
 """
 
+from contextlib import closing
 import json
 import os
 import shutil
@@ -71,7 +72,7 @@ def backup(store, destination):
     """SQLite consistent safe-point snapshot incl. privacy sidecar; no authority."""
     destination = Path(destination).absolute()
     store.backup(destination)
-    with sqlite3.connect("file:" + str(destination) + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect("file:" + str(destination) + "?mode=ro", uri=True)) as db:
         if db.execute("PRAGMA quick_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
             raise CoreError("CLOUD_BACKUP_INTEGRITY")
         quarantine = db.execute("SELECT value_json FROM core_meta WHERE key='recovery_quarantine'").fetchone()

@@ -4,6 +4,7 @@ The trusted host operator must run this on the actual Store-owning host after
 the previous owner has exited. The original Store lock and a fresh RuntimeLease
 fence the previous epoch. No network, model, effect, or new Subject is started.
 """
+from contextlib import closing
 import os
 import sqlite3
 import hashlib
@@ -31,7 +32,7 @@ def recover_interrupted(home, *, expected_epoch, expected_subject, expected_line
         raise CoreError('INTERRUPTED_RECOVERY_IDENTITY_MISMATCH')
     config = runtime_config(load_config(home))
     # Never let this maintenance path bootstrap or migrate an identity/schema.
-    with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as db:
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
         if subject_schema_version(db) != 13:
             raise CoreError('INTERRUPTED_RECOVERY_SCHEMA_REQUIRED')
         lease_rows = db.execute('SELECT epoch,pid,process_start,boot_id FROM runtime_lease').fetchall()

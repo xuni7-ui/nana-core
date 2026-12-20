@@ -4,6 +4,7 @@ No Supervisor/Auth construction, owner lock, Store constructor, init, activation
 model dispatch or credentials. Namespace-invisible owners remain unverified.
 """
 
+from contextlib import closing
 import os
 import sqlite3
 from pathlib import Path
@@ -19,7 +20,7 @@ def check(config):
     identity, lineage, active, terminal = identity_request_state(home)
     if (identity, lineage) != (config.binding.subject_id, config.binding.lineage_binding):
         raise ApiError("INVALID_IDENTITY", 409)
-    with sqlite3.connect((home / "subject/self.db").as_uri() + "?mode=ro", uri=True, timeout=1) as db:
+    with closing(sqlite3.connect((home / "subject/self.db").as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
         db.execute("PRAGMA query_only=ON")
         schema = subject_schema_version(db)
         quick = db.execute("PRAGMA quick_check").fetchone()[0]

@@ -706,6 +706,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 运行 /tmp/nra.VCsYAy/install/.venv/bin/python -I -B tools/nana_next_experience/qualification/verify_retrieval_switch.py /tmp/nra.VCsYAy/install /tmp/nra.LkPUlE/install /workspace/nana-test-env/lib/python3.12/site-packages --shadow-check 。旧宿主在第 2 次停机后复制合成谱系，逐个隔离，学习后才加入全角新笔记，答案留在沙箱外。9b57ba9 基线固定题追问、未见题通过 4.542 s。仅挂载读取新线索方法的故障版答对东馆、漏掉未见笔记被拒 4.705 s。8f9fdd2 两题都通过 4.596 s。此前只改一种归一化未造成退步，未算负例。初次回放在临时原库续启遇到 SQLite 映像错误，未计通过。现裁判只读停机副本，带 WAL、重建共享索引并核 integrity_check。全新试跑主路径 6 次单写停机和切换复归 12.067 s，保住 25 条陈述含两边新增、4 条学习记录，14 次作答，零付费和外部动作。未授权真实模型、QQ 平台、真机、自然跨日或深层替换。仅受控检索切换，C05/C06 保持未关闭。下一步核查原管理器身份闸门的读连接生命周期。
 
+## 当前 A 身份与回执查询及时释放只读连接
+
+[实测] 关闭循环垃圾回收做进程内对照，同一个合成 home 调用 identity_request_state 16 次，返回后仍打开的 self.db 描述符由 16 降为 0。原 sqlite3 连接上下文只结束事务，现 supervisor 身份、在途与 UNKNOWN 共用同一只读快照并立即关闭，预检、网关回执查询、备份核查和恢复前检查等复用 closing，不改原租约与 Store 写入口。保留连接对象验证返回后不能再查询 0.10 s，受控进程切换、在途拦截、笔记更正撤回、恢复保留 UNKNOWN 合测 6.17 s。无模型增量和付费。已证实读句柄滞留，不能由此断定此前临时回放库异常的唯一原因。源码待合批，实际安装仍为 8f9fdd2。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

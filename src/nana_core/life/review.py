@@ -3,6 +3,7 @@
 Private IPC only; no HTTP/UI framework or delivery surface. Review files are
 host-local ratings, never source truth or an automatic readiness decision.
 """
+from contextlib import closing
 import json,os,tempfile
 from pathlib import Path
 from uuid import UUID,uuid4
@@ -38,7 +39,7 @@ def record_review(home,review):
     import sqlite3
     # Read only; do not acquire an operator token or a second writer lock.
     try:
-        with sqlite3.connect('file:'+str(home/'subject/self.db')+'?mode=ro',uri=True) as db:
+        with closing(sqlite3.connect('file:'+str(home/'subject/self.db')+'?mode=ro',uri=True)) as db:
             row=db.execute('SELECT identity_id FROM identities').fetchone()
         if row is None:raise CoreError('HUMAN_REVIEW_SUBJECT_UNAVAILABLE')
         identity=row[0]

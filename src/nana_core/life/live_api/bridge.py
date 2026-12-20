@@ -4,6 +4,7 @@ No Subject constructor or OperatorAuthority. A session role admits an applicatio
 request; Core still decides WHAT/WHY and retains its original execution checks.
 """
 
+from contextlib import closing
 import hashlib
 import json
 import re
@@ -688,7 +689,7 @@ class GatewayService:
             sample_id='web-review.'+digest([principal.principal_id,key])
             path=self.supervisor.home / 'subject/self.db'
             try:
-                with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as db:
+                with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:
                     db.row_factory=sqlite3.Row
                     db.execute('PRAGMA query_only=ON');db.execute('BEGIN')
                     view=_ReadView(db,path,self.binding.scope,self.privacy_for(principal))
@@ -734,7 +735,7 @@ class GatewayService:
 
         def read_record(record_id):
             path=self.supervisor.home / 'subject/self.db'
-            with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as db:
+            with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:
                 db.row_factory=sqlite3.Row
                 db.execute('PRAGMA query_only=ON')
                 db.execute('BEGIN')
@@ -1115,7 +1116,7 @@ class GatewayService:
         from ..inspector import _ReadView
 
         path = self.supervisor.home / "subject/self.db"
-        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA query_only=ON")
             db.execute("BEGIN")
@@ -1143,7 +1144,7 @@ class GatewayService:
 
         path = self.supervisor.home / "subject/self.db"
         result = []
-        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA query_only=ON")
             db.execute("BEGIN")

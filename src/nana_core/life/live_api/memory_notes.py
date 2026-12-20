@@ -1,5 +1,6 @@
 """Authenticated explicit note retention through the existing single Core IPC."""
 
+from contextlib import closing
 from typing import Literal
 from pydantic import Field, model_serializer, model_validator
 from .contracts import WriteRequest, Role, ApiError
@@ -146,7 +147,7 @@ def _read(service, principal, mid, *, proof=None):
     from ...continuity.memory import MemoryService
 
     path = service.supervisor.home / "subject/self.db"
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
@@ -193,7 +194,7 @@ def reconcile(service, key, principal, receipt):
         target = "user-note-request:" + digest(request_id)
         path = service.supervisor.home / "subject/self.db"
         try:
-            with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
                 db.row_factory = sqlite3.Row
                 db.execute("PRAGMA query_only=ON")
                 db.execute("BEGIN")

@@ -110,3 +110,25 @@ def test_terminal_unknown_survives_actual_dev_release_change(tmp_path, monkeypat
     finally:
         try: supervisor.stop()
         finally: supervisor.close()
+
+
+def test_identity_gate_releases_reader_before_return(tmp_path, monkeypatch):
+    import sqlite3
+
+    home = tmp_path / 'home'
+    initialize(home, active=0)
+    with LifeApplication(home) as app:
+        app.pause()
+    connect = sqlite3.connect
+    opened = []
+
+    def track(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        opened.append(db)
+        return db
+
+    monkeypatch.setattr(sqlite3, 'connect', track)
+    assert identity_request_state(home)[2:] == (0, 0)
+    reader, = opened
+    with pytest.raises(sqlite3.ProgrammingError):
+        reader.execute('SELECT 1')

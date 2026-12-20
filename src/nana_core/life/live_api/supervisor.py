@@ -5,6 +5,7 @@ Only fixed operator-registered releases can launch. Original Runtime still owns
 Store lock/lease and safe points. A stop latch survives controller restarts.
 """
 
+from contextlib import closing
 import ast
 import fcntl
 import hashlib
@@ -30,7 +31,9 @@ def identity_request_state(home):
     path = Path(home).absolute() / "subject/self.db"
     if path.resolve() != path or not path.is_file() or path.stat().st_uid != os.getuid():
         raise ApiError("EXISTING_SUBJECT_REQUIRED", 503)
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.5) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
+        # Identity and all request gates must describe one read snapshot.
+        db.execute("BEGIN")
         rows = db.execute("SELECT identity_id,created_event_id FROM identities LIMIT 2").fetchall()
         if len(rows) != 1:
             raise ApiError("INVALID_IDENTITY", 409)
@@ -290,7 +293,7 @@ class Supervisor:
         from ...continuity.store import cold_layout_contract
         from ..config import load_config
         path = self.home / 'subject/self.db'
-        with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as db:
+        with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
             cold_layout = cold_layout_contract(db)
             legacy = db.execute("SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.legacy.archive' LIMIT 1").fetchone()
             direct_reply = db.execute("SELECT 1 FROM events WHERE kind='open.direct_reply_assessed' LIMIT 1").fetchone()
@@ -335,7 +338,7 @@ class Supervisor:
     def _require_pending_method_contract(self, release):
         """Protect pending self work when a registered release uses an older decoder."""
         path = self.home / 'subject/self.db'
-        with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=0.5) as db:
+        with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=0.5)) as db:
             pending = db.execute("""
                 SELECT EXISTS (
                     SELECT 1 FROM runtime_schedules
@@ -473,7 +476,7 @@ class Supervisor:
 
         path = self.home / "subject/self.db"
         try:
-            with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
                 db.row_factory = sqlite3.Row
                 db.execute("PRAGMA query_only=ON")
                 db.execute("BEGIN")

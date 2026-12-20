@@ -1,5 +1,6 @@
 """Host-portable thin application CLI. Original Store/Runtime/B8 only."""
 
+from contextlib import closing
 import argparse
 import hashlib
 import json
@@ -126,7 +127,7 @@ def _subject_checks(home, *, starting):
         from .inspector import _regular, _ReadView
 
         _regular(p)
-        with sqlite3.connect(p.as_uri() + "?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect(p.as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA query_only=ON")
             checks["schema"] = subject_schema_version(db) == 13

@@ -5,6 +5,7 @@ reader. Production activation consumes an explicit operator receipt after the
 old writers are fenced. Original identity/Memory/Record services remain authority.
 """
 
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -115,7 +116,7 @@ def verify_activation(home, activation):
         raise ApiError("CANONICAL_GENESIS_UNVERIFIED", 403)
     # Canonical activation is a sourced original Core event, not only a host flag.
     path = home / "subject/self.db"
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         row = db.execute(
             "SELECT data_json FROM events WHERE kind='CANONICAL_ACTIVATED' AND identity_id=? ORDER BY seq DESC LIMIT 1",
             (activation["subject_id"],),
