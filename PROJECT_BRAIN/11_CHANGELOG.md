@@ -5209,3 +5209,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-19｜A S8 从获准的纠错样本交叉迁移问句开头，经原 G 验证并在 Space 复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-从实际纠错迁移问句开头)
 
 - 2026-12-19｜A 重启后长聊可核对较早的共同观影线索，区分同片提及和多片歧义。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-长聊后区分共同讨论与同片提及)
+
+- 2026-12-20｜A 沿用 02067e0 离线安装核对回执恢复、S8 迁移与长聊消歧。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-回执与问法迁移及长聊观影合批安装)
