@@ -5215,3 +5215,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A S9 字段复用隔离需求原文、路由元数据和独立评价数据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-复用只采用需求明确给出的字段)
 
 - 2026-12-20｜A 跨端换问法后可在相近片名中按已学职责取证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端分词后区分相近片名与同名角色)
+
+- 2026-12-20｜A 不扩大字面窗口即可核对被近似标题挤出的正确笔记，追问时排除旧角色回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-职责判断可核实被近似标题挤出的旧记录)

@@ -289,6 +289,12 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     similar = ask('similar-title')
                     assert similar.get('recall_basis') == 'LEARNED_METHOD' and '南门' in similar['text']
                     assert '侧门' not in str(calls[-1]) and '北门' not in str(calls[-1])
+                    for i in range(3):
+                        save(app, text=f'剧目·银河外传{i}\n场记：山川\n后门', privacy='PROJECT',
+                             request_id=f'spinoff-{i}')
+                    buried = ask('older-exact-title')
+                    assert buried.get('recall_basis') == 'LEARNED_METHOD' and '南门' in buried['text']
+                    assert len(supplied_notes(calls[-1])) == 1 and '后门' not in str(calls[-1])
                 other_role = ask('different', '银河的司机山川走哪里')
                 assert other_role['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1])
