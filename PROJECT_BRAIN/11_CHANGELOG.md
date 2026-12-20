@@ -5243,3 +5243,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 8668d30 原包内验证回执、授权、学习、观影和工具复用，临时安装未发布。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-回执权限与跨场景复用合批安装)
 
 - 2026-12-20｜A S8 原 G 方法允许不同入口按相关性拆分整个人名和片名，仍需完整角色和值。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-分词后仍按完整字段消歧)
+
+- 2026-12-20｜A S8 从 QQ 失败更正推导首尾联合换序方法，冷启后 Space 命中，未验证的单边拼接不放行。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-问句首尾一起换序迁移)

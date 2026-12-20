@@ -271,6 +271,15 @@ def _role_candidates(rule):
             candidate = _question_variants(rule, edge=edge)
             if candidate:
                 yield candidate
+        # A speaker's opening and ending may move together. Transfer the
+        # pair as a unit around the other example's field order. Keep the
+        # intermediate forms out of this hypothesis and its live matches.
+        prefix = _question_variants(rule, edge="prefix")
+        if prefix:
+            outer = _question_variants({"forms": prefix["forms"][2:]}, edge="tail")
+            if outer:
+                yield {"forms": (*rule["forms"], *outer["forms"][2:]),
+                       "swapped_prefixes": True, "swapped_endings": True}
 
 
 def _paired_rules(snapshot):
