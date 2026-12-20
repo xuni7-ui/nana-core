@@ -5239,3 +5239,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A S9 单个父工具不支持字段改写时继续查找旧工具，复用成功后无需新生成。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-字段适配失败后继续复用)
 
 - 2026-12-20｜A 关闭共同生活后仍核对观影选择来源，防止跨重启重新引入已失效的偏好回复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影关闭后的历史回应)
+
+- 2026-12-20｜A 8668d30 原包内验证回执、授权、学习、观影和工具复用，临时安装未发布。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-回执权限与跨场景复用合批安装)
