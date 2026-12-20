@@ -5291,3 +5291,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 同题观影意愿保留两条，订阅只提示一个，冷启回应后才提示下一段。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同题观影提示等待已有回应)
 
 - 2026-12-20｜A S9 逐阶段核对两批安装试跑的调用差额，原沙箱拒绝后一次纠错、隔离执行与退役生效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-切换实测的逐阶段调用差额与隔离纠错)
+
+- 2026-12-20｜A 8f9fdd2 已合批离线安装，旧宿主拦截固定题改善但未见题退步的隔离版本，合格版回退再启保住新增。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-合批安装与切换前拦截未见题退步)

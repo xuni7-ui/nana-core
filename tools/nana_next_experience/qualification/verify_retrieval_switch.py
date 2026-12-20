@@ -6,6 +6,7 @@ provider, archive extraction, release admission or production switch.
 """
 
 import argparse
+from contextlib import closing, contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -18,6 +19,9 @@ import time
 
 BASE = "59e206898f20c317ff17e0d205b97e035a09f1e916c3c81e13faa899ed60c46c"
 CANDIDATE = "1a66159edf9937c2cb02fb8dbc94e972530e04f9747989aa571b62d516417a0c"
+
+
+SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
 
 def check(condition, reason):
@@ -34,7 +38,7 @@ def verify_install(root, fingerprint):
         check(path.resolve() == path and hashlib.sha256(path.read_bytes()).hexdigest() == expected, name)
 
 
-def run(bundle, deps, fixtures, work, operations, epoch):
+def run(bundle, deps, fixtures, work, operations, epoch, *, fault=None):
     runtime = str(Path(sys.base_prefix).resolve())
     args = [
         "bwrap", "--unshare-all", "--die-with-parent", "--clearenv",
@@ -47,13 +51,32 @@ def run(bundle, deps, fixtures, work, operations, epoch):
         "--setenv", "PATH", "/usr/bin", "--setenv", "HOME", "/tmp", "--chdir", "/run",
         "/bundle/.venv/bin/python", "-I", "-B", "/fixtures/phase.py",
     ]
+    if fault:
+        args[-4:-4] = ["--ro-bind", str(fault), "/bundle/src/nana_core/continuity/retrieval_growth.py"]
     request = dict(when=1791590400000000 + epoch * 86400000000, init=epoch == 0, inputs=operations)
     subprocess.run(args, input=json.dumps(request).encode(), stdout=subprocess.DEVNULL, timeout=45, check=True)
 
 
+@contextmanager
+def stopped_copy(work):
+    """Never retain a SQLite handle in the next owner's mount namespace."""
+    source = work / "life/subject/self.db"
+    with tempfile.TemporaryDirectory(dir=work.parent) as tmp:
+        home = Path(tmp)
+        target = home / "subject"
+        target.mkdir()
+        shutil.copyfile(source, target / source.name)
+        wal = source.with_name("self.db-wal")
+        if wal.exists():
+            shutil.copyfile(wal, target / wal.name)
+        # Reconstruct the shared-memory index locally from the stopped WAL.
+        yield home
+
+
 def observe(path, epoch, queries, history, lessons, calls):
     """Use the stopped Store and old schema. Never score the worker's stdout."""
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "STORE_INTEGRITY")
         check(db.execute("SELECT epoch,state FROM runtime_lease").fetchall() == [(epoch, "STOPPED")], "OWNER")
         check(not db.execute("SELECT 1 FROM actions").fetchone(), "UNEXPECTED_ACTION")
         counts = db.execute("SELECT count(*),count(*) FILTER (WHERE state='PROPOSED' AND actual_cost_micro=0) "
@@ -127,15 +150,70 @@ def phases(old, new):
     yield new, [ask("转场便笺", change), return_trip, swapped, legacy]
 
 
+def shadow_check(old, new, deps, fixtures, work, identity, queries, history, lessons):
+    """Before the first switch, compare stopped copies under the older judge."""
+    from nana_core.life.live_api.supervisor import existing_identity
+
+    # One reversible fault, applied only as a read-only mount in the negative
+    # control. Neither installation nor the primary synthetic home is patched.
+    source = (new / "src/nana_core/continuity/retrieval_growth.py").read_text()
+    # A candidate that only consults its new cue rules loses older methods.
+    before = "if (role_terms or literal or normalized_checked or cue_result) and not is_cue:"
+    check(source.count(before) == 1, "UNEXPECTED_METHOD_FILTER")
+    fault = work.parent / "cues_only.py"
+    fault.write_text(source.replace(before, "if not is_cue:"))
+    schedule = list(phases(old, new))
+    gap, improved = schedule[1][1][-2], schedule[3][1][0]
+    check(gap[2] == improved[2] and gap[1][1] is None and improved[1][1], "NO_FIXED_COMPARISON")
+    # Introduce the unseen note only AFTER study, on each private copy.
+    fresh = "SYNTHETIC ＦＲＥＥＳＩＡ window Sunday"
+    unseen = ask("FREESIA", fresh, learned=True)
+    for name, bundle, target, overlay in (
+        ("baseline", old, gap, None), ("regression", new, improved, fault), ("candidate", new, improved, None)
+    ):
+        branch = work.parent / name
+        shutil.copytree(work, branch, ignore=shutil.ignore_patterns("self.db-shm"))
+        records, skills = dict(history), set(lessons)
+        started = time.monotonic()
+        expected = list(queries)
+        for epoch, cases in enumerate((schedule[2][1], [target], [note("fresh", fresh), unseen]), 2):
+            inputs = [(op, None if op == "ask" else key, data) for op, key, data in cases]
+            run(bundle, deps, fixtures, branch, inputs, epoch, fault=overlay)
+            with stopped_copy(branch) as home:
+                check(existing_identity(home) == identity, "SHADOW_LINEAGE_OR_OPEN_REQUEST")
+                answers = [key for op, key, _ in cases if op == "ask"]
+                expected.extend(answers)
+                db = home / "subject/self.db"
+                try:
+                    observe(db, epoch + 1, expected, records, skills, 2 * len(answers))
+                except ValueError as exc:
+                    if not overlay or epoch != 4 or str(exc) != "BAD_TRANSFER":
+                        raise
+                    # A crash, missing request, different failure or regression on
+                    # the fixed question does not count as this negative control.
+                    observe(db, 5, expected[:-1] + [ask("FREESIA")[1]], records, skills, 2)
+                else:
+                    check(not overlay or epoch != 4, "REGRESSION_NOT_CAUGHT")
+        print(name, "GAIN" if target is improved else "ASK",
+              "HELDOUT_REJECTED" if overlay else "HELDOUT_PASS", round(time.monotonic() - started, 3), flush=True)
+        shutil.rmtree(branch)
+    with stopped_copy(work) as home:
+        check(existing_identity(home) == identity, "ORIGINAL_LINEAGE_OR_OPEN_REQUEST")
+        initial, learned = dict(history), set(lessons)
+        observe(home / "subject/self.db", 2, queries, initial, learned, 2 * len(queries))
+    check(initial == history and learned == lessons, "SHADOW_CHANGED_ORIGINAL")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("previous", "candidate", "test_packages"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--shadow-check", action="store_true", help="Use the pinned 8f9fdd24 candidate and check stopped copies before switching.")
     args = parser.parse_args()
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     verify_install(old, BASE)
-    verify_install(new, CANDIDATE)
+    verify_install(new, SHADOW_CANDIDATE if args.shadow_check else CANDIDATE)
     sys.path.insert(0, str(old / "src"))
     from nana_core.life.live_api.supervisor import existing_identity
 
@@ -154,16 +232,18 @@ def main():
         identity = None
         history, lessons, queries = {}, set(), []
         for i, (bundle, cases) in enumerate(phases(old, new)):
+            if i == 2 and args.shadow_check:
+                shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons)
             inputs = [(op, None if op == "ask" else key, data) for op, key, data in cases]
             answers = [key for op, key, _ in cases if op == "ask"]
             queries.extend(answers)
             start = time.monotonic()
             run(bundle, args.test_packages.resolve(), fixtures, work, inputs, i)
-            home = work / "life"
-            current = existing_identity(home)
-            check(not current[-1] and (not identity or current == identity), "LINEAGE_OR_OPEN_REQUEST")
-            identity = current
-            observe(home / "subject/self.db", i + 1, queries, history, lessons, 2 * len(answers))
+            with stopped_copy(work) as home:
+                current = existing_identity(home)
+                check(not current[-1] and (not identity or current == identity), "LINEAGE_OR_OPEN_REQUEST")
+                identity = current
+                observe(home / "subject/self.db", i + 1, queries, history, lessons, 2 * len(answers))
             print(i + 1, "base" if bundle == old else "candidate", len(history), len(lessons),
                   len(queries), round(time.monotonic() - start, 3), flush=True)
         check(len(history) == 25 and len(queries) == 14, "INCOMPLETE_REPLAY")
