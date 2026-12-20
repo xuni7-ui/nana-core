@@ -324,7 +324,9 @@ class LifeApplication:
             recall_query_terms = ()
         facts=self._fact_sources(privacy)[:1] if not discussion and not clarify_video and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'} else ()
         if discussion:
-            continuity = tuple(source for source in continuity if source not in discussion)
+            # The current video parents already include their approved summary.
+            # Spare capacity must not restore the alternatives just ruled out.
+            continuity = ()
         from ..continuity.memory import PRIVACY_RANK
         candidates=[]
         for index,turn in enumerate(self._recent):
@@ -386,7 +388,8 @@ class LifeApplication:
                     checked[source]=(PRIVACY_RANK[m['privacy_class']]<=PRIVACY_RANK[privacy]
                         and (not provenance.get('source_reference', '').startswith('note:')
                              or (allow_notes and (role_note_ids is None or source in role_note_ids)))
-                        and (allow_summaries or provenance.get('coverage') != 'SUMMARY'))
+                        and (provenance.get('coverage') != 'SUMMARY'
+                             or (allow_summaries and (not discussion or source in discussion))))
                     if (video_reviews and checked[source] and m['privacy_class']=='PROJECT'
                             and provenance.get('source_namespace')=='recorded.conversation.feedback'):
                         checked[source]=current_video_feedback(self.runtime.store, m, topic,
@@ -542,7 +545,7 @@ class LifeApplication:
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
                 summary_candidates=optional,
-                dialogue_source_allowed=current_source if (clarify_video or role_note_ids is not None or video_reviews
+                dialogue_source_allowed=current_source if (discussion or clarify_video or role_note_ids is not None or video_reviews
                     or (qq and not (allow_notes and allow_summaries))) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1

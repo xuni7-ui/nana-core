@@ -303,6 +303,9 @@ class OpenAIJSONTransport:
                                    ' If an earlier explicitly titled work is now named without title marks, include'
                                    ' its literal title as a second term. Otherwise use just the prior phrase.'
                                    ' Preserve changed subjects or qualifiers instead.')
+            if body['role_input']['dialogue'].get('video_reference') == 'MULTIPLE_MATCHES_CLARIFY':
+                inner_hint += (' More than one clip matches. Ask which clip the user means before interpreting it.'
+                    ' Do not choose by recency, invent titles or claim viewing or delivery.')
             if body['role_input']['dialogue'].get('video_reference') in {'CHOSE_SILENCE','SHARE_INTENT_DELIVERY_UNVERIFIED'}:
                 inner_hint += (' video_reference records your earlier choice about discussing this clip.'
                     ' Use it only when relevant. It cannot establish delivery, user feedback or viewing beyond'

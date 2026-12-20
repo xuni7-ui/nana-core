@@ -5263,3 +5263,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A 53bedcc 离线安装验证 QQ 恢复、Space 日期、S8 迁移反证与共同观影对照。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊恢复与共同观影合批安装)
 
 - 2026-12-20｜A S9 计时漏项实需通过隔离纠错、独评、world.skill 复用和退役，未放宽静态许可。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-隔离工具补查漏报耗时)
+
+- 2026-12-20｜A 共同观影从多片追问到用户指定原片，32K 上下文不再混入另一片摘要。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影澄清后锁定已选影片)

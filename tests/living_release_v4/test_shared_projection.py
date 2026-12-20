@@ -409,6 +409,7 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'forgotten-return', 'other-thread'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
+    budget = 32768 if recovery is False else 8192
     busy = recovery == 'busy'
     forget_ocean = recovery == 'forgotten-ocean'
     revisit = recovery if recovery in ('return', 'forgotten-return', 'other-thread') else None
@@ -430,7 +431,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     home = tmp_path / 'life'
     clock = VirtualClock()
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
-    initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=(space,),
+    initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=(space,), provider_context_tokens=budget,
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
@@ -582,7 +583,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert len(calls) == 8 and not platform['sent'] and not app.runtime.store.all('actions')
                 return
 
-    with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+    with (relay(home, 'CHAT', renderer=render, meaning_builder=terms, context_limit=budget) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):
         assert identity == app.runtime.identity_id
         assert not list(app.shared._video_topics(clock.utc_now_us()))
@@ -658,6 +659,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         with pytest.raises(CoreError, match='SHARED_VIDEO_REPLY_UNAVAILABLE'):
             respond('wrong-topic', topic='other')
         assert respond('transient')['text'] == '这是先前字幕片段的解读。'
+        assert 'BV1t55v6DE2x' not in str(calls[-2:])
         assert calls[-1]['role_input']['dialogue']['video_reference'] == 'SHARE_INTENT_DELIVERY_UNVERIFIED'
         assert bool(hints()) == (not natural)
         noted = first if natural else respond('remember-response', retain=True)
@@ -814,7 +816,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert expected['pause'] not in str(calls[-2:])
                 assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
         return
-    with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+    with (relay(home, 'CHAT', renderer=render, meaning_builder=terms, context_limit=budget) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):
         assert app.runtime.identity_id == identity
         app.presence('AVAILABLE', privacy_classes=('PUBLIC', 'PROJECT'))
@@ -823,6 +825,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert reply['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and all({shared, interpreted} <= set(c['source_context_refs']) for c in calls)
         assert all(mid not in c['source_context_refs'] for c in calls) and not reply['delivered']
+        assert 'BV1t55v6DE2x' not in str(calls)
         app.forget(shared)
         assert not app.shared.inbox(privacy=('PROJECT',))['items']
         with pytest.raises(CoreError, match='SHARED_VIDEO_REPLY_UNAVAILABLE'):
