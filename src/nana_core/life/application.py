@@ -428,12 +428,16 @@ class LifeApplication:
                             or turn.group_message.author_ref!=child.group_message.author_ref):
                         break
                     child_index,child=index,turn
-        elif (group_message is not None and not group_message.has_quote
-              and group_message.mentioned_refs and not group_message.mentions_everyone):
+        remaining = _OPTIONAL_DIALOGUE_WINDOW - len(quote_path)
+        if (group_message is not None and (not group_message.has_quote or quote_path)
+                and group_message.mentioned_refs and not group_message.mentions_everyone
+                and len(related_turn_ids) < remaining):
             # An @ mention identifies a speaker, never a quoted statement.
             # Give each named participant a turn before filling the remaining
             # window by recency. Do not promote routine acknowledgements.
-            wanted = set(group_message.mentioned_refs)
+            # A verified quote stays pinned. An additional named speaker
+            # can still supply their own correction in the remaining slots.
+            wanted = set(group_message.mentioned_refs) - {t.group_message.author_ref for t in quote_path}
             corrections = []
             for index, turn in reversed(candidates):
                 author = turn.group_message.author_ref
@@ -444,13 +448,13 @@ class LifeApplication:
                     related_turn_ids.add(turn.message_memory_id)
                     if turn.group_message.is_correction:
                         corrections.append((index, turn))
-                if not wanted or len(related_turn_ids) >= _OPTIONAL_DIALOGUE_WINDOW:
+                if not wanted or len(related_turn_ids) >= remaining:
                     break
             # After giving each speaker a turn, walk one explicit correction
             # edge per speaker per round. Never infer a parent by recency.
             if corrections:
                 by_ref = {t.group_message.message_ref: (i, t) for i, t in candidates}
-                while corrections and len(related_turn_ids) < _OPTIONAL_DIALOGUE_WINDOW:
+                while corrections and len(related_turn_ids) < remaining:
                     index, turn = corrections.pop(0)
                     parent = by_ref.get(turn.group_message.quote_candidate_ref)
                     if (not parent or parent[0] >= index

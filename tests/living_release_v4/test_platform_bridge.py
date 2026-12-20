@@ -929,7 +929,7 @@ def test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without
         assert not platform["sent"]
 
 
-@pytest.mark.parametrize("corrected", [False, True])
+@pytest.mark.parametrize("corrected", [False, True, 'mixed'])
 def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path, corrected):
     from tests.independent_life.test_dialogue import relay
 
@@ -942,16 +942,22 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
         turns = {t['group_message']['message_ref']: t for t in dialogue['recent_turns']}
         if corrected and len(names) >= 2:
             result = []
-            replaced = {t["group_message"].get("quoted_recent_message_ref") for t in turns.values()}
+            corrections = {}
+            for t in turns.values():
+                msg = t['group_message']
+                ref = msg.get('quoted_recent_message_ref')
+                if (t['text'].startswith('更正') and ref in turns
+                        and turns[ref]['group_message']['author_ref'] == msg['author_ref']):
+                    corrections[msg['message_ref']] = ref
             for turn in turns.values():
                 msg = turn['group_message']
                 if msg['author_ref'] not in names:
                     continue
                 if msg['has_quote']:
-                    parent = turns.get(msg.get('quoted_recent_message_ref'))
-                    if parent and parent['group_message']['author_ref'] == msg['author_ref']:
+                    if msg['message_ref'] in corrections:
+                        parent = turns[corrections[msg['message_ref']]]
                         result.append(parent['text'] + turn['text'])
-                elif msg["message_ref"] not in replaced:
+                elif msg["message_ref"] not in corrections.values():
                     result.append(turn['text'])
             return ' / '.join(result) or '还缺线索'
         return ' / '.join(t['text'] for t in dialogue['recent_turns']
@@ -983,13 +989,19 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
         for mid in range(5, 12):
             say(mid, 45, '收到。')
         def ask(mid):
-            return say(mid, 46, '刚才这两位各自负责什么？', mentions=(42, 43, 44))
+            return say(mid, 46, '刚才这两位各自负责什么？', mentions=(42, 43, 44),
+                       quote=2 if corrected == 'mixed' else None)
         expected = '我负责收音。 / 我负责剪辑。更正，改成配音。' if corrected else '我负责剪辑。 / 我负责收音。'
         assert ask(12)['text'] == expected
         for request in calls[-2:]:
             dialogue = request['role_input']['dialogue']
             assert len(dialogue['recent_turns']) <= 6 and dialogue['recent_history_truncated']
-            assert 'quoted_recent_message_ref' not in dialogue['group_message']
+            if corrected == 'mixed':
+                quoted = [t['text'] for t in dialogue['recent_turns'] if t['group_message']['message_ref']
+                          == dialogue['group_message']['quoted_recent_message_ref']]
+                assert quoted == ['我负责收音。']
+            else:
+                assert 'quoted_recent_message_ref' not in dialogue['group_message']
             assert {a['message_memory_id'], b['message_memory_id']} <= set(request['source_context_refs'])
             assert '别组' not in str(request)
         app.forget(a['message_memory_id'])
