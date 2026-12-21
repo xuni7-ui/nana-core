@@ -75,6 +75,35 @@ def _platform_status(runtime):
     return '\n'.join(rows)
 
 
+def private_qq_receipt(result):
+    """Describe only this no-send request, never infer a prior turn's delivery."""
+    if result.get('delivery') == 'UNKNOWN_INPUT_ADMISSION_NO_AUTORETRY':
+        return '原消息处理结果待核对，留存与送达均未确认。不会自动重试。'
+    rows = []
+    if result.get('retention') == 'ALREADY_REVIEWED_NO_REPLAY':
+        rows.append('此前已处理，本次未重读或补存。')
+        if result.get('summary_memory_ids'):
+            rows.append('此前确认的摘要仍可用。')
+    elif result.get('raw_body_persisted') is True:
+        rows.append('已按本次确认保留私聊原文。')
+    elif result.get('raw_body_persisted') is False:
+        rows.append('已保存指定话题的摘要，未保留原文。' if result.get('summary_memory_ids')
+                    else '本次仅用临时上下文，未保存摘要或原文。')
+    else:
+        rows.append('留存情况待核对。')
+    if result.get('judgment') == 'ASK':
+        rows.append('需要进一步确认。')
+    basis = {'LEARNED_METHOD': '按已学方法查到笔记。', 'SAVED_NOTE': '查到已存笔记。',
+             'CONFIRMED_LINK': '查到经更正确认的笔记。'}
+    if result.get('recall_basis') in basis:
+        rows.append(basis[result['recall_basis']])
+    if result.get('recall_exchange_id') or result.get('recall_review') == 'LINK_DIFFERENT_EXISTING_NOTE':
+        rows.append('可用机器回执中的编号更正本次查找。')
+    rows.append('本次未向 QQ 发送消息。' if result.get('external_delivery') is False
+                else '本次送达情况待核对。')
+    return ''.join(rows)
+
+
 def display(value):
     if 'platform_runtime' in value and len(value) == 1:
         return _platform_status(value['platform_runtime'])

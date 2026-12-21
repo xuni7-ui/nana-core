@@ -1573,3 +1573,69 @@ def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(t
                 if not n:
                     app.forget(source)
         assert "临时原话" not in str(calls) and "南厅" not in str(calls[4:])
+
+
+def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp_path, monkeypatch, capsys):
+    import io
+    import json
+    import sys
+
+    from nana_core.life import platform_runtime, portable_runtime
+    from tests.first_life_android_v2.test_continuous_inputs import running_owner
+
+    home = tmp_path / 'home'
+
+    def invoke(command, body=None, *, machine=False, blocked=False):
+        args = ['nana', command, '--home', str(home)]
+        monkeypatch.setattr(sys, 'argv', args + (['--json'] if machine else []))
+        monkeypatch.setattr(sys, 'stdin', io.TextIOWrapper(io.BytesIO(json.dumps(body).encode())))
+        if blocked:
+            with pytest.raises(SystemExit) as exc:
+                portable_runtime.main()
+            assert exc.value.code == 2
+        else:
+            portable_runtime.main()
+        output = capsys.readouterr().out
+        assert not any(word in output for word in (url, '观星', '一段私聊', 'night-sky', 'synthetic language'))
+        return json.loads(output) if machine else output
+
+    with counterpart() as (url, platform):
+        channel = initialize_channel(home, url).model_copy(update={'shared_summary_read_authorized': True,
+            'shared_summary_topic': 'night-sky', 'send_authorized': False})
+        cfg = load_config(home)
+        update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1, 'qq_channels': (channel,)}),
+                      expected_revision=cfg.revision)
+        monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
+        for n in (31, 32):
+            platform['messages'][n] = {'message_id': n, 'message_type': 'private', 'time': n,
+                                       'sender': {'user_id': '43'}, 'message': '一段私聊'}
+        with LifeApplication(home) as app:
+            app.pause()
+            equip(app, channel, url, with_grant=False)
+        with relay(home, 'CHAT') as (router, calls), running_owner(home, router) as owner:
+            rev = invoke('platform-status', machine=True)['configuration_revision']
+            assert '默认仅临时上下文' in invoke('platform-status')
+            summary = 'qq-private-project-summary'
+            retain = 'qq-private-project-message'
+            req = dict(operation=summary, channel_id='primary', message_id='31', configuration_revision=rev,
+                       topic='night-sky', approved_summary='观星约在北坡', summary_authorization='EXPLICIT_PROJECT_SUMMARY')
+            assert 'QQ_TYPED_MESSAGE_REFERENCE_REQUIRED' in invoke(retain, req, blocked=True)
+            assert 'QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED' in invoke(
+                summary, dict(req, configuration_revision=rev-1), blocked=True)
+            assert not platform['calls']
+            assert '未保留原文' in invoke(summary, req)
+            counts = len(calls), len(platform['calls'])
+            receipt = invoke(summary, req, machine=True)
+            assert len(receipt['summary_memory_ids']) == 1 and 'text' not in receipt
+            assert '未重读或补存' in invoke(summary, req)
+            assert counts == (len(calls), len(platform['calls']))
+            result = invoke(retain, dict(operation=retain, channel_id='primary', message_id='32',
+                            configuration_revision=rev, retain_shared_life=True))
+            assert '保留私聊原文' in result and '未向 QQ 发送' in result
+        assert not platform['sent'] and owner['actions'] == 0
+
+        def interrupted(*_):
+            raise CoreError('CLOUD_COMPLETION_UNKNOWN_NO_RETRY')
+
+        monkeypatch.setattr(portable_runtime, 'request', interrupted)
+        assert '请勿重复提交' in invoke(summary, req, blocked=True)

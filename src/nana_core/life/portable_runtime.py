@@ -278,9 +278,50 @@ def stop(home, emergency=False):
     raise CoreError("STOP_COMPLETION_UNKNOWN_NO_RETRY")
 
 
+_PRIVATE_QQ = ("qq-private-project-message", "qq-private-project-summary")
+
+
+def _platform_request(home, name):
+    """Use only the live owner's status and explicitly non-sending operations."""
+    from ..continuity.privacy import _json_object
+    from .control import LIMIT
+
+    data = {"operation": name}
+    if name in _PRIVATE_QQ:
+        raw = sys.stdin.buffer.read(LIMIT + 1)
+        if len(raw) > LIMIT:
+            raise CoreError("CLOUD_REQUEST_BOUND")
+        try:
+            data = json.loads(raw, object_pairs_hook=_json_object)
+        except (ValueError, RecursionError):
+            raise CoreError("QQ_TYPED_MESSAGE_REFERENCE_REQUIRED") from None
+        if type(data) is not dict or data.get("operation") != name:
+            raise CoreError("QQ_TYPED_MESSAGE_REFERENCE_REQUIRED")
+    elif name != "platform-status":
+        raise CoreError("PORTABLE_OPERATION_DENIED")
+    reply = request(home, data)
+    if type(reply) is not dict or type(reply.get("ok")) is not bool:
+        raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
+    if not reply["ok"]:
+        raise CoreError(reply.get("code", "CLOUD_REQUEST_REJECTED"))
+    result = reply.get("result")
+    if type(result) is not dict:
+        raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
+    if name == "platform-status":
+        return result
+    # Keep the owner's correction handles for machine clients. Never echo
+    # the model wording, conversation, approved summary or provider payload.
+    keys = ("raw_body_persisted", "summary_memory_ids", "retention", "judgment",
+            "recall_basis", "recall_exchange_id", "recall_review", "exchange_record_id",
+            "message_memory_id", "delivery", "external_delivery")
+    return {k: result[k] for k in keys if k in result}
+
+
 def execute(root, a):
     home = private_path(a.home)
     name = a.command
+    if name in ("platform-status", *_PRIVATE_QQ):
+        return _platform_request(home, name)
     if name == "preflight":
         return preflight(root, home)
     if name == "recover-interrupted":
@@ -504,6 +545,8 @@ def main(root=None):
         "stop",
         "emergency-stop",
         "chat",
+        "platform-status",
+        *_PRIVATE_QQ,
         "backup",
         "compact-storage",
         "detach-cold-main",
@@ -520,6 +563,13 @@ def main(root=None):
     ):
         s = subs.add_parser(name)
         s.add_argument("--home", type=Path, default=root / "var/subject")
+        if name in ("platform-status", *_PRIVATE_QQ):
+            s.add_argument("--json", action="store_true", help="输出机器回执，私聊含可用的更正编号")
+            if name in _PRIVATE_QQ:
+                fields = ("retain_shared_life=true" if name.endswith("-message") else
+                          "topic、approved_summary、summary_authorization=EXPLICIT_PROJECT_SUMMARY，可选 summary_correction_of")
+                s.description = ("仅限关闭发送的已授权项目私聊。标准输入 JSON 须含 operation（同命令名）、"
+                                 "channel_id、message_id、configuration_revision（见 platform-status）和 " + fields)
         if name == "recover-interrupted":
             s.add_argument("--expected-epoch", type=int, required=True)
             s.add_argument("--expected-subject", required=True)
@@ -569,12 +619,25 @@ def main(root=None):
     a = p.parse_args()
     try:
         result = execute(root, a)
+        if a.command in ("platform-status", *_PRIVATE_QQ) and not a.json:
+            from .presentation import display, private_qq_receipt
+
+            print(display({"platform_runtime": result}) if a.command == "platform-status"
+                  else private_qq_receipt(result), flush=True)
+            return
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         if result.get("state") == "START_BLOCKED":
             raise SystemExit(2)
     except (CoreError, OSError, ValueError, sqlite3.Error):
         # Exception repr/path/validation inputs are not diagnostic output.
         exc = sys.exc_info()[1]
+        if a.command in _PRIVATE_QQ and isinstance(exc, CoreError) and exc.code in {
+            "CLOUD_COMPLETION_UNKNOWN_NO_RETRY", "CLOUD_RESPONSE_UNKNOWN_NO_RETRY",
+            "CLOUD_RESPONSE_BOUND", "CLOUD_PROGRESS_BOUND",
+        }:
+            print(json.dumps({"state": "UNKNOWN_NO_RETRY", "code": exc.code}) if a.json
+                  else "连接中断或回执不完整，处理结果待核对。请勿重复提交。")
+            raise SystemExit(2) from None
         print(
             json.dumps(
                 {

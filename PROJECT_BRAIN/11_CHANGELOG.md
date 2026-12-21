@@ -5305,3 +5305,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A QQ 更正后 Space 四条连发可单发问句，换问法意图或撤回时不提供候选笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-单发问句与混合分隔符)
 
 - 2026-12-21｜A S8 保留练习后的熟悉例子，能继续验证后来的新顺序，重启可用且反证后停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-熟悉顺序后继续验证新顺序)
+
+- 2026-12-21｜A 便携版可查原 owner 通道状态、分开确认 QQ 单条摘要或原文并取得不含正文的回执。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安装命令直连运行中-qq-私聊回执)
