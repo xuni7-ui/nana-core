@@ -21,6 +21,7 @@ BASE = "59e206898f20c317ff17e0d205b97e035a09f1e916c3c81e13faa899ed60c46c"
 CANDIDATE = "1a66159edf9937c2cb02fb8dbc94e972530e04f9747989aa571b62d516417a0c"
 
 
+CHRONOLOGICAL_CANDIDATE = "4ba7ee780ee3d51095a7439532ddccfd8a299bb528c7d76ffb768a51726f1333"
 PAIRED_CANDIDATE = "d5e3fde36f8ba9656f8d6f365d7cabf0424a3b2f0eafdae01eaa8ecbb2857966"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
@@ -121,7 +122,7 @@ def ask(text, answer=None, *, learned=False, terms=None):
     return "ask", (text, answer, learned), (text, terms)
 
 
-def phases(old, new, *, paired=False):
+def phases(old, new, *, paired=False, chronological=False):
     def wording(text, *, written=False):
         if not paired:
             return text
@@ -142,18 +143,25 @@ def phases(old, new, *, paired=False):
     change = "转场便笺\n下一站青城"
     wide = [note(f"wide{i}", f"SYNTHETIC {word} window Thursday")
             for i, word in enumerate(("ＯＲＩＯＮ", "ＡＴＬＡＳ", "ＬＹＲＡ"))]
+    familiar = note("familiar", "展览·清风\n队长：秋水\n讲解：溪流\n大厅",
+                    wording("展出清风、领队是秋水、解说是溪流，去哪集合？"))
     yield old, [*wide, study, note("alpha", first), note("bravo", second)]
     yield old, [
         ask(wording("展出沧海、领队是秋山、解说是南风，去哪集合？")),
         note("one", "展览·沧海\n队长：秋山\n讲解：南风\n大厅", "correct"),
         note("two", "展览·落日\n队长：云虹\n讲解：秋雨\n大厅", wording("领队是云虹、解说是秋雨、展出落日，去哪集合？", written=True)),
+        *([familiar] if chronological else []),
         note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", wording("解说是山岩、展出流云、领队是雪松，去哪集合？")),
         note("four", "展览·月色\n队长：飞雪\n讲解：小白\n大厅", wording("展出月色、解说是小白、领队是飞雪，去哪集合？", written=True)),
         study, gap, legacy,
     ]
     yield new, [study]
     yield new, [ask(east, first, learned=True, terms=terms), swapped, legacy, note("receipt", receipt), return_trip]
-    yield old, [return_trip, legacy, gap, note("change", change)]
+    # This older reader already understands both styles. It should use
+    # the new trial's lesson after rollback, even though it could not
+    # choose the new chronological evaluation split itself.
+    rollback = ask(east, first, learned=True, terms=terms) if chronological else gap
+    yield old, [return_trip, legacy, rollback, note("change", change)]
     yield new, [ask("转场便笺", change), return_trip, swapped, legacy]
 
 
@@ -215,13 +223,21 @@ def main():
     for name in ("previous", "candidate", "test_packages"):
         parser.add_argument(name, type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--chronological", action="store_true", help="Compare 452e6037 with 3a292615 after a familiar example.")
     mode.add_argument("--paired-markers", action="store_true", help="Compare 8f9fdd24 with 452e6037 on spoken and written cues.")
     mode.add_argument("--shadow-check", action="store_true", help="Use the pinned 8f9fdd24 candidate and check stopped copies before switching.")
     args = parser.parse_args()
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
-    verify_install(old, SHADOW_CANDIDATE if args.paired_markers else BASE)
-    verify_install(new, PAIRED_CANDIDATE if args.paired_markers else SHADOW_CANDIDATE if args.shadow_check else CANDIDATE)
+    previous, candidate = BASE, CANDIDATE
+    if args.chronological:
+        previous, candidate = PAIRED_CANDIDATE, CHRONOLOGICAL_CANDIDATE
+    elif args.paired_markers:
+        previous, candidate = SHADOW_CANDIDATE, PAIRED_CANDIDATE
+    elif args.shadow_check:
+        candidate = SHADOW_CANDIDATE
+    verify_install(old, previous)
+    verify_install(new, candidate)
     sys.path.insert(0, str(old / "src"))
     from nana_core.life.live_api.supervisor import existing_identity
 
@@ -239,9 +255,10 @@ def main():
         work.mkdir(mode=0o700)
         identity = None
         history, lessons, queries = {}, set(), []
-        schedule = list(phases(old, new, paired=args.paired_markers))
+        schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
+                               chronological=args.chronological))
         for i, (bundle, cases) in enumerate(schedule):
-            if i == 2 and (args.shadow_check or args.paired_markers):
+            if i == 2 and (args.shadow_check or args.paired_markers or args.chronological):
                 shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)
             inputs = [(op, None if op == "ask" else key, data) for op, key, data in cases]
             answers = [key for op, key, _ in cases if op == "ask"]
@@ -255,7 +272,7 @@ def main():
                 observe(home / "subject/self.db", i + 1, queries, history, lessons, 2 * len(answers))
             print(i + 1, "base" if bundle == old else "candidate", len(history), len(lessons),
                   len(queries), round(time.monotonic() - start, 3), flush=True)
-        check(len(history) == 25 and len(queries) == 14, "INCOMPLETE_REPLAY")
+        check(len(history) == (26 if args.chronological else 25) and len(queries) == 14, "INCOMPLETE_REPLAY")
         print("SYNTHETIC_SWITCH_AND_RETURN_PASS")
 
 
