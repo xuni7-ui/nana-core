@@ -738,6 +738,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 原先仅前台和底层控制请求可达。现便携版 ./nana platform-status 读原 owner 当前配置和本地可读条件。qq-private-project-summary 与 qq-private-project-message 仅从标准输入接同名逐条确认 JSON，经 control.request → dispatch → 原 QQ 工作流，发送须关闭。默认中文说明，--json 只含状态与可用更正编号，两者均不回显私聊、摘要及模型措辞。隔离源码私有套接字及回环 HTTP 实测版本过期或操作错配均零读取，重复摘要回执零重读，单条原文独立确认，无发送。模拟失联提示待核对、请勿重提。相关合测 5.16 s。未绑定真实账号或付费模型。
 
+## 当前 A 四条连发与私聊命令合批安装
+
+[实测] A a739b696ad4c860d82f83c8e5d314151a6b46234，临时包 /tmp/nra.vDceir/build/nana-first-life-portable-v1.tar.gz，SHA256 6421066a6298f978b84c1443c08f1640c348005ee8c7f0cbb628abab0c260786。离线安装，预检通过，BWRAP 已核，真实模型待绑定。probe.py 核对较 452e603 的 4 个运行文件与安装逐字一致，160 模块来自安装，含熟悉顺序后重启和不学对照 4.80 s。
+
+[实测] 同目录 qqspace.py 与 timed.log，165 个安装模块。单一隔离主体，安装 ./nana platform-status 750 ms，qq-private-project-message 841 ms，重复确认 705 ms 只取回执。更正一条失败和另四条标注，其中第三例仍用旧顺序。按系统时钟原维护在 60.100 s 开始，62.408 s 采用方法。Space HTTP bootstrap → messages/sequence 每次重启，四条连发含独立问句，学习前追问、学后只答南门、撤回 QQ 原问后追问，含幂等重试 343/418/375 ms。合计 66.651 s、17 次固定合成模型调用、未外发、零外部费用。真实账号、模型、真机和跨日未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
