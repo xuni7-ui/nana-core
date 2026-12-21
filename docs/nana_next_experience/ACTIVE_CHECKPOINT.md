@@ -726,6 +726,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] /tmp/nra.LkPUlE/install/.venv/bin/python -I -B tools/nana_next_experience/qualification/verify_retrieval_switch.py /tmp/nra.LkPUlE/install /tmp/nra.PGzcLp/install /workspace/nana-test-env/lib/python3.12/site-packages --paired-markers 。旧版 8f9fdd2 裁判切换前验证新领域双写法，固定题从追问变为东馆。失去旧查找能力的隔离变体被未见题拦下，正常版通过。三份顺序执行的停机副本各 4.660/4.957/4.690 s。主试跑 6 个进程依次启停，25 条陈述、4 条学习记录、14 次回答，切回旧版仍能读新经历，再启新版恢复西馆答案。零真实模型费用，仍未验长期成本、真实外部条件、深改和裁判自演化。
 
+## 当前 A Space 单发问句与混合分隔符
+
+[实测] 原 QQ 私聊误解更正和三次获准示范不变。Space 四条连发中第二条自带逗号，最后单发问句。原版追问仍把候选笔记交给表达。现 role_recall_question → _framed_question 只在完整字段末尾补已学分隔符，保留已有标点，问题结尾也须匹配。固定合成解释与表达，学习前追问且无笔记，重启后只答南门，改变写法和职责只答北门，改问时间或撤回 QQ 原问则追问且无笔记。源码合测 11.51 s，不增加调用、留存或外发。452e603 源码 CI 50667862463 已通过，未验真实平台和模型。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

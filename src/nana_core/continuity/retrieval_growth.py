@@ -668,25 +668,34 @@ def _valid_hypotheses(profile, hypotheses):
 def _framed_question(rule, cue, fragments):
     """A message break can stand for the learned separator between whole fields."""
     if (not fragments or not isinstance(rule, dict) or not rule.get('movable_fields')
-            or not 2 <= len(fragments) <= 3 or ''.join(fragments) != cue
+            or not 2 <= len(fragments) <= 4 or ''.join(fragments) != cue
             or _mapped_title(rule, cue)):
         return cue
     joiner = re.match(r"[^\w]+", rule["forms"][0]["anchors"][1]).group()
-    framed = joiner.join(fragments)
+    # Record the end of each value before its separator. A copied
+    # separator on either side of a break must remain exactly as typed.
+    framed = fragments[0]
+    breaks = set()
+    for part in fragments[1:]:
+        breaks.add(len(framed.removesuffix(joiner)))
+        if not framed.endswith(joiner) and not part.startswith(joiner):
+            framed += joiner
+        framed += part
     if len(framed) > 64:
         return cue
-    # A split inside a label, a name or the question ending cannot be
-    # repaired. Only positions immediately following a full value qualify.
-    breaks = {len(joiner.join(fragments[:i])) for i in range(1, len(fragments))}
     for form in rule["forms"]:
         anchors = form["anchors"]
         fields = _cue_fields(anchors, framed, form.get("word_counts"))
         if fields:
             ends = set()
             offset = 0
-            for anchor, field in zip(anchors, fields[:-1]):
+            for anchor, field in zip(anchors, fields):
                 offset += len(anchor) + len(field)
                 ends.add(offset)
+            # A question-only final message must account for the entire
+            # learned suffix. Never use a break to add a new question.
+            if not anchors[-1].startswith(joiner):
+                ends.discard(offset)
             if breaks <= ends:
                 return framed
     return cue

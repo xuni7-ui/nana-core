@@ -174,11 +174,13 @@ def role_recall_question(terms, statement, *, earlier, dated):
     if not earlier:
         return general_recall_cue((statement,), statement)
     fragments = (*earlier, statement)
-    if any(not any(t in part for t in terms) for part in fragments):
+    # Only the final question may stand alone. G must still match the
+    # complete learned ending, including any punctuation the speaker kept.
+    if len(fragments) > 4 or sum(map(len, fragments)) > 64:
         return None
-    # Keep the speaker's order and every character. Each break must touch
-    # a complete field, never split a name or skip a correction.
-    if any(not any(left.endswith(t) or right.startswith(t) for t in terms)
+    if any(not any(t in part for t in terms) for part in earlier):
+        return None
+    if any(not any(re.sub(r"[^\w]+$", "", left).endswith(t) or right.startswith(t) for t in terms)
            for left, right in zip(fragments, fragments[1:])):
         return None
     return segmented_recall_question(terms, ''.join(fragments))

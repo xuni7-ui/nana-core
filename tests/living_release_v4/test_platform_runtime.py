@@ -1451,6 +1451,11 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
         if separator == "是":
             parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
+            if labels == '：是：':
+                # A pasted clause keeps its punctuation. The final question
+                # arrives alone, without any of the three search values.
+                parts[1] = '，' + parts[1]
+                parts[2:] = parts[2].split('，')
             seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(binding_id="test.space",
                 event_id=f"{key}-{i}", text=part) for i, part in enumerate(parts)))
             assert seq["coalesced"] and not seq["delivered"]
@@ -1505,6 +1510,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
+                if labels == '：是：':
+                    changed = ask('different', '司机是飞鸟，场记是山川，剧目是银河，几点集合？')
+                    assert changed['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if separator == '：':
                     platform['messages'][23] = dict(platform['messages'][22], message_id=23, time=23,
                         message='司机：飞鸟，场记：山川，剧目：银河，哪里集合？')

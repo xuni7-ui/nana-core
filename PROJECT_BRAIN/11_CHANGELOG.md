@@ -5301,3 +5301,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-20｜A S8 从获准示范对齐两种字段写法，独立检验须同时换写法和顺序，冷启分条按职责给出不同结果。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端学习两种职责写法与换序)
 
 - 2026-12-20｜A 452e603 安装按系统时钟完成混合写法学习、跨端分条回答与撤回，8f9fdd2 旧裁判拒绝退步且受控回退成功。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-双写法安装实测与受控回退)
+
+- 2026-12-21｜A QQ 更正后 Space 四条连发可单发问句，换问法意图或撤回时不提供候选笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-单发问句与混合分隔符)
