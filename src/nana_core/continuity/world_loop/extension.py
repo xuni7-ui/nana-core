@@ -182,7 +182,27 @@ class SelfExtensionWork:
         # The host may supply either plain text or a structured observation.
         # Routing metadata cannot authorize a field seen in the oracle.
         problem = request_body.get('problem') if isinstance(request_body, dict) else request_body
-        names = set(re.findall(r'[a-zA-Z0-9_]+', problem)) if isinstance(problem, str) else set()
+        # A named path never authorizes a similarly named sibling or its
+        # top-level leaf. Do not infer paths from hidden input examples.
+        names = set(re.findall(r'[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*', problem)) if isinstance(problem, str) else set()
+
+        def projections(parent, expected_shape):
+            for name in names:
+                if name.split('.', 1)[0] not in first:
+                    continue
+                try:
+                    projection = InputField(parent=parent, field=name)
+                except ValueError:
+                    continue
+                values = [case.data for case in cases]
+                for key in name.split('.'):
+                    if not all(type(v) is dict and key in v for v in values):
+                        break
+                    values = [v[key] for v in values]
+                else:
+                    if all(shape(v) == expected_shape for v in values):
+                        yield projection, values
+
         for job, rid in self._reviewed():
             if rid in excluded or not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
@@ -206,13 +226,12 @@ class SelfExtensionWork:
                 continue
             # Prefer exact reuse. For a wrapped input, project only a single
             # unambiguous field named by the request, never an oracle-only key.
-            fields = [key for key in first if key in names and re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_]{0,63}', key)
-                      and all(key in c.data and shape(c.data[key]) == old for c in cases)]
+            fields = list(projections(rid, old))
             if len(fields) == 1:
-                field = fields[0]
-                projected = {digest(c.data[field]) for c in cases}
+                projection, values = fields[0]
+                projected = {digest(v) for v in values}
                 if len(projected) == len(cases) and not any(digest(c.data) in projected for c in previous):
-                    adapter = InputField(parent=rid, field=field)
+                    adapter = projection
                     continue
             # Only projection discards optional wrapper metadata. A rename
             # still passes the rest of the object to the parent unchanged.

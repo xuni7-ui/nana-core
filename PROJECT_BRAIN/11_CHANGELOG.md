@@ -5311,3 +5311,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A a739b69 通过原安装命令确认 QQ 私聊，跨端四条连发从追问转为正确回答，撤回后恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-四条连发与私聊命令合批安装)
 
 - 2026-12-21｜A 同一私聊跨片段讨论可改变 S8 同等需求的学习先后，第二段回复核实独立来源。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-不同片段的持续讨论改变选学)
+
+- 2026-12-21｜A S9 复用原耗时工具读明确指定的嵌套回执，核对安装实测后随父技能退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-嵌套安装回执复用已验证技能)

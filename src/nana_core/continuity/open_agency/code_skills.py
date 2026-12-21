@@ -54,9 +54,9 @@ class InputRename(DTO):
 
 
 class InputField(DTO):
-    """Apply a reviewed pure transform to one named field of a new input."""
+    """Apply a reviewed pure transform to one explicitly named JSON path."""
     parent: str
-    field: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}$")
+    field: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}(\.[a-zA-Z][a-zA-Z0-9_]{0,63}){0,2}$")
 
     def apply(self, source):
         tree = ast.parse(source)
@@ -64,13 +64,15 @@ class InputField(DTO):
         if not names or any(not isinstance(node.ctx, ast.Load) for node in names):
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
 
-        field = self.field
+        path = self.field.split(".")
 
         class ProjectField(ast.NodeTransformer):
             def visit_Name(self, node):
                 if node.id != "data":
                     return node
-                return ast.Subscript(value=node, slice=ast.Constant(value=field), ctx=ast.Load())
+                for field in path:
+                    node = ast.Subscript(value=node, slice=ast.Constant(value=field), ctx=ast.Load())
+                return node
 
         updated = ast.unparse(ProjectField().visit(tree))
         static_check(updated)

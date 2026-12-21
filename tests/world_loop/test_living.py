@@ -513,8 +513,11 @@ def test_install_timing_problem_regenerates_invalid_python_once(tmp_path, repeat
     review_call_timings(tmp_path, repeated, report, 2.33)
 
 
-def test_reviewed_timing_tool_reads_command_results_without_regeneration(tmp_path):
+@pytest.mark.parametrize("nested", [False, True])
+def test_reviewed_timing_tool_reads_command_results_without_regeneration(tmp_path, nested):
     report = dict(output='1.65s call test_one\n0.90s call test_two', exit_code=0, wall_time_seconds=3.5)
+    if nested:
+        report = dict(output='8.8s call unrelated', result=report)
     review_call_timings(tmp_path, False, report, 1.65)
 
 
@@ -610,20 +613,24 @@ def review_call_timings(tmp_path, repeated, report, expected, *, membership=Fals
         assert skills.codes.require_current(rid)['spec']['revision'] == 2
         active = rid
         if isinstance(report, dict):
-            source = capture(r, 'command-result', {'problem':'Compute longest pytest call seconds from output.',
+            field = 'result.output' if 'result' in report else 'output'
+            source = capture(r, 'command-result', {'problem':f'Compute longest pytest call seconds from {field}.',
                 'opportunities':[{'topic':'command-result','value':'HIGH','skill_task':'READ_RESULT'}]})
+            def envelope(row):
+                return dict(output='9.5s call unrelated', result=row) if 'result' in report else row
+
             def wrapped(key, value, oracle):
                 return LearningCase(case_id=key, context='command',
-                    data=dict(output=value, exit_code=0, wall_time_seconds=7.5), expected=oracle)
+                    data=envelope(dict(output=value, exit_code=0, wall_time_seconds=7.5)), expected=oracle)
             # A stored summary omits live command metadata. The approved
             # field must be present and independently checked in both.
             compact = LearningCase(case_id='setup', context='command',
-                                   data={'output':'3.28s setup a'}, expected=0.0)
+                                   data=envelope({'output':'3.28s setup a'}), expected=0.0)
             checks = (compact, wrapped('slow','1.8s call b\n3.17s call c',3.17))
             wrapped_task = skills.bind_problem(source, checks, authority=r.authority)
             assert skills._reuse_candidate(source, (checks[0],wrapped('dup','summary only',0.0)), []) is None
             for incomplete in ({'stderr':'1.0s call x'}, {'output':False}):
-                other = checks[1].model_copy(update={'data':incomplete})
+                other = checks[1].model_copy(update={'data':envelope(incomplete)})
                 assert skills._reuse_candidate(source, (checks[0], other), []) is None
             assert skills._reuse_candidate(source, checks, []) is not None
             r.work.world.observe(source)
@@ -634,7 +641,7 @@ def review_call_timings(tmp_path, repeated, report, expected, *, membership=Fals
                     break
             active = dict(skills.active())[wrapped_task]
             assert len(attempts) == 2
-            assert skills.codes.require_current(active)['input_field'] == {'parent':rid, 'field':'output'}
+            assert skills.codes.require_current(active)['input_field'] == {'parent':rid, 'field':field}
         use = capture(r, 'report-check', {'opportunities':[{'topic':'report-check','value':'HIGH',
             'resource':resource,'skill_record_id':active,'data':report,'expected':expected}]})
         r.work.world.observe(use)
