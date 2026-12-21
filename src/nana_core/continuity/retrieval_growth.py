@@ -1059,6 +1059,10 @@ def _matches_role_terms(rule, question, terms):
     fields = _cue_fields(rule['anchors'], question, rule.get("word_counts"))
     if not fields or not rule['labels']:
         return False
+    if len(terms) == 1:
+        # The intact question supplies every role in a qualified frame.
+        # Its heading must independently agree with the lone search term.
+        return fields[rule['heading'][0]] == terms[0] and len(set(fields)) == len(fields)
     if sorted(fields) == sorted(terms):
         return True
     if not rule.get('word_counts'):

@@ -744,7 +744,12 @@ class LifeApplication:
             # A second entry point can extract only the title and names.
             # Keep the exact statement for role matching, never concatenate
             # disjoint hints or introduce a note outside the joint matches.
-            if (prefer_joint_terms and notes and not lesson_refs and not gap
+            # A client may extract just the common title. Never infer
+            # additional fields from history or from the candidate notes.
+            title_only=(privacy in allowed and len(recall_query_terms)==1 and len(notes)>1 and not _respond_to
+                        and window is None and text.count(recall_query_terms[0])==1
+                        and recall_query_terms[0] in notes[0]['text'].partition('\n')[0])
+            if ((prefer_joint_terms or title_only) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
                     and all(n['privacy_class']=='PROJECT' for n in notes)
                     and tuple(earlier)==_respond_to
@@ -796,6 +801,7 @@ class LifeApplication:
             # A date-limited miss or an unavailable index says nothing about it.
             if (privacy=='PROJECT' and privacy in allowed and not _group_message
                     and not _respond_to and gap is None and window is None
+                    and not role_candidates
                     and (len(recall_query_terms)==1 or (prefer_joint_terms and not notes))
                     and (cue:=general_recall_cue(recall_query_terms,text)
                               or segmented_recall_question(recall_query_terms,text))):

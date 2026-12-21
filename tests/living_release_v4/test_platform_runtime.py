@@ -1446,6 +1446,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         parts = [t['text'] for t in dialogue.get('recent_turns', ()) if t['message_memory_id'] in pending]
         parts.append(dialogue['text'])
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
+        if separator == '：' and terms[0] == '银河':
+            terms = terms[:1]  # Both clients extract only the ambiguous title.
         return {'recall_saved_note':True, 'recall_query_terms':terms}
 
     def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
@@ -1510,7 +1512,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
-                if labels == '：是：':
+                if labels in ('：是：', '：：：'):
                     changed = ask('different', '司机是飞鸟，场记是山川，剧目是银河，几点集合？')
                     assert changed['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if separator == '：':
