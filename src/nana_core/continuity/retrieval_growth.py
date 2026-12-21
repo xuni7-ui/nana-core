@@ -665,6 +665,23 @@ def _valid_hypotheses(profile, hypotheses):
     return hypotheses == QUALIFICATION_METHODS[profile][1:]
 
 
+def _order_holdout_split(rule, candidates):
+    """Keep practice frozen and all later inputs chronological, including repeats of a form."""
+    forms = rule["forms"][2:]
+    width = len(forms) // 2 if rule.get("paired_markers") else len(forms)
+    # Only question shapes are visible here. No note, answer or execution result.
+    orders = [next((divmod(i, width) for i, form in enumerate(forms)
+                    if _mapped_title(form, terms[0])), None) for _, terms in candidates[2:]]
+    for index, shape in enumerate(orders[:8]):
+        if shape is None:
+            continue
+        style, order = shape
+        if any(other and other[1] != order and (not rule.get("paired_markers") or other[0] != style)
+               for other in orders[index + 1:]):
+            return 3 + index
+    return None
+
+
 def _framed_question(rule, cue, fragments):
     """A message break can stand for the learned separator between whole fields."""
     if (not fragments or not isinstance(rule, dict) or not rule.get('movable_fields')
@@ -1769,6 +1786,14 @@ class NoteRetrievalGrowth:
         # completion separate from the ordinary word-first review.
         if whole_tokens:
             key_parts.append('whole-tokens')
+        split = 3
+        if is_cue:
+            rule = _cue_rules(snapshot).get(cue_method)
+            if isinstance(rule, dict) and rule.get("movable_fields"):
+                split = _order_holdout_split(rule, candidates)
+                if split and split > 3:
+                    # Old CHECKED receipts never evaluated these partitions.
+                    key_parts.extend([cue_method, split])
         key = digest(key_parts)
         if r.store.db.execute(
             "SELECT 1 FROM events WHERE source_namespace='living.note-retrieval' AND source_key=?", (key,)
@@ -1844,7 +1869,6 @@ class NoteRetrievalGrowth:
         if is_cue:
             # Only an actual rejected prediction can teach overriding a literal
             # match. Require the same mistake in every independent partition.
-            rule = _cue_rules(snapshot).get(cue_method)
             redirect = isinstance(rule, dict) and "instead_of" in rule
             if (selected or not 4 <= len(checked) <= 11 or len(gaps) != len(checked)
                     or any(literal != redirect or expected != [mid]
@@ -1856,28 +1880,15 @@ class NoteRetrievalGrowth:
                 exchanged = any(rule.get(k) for k in ("swapped_endings", "swapped_prefixes", "swapped_widths"))
                 required = rule["forms"][2:] if exchanged else rule["forms"]
                 if rule.get("movable_fields"):
-                    # Test general order independence on distinct new orders
-                    # in evaluation and transfer. Never fit to these examples.
-                    new_orders = rule["forms"][2:]
-                    # Parallel styles enumerate exactly the same new orders.
-                    # Evaluation and transfer must change both style and order.
-                    half = len(new_orders) // 2
-                    evaluation = next((i for i, form in enumerate(new_orders)
-                                       if _mapped_title(form, gaps[2][1][0])), None)
-                    if evaluation is None or not any(
-                        _mapped_title(form, row[1][0])
-                        for i, form in enumerate(new_orders) if i != evaluation
-                        and (not rule.get("paired_markers") or
-                             (i // half != evaluation // half and i % half != evaluation % half))
-                        for row in gaps[3:]
-                    ):
+                    if split is None:
                         return self._finish_review(snapshot, key, len(gaps), None)
                 elif not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):
                     return self._finish_review(snapshot, key, len(gaps), None)
             hypotheses = (cue_method,)
             practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:2]))
-            evaluation = (case_for(snapshot, gaps[2][1], "evaluation"),)
-            transfer = tuple(case_for(snapshot, row[1], f'transfer-{i}') for i, row in enumerate(gaps[3:]))
+            evaluation = tuple(case_for(snapshot, row[1], f'evaluation-{i}' if i else 'evaluation')
+                               for i, row in enumerate(gaps[2:split]))
+            transfer = tuple(case_for(snapshot, row[1], f'transfer-{i}') for i, row in enumerate(gaps[split:]))
         elif len(gaps) >= 3:
             hypotheses = QUALIFICATION_METHODS[profile][1:]
             practice = study_cases(snapshot, gaps[0][1], "practice")

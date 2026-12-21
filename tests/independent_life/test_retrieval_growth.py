@@ -1532,7 +1532,7 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
             assert len(calls) == 18
 
 
-@pytest.mark.parametrize("independent", [True, False])
+@pytest.mark.parametrize("independent", [True, False, "familiar-first"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
     initialize(home, active=0)
@@ -1564,6 +1564,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             assert ask(query)['judgment'] == 'ASK'
             examples = [('飞雪','飞鸟','山川',(0,1,2)), ('晴天','绿柳','江南',(1,2,0)),
                         ('夜曲','辰星','万里',(2,0,1)), ('逐风','蓝桥','云松',(0,2,1) if independent else (2,0,1))]
+            if independent == 'familiar-first':
+                examples.insert(2, ('海边', '冬青', '景云', (0,1,2)))
             for i, (film, name, driver, order) in enumerate(examples):
                 cue = question(film, name, driver, order)
                 if not i:
@@ -1576,6 +1578,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                      request_digest=digest(cue), **feedback)
             app.pause(False)
             app.runtime.work.note_retrieval_growth.slice('project-work')
+        with LifeApplication(home, clock=clock, router=router) as app:
             advance(app)
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
@@ -1593,6 +1596,9 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             assert results['BASELINE']['passed'] == 0
             assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
             assert hit.get('recall_basis') == 'LEARNED_METHOD' and '南楼' in hit['text'], hit
+            if independent == 'familiar-first':
+                assert results['EVALUATE']['checked'] == 2
+                assert results['TRANSFER']['checked'] == 1
             assert '北楼' not in str(calls[-1])
             swapped = question('银河', '白芷', '林夏', (1,0,2))
             assert '北楼' in ask(swapped)['text'] and '南楼' not in str(calls[-1])
