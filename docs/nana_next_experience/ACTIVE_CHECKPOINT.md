@@ -792,6 +792,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] A 37ebef864dd2bfa8f6c0ff56922d675a10f27653，临时 /tmp/nra.hyppTr/build/nana-first-life-portable-v1.tar.gz，SHA256 f0c312a7865e7b3780216339052dea37e4046301e75da3e41e979727477d6659。较 865deb00 六项运行改动核对安装字节，离线安装预检及 BWRAP 通过，未绑定模型。probe.py 和 probe.log 只加载安装目录的 163 个 Core 模块。QQ 首次只给片名仍能迁移到 Space 1.93 秒，单条角色冲突追问 2.31 秒。Space 同线程回访改变选学 3.47 秒，同名 CLI 会话不继承 3.32 秒。实测安装命令两批时长同一隔离技能更正、执行、复用与退役共 0.404 秒，720 和 843 ms 均与标准库一致。合成提案及虚拟跨日，零真实外发和费用。下一步用旧裁判审查新安装切换时的角色冲突和旧能力保留。
 
+## 当前 A 旧裁判识别退化后原库回退
+
+[实测] /tmp/nra.bdyf3f/install/.venv/bin/python -I -B tools/nana_next_experience/qualification/verify_role_recovery.py /tmp/nra.bdyf3f/install /tmp/nra.hyppTr/install /workspace/nana-test-env/lib/python3.12/site-packages。核两套安装清单及 83401de6 旧裁判指纹。原 865deb0 在单条同名但两人角色相反时给错笔记，旧裁判判 UNSUPPORTED_ANSWER。37ebef8 对调角色时不供笔记，角色正确时仍答对。只读挂入丢失旧检索能力的变体能过角色题，但新题 FREESIA 得 BAD_TRANSFER。旧裁判复核确切失败和输入后，旧二进制直接接回这份已失败的停机数据库，可读新凭证并恢复旧能力，再切回无故障新包可读回退期间新增的转场便笺。guard.log 两条路径末尾各 28 条陈述、3 项学习、14 次问答，回退 2.142 秒，返回 2.544/2.545 秒，零外部调用费用。此为 BWRAP 合成分支受控资格片段，未替换运行主体或生产，S10-C05/C06 保留未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

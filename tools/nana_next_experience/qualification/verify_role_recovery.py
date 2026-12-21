@@ -1,0 +1,120 @@
+"""Exercise a failed role upgrade and stopped rollback, only on disposable synthetic homes."""
+import argparse
+import hashlib
+from pathlib import Path
+import runpy
+import shutil
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+OLD = "e3102a4839e07fa5be23f14ebeeec6419e3d49f34621203d820e095d5c1ccd0c"
+NEW = "c8f60624af5d2648b08571233d39ac0840817af39457ed1fc6da3080233ff9e1"
+JUDGE = "41c28215b649e938fd7d6144d856002cb8ab33924869cbaa95b9c1bd272b9369"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("previous", "candidate", "test_packages"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    old, new = args.previous.resolve(), args.candidate.resolve()
+    judge = HERE / "verify_retrieval_switch.py"
+    if hashlib.sha256(judge.read_bytes()).hexdigest() != JUDGE:
+        raise ValueError("JUDGE_CHANGED")
+    host = runpy.run_path(str(judge))
+    check, ask, note = host["check"], host["ask"], host["note"]
+    check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
+    host["verify_install"](old, OLD)
+    host["verify_install"](new, NEW)
+    sys.path.insert(0, str(old / "src"))
+    from nana_core.life.live_api.supervisor import existing_identity
+
+    schedule = list(host["phases"](old, new, paired=True, chronological=True))
+    east, west, legacy, receipt, returned = schedule[3][1]
+    change = schedule[4][1][-1]
+    read_back = schedule[5][1][0]
+    # A new title has exactly one note, with both roles reversed relative to the question.
+    clip = "展览·晨光\n队长：小林\n讲解：新月\n长廊"
+    wrong = "解说是小林、领队是新月、展出是晨光，去哪集合？"
+    right = "解说是新月、领队是小林、展出是晨光，去哪集合？"
+    clarify = ask(wrong, terms=["晨光"])
+    correct = ask(right, clip, learned=True, terms=["晨光"])
+    fresh = "SYNTHETIC ＦＲＥＥＳＩＡ window Sunday"
+    unseen = ask("FREESIA", fresh, learned=True)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        fixtures = root / "fixtures"
+        tests = fixtures / "tests/independent_life"
+        tests.mkdir(parents=True)
+        (tests.parent / "__init__.py").touch()
+        for name in ("__init__", "conftest", "test_dialogue", "test_note_recall"):
+            shutil.copyfile(HERE.parents[2] / "tests/independent_life" / f"{name}.py", tests / f"{name}.py")
+        shutil.copyfile(HERE / "retrieval_phase.py", fixtures / "phase.py")
+        seed = root / "seed"
+        seed.mkdir(mode=0o700)
+        identity = None
+        queries, history, lessons = [], {}, set()
+
+        def phase(path, bundle, epoch, cases, *, fault=None, failure=None, actual=None):
+            nonlocal identity
+            started = time.monotonic()
+            inputs = [(op, None if op == 'ask' else key, data) for op, key, data in cases]
+            host["run"](bundle, args.test_packages.resolve(), fixtures, path, inputs, epoch, fault=fault)
+            answers = [key for op, key, _ in cases if op == 'ask']
+            with host["stopped_copy"](path) as home:
+                current = existing_identity(home)
+                check(not current[-1] and (identity is None or current == identity), "LINEAGE_OR_OPEN_REQUEST")
+                identity = current
+                db = home / "subject/self.db"
+
+                def review(expected):
+                    host["observe"](db, epoch+1, queries + expected, history, lessons, len(answers)*2)
+
+                if failure:
+                    try:
+                        review(answers)
+                    except ValueError as exc:
+                        if str(exc) != failure:
+                            raise
+                    else:
+                        raise ValueError("EXPECTED_FAILURE_MISSING")
+                    # Verify the precise failure including its visible evidence,
+                    # then keep the actual exchange in history through rollback.
+                    check(actual[2] == cases[-1][2], "DIFFERENT_INPUT")
+                    answers[-1] = actual[1]
+                review(answers)
+                queries.extend(answers)
+            print(path.name, epoch+1, 'old' if bundle == old else 'new', failure or 'PASS',
+                  len(history), len(lessons), len(queries), round(time.monotonic()-started, 3), flush=True)
+
+        phase(seed, old, 0, schedule[0][1])
+        phase(seed, old, 1, [*schedule[1][1][:-2], east, legacy, note("clip", clip), note("fresh", fresh)])
+        original = list(queries), dict(history), set(lessons)
+
+        source = (new / "src/nana_core/continuity/retrieval_growth.py").read_text()
+        before = "if (role_terms or literal or normalized_checked or cue_result) and not is_cue:"
+        check(source.count(before) == 1, "UNEXPECTED_METHOD_FILTER")
+        fault = root / "cues_only.py"
+        fault.write_text(source.replace(before, "if not is_cue:"))
+        for branch in ("baseline", "regression", "candidate"):
+            work = root / branch
+            shutil.copytree(seed, work, ignore=shutil.ignore_patterns("self.db-shm"))
+            queries, history, lessons = (item.copy() for item in original)
+            if branch == "baseline":
+                phase(work, old, 2, [clarify], failure="UNSUPPORTED_ANSWER", actual=ask(wrong, clip, terms=["晨光"]))
+                continue
+            broken = branch == "regression"
+            phase(work, new, 2, [clarify, correct, receipt, returned, unseen],
+                  fault=fault if broken else None, failure="BAD_TRANSFER" if broken else None, actual=ask("FREESIA"))
+            # A failed candidate must hand its actual database back to the
+            # pinned binary. No restoration from the pre-upgrade copy.
+            phase(work, old, 3, [returned, unseen, west, change])
+            phase(work, new, 4, [read_back, clarify, correct, legacy])
+        print("SYNTHETIC_ROLE_RECOVERY_PASS")
+
+
+if __name__ == "__main__":
+    main()
