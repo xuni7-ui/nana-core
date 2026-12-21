@@ -5315,3 +5315,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A S9 复用原耗时工具读明确指定的嵌套回执，核对安装实测后随父技能退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-嵌套安装回执复用已验证技能)
 
 - 2026-12-21｜A 3a29261 受控安装验证跨片段选学与工具复用，回退后旧版能用新版通过的学习方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨片段与回执复用安装和学习回退)
+
+- 2026-12-21｜A S10 旧裁判对照验证输入可见范围，保留旧判定并识别表达前混入的多余笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧版对照核验模型输入可见范围)

@@ -75,6 +75,33 @@ def stopped_copy(work):
         yield home
 
 
+def check_request_sequence(db, exchanges, queries):
+    """Verify stored model inputs independently of the final utterance."""
+    requests = db.execute(
+        "SELECT c.request_id,a.payload FROM cognitive_requests c "
+        "JOIN continuity_records r ON r.record_id=c.record_id "
+        "JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+        "WHERE r.record_kind='COGNITION_REQUEST' AND r.lifecycle='ACTIVE' ORDER BY c.rowid"
+    )
+    for item, (_, answer, _) in zip(exchanges, queries, strict=True):
+        for role in ("INTERPRET", "SOCIAL"):
+            row = next(requests, None)
+            check(row is not None, "MISSING_MODEL_INPUT")
+            request = json.loads(row[1])["request"]
+            check(request["request_id"] == row[0] and request["cognitive_role"] == role
+                  and item["user_memory_id"] in request["primary_source_refs"], "WRONG_MODEL_INPUT")
+            supplied = []
+            for block in json.loads(request["context_json"])["blocks"]:
+                if block["kind"] != "MEMORY":
+                    continue
+                memory = json.loads(block["data_json"])
+                if memory["memory_type"] == "SEMANTIC" and memory["epistemic_kind"] == "STATEMENT":
+                    supplied.append((memory["memory_id"], memory["text"]))
+            expected = [] if role == "INTERPRET" or answer is None else [(item["recall_prediction_id"], answer)]
+            check(supplied == expected, "WRONG_NOTE_VISIBILITY")
+    check(next(requests, None) is None, "EXTRA_MODEL_INPUT")
+
+
 def observe(path, epoch, queries, history, lessons, calls):
     """Use the stopped Store and old schema. Never score the worker's stdout."""
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
@@ -110,6 +137,7 @@ def observe(path, epoch, queries, history, lessons, calls):
                   and item["assistant_utterance"] == "SYNTHETIC supplied user statement: " + answer, "BAD_TRANSFER")
             if learned:
                 check(item.get("recall_lesson_record_id") in lessons, "NO_LESSON")
+        check_request_sequence(db, exchanges, queries)
         return len(states)
 
 
@@ -222,6 +250,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("previous", "candidate", "test_packages"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--audit-observer", action="store_true",
+                        help="Compare the input visibility judge with the pinned prior version on stopped copies.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--chronological", action="store_true", help="Compare 452e6037 with 3a292615 after a familiar example.")
     mode.add_argument("--paired-markers", action="store_true", help="Compare 8f9fdd24 with 452e6037 on spoken and written cues.")
@@ -273,6 +303,10 @@ def main():
             print(i + 1, "base" if bundle == old else "candidate", len(history), len(lessons),
                   len(queries), round(time.monotonic() - start, 3), flush=True)
         check(len(history) == (26 if args.chronological else 25) and len(queries) == 14, "INCOMPLETE_REPLAY")
+        if args.audit_observer:
+            import runpy
+            audit = runpy.run_path(str(here.with_name("audit_retrieval_observer.py")))["audit"]
+            audit(work, paired=args.paired_markers, chronological=args.chronological)
         print("SYNTHETIC_SWITCH_AND_RETURN_PASS")
 
 

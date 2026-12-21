@@ -758,6 +758,12 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] S10 在 /tmp/nra.PGzcLp/install/.venv/bin/python -I -B tools/nana_next_experience/qualification/verify_retrieval_switch.py /tmp/nra.PGzcLp/install /tmp/nra.PCJeLu/install /workspace/nana-test-env/lib/python3.12/site-packages --chronological 下，452e603 旧版遇熟悉顺序后追问，新版继续学习答对东馆。停机副本旧版、故障版和正常版各 4.402/4.513/4.595 s，故障版固定题改善但未见题退步，准入前拦截。原隔离主体经 6 次顺序启停，26 条陈述、4 条学习记录、14 次回答，切回旧版仍能使用新版学习成果并读取回程凭证，再启新版读到回退后保存的转场便笺。见同目录 switch.log。合成模型、虚拟跨日，无外发和外部费用，C05/C06 待独立总验。
 
+## 当前 A 旧版对照核验模型输入可见范围
+
+[实测] S10-C06 局部。原 observe 只核最终回答和选中来源，可放过解释阶段或追问时送入笔记、正确回答混入相反笔记。现核停机记录中每个用户输入对应的原 INTERPRET/SOCIAL 请求身份、顺序和实际记录的语义笔记 ID 与正文，追问时应为空。audit_retrieval_observer 从 962be9e4 固定摘要取旧裁判，由旧版给题和判基线，新版逐次在 BWRAP 内只读一份脱离 WAL 的副本。完整历史均通过，错题和错答均拒绝，上述三种临时改动从放行变为 WRONG_NOTE_VISIBILITY。未动原 Store。
+
+[实测] 继承 3a29261 同一安装，前述 --chronological 加 --audit-observer，见 /tmp/nra.PCJeLu/audit-switch.log。旧、退步、正常副本 4.350/4.460/4.511 s，含切回共 6 次顺序启停，原未见题仍拦下退步。另用前期单写法合成记录独立对照 0.639 s。无新增包或外部费用。核的是存档输入，未证明远端收到内容或抵抗伪造整个运行记录，不自动升级裁判，C05/C06 未关闭。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
