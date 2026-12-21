@@ -418,8 +418,11 @@ def _study_after_discussion(home, clock, history):
         return {'recall_saved_note':True, 'recall_query_terms':[request['role_input']['dialogue']['text']]}
 
     def ask(key, topic, text, retain=False):
+        # Compare equally active topics by keeping the topic fixed. Only
+        # the thread associated with the corrected miss differs.
+        another = history == 'study-other' or (history == 'clips' and topic == 'travel')
         return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
-            topic=topic, text=text, thread_id='elsewhere' if history == 'study-other' else 'daily',
+            topic='night-sky' if history == 'clips' else topic, text=text, thread_id='elsewhere' if another else 'daily',
             retain_shared_life=retain))
 
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
@@ -446,7 +449,7 @@ def _study_after_discussion(home, clock, history):
             app.pause()
             for topic, cue, answer in (('night-sky','看云海时聊的镜头','窗边'), ('travel','秋分组几点出发','傍晚')):
                 reply = ask('later.'+topic, topic, cue)
-                learned = (history == 'study') == (topic == 'night-sky')
+                learned = (history in ('study', 'clips')) == (topic == 'night-sky')
                 assert (answer in reply['text']) == learned, reply
                 assert (reply['judgment'] == 'ASK') != learned and not reply['delivered']
             assert 'first-review' not in str(calls)
@@ -757,7 +760,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                  'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
             session = CognitionSession(r, transport, app.policy)
             proposal = session.execute(session.prepare('video.second', 'INTERPRET', (mid2,), pinned_only=True))['record_id']
-            adapter.apply_proposal(mid2, session, proposal)
+            second_interpretation = adapter.apply_proposal(mid2, session, proposal)['derived_memory_id']
             app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='second-clip',
                 topic=topic, text='另一段', approved_summary=f'我们讨论了 {second} 的片尾字幕。',
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
@@ -854,11 +857,18 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
                 assert hints() == [first_hint]
                 candidate_id = first_hint['event_id']
+                interpreted = second_interpretation
                 reply = respond('follow-waiting', retain=True)
+                assert reply['text'] == '这是先前字幕片段的解读。'
+                assert second_interpretation in calls[-1]['source_context_refs']
                 assert reply['exchange_record_id'] and not reply['delivered']
                 next_hint, = hints()
                 assert next_hint['event_id'] == pending[0]['candidate_record_id']
                 assert not app.runtime.store.all('actions')
+            # The second day's retained reply was about another clip in
+            # this conversation. Follow its effect through C/G and restart.
+            clock.advance(86401 * SECOND)
+            _study_after_discussion(home, clock, 'clips')
         elif opinion == 'welcome':
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
                   LifeApplication(home, clock=clock, router=router) as app):

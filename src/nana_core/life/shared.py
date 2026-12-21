@@ -233,7 +233,7 @@ class SharedPresence:
         # No transcript, candidate wording or personal exchange enters ranking.
         records = RecordService(r.store)
         replies = r.store.db.execute("""
-            SELECT h.record_id,h.target_id,h.created_at_us,d.parent_id,
+            SELECT h.record_id,h.target_id,h.created_at_us,
                    json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id')
               FROM continuity_records h JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
               JOIN record_dependencies d ON d.record_id=h.record_id
@@ -250,11 +250,13 @@ class SharedPresence:
             (scope, now-3*DAY, now, canonical(sorted(topics)), entity, binding.binding_id, binding.platform))
         latest = {}
         revisited = set()
-        for rid, topic, at, item, thread in replies:
+        for rid, topic, at, thread in replies:
             audience = (topic, binding.binding_id, binding.platform, thread)
             if not thread or audience in revisited or not records.current_support(rid, read_payload=False):
                 continue
-            if latest.setdefault((item, topic, thread), at) - at >= DAY:
+            # Returning to the same private discussion can involve another
+            # clip. Each reply must still depend on its own current candidate.
+            if latest.setdefault(audience, at) - at >= DAY:
                 revisited.add(audience)
         return revisited
 
