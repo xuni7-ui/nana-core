@@ -5329,3 +5329,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A 修复默认 CLI 排在 Space 前导致观影回访不参与选学的问题，同名会话不串。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安装默认双入口下的共同观影回访)
 
 - 2026-12-21｜A S9 从实装日志取两组中位耗时，保持原隔离限制，补齐可修复算术错误的反馈和同实现复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安装命令中位耗时的隔离纠错)
+
+- 2026-12-21｜A 37ebef8 受控安装覆盖首次片名更正、双入口回访选学和实际计时数据复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-角色回访和隔离纠错合批安装)
