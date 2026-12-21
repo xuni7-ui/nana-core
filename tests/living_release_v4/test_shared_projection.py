@@ -406,7 +406,7 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-def _study_after_discussion(home, clock, history):
+def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
     from nana_core.life.memory_notes import save
     from nana_core.life.surfaces import SurfaceObservation
     from nana_core.storage import digest
@@ -421,7 +421,7 @@ def _study_after_discussion(home, clock, history):
         # Compare equally active topics by keeping the topic fixed. Only
         # the thread associated with the corrected miss differs.
         another = history == 'study-other' or (history == 'clips' and topic == 'travel')
-        return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+        return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=key,
             topic='night-sky' if history == 'clips' else topic, text=text, thread_id='elsewhere' if another else 'daily',
             retain_shared_life=retain))
 
@@ -437,7 +437,7 @@ def _study_after_discussion(home, clock, history):
                         feedback = dict(recall_exchange_id=reply['recall_exchange_id'])
                     else:
                         feedback = dict(recall_cue=cue)
-                    save(app, text=note, privacy='PROJECT', surface_binding_id='cloud.cli',
+                    save(app, text=note, privacy='PROJECT', surface_binding_id=surface_id,
                          request_id=f'{topic}.{i}', request_digest=digest(cue), **feedback)
             app.pause(False)
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
@@ -456,7 +456,7 @@ def _study_after_discussion(home, clock, history):
 
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
-                                      'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten'])
+                                      'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     busy = recovery == 'busy'
@@ -483,7 +483,13 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     home = tmp_path / 'life'
     clock = VirtualClock()
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
-    initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=(space,), provider_context_tokens=budget,
+    # Portable installations register the local CLI ahead of Space.
+    bindings = (space,)
+    if study:
+        bindings = (space.model_copy(update={'platform':'cloud.cli'}),
+                    space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
+    surface_id = bindings[-1].binding_id
+    initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=bindings, provider_context_tokens=budget,
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
@@ -640,11 +646,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert identity == app.runtime.identity_id
         assert not list(app.shared._video_topics(clock.utc_now_us()))
         def follow(key, retain=False):
-            return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+            return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=key,
                 topic='night-sky', retain_shared_life=retain, text=f'上次的 {bvid} 你怎么理解那一段？'))
 
         def paraphrase(key, retain=False):
-            return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+            return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=key,
                 topic='night-sky', retain_shared_life=retain, text='之前说那道光划过天际的片段，你怎么看？'))
 
         if busy:
@@ -749,7 +755,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 app.forget(result['message_memory_id'])
             app.pause(False)
         if study:
-            return _study_after_discussion(home, clock, study)
+            return _study_after_discussion(home, clock, study, 'cloud.cli' if study == 'study-cli' else surface_id)
         with LifeApplication(home, clock=clock) as app, provider_harness(proposer=propose) as (transport, _):
             r = app.runtime
             assert r.identity_id == identity

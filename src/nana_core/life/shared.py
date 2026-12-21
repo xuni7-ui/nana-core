@@ -226,17 +226,24 @@ class SharedPresence:
         if (not topics or not self.app.config.shared_presence or 'PROJECT' not in r.config.privacy_classes
                 or 'PROJECT' not in self.app.policy.readable_privacy):
             return set()
-        binding = self._private_binding(scope, entity, 'PROJECT')
-        if not binding or binding.mode == 'PLATFORM_ADAPTER_NO_SEND':
+        # Each eligible local surface has its own audience. Registration
+        # order (typically CLI before Space) cannot choose whose return counts.
+        bindings = {b.binding_id: b.platform for b in self.app.config.surface_bindings
+                    if b.enabled and b.scope == scope and b.entity_id == entity
+                    and b.mode != 'PLATFORM_ADAPTER_NO_SEND' and b.surface == 'chat.direct'
+                    and 'PROJECT' in b.retention_classes() and not self._group_binding(b)}
+        if not bindings:
             return set()
         # Select only linked reply metadata, before applying the local window.
         # No transcript, candidate wording or personal exchange enters ranking.
         records = RecordService(r.store)
         replies = r.store.db.execute("""
-            SELECT h.record_id,h.target_id,h.created_at_us,
+            SELECT h.record_id,h.target_id,h.created_at_us,b.key,b.value,
                    json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id')
               FROM continuity_records h JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
               JOIN record_dependencies d ON d.record_id=h.record_id
+              JOIN json_each(?) b ON b.key=json_extract(CAST(a.payload AS TEXT),'$.recipient_context.binding_id')
+                                AND b.value=json_extract(CAST(a.payload AS TEXT),'$.recipient_context.platform')
              WHERE h.scope=? AND h.privacy_class='PROJECT' AND h.lifecycle='ACTIVE'
                AND h.record_kind='RELATIONSHIP_EVENT' AND h.created_at_us BETWEEN ? AND ?
                AND h.target_id IN (SELECT value FROM json_each(?))
@@ -244,14 +251,12 @@ class SharedPresence:
                AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
                AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
                AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id
-               AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context.binding_id')=?
-               AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context.platform')=?
              ORDER BY h.created_at_us DESC,h.rowid DESC LIMIT 16""",
-            (scope, now-3*DAY, now, canonical(sorted(topics)), entity, binding.binding_id, binding.platform))
+            (canonical(bindings), scope, now-3*DAY, now, canonical(sorted(topics)), entity))
         latest = {}
         revisited = set()
-        for rid, topic, at, thread in replies:
-            audience = (topic, binding.binding_id, binding.platform, thread)
+        for rid, topic, at, binding_id, platform, thread in replies:
+            audience = (topic, binding_id, platform, thread)
             if not thread or audience in revisited or not records.current_support(rid, read_payload=False):
                 continue
             # Returning to the same private discussion can involve another
