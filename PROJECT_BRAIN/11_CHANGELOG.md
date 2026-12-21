@@ -5327,3 +5327,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A 修复首次私聊只提取片名导致的角色学习缺口，单一同名笔记仍需满足已学角色约束。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-首次纠错保留明确角色)
 
 - 2026-12-21｜A 修复默认 CLI 排在 Space 前导致观影回访不参与选学的问题，同名会话不串。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安装默认双入口下的共同观影回访)
+
+- 2026-12-21｜A S9 从实装日志取两组中位耗时，保持原隔离限制，补齐可修复算术错误的反馈和同实现复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安装命令中位耗时的隔离纠错)

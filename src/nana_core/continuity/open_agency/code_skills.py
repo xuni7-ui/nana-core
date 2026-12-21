@@ -168,8 +168,14 @@ def static_check(source):
         ast.Slice,
     )
     membership = False
+    floor_division = False
     unsupported_iteration = False
     for n in ast.walk(tree):
+        if isinstance(n, ast.FloorDiv):
+            # Report only after all operands have passed static inspection.
+            # This operator remains outside the execution allowlist.
+            floor_division = True
+            continue
         if isinstance(n, (ast.In, ast.NotIn)):
             # Still reject before compilation. Check the entire tree so a
             # disallowed call cannot be recategorized as a repairable operator.
@@ -198,6 +204,8 @@ def static_check(source):
         raise CoreError("SKILL_ITERATION_REJECTED")
     if membership:
         raise CoreError("SKILL_MEMBERSHIP_REJECTED")
+    if floor_division:
+        raise CoreError("SKILL_FLOOR_DIVISION_REJECTED")
     compile(tree, "generated-skill", "exec")  # compilation only; execution is isolated
     return digest(source.encode())
 

@@ -717,3 +717,72 @@ def test_switch_usage_repair_keeps_iteration_outside_sandbox(tmp_path):
         skills.codes.retire(rid, authority=r.authority)
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):
             skills.codes.invoke(rid, sample.data)
+
+
+def test_install_command_median_repairs_index_arithmetic_without_expanding_sandbox(tmp_path):
+    from nana_core.continuity.open_agency.code_skills import static_check
+
+    with pytest.raises(CoreError, match='SKILL_STATIC_REJECTED'):
+        static_check("def transform(data): return unknown(data) // 2")
+    with pytest.raises(CoreError, match='SKILL_FLOOR_DIVISION_REJECTED'):
+        static_check("def transform(data): return len(data) // 2")
+    review_command_median(tmp_path, [841, 705, 750, 708], [895, 842, 832, 843, 874])
+
+
+def review_command_median(tmp_path, measurements, subsequent):
+    from statistics import median
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    attempts = []
+
+    def propose(req):
+        if req.cognitive_role != 'SKILL':
+            return propose_from_context(req)
+        attempts.append(req)
+        assert 'rejected_source' not in req.role_input and 'hidden-even' not in req.model_dump_json()
+        indices = '(len(data)-1)//2', 'len(data)//2'
+        if req.role_input.get('diagnostic'):
+            assert 'SKILL_FLOOR_DIVISION_REJECTED' in req.role_input['diagnostic']
+            indices = 'int((len(data)-1)/2)', 'int(len(data)/2)'
+        source = f'def transform(data): return (sorted(data)[{indices[0]}]+sorted(data)[{indices[1]}])/2'
+        return StructuredProposal(interpretation='Find the middle of the observed command latencies.',
+                                  source_refs=req.source_context_refs, skill_source=source)
+
+    resource = 'synthetic://skill/data'
+    with fresh(tmp_path/'s'/'self.db') as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,))
+        skills = r.work.world.skills
+        gap = capture(r, 'command-latency', {
+            'problem':'Compute median milliseconds for a nonempty unsorted list of command durations. '
+                      'For an even number average the two middle values.',
+            'opportunities':[{'topic':'command-latency','value':'HIGH','skill_task':'COMMAND_LATENCY'}]})
+        cases = tuple(LearningCase(case_id=key, context='duration', data=data, expected=float(median(data)))
+                      for key, data in [('hidden-even', [10, 1, 4, 3]), ('hidden-odd', [40, 2, 2])])
+        task = skills.bind_problem(gap, cases, authority=r.authority)
+        r.work.world.observe(gap)
+        for _ in range(32):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if task in dict(skills.active()):
+                break
+        assert len(attempts) == 2
+        rid = dict(skills.active())[task]
+        assert skills.codes.require_current(rid)['spec']['revision'] == 2
+        use = capture(r, 'verify-latency', {'opportunities':[{'topic':'verify-latency','value':'HIGH',
+            'resource':resource,'skill_record_id':rid,'data':measurements,'expected':float(median(measurements))}]})
+        r.work.world.observe(use)
+        for _ in range(36):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if any(g['state']=='COMPLETED' for g in r.store.all('goals')):
+                break
+        assert [(a['capability'],a['state']) for a in r.store.all('actions')] == [('world.skill','SUCCEEDED')]
+        assert any(g['state']=='COMPLETED' for g in r.store.all('goals'))
+        result = skills.codes.invoke(rid, subsequent)
+        assert result == median(subsequent) and len(attempts) == 2
+        skills.codes.retire(rid, authority=r.authority)
+        with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):
+            skills.codes.invoke(rid, measurements)
+        return result

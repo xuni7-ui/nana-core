@@ -244,7 +244,7 @@ class OpenAIJSONTransport:
                 'If insufficient, omit skill_source. Otherwise put plain Python in skill_source without Markdown. '
                 'Write only def transform(data) with a single return expression producing JSON. '
                 'List comprehensions, generators, slicing and conditional expressions are available. '
-                'Membership comparisons (in, not in) are unavailable. '
+                'Membership comparisons (in, not in) and floor division (//) are unavailable. '
                 'No imports, assignments, I/O or side effects. Allowed functions are '
                 + ', '.join(sorted(TRANSFORM_BUILTINS)) + '. Allowed methods are '
                 + ', '.join(sorted(TRANSFORM_METHODS)) + '.')

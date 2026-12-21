@@ -394,6 +394,7 @@ class SelfExtensionWork:
                     hints = {
                         'SKILL_SYNTAX_REJECTED': 'Regenerate valid Python from the cited problem.',
                         'SKILL_ITERATION_REJECTED': 'Replace zip or range with enumerate on an input list and indexed access.',
+                        'SKILL_FLOOR_DIVISION_REJECTED': 'Floor division is unavailable. For small nonnegative indices use int(a / b) with positive b.',
                         'SKILL_MEMBERSHIP_REJECTED': 'Replace membership comparisons with equality checks in a comprehension.',
                         'SKILL_CONTRACT_REJECTED': 'Return only one function def transform(data) with no decorators or defaults.',
                     }
