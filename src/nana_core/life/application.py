@@ -695,7 +695,7 @@ class LifeApplication:
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
             from .memory_notes import (note_recording_window, general_recall_cue,
-                                       segmented_recall_question, role_recall_question)
+                                       segmented_recall_question, role_recall_question, explicit_note_terms)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=self._pending_fragments(_respond_to,recipient_context,topic,privacy)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
@@ -714,23 +714,28 @@ class LifeApplication:
                         window=revision
             # A qualifier can occur in another part of this input. Ordinary
             # history and inferred hints cannot promote a joint literal match.
-            literal_terms={term.casefold() for term in recall_query_terms}
+            # Narrow only saved-note lookup. Keep the original model hints
+            # for summaries, video and expression.
+            note_terms=recall_query_terms
+            if privacy=='PROJECT' and privacy in allowed and not _group_message and not _respond_to and window is None:
+                note_terms=explicit_note_terms(note_terms,text)
+            literal_terms={term.casefold() for term in note_terms}
             input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier.values()))
             prefer_joint_terms=len(literal_terms)>1 and all(
                 any(term in fragment for fragment in input_fragments) for term in literal_terms)
             named_link=None
             if (privacy=='PROJECT' and privacy in allowed and not _group_message and not _respond_to
-                    and window is None and len(recall_query_terms)==2 and not prefer_joint_terms):
+                    and window is None and len(note_terms)==2 and not prefer_joint_terms):
                 # Avoid an OR match on the title alone when the other term
                 # names a previous corrected lookup for this same audience.
-                named=[t for t in recall_query_terms if t in text]
-                inferred=tuple(t for t in recall_query_terms if t not in text)
+                named=[t for t in note_terms if t in text]
+                inferred=tuple(t for t in note_terms if t not in text)
                 if len(named)==1 and (cue:=general_recall_cue(inferred,text)):
                     from ..continuity.person_self import confirmed_note_link
                     named_link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
                         recipient_context,cue,question_text=text,work_hint=named[0])
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
-                (r.config.scopes[0],),allowed,recall_query_terms,event_window_us=window,
+                (r.config.scopes[0],),allowed,note_terms,event_window_us=window,
                 prefer_joint_terms=prefer_joint_terms or named_link is not None)
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
             if named_link is not None and gap is None:
@@ -746,19 +751,19 @@ class LifeApplication:
             # disjoint hints or introduce a note outside the joint matches.
             # A client may extract just the common title. Never infer
             # additional fields from history or from the candidate notes.
-            title_only=(privacy in allowed and len(recall_query_terms)==1 and len(notes)>1 and not _respond_to
-                        and window is None and text.count(recall_query_terms[0])==1
-                        and recall_query_terms[0] in notes[0]['text'].partition('\n')[0])
+            title_only=(privacy in allowed and len(note_terms)==1 and notes and not _respond_to
+                        and window is None and text.count(note_terms[0])==1
+                        and note_terms[0] in notes[0]['text'].partition('\n')[0])
             if ((prefer_joint_terms or title_only) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
                     and all(n['privacy_class']=='PROJECT' for n in notes)
                     and tuple(earlier)==_respond_to
-                    and (whole:=role_recall_question(recall_query_terms, text,
+                    and (whole:=role_recall_question(note_terms, text,
                         earlier=[t for t,_ in earlier.values()], dated=window is not None))
                     # One title can also occur inside another title. Only
                     # consider that ambiguity for intact, separate fields.
                     and (len({n['text'].partition('\n')[0].strip() for n in notes})==1
-                         or segmented_recall_question(recall_query_terms,whole))):
+                         or segmented_recall_question(note_terms,whole))):
                 from ..continuity.person_self import confirmed_note_link
                 from ..continuity.retrieval_growth import recall_with_qualified_method
                 role_candidates=frozenset(saved_note_selection[0])
@@ -768,7 +773,7 @@ class LifeApplication:
                     r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,question_text=text)
                 if link is not None:
                     if (link[0] in role_candidates or (len(notes)==4 and link[0]
-                            and _confirmed_joint_note(r,link[0],recall_query_terms))):
+                            and _confirmed_joint_note(r,link[0],note_terms))):
                         feedback_ref=link[1]
                         saved_note_selection=((link[0],),(),None)
                     else:
@@ -776,7 +781,7 @@ class LifeApplication:
                 else:
                     try:
                         hits,proof=recall_with_qualified_method(r.store,r.authority,r.config.entity_id,
-                            (r.config.scopes[0],),allowed,(whole,),role_terms=recall_query_terms,
+                            (r.config.scopes[0],),allowed,(whole,),role_terms=note_terms,
                             joint_literal=notes,event_window_us=window,
                             role_fragments=(*(t for t,_ in earlier.values()),text) if earlier and window is None else ())
                     except CoreError as exc:
@@ -788,23 +793,27 @@ class LifeApplication:
                         # At the literal limit a newer title can crowd out
                         # the only exact title and role. G already read the
                         # qualified snapshot under this scope and privacy.
-                        if (len(hits)==1 and (hits[0]['memory_id'] in role_candidates
+                        if title_only and len(hits)==1 and not proof:
+                            # No qualified frame applied. Keep the ordinary
+                            # title lookup and its original feedback span.
+                            role_candidates=frozenset()
+                        elif (len(hits)==1 and (hits[0]['memory_id'] in role_candidates
                                 or (len(notes)==4 and proof and hits[0]['privacy_class']=='PROJECT'
-                                    and all(t in hits[0]['text'] for t in recall_query_terms)))):
+                                    and all(t in hits[0]['text'] for t in note_terms)))):
                             notes=hits
                             saved_note_selection=((hits[0]['memory_id'],),proof,None)
                         elif len(notes)==1:
                             saved_note_selection=((),(),None)
-                if window is None and not _respond_to and retain_shared_life and not saved_note_selection[2]:
+                if role_candidates and window is None and not _respond_to and retain_shared_life and not saved_note_selection[2]:
                     feedback_terms=(whole,)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
             if (privacy=='PROJECT' and privacy in allowed and not _group_message
                     and not _respond_to and gap is None and window is None
                     and not role_candidates
-                    and (len(recall_query_terms)==1 or (prefer_joint_terms and not notes))
-                    and (cue:=general_recall_cue(recall_query_terms,text)
-                              or segmented_recall_question(recall_query_terms,text))):
+                    and (len(note_terms)==1 or (prefer_joint_terms and not notes))
+                    and (cue:=general_recall_cue(note_terms,text)
+                              or segmented_recall_question(note_terms,text))):
                 if retain_shared_life:
                     feedback_terms=(cue,)
                 if not notes or (len(notes)==1 and notes[0]['privacy_class']=='PROJECT'):
@@ -819,7 +828,7 @@ class LifeApplication:
                         else:
                             saved_note_selection=((),(),None)
                             feedback_terms=()
-                    elif len(recall_query_terms)>1 or (notes and cue in notes[0]['text'].partition('\n')[0]):
+                    elif len(note_terms)>1 or (notes and cue in notes[0]['text'].partition('\n')[0]):
                         # A complete joint miss also excludes the contiguous literal.
                         # Only G's qualified method may supply a new prediction.
                         from ..continuity.retrieval_growth import recall_with_qualified_method
@@ -827,7 +836,7 @@ class LifeApplication:
                             revised,proof=recall_with_qualified_method(
                                 r.store,r.authority,r.config.entity_id,(r.config.scopes[0],),allowed,
                                 (cue,),literal=notes,question=text,
-                                role_terms=recall_query_terms if cue!=''.join(recall_query_terms) else ())
+                                role_terms=note_terms if cue!=''.join(note_terms) else ())
                         except CoreError as exc:
                             if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
                                 raise

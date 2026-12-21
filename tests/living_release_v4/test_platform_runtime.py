@@ -1446,12 +1446,14 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         parts = [t['text'] for t in dialogue.get('recent_turns', ()) if t['message_memory_id'] in pending]
         parts.append(dialogue['text'])
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
-        if separator == '：' and terms[0] == '银河':
-            terms = terms[:1]  # Both clients extract only the ambiguous title.
+        if separator == '：':
+            terms = terms[:1]  # Including the original QQ miss.
+        elif '立春' in parts[-1]:
+            terms = ['立春']
         return {'recall_saved_note':True, 'recall_query_terms':terms}
 
     def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
-        if separator == "是":
+        if separator == "是" and key != 'only':
             parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
             if labels == '：是：':
                 # A pasted clause keeps its punctuation. The final question
@@ -1512,6 +1514,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
+                if labels == '是是是':
+                    # Only one title matches but both roles are reversed.
+                    only = ask('only', '司机是白芷，场记是蓝天，剧目是立春，哪里集合？')
+                    assert only['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if labels in ('：是：', '：：：'):
                     changed = ask('different', '司机是飞鸟，场记是山川，剧目是银河，几点集合？')
                     assert changed['judgment'] == 'ASK' and not supplied_notes(calls[-1])

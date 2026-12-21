@@ -5323,3 +5323,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A 安装命令支持凭当前 QQ 私聊回执明确更正，保留原 owner、无外发和证据复核。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊查找更正接到原运行进程)
 
 - 2026-12-21｜A 865deb0 安装实测由五次私聊查找更正到冷启 Space 只按片名消歧，撤回首条依据后恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-五次私聊更正与跨端消歧安装)
+
+- 2026-12-21｜A 修复首次私聊只提取片名导致的角色学习缺口，单一同名笔记仍需满足已学角色约束。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-首次纠错保留明确角色)

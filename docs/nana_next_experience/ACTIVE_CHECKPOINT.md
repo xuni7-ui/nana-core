@@ -776,6 +776,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] A 865deb008eb5c015d571183412ba8040afb77024，临时 /tmp/nra.bdyf3f/build/nana-first-life-portable-v1.tar.gz，SHA256 0b4220a7c20ce6e63bf688c29dbbe44b3a4c8cd010f1209686eb169c1b332100。离线预检通过，BWRAP 可用，模型未绑定。较 3a292615 六个运行文件逐字一致于本次源码。05:21 UTC 环境恢复后从同目录 cli.py 和 cli.log 核对已完成的运行，未重复启动。初次尝试用 Space 默认会话写笔记返回 SCOPE_DENIED，保留该限制。两份角色互换的合成背景笔记由夹具原 save 准备，五次新更正全部通过安装命令。单一隔离主体，QQ 本地模拟，固定合成模型。./nana platform-status 847 ms，五次 qq-private-project-message 各 832–895 ms，各自 ASK 后凭编号 qq-private-project-correction 709–731 ms，无额外模型调用或平台读取。实际时钟 tick 60.201 秒开始维护，62.552 秒选中 NOTE_MAP_2cf779ef2b297d512c87d0775b1f096aeaa7e889d9f543ad。Space 冷启 bootstrap → POST messages 同一未练原句仅提取片名，学习前追问 147 ms，之后只供南门一份笔记并答对 154 ms，原 owner 撤回第一条依据后再追问 116 ms，均含幂等重取。全程 72.454 秒，165 模块来自安装目录，16 次本地合成调用，零外发、零外部费用。真实模型、平台、真机、自然跨日与总验收仍缺。
 
+## 当前 A 首次纠错保留明确角色
+
+[实测] 固定解释器把首次 QQ 求助也压缩成片名时，原 S8 无法从更正里学到角色，后续 Space 仍追问。现 explicit_note_terms 仅在无日期和续句的单次私有 PROJECT 笔记查找中，把明确分列、标签和值不重复且覆盖原提示的字段纳入联合检索。继续取原问句单一片段，不改摘要和视频提示，不新增留存。原 G 已学角色约束也用于只有一条同名笔记的场景，角色对调从直接作答改成追问且不向表达供笔记。test_private_qq_correction_teaches_explicit_labels_to_space 源码 colon 1.94 秒，spoken 2.37 秒。合成输入，零外部费用，待合批安装。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

@@ -167,6 +167,26 @@ def recording_scoped_question(terms, statement, earlier=()):
     return segmented_recall_question(terms, question)
 
 
+def explicit_note_terms(terms, statement):
+    """Recover complete written fields only when they include every original hint."""
+    if not 1 <= len(terms) <= 2 or not general_recall_cue((statement,), statement):
+        return terms
+    parts = re.split(r"[,，;；]", statement)
+    if not 3 <= len(parts) <= 4 or not parts[-1].strip() or re.search("[:：]", parts[-1]):
+        return terms
+    fields = {}
+    for part in parts[:-1]:
+        match = re.fullmatch(r" *([^\W_]+(?: [^\W_]+)*) *[:：] *([^\W_]+(?: [^\W_]+)*) *", part)
+        if not match or match[1].casefold() in fields:
+            return terms
+        fields[match[1].casefold()] = match[2]
+    values = tuple(fields.values())
+    if (not set(terms) < set(values) or len({v.casefold() for v in values}) != len(values)
+            or not segmented_recall_question(values, statement)):
+        return terms
+    return values
+
+
 def role_recall_question(terms, statement, *, earlier, dated):
     """Read-only lookup across unanswered messages. Never turn a join into a label."""
     if dated:
