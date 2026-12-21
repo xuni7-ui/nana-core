@@ -5319,3 +5319,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A S10 旧裁判对照验证输入可见范围，保留旧判定并识别表达前混入的多余笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧版对照核验模型输入可见范围)
 
 - 2026-12-21｜A QQ 与 Space 只提取片名仍能用已学角色关系消歧，意图变化或撤回时不提供冲突笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-只提取片名时按原句区分角色)
+
+- 2026-12-21｜A 安装命令支持凭当前 QQ 私聊回执明确更正，保留原 owner、无外发和证据复核。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊查找更正接到原运行进程)

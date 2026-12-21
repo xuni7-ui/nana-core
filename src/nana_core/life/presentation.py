@@ -98,7 +98,7 @@ def private_qq_receipt(result):
     if result.get('recall_basis') in basis:
         rows.append(basis[result['recall_basis']])
     if result.get('recall_exchange_id') or result.get('recall_review') == 'LINK_DIFFERENT_EXISTING_NOTE':
-        rows.append('可用机器回执中的编号更正本次查找。')
+        rows.append('可用机器回执中的编号，通过 qq-private-project-correction 更正本次查找。')
     rows.append('本次未向 QQ 发送消息。' if result.get('external_delivery') is False
                 else '本次送达情况待核对。')
     return ''.join(rows)

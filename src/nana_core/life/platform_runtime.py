@@ -166,6 +166,56 @@ def _qq_ingress(app, channel, transport):
     )
 
 
+def correct_qq_recall(app, channel, request):
+    """Bind feedback to an already retained private turn without fetching QQ."""
+    from ..continuity.records import RecordService
+    from .memory_notes import save
+    from .official_transport import OfficialQQHTTPTransport
+
+    binding = app.surfaces._binding(channel.binding_id)
+    if (not channel.allows_host_retention(binding) or not channel.shared_project_notes_read_authorized
+            or channel.private_memory_binding(app.config) != "UNIQUE_PRIVATE_BINDING"):
+        raise CoreError("QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED")
+    factory = OfficialQQHTTPTransport if channel.backend == "official" else OneBotHTTPTransport
+    transport = factory(channel.endpoint, channel.account_id, authorized=True,
+                        request_limit=0, realm="AUTHENTICATED_PLATFORM")
+    ingress = _qq_ingress(app, channel, transport)
+    ingress.require_current_binding()
+    ref = ingress.recall_receipt_ref(channel, request["message_id"])
+    missed = "approved_note" in request
+    exchange = request["recall_exchange_id" if missed else "exchange_record_id"]
+    records = RecordService(app.runtime.store)
+    if type(exchange) is not str or not 1 <= len(exchange) <= 128:
+        raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+    head = app.runtime.store.one("continuity_records", exchange)
+    if (not head or head["record_kind"] != "RELATIONSHIP_EVENT" or head["lifecycle"] != "ACTIVE"
+            or head["privacy_class"] != "PROJECT" or head["scope"] != binding.scope):
+        raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+    # save() rechecks the original user statement, current support and
+    # prediction before writing either a note or a corrective link.
+    data = records.read(exchange)["payload"]
+    if data.get("qq_recall_ref") != ref or data.get("judgment") != ("ASK" if missed else "WATCH"):
+        raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+    target = None
+    if missed:
+        text = request["approved_note"]
+        if type(text) is not str:
+            raise CoreError("MEMORY_NOTE_TEXT_BOUND")
+    else:
+        # A rebuttal only links a different current note. Never rewrite it.
+        target = request["existing_note_id"]
+        if type(target) is not str or not 1 <= len(target) <= 96:
+            raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+        head = app.runtime.store.one("memories", target)
+        if (not head or head["scope"] != binding.scope or head["entity_id"] != binding.entity_id
+                or head["privacy_class"] != "PROJECT"):
+            raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+        text = records.memory.read(target)["text"]
+    return save(app, text=text, privacy="PROJECT", surface_binding_id=binding.binding_id,
+                request_id="qq.recall." + digest([ref, exchange]), request_digest=digest(request),
+                target_id=target, recall_exchange_id=exchange)
+
+
 class QQReplyWorkflow:
     def __init__(self, app, channel, transport, *, media_cache=None):
         self.app, self.runtime, self.channel, self.transport = app, app.runtime, channel, transport

@@ -768,6 +768,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] QQ 私聊与 Space 只提取同一片名时，旧版追问会把两份角色相反的笔记都给表达端。LifeApplication 在无日期、无续句、同标题的多条项目笔记间，交原 G 按经独立验证的完整问句匹配。标题、各角色和唯一笔记都吻合才复用，更正指向完整问句。test_private_qq_correction_teaches_explicit_labels_to_space 的 colon 组固定合成解释与表达，QQ 更正及获准标注后冷启，Space 调换角色分别取南门和北门，QQ 回执 LEARNED_METHOD。学习前、换意图与撤回后都追问且不供笔记。源码该组 1.88 秒，外发和外部费用均为零。待合批安装，真实模型、平台与自然跨日未验。
 
+## 当前 A 私聊查找更正接到原运行进程
+
+[实测] 原安装命令只有回执编号。新增 `./nana qq-private-project-correction --help`，标准输入按当前配置版本、频道和原消息编号，追问凭 recall_exchange_id 与 approved_note 明确保存项目笔记，答错凭 exchange_record_id 与 existing_note_id 关联另一条现存笔记。原 ControlServer → dispatch → correct_qq_recall 核对当前私聊唯一绑定、无发送、项目读取权和原回执，原 memory_notes.save 复核证据及幂等。命令不拉取消息、不调用模型、不回显正文，保存不等于通过学习。源码 test_portable_private_receipts_use_running_owner_without_echoing_content 在单 owner 上经 IPC 1.57 秒，重取回执一致，错消息、过期版本、混入改写、指回原预测均拒绝，外发与新增外部费用为零。真实平台与模型未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

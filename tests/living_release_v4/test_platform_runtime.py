@@ -1583,7 +1583,9 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
     import sys
 
     from nana_core.life import platform_runtime, portable_runtime
+    from nana_core.life.memory_notes import save
     from tests.first_life_android_v2.test_continuous_inputs import running_owner
+    from tests.independent_life.test_note_recall import render_from_supplied_sources
 
     home = tmp_path / 'home'
 
@@ -1598,12 +1600,12 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
         else:
             portable_runtime.main()
         output = capsys.readouterr().out
-        assert not any(word in output for word in (url, '观星', '一段私聊', 'night-sky', 'synthetic language'))
+        assert not any(word in output for word in (url, '观星', '一段私聊', 'night-sky', 'synthetic language', '夜游', '西门'))
         return json.loads(output) if machine else output
 
     with counterpart() as (url, platform):
         channel = initialize_channel(home, url).model_copy(update={'shared_summary_read_authorized': True,
-            'shared_summary_topic': 'night-sky', 'send_authorized': False})
+            'shared_summary_topic': 'night-sky', 'send_authorized': False, 'shared_project_notes_read_authorized': True})
         cfg = load_config(home)
         update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1, 'qq_channels': (channel,)}),
                       expected_revision=cfg.revision)
@@ -1611,10 +1613,16 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
         for n in (31, 32):
             platform['messages'][n] = {'message_id': n, 'message_type': 'private', 'time': n,
                                        'sender': {'user_id': '43'}, 'message': '一段私聊'}
+        platform['messages'][33] = dict(platform['messages'][32], message_id=33, time=33, message='夜游在哪里？')
         with LifeApplication(home) as app:
             app.pause()
             equip(app, channel, url, with_grant=False)
-        with relay(home, 'CHAT') as (router, calls), running_owner(home, router) as owner:
+            old = save(app, text='夜游\n西门', privacy='PROJECT', request_id='old')
+        def interpret(req):
+            term = '夜游' if '夜游' in str(req) else '一段私聊'
+            return {'recall_saved_note': True, 'recall_query_terms': [term]}
+        with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls), \
+                running_owner(home, router) as owner:
             rev = invoke('platform-status', machine=True)['configuration_revision']
             assert '默认仅临时上下文' in invoke('platform-status')
             summary = 'qq-private-project-summary'
@@ -1634,6 +1642,28 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             result = invoke(retain, dict(operation=retain, channel_id='primary', message_id='32',
                             configuration_revision=rev, retain_shared_life=True))
             assert '保留私聊原文' in result and '未向 QQ 发送' in result
+            correction = 'qq-private-project-correction'
+            retained = dict(operation=retain, channel_id='primary', message_id='32',
+                            configuration_revision=rev, retain_shared_life=True)
+            miss = invoke(retain, retained, machine=True)
+            fix = dict(operation=correction, channel_id='primary', message_id='32', configuration_revision=rev,
+                       recall_exchange_id=miss['recall_exchange_id'], approved_note='观星安排\n北坡')
+            counts = len(calls), len(platform['calls'])
+            assert 'RECALL_SOURCE_INVALID' in invoke(correction, dict(fix, message_id='31'), blocked=True)
+            assert 'CONFIRMATION_REQUIRED' in invoke(correction, dict(fix, configuration_revision=rev-1), blocked=True)
+            assert 'QQ_TYPED_MESSAGE' in invoke(correction, dict(fix, target_id=old['memory_id']), blocked=True)
+            assert '未向 QQ 发送' in invoke(correction, fix)
+            saved = invoke(correction, fix, machine=True)
+            assert saved['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+            assert counts == (len(calls), len(platform['calls']))
+            hit = invoke(retain, dict(retained, message_id='33'), machine=True)
+            redirect = dict(operation=correction, channel_id='primary', message_id='33', configuration_revision=rev,
+                            exchange_record_id=hit['exchange_record_id'], existing_note_id=saved['memory_id'])
+            counts = len(calls), len(platform['calls'])
+            assert 'RECALL_SOURCE_INVALID' in invoke(correction, dict(redirect, existing_note_id=old['memory_id']),
+                                                    blocked=True)
+            assert '原笔记未改动' in invoke(correction, redirect)
+            assert counts == (len(calls), len(platform['calls']))
         assert not platform['sent'] and owner['actions'] == 0
 
         def interrupted(*_):
