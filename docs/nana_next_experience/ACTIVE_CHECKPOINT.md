@@ -828,6 +828,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 4afbf5de 本地离线安装 /tmp/nra.wScpiL/cli.py 与 cli.log，165 个 Core 模块均来自安装目录。固定合成模型仅提一个词，受控 QQ CLI 经原 owner 入站四条私聊并明确另存四次纠正，真实计时 62.509 秒由 tick 触发原 C/D/G 选定方法。Space HTTP bootstrap 后 POST messages/sequence 四条同线程、require_model=true、retain_shared_life=false，前三条无回复，末条绑定四条源。冷启同题追问 328 ms → 只答南门 385 ms → QQ 复用后明确反证，Space 追问 435 ms。含重复请求回读，每次五个本地调用，全程 25 次共 73.302 秒。撤回更正未改原笔记。无实际外发、付费或真人结论。另在源码修复私聊已确认链接冷启回执遗漏，原 retain_exchange 仅在该次保留且实际采用时挂接依据，_recall_receipt 复核当前授权与证据后只返回 CONFIRMED_LINK，不重放、不提供再次纠错编号。撤回原追问后该状态消失。源码 colon 2.45 秒，权限收回核验通过，此回执改动待后续合批。
 
+## 当前 A 多人点名时用话题定位本人更正
+
+[实测] 源码 QQIngress → LifeApplication._model 在同群有效短期记录内复用 dialogue_fragments，按点名对象与话题重排，仅本人有效引用可传递原话题。合成两人先谈短片后谈晚会，追问短片从灯光与主持改为配音与收音，忘记前者后仅收音。双话题、混合引用两例共 4.07 秒。表达模型为本地替身，未扩大六条窗口、留存、权限或增加模型调用，无外发费用。仅词面关联，真实 QQ 与跨日待验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

@@ -27,13 +27,46 @@ from ..presence.contracts import RuntimeConfig,LivingRuntimeConfig,RuntimeEvent,
 from ..presence.projections import runtime_projection
 from .config import home_path,load_config
 from .dialogue_contracts import DialogueContext,CommunicationPurpose,DialogueRecipient
-from ..continuity.person_self import is_dialogue_origin
+from ..continuity.person_self import dialogue_fragments, is_dialogue_origin
 
 _BOUNDARY_SIGNALS = {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}
 _GROUP_ACKNOWLEDGEMENTS = {'好','好的','收到','明白','明白了','了解','了解了','ok','okay','got it','noted','ack'}
 _QUIET_BEHAVIORS = {'STAY_SILENT','REST','WATCH','DO_NOTHING','DEFER','WITHDRAW','IGNORE'}
 _RECENT_DIALOGUE_BYTES = 48 * 1024
 _OPTIONAL_DIALOGUE_WINDOW = 6
+
+
+def _mentioned_turns(candidates, wanted, text, current_turn):
+    """Rank live remarks by topic within the mentioned speakers' scoped window."""
+    focus = dialogue_fragments(text)
+    matched = {}
+    ranked = []
+    for index, turn in candidates:
+        message = turn.group_message
+        if message.author_ref not in wanted or _plain_group_acknowledgement(message, turn.text):
+            continue
+        if not current_turn(turn):
+            continue
+        overlap = focus & dialogue_fragments(turn.text)
+        if message.is_correction:
+            # A correction may omit the topic. Only the same author's
+            # verified, earlier quote can carry that context forward.
+            overlap |= matched.get((message.author_ref, message.quote_candidate_ref), set())
+        matched[message.author_ref, message.message_ref] = overlap
+        # One common bigram seldom warrants displacing the latest remark.
+        score = len(overlap) if len(overlap) > 1 or any(len(word) >= 4 for word in overlap) else 0
+        ranked.append((score, index, turn))
+    focused = any(score for score, _, _ in ranked)
+    seen = set()
+    for score, index, turn in sorted(ranked, key=lambda item: item[:2], reverse=True):
+        # With a clear topic, other speakers' unrelated latest remarks
+        # remain ordinary history. Do not promote them as answers.
+        if focused and not score:
+            break
+        author = turn.group_message.author_ref
+        if author not in seen:
+            seen.add(author)
+            yield index, turn
 
 
 def _plain_group_acknowledgement(message, text):
@@ -477,16 +510,11 @@ class LifeApplication:
             # can still supply their own correction in the remaining slots.
             wanted = set(group_message.mentioned_refs) - {t.group_message.author_ref for t in quote_path}
             corrections = []
-            for index, turn in reversed(candidates):
-                author = turn.group_message.author_ref
-                if author not in wanted or _plain_group_acknowledgement(turn.group_message, turn.text):
-                    continue
-                wanted.remove(author)
-                if current_turn(turn):
-                    related_turn_ids.add(turn.message_memory_id)
-                    if turn.group_message.is_correction:
-                        corrections.append((index, turn))
-                if not wanted or len(related_turn_ids) >= remaining:
+            for index, turn in _mentioned_turns(candidates, wanted, text, current_turn):
+                related_turn_ids.add(turn.message_memory_id)
+                if turn.group_message.is_correction:
+                    corrections.append((index, turn))
+                if len(related_turn_ids) >= remaining:
                     break
             # After giving each speaker a turn, walk one explicit correction
             # edge per speaker per round. Never infer a parent by recency.

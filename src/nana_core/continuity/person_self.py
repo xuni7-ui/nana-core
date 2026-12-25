@@ -390,7 +390,7 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
             records=(cycle.record_id, shared_candidate_id) if shared_candidate_id else (cycle.record_id,))
 
 
-def _fragments(text):
+def dialogue_fragments(text):
     return {part for word in re.findall(r'[^\W_]+', text.casefold())
             for part in ([word] if word.isascii() and len(word) > 2 else
                          [word[i:i+2] for i in range(len(word)-1)])}
@@ -402,7 +402,7 @@ def _related_questions(store, scope, topic, audience, focus, recent, allowed):
     candidates = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
                       exchange_audience=audience, linked_questions=True, limit=8)
     related = {r['payload']['user_memory_id']: r for r in candidates
-               if r['record_id'] not in known and focus & _fragments(r['payload']['user_statement'])}
+               if r['record_id'] not in known and focus & dialogue_fragments(r['payload']['user_statement'])}
     if not related:
         return ()
     questions = {mid: r['payload']['recall_span'] for mid, r in related.items()}
@@ -427,7 +427,7 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
     limit = 96 if terms else 16
     available=rows(store,'CONVERSATION_EXCHANGE',scope,privacy,limit=limit,
                    target=topic,exchange_audience=exchange_audience) if topic else ()
-    focus = _fragments(dialogue_focus) if dialogue_focus else set()
+    focus = dialogue_fragments(dialogue_focus) if dialogue_focus else set()
     if (focus and len(available) == limit and 'PROJECT' in privacy and exchange_audience
             and exchange_audience[0] == entity_id and dialogue_support is not None):
         available += _related_questions(store, scope, topic, exchange_audience, focus, available,
@@ -441,7 +441,7 @@ def project(store, *, entity_id, scope, privacy, topic=None, query_terms=(), exc
     # never become durable search terms or additional model-visible evidence.
     overlap = {}
     if focus and any(r['payload'].get('recall_span') for r in available):
-        shared = {r['record_id']: _fragments(r['payload']['user_statement']) & focus for r in available}
+        shared = {r['record_id']: dialogue_fragments(r['payload']['user_statement']) & focus for r in available}
         # Distinctive shared fragments count more than common question wording.
         from collections import Counter
         frequency = Counter(part for parts in shared.values() for part in parts)

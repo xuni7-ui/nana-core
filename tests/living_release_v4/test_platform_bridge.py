@@ -929,12 +929,13 @@ def test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without
         assert not platform["sent"]
 
 
-@pytest.mark.parametrize("corrected", [False, True, 'mixed'])
+@pytest.mark.parametrize("corrected", [False, True, 'mixed', 'two-topics'])
 def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path, corrected):
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / 'life'
-    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),),
+               provider_calls_per_day=16 if corrected == 'two-topics' else 12)
 
     def render(request):
         dialogue = request['role_input']['dialogue']
@@ -979,19 +980,25 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
                 sender={'user_id':sender}, message=[*parts, {'type':'text','data':{'text':text}}])
             return QQIngress(app, link, 'qq.platform', str(sender), target_kind='group', target_id=str(group)).receive(mid)
 
-        a = say(1, 43, '我负责剪辑。')
-        b = say(2, 44, '我负责收音。')
+        focus = '短片组' if corrected == 'two-topics' else ''
+        a = say(1, 43, focus + '我负责剪辑。')
+        b = say(2, 44, focus + '我负责收音。')
         say(3, 43, '别组的字幕。', group=78)
         if corrected:
             assert say(4, 43, '更正，改成配音。', quote=1)['mode'] == 'CORRECTION'
         else:
             say(4, 43, '收到。')
-        for mid in range(5, 12):
+        if focus:
+            say(5, 43, '晚会我负责灯光。')
+            say(6, 44, '晚会我负责主持。')
+        for mid in range(7 if focus else 5, 12):
             say(mid, 45, '收到。')
         def ask(mid):
-            return say(mid, 46, '刚才这两位各自负责什么？', mentions=(42, 43, 44),
+            return say(mid, 46, focus + '刚才这两位各自负责什么？', mentions=(42, 43, 44),
                        quote=2 if corrected == 'mixed' else None)
         expected = '我负责收音。 / 我负责剪辑。更正，改成配音。' if corrected else '我负责剪辑。 / 我负责收音。'
+        if focus:
+            expected = '短片组我负责收音。 / 短片组我负责剪辑。更正，改成配音。'
         assert ask(12)['text'] == expected
         for request in calls[-2:]:
             dialogue = request['role_input']['dialogue']
@@ -1005,7 +1012,7 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
             assert {a['message_memory_id'], b['message_memory_id']} <= set(request['source_context_refs'])
             assert '别组' not in str(request)
         app.forget(a['message_memory_id'])
-        assert ask(13)['text'] == '我负责收音。'
+        assert ask(13)['text'] == focus + '我负责收音。'
         assert '剪辑' not in str(calls[-2:]) and not platform['sent']
 
 
