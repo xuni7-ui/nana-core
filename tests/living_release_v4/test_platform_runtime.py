@@ -1446,7 +1446,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         parts = [t['text'] for t in dialogue.get('recent_turns', ()) if t['message_memory_id'] in pending]
         parts.append(dialogue['text'])
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
-        if separator == '：':
+        if separator == '：' or labels == '：是：':
             terms = terms[:1]  # Including the original QQ miss.
         elif '立春' in parts[-1]:
             terms = ['立春']

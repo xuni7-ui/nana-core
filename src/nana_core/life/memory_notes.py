@@ -167,22 +167,34 @@ def recording_scoped_question(terms, statement, earlier=()):
     return segmented_recall_question(terms, question)
 
 
-def explicit_note_terms(terms, statement):
-    """Recover complete written fields only when they include every original hint."""
-    if not 1 <= len(terms) <= 2 or not general_recall_cue((statement,), statement):
+def explicit_note_terms(terms, statement, *, earlier=()):
+    """Use whole fields in this pending question, preserving every original hint."""
+    if not 1 <= len(terms) <= 2 or len(earlier) > 3 or len(statement) + sum(map(len, earlier)) > 64:
         return terms
-    parts = re.split(r"[,，;；]", statement)
+    # Split each message independently. A break can separate fields or
+    # sit next to a pasted comma, but must never complete a word or label.
+    parts = []
+    for index, fragment in enumerate((*earlier, statement)):
+        fields = re.split(r"[,，;；、]", fragment)
+        if index and not fields[0]:
+            fields.pop(0)
+        if index < len(earlier) and fields and not fields[-1]:
+            fields.pop()
+        if not fields or not all(fields):
+            return terms
+        parts.extend(fields)
     if not 3 <= len(parts) <= 4 or not parts[-1].strip() or re.search("[:：]", parts[-1]):
         return terms
     fields = {}
     for part in parts[:-1]:
-        match = re.fullmatch(r" *([^\W_]+(?: [^\W_]+)*) *[:：] *([^\W_]+(?: [^\W_]+)*) *", part)
-        if not match or match[1].casefold() in fields:
+        match = re.fullmatch(r" *([^\W_是]+(?: [^\W_是]+)*) *[:：是] *([^\W_是]+(?: [^\W_是]+)*) *", part)
+        if not match or match[1].endswith(("不", "非")) or match[1].casefold() in fields:
             return terms
         fields[match[1].casefold()] = match[2]
     values = tuple(fields.values())
     if (not set(terms) < set(values) or len({v.casefold() for v in values}) != len(values)
-            or not segmented_recall_question(values, statement)):
+            or not (role_recall_question(values, statement, earlier=earlier, dated=False)
+                    if earlier else segmented_recall_question(values, statement))):
         return terms
     return values
 

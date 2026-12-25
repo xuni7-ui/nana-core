@@ -717,8 +717,9 @@ class LifeApplication:
             # Narrow only saved-note lookup. Keep the original model hints
             # for summaries, video and expression.
             note_terms=recall_query_terms
-            if privacy=='PROJECT' and privacy in allowed and not _group_message and not _respond_to and window is None:
-                note_terms=explicit_note_terms(note_terms,text)
+            if (privacy=='PROJECT' and privacy in allowed and not _group_message
+                    and tuple(earlier)==_respond_to and window is None):
+                note_terms=explicit_note_terms(note_terms,text,earlier=tuple(t for t,_ in earlier.values()))
             literal_terms={term.casefold() for term in note_terms}
             input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier.values()))
             prefer_joint_terms=len(literal_terms)>1 and all(

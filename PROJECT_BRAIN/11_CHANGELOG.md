@@ -5333,3 +5333,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A 37ebef8 受控安装覆盖首次片名更正、双入口回访选学和实际计时数据复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-角色回访和隔离纠错合批安装)
 
 - 2026-12-21｜A S10 旧裁判在停机副本上识别真实角色错误和注入退化，旧安装直接接回失败库，保留切换期新增笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧裁判识别退化后原库回退)
+
+- 2026-12-25｜A QQ 更正后 Space 只提取片名也能按分条职责区分同名笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名提示下跨消息的角色消歧)

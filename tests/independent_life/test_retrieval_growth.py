@@ -1027,6 +1027,15 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
             assert selected(app) is None
 
 
+def test_pending_fields_only_expand_intact_unambiguous_hints():
+    from nana_core.life.memory_notes import explicit_note_terms
+
+    hint = ('清晨',)
+    for parts in (('曲目是清晨', '合唱是西', '风'), ('曲目是清晨', '合唱不是西风'),
+                  ('曲目是清晨', '曲目是西风'), ('曲目是清晨', '合唱是西风', '昨天')):
+        assert explicit_note_terms(hint, '谁领唱？', earlier=parts) == hint
+
+
 def test_split_correction_needs_one_unbroken_source_span():
     from nana_core.life.memory_notes import general_recall_cue, segmented_recall_question
 
