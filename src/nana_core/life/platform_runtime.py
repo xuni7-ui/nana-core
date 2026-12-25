@@ -284,7 +284,13 @@ class QQReplyWorkflow:
                 continue
             data = records.read(rid)['payload']
             if (data.get('person_kind') != 'CONVERSATION_EXCHANGE' or data.get('qq_recall_ref') != ref
-                    or data.get('entity_id') != binding.entity_id or not data.get('recall_span')):
+                    or data.get('entity_id') != binding.entity_id):
+                continue
+            if link := data.get('qq_confirmed_link'):
+                if data.get('judgment') == 'WATCH' and records.current_support(link):
+                    return {'recall_basis': 'CONFIRMED_LINK'}
+                continue
+            if not data.get('recall_span'):
                 continue
             if data.get('judgment') == 'ASK':
                 return {'recall_exchange_id': rid}

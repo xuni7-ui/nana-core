@@ -1608,6 +1608,16 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 confirmed = dispatch(app, dict(request, message_id='25'))
                 assert '南门' in confirmed['text'] and confirmed['recall_basis'] == 'CONFIRMED_LINK'
                 assert ask('still-ambiguous')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                counts = len(calls), len(platform['calls'])
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                review = dict(request, message_id='25')
+                receipt = dispatch(app, review)
+                assert receipt.get('recall_basis') == 'CONFIRMED_LINK'
+                assert not {'text', 'recall_exchange_id', 'exchange_record_id', 'recall_review'}.intersection(receipt)
+                app.forget(ambiguous['message_memory_id'])
+                assert 'recall_basis' not in dispatch(app, review)
+                assert counts == (len(calls), len(platform['calls']))
                 assert not platform['sent']
 
 

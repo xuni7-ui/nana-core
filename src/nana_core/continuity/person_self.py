@@ -352,14 +352,18 @@ def _current_note_links(store, scope, questions):
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
                     recipient_context=None, render_memory_refs=None, recall_terms=(), shared_candidate_id=None,
-                    predicted_note_id=None, recall_lesson_id=None, qq_recall_ref=None):
+                    predicted_note_id=None, recall_lesson_id=None, qq_recall_ref=None, confirmed_link=None):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
     statement = records.memory.read(user_memory_id)['text']
     # Only a literal, unambiguous span from an opted-in question. No model
     # paraphrase, reply text or ordinary dialogue becomes a training label.
     gap = {}
-    if len(recall_terms) == 1 and statement.count(recall_terms[0]) == 1:
+    if qq_recall_ref and confirmed_link:
+        # Recover only the basis of a retained no-send reply. No new
+        # question span, prediction, training label or correction handle.
+        gap = {'qq_recall_ref': qq_recall_ref, 'qq_confirmed_link': confirmed_link}
+    elif len(recall_terms) == 1 and statement.count(recall_terms[0]) == 1:
         miss = cycle.judgment.stance == 'ASK' and cycle.context_fit.saved_note_recall in {'AMBIGUOUS', 'UNCERTAIN'}
         prediction = (cycle.judgment.stance == 'WATCH' and predicted_note_id
                       and predicted_note_id in (render_memory_refs or ())
