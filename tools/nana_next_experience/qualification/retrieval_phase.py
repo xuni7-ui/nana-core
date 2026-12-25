@@ -64,7 +64,8 @@ def main():
                 count = len(calls)
                 reply = app.chat(text, privacy="PROJECT", retain_shared_life=True)
                 if [c["cognitive_role"] for c in calls[count:]] != ["INTERPRET", "SOCIAL"]:
-                    raise ValueError("INCOMPLETE_FIXTURE_CALLS")
+                    raise ValueError("INCOMPLETE_FIXTURE_CALLS", count, reply.get("provider_state"),
+                                     reply.get("render_state"))
                 correction = reply.get("recall_exchange_id")
             else:
                 raise ValueError("INVALID_PROBE")

@@ -5345,3 +5345,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-25｜A 安装验收按列复用已审数值工具，独立重验并跟随父工具退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安装验收计时按列复用已审工具)
 
 - 2026-12-25｜A 合批离线安装 4afbf5d，异名纠错、共同观影及按列复用实测通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-异名消歧观影和计时复用合批安装)
+
+- 2026-12-25｜A S10 旧版维护保留新方法，同一库再切回读到回退期间的新笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧安装接回异名学习后的同一份库)

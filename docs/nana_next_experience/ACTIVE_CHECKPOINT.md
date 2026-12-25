@@ -820,6 +820,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 4afbf5deac268c0f64ed1aeeef5ea50c0e0a108c，临时 /tmp/nra.wScpiL/build/nana-first-life-portable-v1.tar.gz，SHA256 78884f4d4e9e638f2501837d3c382efbdba7d46a282458e41c08b1b05e5fc412。与 37ebef86 之间十项运行文件逐字核验，162 个已加载 Core 模块全来自新安装。离线预检与 BWRAP 合格，模型需显式绑定。probe.py、probe.log、probe.xml 在同一临时目录。QQ 到 Space 异名学习及反证 3.08 秒，缺证追问 1.79 秒，已有笔记更正重启 2.41 秒，分条混写 2.86 秒。共同观影两组 2.93 和 2.95 秒。隔离工具首次纠错、中位数执行、按列适配并复用、退役阻断共 0.635 秒，JUnit 含准备和清理的两组中位数 2.639、2.941 秒与 statistics 独立对照一致。合成来源、虚拟跨日、无真实外发和额外付费。下接旧安装对新方法的回退可读性。
 
+## 当前 A 旧安装接回异名学习后的同一份库
+
+[实测] S10 受控验证。用 /tmp/nra.hyppTr/install/.venv/bin/python -I -B tools/nana_next_experience/qualification/verify_role_recovery.py --aliases /tmp/nra.hyppTr/install /tmp/nra.wScpiL/install /workspace/nana-test-env/lib/python3.12/site-packages，记录在 /tmp/nra.wScpiL/guard.log。37ebef86 旧安装与 4afbf5de 均核完整清单，原裁判未改，逐次停机核主体、Store、实际表达输入与输出。旧版对同一展览异名追问，新版后台学成后区分东西馆，旧版接回后维护和读写 2.241 秒，遇陌生方法保守追问，保留四条方法。再次切回读到回退期新增便笺并重用新方法 2.294 秒。首次排程遇 PROVIDER_DAILY_BUDGET，保留原限额，旧能力另一个虚拟日复核通过。共八个纪元、24 条项目陈述、13 个问题，无真实费用或动作。仅验证停机切换，未升级生产或取得自改资格。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
