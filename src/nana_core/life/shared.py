@@ -386,7 +386,17 @@ class SharedPresence:
         topics = {c['topic'] for c in joint}
         if len(topics) > 1:
             revisited = {key[0] for key in self.revisited_video_discussions(topics, now)}
-            joint.sort(key=lambda c: c['topic'] not in revisited)
+            # Give another shared topic room while an earlier clip still
+            # waits in the current inbox. A missing retained reply says
+            # nothing about delivery, rejection or lasting preference.
+            waiting = set()
+            for item in self.inbox(privacy=('PROJECT',))['items']:
+                if item['topic'] not in topics or item.get('shared_video_reply') != 'NO_RETAINED_REPLY':
+                    continue
+                head = r.store.one('continuity_records', item['candidate_record_id'])
+                if 0 <= now - head['created_at_us'] <= 7 * DAY:
+                    waiting.add(item['topic'])
+            joint.sort(key=lambda c: (c['topic'] in waiting, c['topic'] not in revisited))
         yield from joint
         yield from other
 

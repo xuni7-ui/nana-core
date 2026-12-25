@@ -456,13 +456,17 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
 
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
-                                      'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli'])
+                                      'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
+                                      'pending', 'answered'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     busy = recovery == 'busy'
     forget_ocean = recovery == 'forgotten-ocean'
     study = recovery if str(recovery).startswith('study') else None
     revisit = recovery if recovery in ('return', 'forgotten-return', 'other-thread') else None
+    compare_pending = recovery if recovery in ('pending', 'answered') else None
+    if compare_pending:
+        revisit = 'return'
     if study:
         revisit = 'forgotten-return' if study == 'study-forgotten' else 'return'
     if forget_ocean or revisit:
@@ -802,8 +806,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert latest['topic'] == chosen
                 assert latest['delivery'] == 'NONE' and latest['shared_video_reply'] == 'NO_RETAINED_REPLY'
                 assert latest['video_topic_sharing'] == ('WELCOME' if opinion == 'welcome' else 'DEFAULT')
-            if opinion == 'ordinary':
+            if opinion == 'ordinary' or compare_pending:
                 # Two different clips, one topic still waiting for a reply.
+                topic = 'night-sky'
                 first_hint, = hints()
                 clock.advance(6 * SECOND)
                 another = 'BV1t55v6DE5c'
@@ -815,6 +820,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='more-clip',
                     topic=topic, text='还有一段', approved_summary=f'我们讨论了 {another} 的开头字幕。',
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+            if opinion == 'ordinary':
                 more = app.shared.opportunity()
                 assert more['video_discussion_opportunity'] == topic
                 for _ in range(8):
@@ -854,6 +860,32 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert len(hints()) == 1
                 assert app.shared.inbox(privacy=('PROJECT',))['items'][0]['delivery'] == 'NONE'
             assert not r.store.all('actions') and not r.store.all('grants')
+        if compare_pending:
+            # Identical new clips and the same question. Only an opted-in
+            # reply can resolve the outstanding candidate after a restart.
+            with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                  LifeApplication(home, clock=clock, router=router) as app):
+                app.pause()
+                candidate_id = first_hint['event_id']
+                interpreted = second_interpretation
+                reply = respond('second-passage', retain=compare_pending == 'answered')
+                assert reply['text'] == '这是先前字幕片段的解读。' and not reply['delivered']
+                app.pause(False)
+            with LifeApplication(home, clock=clock) as app:
+                app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
+                more = app.shared.opportunity()
+                wanted = 'ocean' if compare_pending == 'pending' else 'night-sky'
+                assert more['video_discussion_opportunity'] == wanted
+                for _ in range(8):
+                    app.runtime.step()
+                    if app.runtime.store.one('runtime_queue', more['queue_id'])['state'] == 'DONE':
+                        break
+                app.shared.reconcile()
+                newest = app.shared.inbox(privacy=('PROJECT',))['items'][0]
+                assert newest['topic'] == wanted and newest['delivery'] == 'NONE'
+                assert newest['video_topic_sharing'] == 'DEFAULT'
+                assert not app.runtime.store.all('actions')
+            return
         if reopen:
             with LifeApplication(home, clock=clock) as app:
                 assert not list(app.shared._video_topics(clock.utc_now_us()))
