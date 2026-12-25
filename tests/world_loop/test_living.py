@@ -726,10 +726,12 @@ def test_install_command_median_repairs_index_arithmetic_without_expanding_sandb
         static_check("def transform(data): return unknown(data) // 2")
     with pytest.raises(CoreError, match='SKILL_FLOOR_DIVISION_REJECTED'):
         static_check("def transform(data): return len(data) // 2")
-    review_command_median(tmp_path, [841, 705, 750, 708], [895, 842, 832, 843, 874])
+    review_command_median(tmp_path, [841, 705, 750, 708], [895, 842, 832, 843, 874],
+                          reports=([dict(name='first', time=0.827), dict(name='second', time=1.311)],
+                                   [dict(time=0.542), dict(time=0.513), dict(time=0.892)]))
 
 
-def review_command_median(tmp_path, measurements, subsequent):
+def review_command_median(tmp_path, measurements, subsequent, *, reports=()):
     from statistics import median
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -782,7 +784,32 @@ def review_command_median(tmp_path, measurements, subsequent):
         assert any(g['state']=='COMPLETED' for g in r.store.all('goals'))
         result = skills.codes.invoke(rid, subsequent)
         assert result == median(subsequent) and len(attempts) == 2
+        if reports:
+            source = capture(r, 'junit-timings', {
+                'problem':'Find the median of the time column (seconds) from a nonempty list of test records.',
+                'opportunities':[{'topic':'junit-timings','value':'HIGH','skill_task':'REPORT_TIME'}]})
+            checks = tuple(LearningCase(case_id=key, context='junit',
+                data=[dict(time=n, size=i) for i,n in enumerate(values)], expected=float(median(values)))
+                for key, values in [('single', [1.12]), ('even', [2.06, 0.32, 2.3, 1.02])])
+            other_task = skills.bind_problem(source, checks, authority=r.authority)
+            for rows in ([{'size': 1}], [{'time': True}], [{'time': 40}, {'time': 2}, {'time': 2}]):
+                malformed = checks[0].model_copy(update={'data': rows})
+                assert skills._reuse_candidate(source, (malformed, checks[1]), []) is None
+            r.work.world.observe(source)
+            for _ in range(32):
+                r.clock.source.advance(SECOND)
+                r.step()
+                if other_task in dict(skills.active()):
+                    break
+            child = dict(skills.active())[other_task]
+            assert len(attempts) == 2
+            assert skills.codes.require_current(child)['input_field'] == dict(parent=rid, field='time', each=True)
+            for report in reports:
+                assert skills.codes.invoke(child, report) == median(row['time'] for row in report)
         skills.codes.retire(rid, authority=r.authority)
+        if reports:
+            with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
+                skills.codes.invoke(child, reports[0])
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):
             skills.codes.invoke(rid, measurements)
         return result

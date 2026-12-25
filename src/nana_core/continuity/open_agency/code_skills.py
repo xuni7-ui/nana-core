@@ -54,8 +54,9 @@ class InputRename(DTO):
 
 
 class InputField(DTO):
-    """Apply a reviewed pure transform to one explicitly named JSON path."""
+    """Project one explicitly named path from a JSON object or each row."""
     parent: str
+    each: bool = False
     field: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}(\.[a-zA-Z][a-zA-Z0-9_]{0,63}){0,2}$")
 
     def apply(self, source):
@@ -65,14 +66,21 @@ class InputField(DTO):
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
 
         path = self.field.split(".")
+        each = self.each
 
         class ProjectField(ast.NodeTransformer):
             def visit_Name(self, node):
                 if node.id != "data":
                     return node
+                value = ast.Name(id="fieldrow", ctx=ast.Load()) if each else node
                 for field in path:
-                    node = ast.Subscript(value=node, slice=ast.Constant(value=field), ctx=ast.Load())
-                return node
+                    value = ast.Subscript(value=value, slice=ast.Constant(value=field), ctx=ast.Load())
+                if each:
+                    # The comprehension binds only its own element, so it
+                    # cannot capture a name used by the original transform.
+                    return ast.ListComp(elt=value, generators=[ast.comprehension(
+                        target=ast.Name(id="fieldrow", ctx=ast.Store()), iter=node, ifs=[], is_async=0)])
+                return value
 
         updated = ast.unparse(ProjectField().visit(tree))
         static_check(updated)
@@ -386,7 +394,7 @@ class CodeSkillService:
             candidate = proposer.apply(base["source"])
             parents = (proposer.parent,)
             key = "input_field" if type(proposer) is InputField else "input_rename"
-            lineage = {key: proposer.model_dump(mode="json")}
+            lineage = {key: proposer.model_dump(mode="json", exclude_defaults=True)}
         else:
             candidate = proposer.implement(spec, diagnostic)
         if type(candidate) is not CodeCandidate:

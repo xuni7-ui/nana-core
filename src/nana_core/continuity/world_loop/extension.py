@@ -203,6 +203,24 @@ class SelfExtensionWork:
                     if all(shape(v) == expected_shape for v in values):
                         yield projection, values
 
+        def scalar_kind(values):
+            kinds = {float if type(v) in (int, float) else type(v) for v in values}
+            return next(iter(kinds)) if len(kinds) == 1 and kinds <= {float, str, bool} else None
+
+        def independent(values, previous):
+            projected = {digest(v) for v in values}
+            return len(projected) == len(cases) and not any(digest(c.data) in projected for c in previous)
+
+        table = (first is list and uniform
+                 and all(case.data and all(type(row) is dict for row in case.data) for case in cases))
+        if table:
+            fields = {key for case in cases for row in case.data for key in row
+                      if key in names and re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_]{0,63}', key)}
+            column = next(iter(fields)) if len(fields) == 1 else None
+            if column:
+                vectors = [[row.get(column) for row in case.data] for case in cases]
+                column_kind = scalar_kind(v for vector in vectors for v in vector)
+
         for job, rid in self._reviewed():
             if rid in excluded or not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
@@ -219,6 +237,15 @@ class SelfExtensionWork:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
+            if table and old is list and all(type(c.data) is list and c.data for c in previous):
+                # A vector and a table are both JSON lists. Keep looking for
+                # an exact table tool before adapting a scalar transform.
+                kind = scalar_kind(v for c in previous for v in c.data)
+                if kind:
+                    if (column and column_kind is kind and not adapter and not adapted_parent(original)
+                            and independent(vectors, previous)):
+                        adapter = InputField(parent=rid, field=column, each=True)
+                    continue
             if uniform and old == first:
                 return rid
             if (adapter or adapted_parent(original) or type(first) is not dict
@@ -229,8 +256,7 @@ class SelfExtensionWork:
             fields = list(projections(rid, old))
             if len(fields) == 1:
                 projection, values = fields[0]
-                projected = {digest(v) for v in values}
-                if len(projected) == len(cases) and not any(digest(c.data) in projected for c in previous):
+                if independent(values, previous):
                     adapter = projection
                     continue
             # Only projection discards optional wrapper metadata. A rename

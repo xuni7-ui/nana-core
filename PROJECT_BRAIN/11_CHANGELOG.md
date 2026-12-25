@@ -5341,3 +5341,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-25｜A S8 从 QQ 明确反馈学到不同叫法，Space 重组复用，QQ 反证后停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-从私聊纠错学到职责异名并跨端撤回)
 
 - 2026-12-25｜A 共同观影在同话题仍待回应时先关注其他讨论，未获准留存的回应不影响重启后选择。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影待回应时先聊另一话题)
+
+- 2026-12-25｜A 安装验收按列复用已审数值工具，独立重验并跟随父工具退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安装验收计时按列复用已审工具)
