@@ -325,12 +325,18 @@ def _movable_fields(first, second):
             form["word_counts"] = tuple(first["word_counts"][i] for i in order)
         return form
 
-    # Each marker must move with the same role in both demonstrations.
     orders = tuple(permutations(range(3)))
-    moved = [order for order in orders if all(i != index for index, i in enumerate(order))]
-    if any(arrange(order) == second for order in moved):
-        others = [form for order in orders if (form := arrange(order)) not in (first, second)]
-        return {"forms": (first, second, *others), "movable_fields": True}
+    for order in orders[1:]:
+        if arrange(order) != second:
+            continue
+        unseen = [p for p in orders if p not in (orders[0], order)]
+        rule = {"forms": (first, second, *map(arrange, unseen)), "movable_fields": True}
+        # A swap leaves one clause in place. The two independent checks
+        # must then move that clause to both remaining positions.
+        for i, field in enumerate(order):
+            if i == field:
+                rule["held_positions"] = tuple(p.index(field) for p in unseen)
+        return rule
 
     # Align by the corrected note's fields, independent of question order.
     # All three names must exhibit exactly the same change of suffix.
@@ -341,7 +347,9 @@ def _movable_fields(first, second):
     observed = [other[0], *(part[len(joiner):] for part in other[1:-1])]
     if any(joiner in name or not re.fullmatch(r"[^\W_]+[^\w]*", name) for name in observed):
         return None
-    for order in moved:
+    for order in orders:
+        if any(i == field for i, field in enumerate(order)):
+            continue
         aligned = [observed[order.index(i)] for i in range(3)]
         if arrange(order, aligned) != second:
             continue
@@ -688,7 +696,8 @@ def _order_holdout_split(rule, candidates):
     families = rule.get("role_mixes", 2 if rule.get("paired_markers") else 1)
     width = len(forms) // families
     # Only question shapes are visible here. No note, answer or execution result.
-    orders = [next((divmod(i, width) for i, form in enumerate(forms)
+    positions = rule.get("held_positions")
+    orders = [next(((0, positions[i]) if positions else divmod(i, width) for i, form in enumerate(forms)
                     if _mapped_title(form, terms[0])), None) for _, terms in candidates[2:]]
     for index, shape in enumerate(orders[:8]):
         if shape is None:
@@ -1815,7 +1824,7 @@ class NoteRetrievalGrowth:
             rule = _cue_rules(snapshot).get(cue_method)
             if isinstance(rule, dict) and rule.get("movable_fields"):
                 split = _order_holdout_split(rule, candidates)
-                if split and (split > 3 or rule.get("role_mixes")):
+                if split and (split > 3 or rule.get("role_mixes") or rule.get("held_positions")):
                     # Old CHECKED receipts never evaluated these partitions.
                     key_parts.extend([cue_method, split])
         key = digest(key_parts)
