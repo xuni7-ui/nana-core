@@ -574,7 +574,8 @@ def main(root=None):
                 fields = ("retain_shared_life=true" if name.endswith("-message") else
                           "topic、approved_summary、summary_authorization=EXPLICIT_PROJECT_SUMMARY，可选 summary_correction_of")
                 if name == _CORRECT_QQ:
-                    fields = ("追问时给出 recall_exchange_id、approved_note（明确保存为项目笔记），"
+                    fields = ("追问时给出 recall_exchange_id，另选 existing_note_id（关联已有项目笔记）"
+                              "或 approved_note（明确另存项目笔记），"
                               "答错时给出 exchange_record_id、existing_note_id（另一条已有项目笔记的编号）")
                 s.description = ("仅限关闭发送的已授权项目私聊。标准输入 JSON 须含 operation（同命令名）、"
                                  "channel_id、message_id、configuration_revision（见 platform-status）和 " + fields)
@@ -631,7 +632,7 @@ def main(root=None):
             from .presentation import display, private_qq_receipt
 
             if a.command == _CORRECT_QQ:
-                print(("已关联另一条项目笔记，原笔记未改动。" if result.get("note_unchanged") else "已保存指定项目笔记。")
+                print(("已关联指定的项目笔记，原笔记未改动。" if result.get("note_unchanged") else "已保存指定项目笔记。")
                       + "已记录更正，尚未验证能否迁移。本次未向 QQ 发送消息。", flush=True)
                 return
             print(display({"platform_runtime": result}) if a.command == "platform-status"

@@ -182,7 +182,7 @@ def correct_qq_recall(app, channel, request):
     ingress = _qq_ingress(app, channel, transport)
     ingress.require_current_binding()
     ref = ingress.recall_receipt_ref(channel, request["message_id"])
-    missed = "approved_note" in request
+    missed = "recall_exchange_id" in request
     exchange = request["recall_exchange_id" if missed else "exchange_record_id"]
     records = RecordService(app.runtime.store)
     if type(exchange) is not str or not 1 <= len(exchange) <= 128:
@@ -197,12 +197,14 @@ def correct_qq_recall(app, channel, request):
     if data.get("qq_recall_ref") != ref or data.get("judgment") != ("ASK" if missed else "WATCH"):
         raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
     target = None
-    if missed:
+    if "approved_note" in request:
+        if not missed:
+            raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
         text = request["approved_note"]
         if type(text) is not str:
             raise CoreError("MEMORY_NOTE_TEXT_BOUND")
     else:
-        # A rebuttal only links a different current note. Never rewrite it.
+        # Resolve an ambiguity or rebut a prediction without rewriting the note.
         target = request["existing_note_id"]
         if type(target) is not str or not 1 <= len(target) <= 96:
             raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")

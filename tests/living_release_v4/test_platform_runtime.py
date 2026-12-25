@@ -1483,7 +1483,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 equip(app, app.config.qq_channels[1], url, with_grant=False)
-                save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='one')
+                south = save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='one')
                 save(app, text='剧目·银河\n场记：飞鸟\n司机：山川\n北门', privacy='PROJECT', request_id='two')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
@@ -1542,6 +1542,31 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     assert counts == (len(calls), len(platform['calls']))
                 app.forget(miss['message_memory_id'])
                 assert ask('withdrawn')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                assert not platform['sent']
+                if separator != '：':
+                    return
+                platform['messages'][24] = dict(platform['messages'][23], message_id=24, time=24)
+                ambiguous = dispatch(app, dict(request, message_id='24'))
+                assert ambiguous['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                resolve = dict(operation='qq-private-project-correction', channel_id='other', message_id='24',
+                               configuration_revision=app.config.revision, existing_note_id=south['memory_id'],
+                               recall_exchange_id=ambiguous['recall_exchange_id'])
+                counts = len(calls), len(platform['calls'])
+                notes = app.runtime.store.db.execute("SELECT count(*) FROM memories").fetchone()[0]
+                linked = dispatch(app, resolve)
+                assert linked['note_unchanged'] and linked['memory_id'] == south['memory_id']
+                assert dispatch(app, resolve) == linked
+                create = {k:v for k,v in resolve.items() if k != 'existing_note_id'}
+                with pytest.raises(CoreError, match='MEMORY_NOTE_REQUEST_CONFLICT'):
+                    dispatch(app, dict(create, approved_note='另存安排\n现场'))
+                assert app.runtime.store.db.execute("SELECT count(*) FROM memories").fetchone()[0] == notes
+                assert counts == (len(calls), len(platform['calls']))
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                platform['messages'][25] = dict(platform['messages'][24], message_id=25, time=25)
+                confirmed = dispatch(app, dict(request, message_id='25'))
+                assert '南门' in confirmed['text'] and confirmed['recall_basis'] == 'CONFIRMED_LINK'
+                assert ask('still-ambiguous')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 assert not platform['sent']
 
 

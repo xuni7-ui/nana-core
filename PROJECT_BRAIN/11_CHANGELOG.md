@@ -5335,3 +5335,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-21｜A S10 旧裁判在停机副本上识别真实角色错误和注入退化，旧安装直接接回失败库，保留切换期新增笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧裁判识别退化后原库回退)
 
 - 2026-12-25｜A QQ 更正后 Space 只提取片名也能按分条职责区分同名笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名提示下跨消息的角色消歧)
+
+- 2026-12-25｜A 私聊追问后可关联已有笔记并保留原记录日期，阻止冲突重提交落库。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊追问直接关联已有项目笔记)

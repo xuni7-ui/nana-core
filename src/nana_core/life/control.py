@@ -48,9 +48,11 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
             if 'summary_correction_of' in request:
                 fields.add('summary_correction_of')
         if correct_qq:
-            fields.update({'configuration_revision', 'recall_exchange_id', 'approved_note'}
-                          if 'approved_note' in request else
-                          {'configuration_revision', 'exchange_record_id', 'existing_note_id'})
+            fields.add('configuration_revision')
+            if 'recall_exchange_id' in request:
+                fields.update({'recall_exchange_id', 'approved_note' if 'approved_note' in request else 'existing_note_id'})
+            else:
+                fields.update({'exchange_record_id', 'existing_note_id'})
         if set(request) != fields:
             raise CoreError('QQ_TYPED_MESSAGE_REFERENCE_REQUIRED')
         channels = [c for c in getattr(app.config, 'qq_channels', ()) if c.channel_id == request.get('channel_id')]

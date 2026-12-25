@@ -381,6 +381,10 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
                 app._omit_corrected_reply(feedback["recall_question_id"])
             return receipt
         predicate = previous["predicate_key"]
+    # Linking an existing note issues a receipt without creating note
+    # evidence. A retry changed to "create" must fail before capture().
+    if request_digest and _note_receipt(r, request_id):
+        raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
     now = r.clock.utc_now_us()
     eid = memory.capture(
         EvidenceInput(
@@ -412,6 +416,13 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
     return _finish(r, mid, target_id, request_id, request_digest, feedback)
 
 
+def _note_receipt(runtime, request_id):
+    return runtime.store.db.execute(
+        "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=?",
+        ("user-note-request:" + digest(request_id),),
+    ).fetchone()
+
+
 def _finish(runtime, mid, target, request_id, request_digest, feedback):
     """A sourced commit proof, not a second ledger or an invented experience.
 
@@ -424,9 +435,7 @@ def _finish(runtime, mid, target, request_id, request_digest, feedback):
 
         records = RecordService(runtime.store)
         key = "user-note-request:" + digest(request_id)
-        old = runtime.store.db.execute(
-            "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=?", (key,)
-        ).fetchone()
+        old = _note_receipt(runtime, request_id)
         payload = {
             "kind": "USER_MEMORY_NOTE_RECEIPT",
             **feedback,
