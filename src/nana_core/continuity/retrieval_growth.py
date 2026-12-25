@@ -345,6 +345,23 @@ def _movable_fields(first, second):
         aligned = [observed[order.index(i)] for i in range(3)]
         if arrange(order, aligned) != second:
             continue
+        # The notes can identify equivalent role names even when the
+        # question labels share no stem. Only complete, distinct markers
+        # can vary independently. Leave changes of syntax to paired styles.
+        alternatives = [tuple(dict.fromkeys(pair)) for pair in zip(names, aligned)]
+        markers = [marker for pair in alternatives for marker in pair]
+        if (len(markers) >= 5 and all(len(m) >= 2 for m in markers)
+                and len({re.search(r"[^\w]*$", m).group() for m in markers}) == 1
+                and not any(a.startswith(b) for a, b in permutations(markers, 2))
+                and all(not commonprefix(pair) for pair in alternatives if len(pair) == 2)):
+            from itertools import product
+
+            # At most six mixed vocabularies and four unseen orders.
+            # Product order pairs each mix with its complement in reverse.
+            mixes = list(product(*alternatives))[1:-1]
+            others = [arrange(p, mix) for mix in mixes for p in orders if p not in (orders[0], order)]
+            return {"forms": (first, second, *others), "movable_fields": True, "role_mixes": len(mixes)}
+
         stems = [commonprefix(pair) for pair in zip(names, aligned)]
         if (any(len(stem) < 2 or not stem.isalnum() for stem in stems)
                 or any(stems[i].startswith(stems[j]) for i, j in permutations(range(3), 2))):
@@ -668,7 +685,8 @@ def _valid_hypotheses(profile, hypotheses):
 def _order_holdout_split(rule, candidates):
     """Keep practice frozen and all later inputs chronological, including repeats of a form."""
     forms = rule["forms"][2:]
-    width = len(forms) // 2 if rule.get("paired_markers") else len(forms)
+    families = rule.get("role_mixes", 2 if rule.get("paired_markers") else 1)
+    width = len(forms) // families
     # Only question shapes are visible here. No note, answer or execution result.
     orders = [next((divmod(i, width) for i, form in enumerate(forms)
                     if _mapped_title(form, terms[0])), None) for _, terms in candidates[2:]]
@@ -676,7 +694,9 @@ def _order_holdout_split(rule, candidates):
         if shape is None:
             continue
         style, order = shape
-        if any(other and other[1] != order and (not rule.get("paired_markers") or other[0] != style)
+        # Both checks together must cover each role under both names,
+        # in different orders, without using any answer to choose a split.
+        if any(other and other[1] != order and other[0] == families - 1 - style
                for other in orders[index + 1:]):
             return 3 + index
     return None
@@ -1795,7 +1815,7 @@ class NoteRetrievalGrowth:
             rule = _cue_rules(snapshot).get(cue_method)
             if isinstance(rule, dict) and rule.get("movable_fields"):
                 split = _order_holdout_split(rule, candidates)
-                if split and split > 3:
+                if split and (split > 3 or rule.get("role_mixes")):
                     # Old CHECKED receipts never evaluated these partitions.
                     key_parts.extend([cue_method, split])
         key = digest(key_parts)

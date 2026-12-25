@@ -5337,3 +5337,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-25｜A QQ 更正后 Space 只提取片名也能按分条职责区分同名笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名提示下跨消息的角色消歧)
 
 - 2026-12-25｜A 私聊追问后可关联已有笔记并保留原记录日期，阻止冲突重提交落库。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊追问直接关联已有项目笔记)
+
+- 2026-12-25｜A S8 从 QQ 明确反馈学到不同叫法，Space 重组复用，QQ 反证后停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-从私聊纠错学到职责异名并跨端撤回)

@@ -1429,10 +1429,11 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
         assert not path.exists()
 
 
-@pytest.mark.parametrize("separator,labels", [
-    ("是", "是是是"), ("：", "：：："), ("是", "：是："), ("是", "：是是"),
-], ids=["spoken", "colon", "two-styles", "unchecked-style"])
-def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels):
+@pytest.mark.parametrize("separator,labels,aliases", [
+    ("是", "是是是", None), ("：", "：：：", None), ("是", "：是：", None), ("是", "：是是", None),
+    ("是", "是是是", "both"), ("是", "是是是", "partial"),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias"])
+def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
     from nana_core.life.memory_notes import save
@@ -1446,13 +1447,15 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         parts = [t['text'] for t in dialogue.get('recent_turns', ()) if t['message_memory_id'] in pending]
         parts.append(dialogue['text'])
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
-        if separator == '：' or labels == '：是：':
+        if separator == '：' or labels == '：是：' or aliases:
             terms = terms[:1]  # Including the original QQ miss.
         elif '立春' in parts[-1]:
             terms = ['立春']
         return {'recall_saved_note':True, 'recall_query_terms':terms}
 
     def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
+        if aliases:
+            text = text.replace('场记', '记录员')
         if separator == "是" and key != 'only':
             parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
             if labels == '：是：':
@@ -1484,7 +1487,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 app.pause()
                 equip(app, app.config.qq_channels[1], url, with_grant=False)
                 south = save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='one')
-                save(app, text='剧目·银河\n场记：飞鸟\n司机：山川\n北门', privacy='PROJECT', request_id='two')
+                north = save(app, text='剧目·银河\n场记：飞鸟\n司机：山川\n北门', privacy='PROJECT', request_id='two')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                     message_id='22', retain_shared_life=True, configuration_revision=app.config.revision))
@@ -1497,23 +1500,61 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     ('立春','白芷','蓝天','司机是蓝天，剧目是立春，场记是白芷，哪里集合？'),
                     ('星夜','云松','白雪','剧目是星夜，司机是白雪，场记是云松，哪里集合？'),
                 )):
+                    if aliases:
+                        # Two approved examples define the names. Both later
+                        # checks mix them, with different unseen word orders.
+                        if i == 0 or (i == 2 and aliases == 'both'):
+                            cue = cue.replace('场记', '记录员').replace('剧目', '片名')
+                        if i == 2 and aliases == 'partial':
+                            cue = cue.replace('场记', '记录员')
+                        if i != 2:
+                            cue = cue.replace('司机', '驾驶员')
                     save(app, text=f'剧目·{film}\n场记：{name}\n司机：{driver}\n后台', privacy='PROJECT',
                          request_id=f'label.{i}', request_digest=digest([cue, labels[i]]),
                          recall_cue=cue.replace('是', labels[i]))
                 app.pause(False)
-                app.runtime.work.note_retrieval_growth.slice('project-work')
-                advance(app)
+                if not aliases:
+                    app.runtime.work.note_retrieval_growth.slice('project-work')
+                advance(app, steps=96 if aliases else 32)
             # Separate daily budgets across cold starts.
             clock.advance(86400 * 1_000_000)
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
-                if labels == '：是是':
-                    # Both held-outs exercise only the first style.
+                if labels == '：是是' or aliases == 'partial':
+                    # Later checks never cover every alternate marker.
                     assert ask('after')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     return
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
+                if aliases:
+                    from nana_core.continuity.records import RecordService
+                    from nana_core.continuity.retrieval_growth import qualified_method, CUE_EVALUATORS
+
+                    r = app.runtime
+                    def learned_map():
+                        return qualified_method(r.store, r.authority, r.config.entity_id, 'project-work',
+                                                r.config.privacy_classes, profile=CUE_EVALUATORS[16])
+
+                    records = RecordService(r.store)
+                    rule = records.read(learned_map()[0])['payload']['rule']
+                    results = records.read(rule['trial_record_id'])['payload']['results']
+                    assert results['BASELINE']['passed'] == 0
+                    assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+                    platform['messages'][23] = dict(platform['messages'][22], message_id=23, time=23,
+                        message='驾驶员是飞鸟，场记是山川，片名是银河，哪里集合？')
+                    reply = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
+                        message_id='23', retain_shared_life=True, configuration_revision=app.config.revision))
+                    assert '南门' in reply['text'] and reply['recall_basis'] == 'LEARNED_METHOD'
+                    dispatch(app, dict(operation='qq-private-project-correction', channel_id='other',
+                        message_id='23', configuration_revision=app.config.revision,
+                        exchange_record_id=reply['exchange_record_id'], existing_note_id=north['memory_id']))
+                    assert ask('refuted')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    app.pause(False)
+                    advance(app, steps=70)
+                    assert learned_map() is None
+                    assert not platform['sent']
+                    return
                 if labels == '是是是':
                     # Only one title matches but both roles are reversed.
                     only = ask('only', '司机是白芷，场记是蓝天，剧目是立春，哪里集合？')
