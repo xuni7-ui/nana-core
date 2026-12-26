@@ -5425,3 +5425,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 近似片名下同一完整问题可回读当前更正，裸片名仍追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-近似片名下回读明确更正)
 
 - 2026-12-26｜A 明确更正后可在原 D 空闲维护点交原 C 选学，不提前普通扫描。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-明确更正可在空闲时提前选学)
+
+- 2026-12-26｜A 4d3f546 合批安装空闲选学从 62.433 秒到 3.421 秒，原问回读和换说法反证行为可区分。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-空闲选学与更正回读合批安装)
