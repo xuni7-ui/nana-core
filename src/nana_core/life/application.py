@@ -56,17 +56,20 @@ def _mentioned_turns(candidates, wanted, text, current_turn):
         # One common bigram seldom warrants displacing the latest remark.
         score = len(overlap) if len(overlap) > 1 or any(len(word) >= 4 for word in overlap) else 0
         ranked.append((score, index, turn))
+    # With a specific topic, a recent remark matching only a generic
+    # fragment must not re-enter as filler once the speakers are covered.
     focused = any(score for score, _, _ in ranked)
+    unrelated = {turn.message_memory_id for score, _, turn in ranked if not score} if focused else set()
+    selected = []
     seen = set()
     for score, index, turn in sorted(ranked, key=lambda item: item[:2], reverse=True):
-        # With a clear topic, other speakers' unrelated latest remarks
-        # remain ordinary history. Do not promote them as answers.
         if focused and not score:
             break
         author = turn.group_message.author_ref
         if author not in seen:
             seen.add(author)
-            yield index, turn
+            selected.append((index, turn))
+    return selected, unrelated
 
 
 def _plain_group_acknowledgement(message, text):
@@ -499,6 +502,7 @@ class LifeApplication:
                             or turn.group_message.author_ref!=child.group_message.author_ref):
                         break
                     child_index,child=index,turn
+        unrelated = set()
         remaining = _OPTIONAL_DIALOGUE_WINDOW - len(quote_path)
         if (group_message is not None and (not group_message.has_quote or quote_path)
                 and group_message.mentioned_refs and not group_message.mentions_everyone
@@ -510,7 +514,8 @@ class LifeApplication:
             # can still supply their own correction in the remaining slots.
             wanted = set(group_message.mentioned_refs) - {t.group_message.author_ref for t in quote_path}
             corrections = []
-            for index, turn in _mentioned_turns(candidates, wanted, text, current_turn):
+            mentioned, unrelated = _mentioned_turns(candidates, wanted, text, current_turn)
+            for index, turn in mentioned:
                 related_turn_ids.add(turn.message_memory_id)
                 if turn.group_message.is_correction:
                     corrections.append((index, turn))
@@ -541,6 +546,10 @@ class LifeApplication:
             if len(picked)>=_OPTIONAL_DIALOGUE_WINDOW:
                 truncated=True
                 break
+            if (turn.message_memory_id in unrelated and turn.message_memory_id not in related_turn_ids
+                    and not pinned(turn)):
+                truncated=True
+                continue
             sources={turn.message_memory_id,*turn.support_memory_ids}
             if not current_turn(turn):continue
             # The local withdrawal closure is distinct from visible evidence.

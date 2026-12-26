@@ -5373,3 +5373,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 安装版 QQ 按口语整句纠错，经原 tick 迁移到 Space HTTP 四条连发，反证后恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-口语断句和更正回执合批安装)
 
 - 2026-12-26｜A QQ 读取额度状态给出最早释放时间，单独说明已有私聊纠错条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-区分读取限额和已有查找的更正条件)
+
+- 2026-12-26｜A QQ 群点名追问短片时不再把刚谈的晚会分工补回理解与表达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊即刻追问不再回填旁题)
