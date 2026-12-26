@@ -746,9 +746,13 @@ def _order_holdout_split(rule, candidates):
 def _framed_question(rule, cue, fragments, *, require_boundaries=False):
     """A message break can stand for the learned separator between whole fields."""
     fallback = "" if require_boundaries else cue
-    if (not fragments or not isinstance(rule, dict) or not rule.get('movable_fields')
+    if (not fragments or not isinstance(rule, dict)
             or not 2 <= len(fragments) <= 4 or ''.join(fragments) != cue
             or (not require_boundaries and _mapped_title(rule, cue))):
+        return fallback
+    if not rule.get('movable_fields'):
+        if require_boundaries and _intact_role_fields(rule, cue, fragments):
+            return cue
         return fallback
     families = {}
     for form in rule["forms"]:
@@ -758,6 +762,31 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
                if (question := _join_clauses(forms, joiner, fragments))}
     # Without explicit punctuation, more than one reading may survive.
     return matches.pop() if len(matches) == 1 else fallback
+
+
+def _intact_role_fields(rule, cue, fragments):
+    """Preserve literal wording and allow breaks only beside a whole learned value."""
+    matches = []
+    for form in rule.get("forms", (rule,)):
+        if form.get("labels"):
+            fields = _cue_fields(form["anchors"], cue, form.get("word_counts"))
+            if fields:
+                matches.append((form["anchors"], fields))
+    if len(matches) != 1:
+        return False
+    (anchors, fields), = matches
+    edges = set()
+    end = 0
+    for anchor, field in zip(anchors, fields):
+        start = end + len(anchor)
+        end = start + len(field)
+        edges.update((start, end))
+    offset = 0
+    for part in fragments[:-1]:
+        offset += len(part)
+        if offset not in edges:
+            return False
+    return True
 
 
 def _join_clauses(forms, joiner, fragments):

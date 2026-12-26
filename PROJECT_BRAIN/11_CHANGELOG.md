@@ -5393,3 +5393,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A Space 管理端可按现有项目笔记编号更正，客户端无需重传正文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-直接指定已有笔记更正)
 
 - 2026-12-26｜A 同步 Space 按编号更正的三份接口文件，修复远端生成差异。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同步按编号更正的接口类型)
+
+- 2026-12-26｜A S8 两字段自然问句在 Space 分条复用，跨重启答对换序问题，反证后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-人物与片名自然问句分条复用)

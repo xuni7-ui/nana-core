@@ -1106,11 +1106,28 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
 @pytest.mark.parametrize('one_failure', [False, True, 'prior-label'])
 def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
-    initialize(home, active=0)
+    from nana_core.life.config import update_config
+    from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
+
+    cfg = initialize(home, active=0)
+    surface = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                             surface='chat.direct', adapter='shadow.local')
+    update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1, 'surface_bindings': (surface,),
+                                              'provider_calls_per_day': 32, 'provider_calls_per_hour': 32,
+                                              'per_provider_calls_per_day': 32}), expected_revision=cfg.revision)
     clock = VirtualClock()
 
     def interpret(request):
-        return {'recall_saved_note':True, 'recall_query_terms':[request['role_input']['dialogue']['text']]}
+        dialogue = request['role_input']['dialogue']
+        term = '银河' if dialogue.get('unanswered_memory_ids') else dialogue['text']
+        return {'recall_saved_note':True, 'recall_query_terms':[term]}
+
+    def split(key, *parts):
+        seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
+            binding_id=surface.binding_id, event_id=f'{key}-{i}', text=part)
+            for i, part in enumerate(parts)))
+        assert seq['coalesced'] and not seq['delivered']
+        return seq['results'][-1]
 
     def question(i, show, person):
         return f'{show}散场后{person}走哪里' if i % 2 else f'{person}跟{show}走哪边'
@@ -1121,6 +1138,8 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             for i, (recorder, driver, place) in enumerate((('飞鸟','山川','北门'),('山川','飞鸟','南门'))):
                 save(app, text=f'剧目·银河\n场记：{recorder}\n司机：{driver}\n{place}',
                      privacy='PROJECT', request_id=f'new.{i}')
+            if one_failure is True:
+                assert split('before', '银河散场后', '山川走哪里')['judgment'] == 'ASK'
             for i in range(2):
                 assert app.chat(question(i, '银河', '山川'), privacy='PROJECT')['judgment'] == 'ASK'
             for i, (show, name) in enumerate((('海棠','林青'),('海风','林夏'),('立春','白芷'),('星夜','云松'))):
@@ -1152,6 +1171,13 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                 assert retained['recall_lesson_record_id'] == lesson
                 assert '南门' in hit['text'] and '北门' not in str(calls[-1])
                 assert lesson in RecordService(app.runtime.store).read(hit['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+            if one_failure is True:
+                assert '南门' in split('after', '银河散场后', '山川走哪里')['text']
+                assert '北门' not in str(calls[-1])
+                assert '北门' in split('reverse', '飞鸟', '跟银河', '走哪边')['text']
+                assert '南门' not in str(calls[-1])
+                assert split('broken', '银河散场后山', '川走哪里')['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1])
             # A rendered result alone cannot settle the need. Supply a new
             # independent label for a later note, then let G evaluate the lookup.
             clock.advance(SECOND)
@@ -1183,6 +1209,9 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             app.pause()
             save(app, text='剧目·明月\n司机：山林\n西门', privacy='PROJECT', request_id='contrary',
                  recall_cue=question(1, '明月', '山林'), request_digest=digest('contrary'))
+            if one_failure is True:
+                assert split('withdrawn', '银河散场后', '山川走哪里')['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1])
             assert app.chat(question(0, '银河', '山川'), privacy='PROJECT')['judgment'] == 'ASK'
             assert not supplied_notes(calls[-1])
             app.pause(False)
