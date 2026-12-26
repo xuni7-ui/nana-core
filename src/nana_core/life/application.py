@@ -791,7 +791,7 @@ class LifeApplication:
             # additional fields from history or from the candidate notes.
             title_only=(privacy in allowed and len(note_terms)==1 and notes
                         and sum(part.count(note_terms[0].casefold()) for part in input_fragments)==1
-                        and note_terms[0] in notes[0]['text'].partition('\n')[0])
+                        and any(note_terms[0] in n['text'].partition('\n')[0] for n in notes))
             whole = None
             if ((prefer_joint_terms or title_only) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
@@ -799,17 +799,16 @@ class LifeApplication:
                     and tuple(earlier)==_respond_to):
                 whole, needs_frame, role_fragments = role_lookup(note_terms, text,
                     earlier=[t for t,_ in earlier.values()], dated=window is not None)
-            if (whole
-                    # One title can also occur inside another title. Only
-                    # consider that ambiguity for intact, separate fields.
-                    and (len({n['text'].partition('\n')[0].strip() for n in notes})==1
-                         or segmented_recall_question(note_terms,whole))):
+            # A short title can also match longer titles. A lone hint
+            # must agree with the exact heading in G's qualified frame.
+            mixed_titles=whole and len({n['text'].partition('\n')[0].strip() for n in notes})>1
+            if whole and (not mixed_titles or title_only or segmented_recall_question(note_terms,whole)):
                 from ..continuity.person_self import confirmed_note_link
                 from ..continuity.retrieval_growth import recall_with_qualified_method
                 role_candidates=frozenset(saved_note_selection[0])
                 # An undated direct correction cannot override the requested
                 # recording day or become feedback about another day.
-                link=None if window is not None or _respond_to else confirmed_note_link(
+                link=None if window is not None or _respond_to or (mixed_titles and title_only) else confirmed_note_link(
                     r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,question_text=text)
                 if link is not None:
                     if (link[0] in role_candidates or (len(notes)==4 and link[0]

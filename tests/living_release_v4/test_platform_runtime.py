@@ -275,6 +275,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='recorder')
                 driver_text = '剧目·银河\n场记：飞鸟\n司机：山川\n北门'
                 driver = save(app, text=driver_text, privacy='PROJECT', request_id='driver-note')
+                if crossed == 'date-split-title':
+                    save(app, text='剧目·银河漫游\n场记：山川\n司机：飞鸟\n后街',
+                         privacy='PROJECT', request_id='longer')
                 assert ask('before')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1])
                 miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
@@ -318,6 +321,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     yesterday = ask('after', '昨天记下的，' + question)
                     assert '南门' in yesterday['text'] and len(supplied_notes(calls[-1])) == 1
                     assert '北门' not in str(calls[-1]) and '西门' not in str(calls[-1])
+                    assert '后街' not in str(calls[-1])
                     assert not yesterday.get('recall_exchange_id')
                     absent = ask('not-on-file', '2025-01-01 记下的，' + question)
                     assert absent['judgment'] == 'ASK' and not supplied_notes(calls[-1])
