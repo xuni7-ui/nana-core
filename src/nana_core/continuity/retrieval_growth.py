@@ -320,6 +320,36 @@ def _question_variants(rule, *, edge):
     return {"forms": (first, second, a, b), marker: True}
 
 
+def _title_style_variant(first, second):
+    """Move an observed pair of delimiters with the title across field orders."""
+    def style(form):
+        slot = form["heading"][0]
+        left = form["anchors"][slot][-1:]
+        right = form["anchors"][slot + 1][:1]
+        if not (left and unicodedata.category(left) == "Ps"
+                or right and unicodedata.category(right) == "Pe"):
+            return "", ""
+        name = unicodedata.name(left, "") if left else ""
+        if name.startswith("LEFT ") and right and unicodedata.name(right, "") == "RIGHT " + name[5:]:
+            return left, right
+
+    def replace(form, old, new):
+        slot = form["heading"][0]
+        anchors = list(form["anchors"])
+        anchors[slot] = anchors[slot].removesuffix(old[0]) + new[0]
+        anchors[slot + 1] = new[1] + anchors[slot + 1].removeprefix(old[1])
+        # Removing punctuation cannot fuse two fields into a single token.
+        if all(anchors[1:-1]):
+            return {**form, "anchors": anchors}
+
+    left, right = style(first), style(second)
+    if left is None or right is None or left == right:
+        return None
+    a, b = replace(first, left, right), replace(second, right, left)
+    if a and b and a["anchors"] != second["anchors"] and b["anchors"] != first["anchors"]:
+        return {"forms": (first, second, a, b), "swapped_title_marks": True}
+
+
 def _role_width_variant(first, second):
     """Carry complete observed field lengths across word orders, by role."""
     if first["anchors"] == second["anchors"]:
@@ -481,6 +511,9 @@ def _role_candidates(rule):
         if widths:
             yield widths
         yield from _movable_field_rules(*rule["forms"])
+        marked = _title_style_variant(*rule["forms"])
+        if marked:
+            yield marked
 
 
 def _paired_rules(snapshot):
@@ -2112,7 +2145,8 @@ class NoteRetrievalGrowth:
                 return self._finish_review(snapshot, key, len(gaps), None)
             if isinstance(rule, dict) and "forms" in rule:
                 # Require both unseen combinations for every exchanged feature.
-                exchanged = any(rule.get(k) for k in ("swapped_endings", "swapped_prefixes", "swapped_widths"))
+                exchanged = any(rule.get(k) for k in (
+                    "swapped_endings", "swapped_prefixes", "swapped_widths", "swapped_title_marks"))
                 required = rule["forms"][2:] if exchanged else rule["forms"]
                 if rule.get("movable_fields"):
                     if split is None:

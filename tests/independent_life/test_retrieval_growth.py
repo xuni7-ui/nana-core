@@ -1128,7 +1128,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert selected(app) is None
 
 
-@pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots'])
+@pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots', 'restyled'])
 def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
     from nana_core.life.config import update_config
@@ -1157,6 +1157,12 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
     orders = range(1 if one_failure == 'shared-roots' else 2)
 
     def question(i, show, person):
+        if one_failure == 'restyled':
+            # The correction quotes its title. The next example reverses
+            # the fields, without marks. Later speakers do the converse.
+            with_marks = i in (0, 3) if show in ('海棠', '海风', '立春', '星夜') else i % 2 == 1
+            if with_marks:
+                show = f'《{show}》'
         if one_failure == 'shared-roots':
             # 海棠/海风 and 林青/林夏 share initial characters. Those
             # characters are not part of the wording for an unseen show.
