@@ -732,7 +732,7 @@ class LifeApplication:
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
             from .memory_notes import (note_recording_window, general_recall_cue,
-                                       segmented_recall_question, role_recall_question, explicit_note_terms)
+                                       segmented_recall_question, role_lookup, explicit_note_terms)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=self._pending_fragments(_respond_to,recipient_context,topic,privacy)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
@@ -792,12 +792,14 @@ class LifeApplication:
             title_only=(privacy in allowed and len(note_terms)==1 and notes
                         and window is None and sum(part.count(note_terms[0].casefold()) for part in input_fragments)==1
                         and note_terms[0] in notes[0]['text'].partition('\n')[0])
+            whole = None
             if ((prefer_joint_terms or title_only) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
                     and all(n['privacy_class']=='PROJECT' for n in notes)
-                    and tuple(earlier)==_respond_to
-                    and (whole:=role_recall_question(note_terms, text,
-                        earlier=[t for t,_ in earlier.values()], dated=window is not None))
+                    and tuple(earlier)==_respond_to):
+                whole, needs_frame = role_lookup(note_terms, text,
+                    earlier=[t for t,_ in earlier.values()], dated=window is not None)
+            if (whole
                     # One title can also occur inside another title. Only
                     # consider that ambiguity for intact, separate fields.
                     and (len({n['text'].partition('\n')[0].strip() for n in notes})==1
@@ -820,7 +822,7 @@ class LifeApplication:
                     try:
                         hits,proof=recall_with_qualified_method(r.store,r.authority,r.config.entity_id,
                             (r.config.scopes[0],),allowed,(whole,),role_terms=note_terms,
-                            joint_literal=notes,event_window_us=window,
+                            joint_literal=notes,event_window_us=window, needs_frame=needs_frame,
                             role_fragments=(*(t for t,_ in earlier.values()),text) if earlier and window is None else ())
                     except CoreError as exc:
                         if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:

@@ -5375,3 +5375,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A QQ 读取额度状态给出最早释放时间，单独说明已有私聊纠错条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-区分读取限额和已有查找的更正条件)
 
 - 2026-12-26｜A QQ 群点名追问短片时不再把刚谈的晚会分工补回理解与表达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊即刻追问不再回填旁题)
+
+- 2026-12-26｜A QQ 学得的分工在 Space 只抽出片名和一人时仍核全原话，另一人不符就追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名与一个人名也要核全两人分工)

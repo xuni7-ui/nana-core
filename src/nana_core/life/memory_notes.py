@@ -211,6 +211,17 @@ def field_question_cue(term, statement):
     return None
 
 
+def role_lookup(terms, statement, *, earlier, dated):
+    """A join with an unhinted clause needs independent proof of every boundary."""
+    whole = role_recall_question(terms, statement, earlier=earlier, dated=dated)
+    if whole or dated or not earlier or len(earlier) > 3 or len(terms) != 2:
+        return whole, False
+    fragments = (*earlier, statement)
+    if any(not any(t in part for part in fragments) for t in terms):
+        return None, False
+    return segmented_recall_question(terms, ''.join(fragments)), True
+
+
 def role_recall_question(terms, statement, *, earlier, dated):
     """Read-only lookup across unanswered messages. Never turn a join into a label."""
     if dated:

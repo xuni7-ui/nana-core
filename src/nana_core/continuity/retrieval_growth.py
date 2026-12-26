@@ -1105,13 +1105,14 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     return rule
 
 
-def _matches_role_terms(rule, question, terms):
+def _matches_role_terms(rule, question, terms, *, movable=False):
     """Only a learned complete question can disambiguate a joint literal hit."""
     if not isinstance(rule, dict) or 'instead_of' in rule:
         return False
     if 'forms' in rule:
         forms = [form for form in rule['forms'] if _mapped_title(form, question)]
-        return len(forms) == 1 and _matches_role_terms(forms[0], question, terms)
+        return len(forms) == 1 and _matches_role_terms(
+            forms[0], question, terms, movable=rule.get('movable_fields', False))
     fields = _cue_fields(rule['anchors'], question, rule.get("word_counts"))
     if not fields or not rule['labels']:
         return False
@@ -1119,6 +1120,12 @@ def _matches_role_terms(rule, question, terms):
         # The intact question supplies every role in a qualified frame.
         # Its heading must independently agree with the lone search term.
         return fields[rule['heading'][0]] == terms[0] and len(set(fields)) == len(fields)
+    if movable and len(terms) == 2 and len(fields) == 3:
+        # The complete spoken clauses, not a second guessed search value,
+        # supply the omitted role. Both hints must identify distinct fields.
+        return (len(set(fields)) == 3 and len(set(terms)) == 2
+                and fields[rule['heading'][0]] in terms and set(terms) < set(fields)
+                and all(question.count(t) == 1 for t in terms))
     if sorted(fields) == sorted(terms):
         return True
     if not rule.get('word_counts'):
@@ -1139,7 +1146,7 @@ def _matches_role_terms(rule, question, terms):
 
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
                                  event_window_us=None, require_all_terms=False, literal=(), question=None,
-                                 role_terms=(), joint_literal=(), role_fragments=()):
+                                 role_terms=(), joint_literal=(), role_fragments=(), needs_frame=False):
     """The owner has already tested literal recall at this safe point."""
     role_applies = False
     evaluator = NoteRetrievalEvaluator(store, entity_id, scopes, privacy_classes)
@@ -1190,8 +1197,10 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 if not rule:
                     continue
                 if role_terms:
+                    sparse = len(role_terms) == 1 or (len(role_terms) == 2 and isinstance(rule, dict)
+                                                       and rule.get('movable_fields'))
                     framed = _framed_question(rule, terms[0], role_fragments,
-                                              require_boundaries=bool(role_fragments) and len(role_terms) == 1)
+                                              require_boundaries=needs_frame or bool(role_fragments and sparse))
                     if not framed or not _matches_role_terms(rule, framed, role_terms):
                         continue
                     role_applies = True

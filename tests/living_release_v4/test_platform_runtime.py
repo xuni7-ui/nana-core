@@ -1443,8 +1443,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
 @pytest.mark.parametrize("separator,labels,aliases", [
     ("是", "是是是", None), ("：", "：：：", None), ("是", "：是：", None), ("是", "：是是", None),
     ("是", "是是是", "both"), ("是", "是是是", "partial"), ("是", "是是是", "intact"),
-    ("口语", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases"])
+    ("口语", "是是是", None), ("部分口语", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1453,7 +1453,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
-    phrases = separator == '口语'
+    partial = separator == '部分口语'
+    phrases = partial or separator == '口语'
     if phrases:
         separator = '是'
 
@@ -1470,6 +1471,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
         if phrases:
             terms = ['银河'] if '银河' in terms else ['立春'] if '立春' in parts[-1] else ['海棠']
+            if partial and terms != ['海棠']:
+                terms.append('山川' if terms == ['银河'] else '蓝天')
         elif separator == '：' or labels == '：是：' or aliases:
             terms = terms[:1]  # Including the original QQ miss.
         elif '立春' in parts[-1]:
@@ -1594,6 +1597,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     assert learned_map() is None
                     assert not platform['sent']
                     return
+                if partial:
+                    unknown = ask('unhinted', '司机是晨光，场记是山川，剧目是银河，哪里集合？')
+                    assert unknown['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if phrases:
                     assert ask('broken')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if labels == '是是是':
