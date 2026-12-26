@@ -1043,6 +1043,9 @@ def test_title_hint_alone_cannot_label_a_role_from_an_unstructured_answer():
     assert not corrected_role_question(question, '海棠', '剧目·海棠\n林青\n后台')
     assert not corrected_role_question(question, '海棠', '剧目·海棠\n场记：林青山\n后台')
     assert not corrected_role_question(question, '林青', '剧目·海棠\n场记：林青\n后台')
+    note = '剧目·海棠\n场记：林青\n后台'
+    assert not corrected_role_question('天气很好，海棠散场后林青走哪里？', '海棠', note)
+    assert not corrected_role_question('海棠散场后，等等，林青走哪里？', '海棠', note)
 
 
 def test_split_correction_needs_one_unbroken_source_span():

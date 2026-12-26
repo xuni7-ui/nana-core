@@ -181,9 +181,18 @@ def corrected_role_question(statement, hint, note):
     """Does the correction itself ground both the title hint and a named role?"""
     title, _, body = note.partition("\n")
     heading = _NAMED_FIELD.fullmatch(title.strip())
-    if not heading or heading[2] != hint:
+    if not heading or heading[2] != hint or not statement.endswith(("?", "？")):
         return False
-    return _role_fields(statement, title.strip(), body, named_only=True) is not None
+    clauses = re.split("[,，]", statement[:-1])
+    if not all(part.isalnum() for part in clauses):
+        return False
+    bound = _role_fields(statement, title.strip(), body, named_only=True)
+    if not bound:
+        return False
+    # Keep the original punctuation. A separate aside cannot become
+    # part of the learned wording merely by preceding a real question.
+    _, values = bound
+    return all(any(value in part for value in values.values()) for part in clauses)
 
 
 def _role_form(example, snapshot):

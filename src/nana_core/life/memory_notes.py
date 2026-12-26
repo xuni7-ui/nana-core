@@ -339,8 +339,7 @@ def _recall_source(runtime, exchange_id, scope, binding, text, target_id):
     proof = {"recall_question_id": mid, "recall_span": [start, end]}
     # Keep the original link span. Only a new explicit correction can
     # qualify an already retained, single question as role practice.
-    if (data["judgment"] == "ASK" and statement.endswith(("?", "？"))
-            and statement[:-1].isalnum() and general_recall_cue((statement,), statement)):
+    if data["judgment"] == "ASK" and general_recall_cue((statement,), statement):
         from ..continuity.retrieval_growth import corrected_role_question
         if corrected_role_question(statement, hint, text):
             proof["role_question"] = True
