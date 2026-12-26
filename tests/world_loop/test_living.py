@@ -729,13 +729,15 @@ def test_install_command_median_repairs_index_arithmetic_without_expanding_sandb
     review_command_median(tmp_path, [841, 705, 750, 708], [895, 842, 832, 843, 874],
                           reports=([dict(name='first', time=0.827), dict(name='second', time=1.311)],
                                    [dict(time=0.542), dict(time=0.513), dict(time=0.892)]),
+                          passed_reports=([dict(outcome='passed', time=0.82), dict(outcome='failed', time=0.1),
+                                           dict(outcome='passed', time=1.31)],),
                           phases=([dict(call=dict(duration=0.15), setup=dict(duration=1.21)),
                                    dict(call=dict(duration=0.27), setup=dict(duration=0.04))],),
                           keyed_phases=({'suite::a':dict(call=dict(duration=0.35)),
                                          'suite::b':dict(call=dict(duration=0.57))},))
 
 
-def review_command_median(tmp_path, measurements, subsequent, *, reports=(), phases=(), keyed_phases=()):
+def review_command_median(tmp_path, measurements, subsequent, *, reports=(), phases=(), keyed_phases=(), passed_reports=()):
     from statistics import median
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -789,7 +791,8 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=(), pha
         result = skills.codes.invoke(rid, subsequent)
         assert result == median(subsequent) and len(attempts) == 2
         children = []
-        for field, series in [('time', reports), ('call.duration', phases), ('call.duration', keyed_phases)]:
+        for field, series, filtered in [('time', reports, False), ('call.duration', phases, False),
+                                        ('call.duration', keyed_phases, False), ('time', passed_reports, True)]:
             if not series:
                 continue
             topic = 'junit-timings' if field == 'time' else 'pytest-phases'
@@ -797,16 +800,21 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=(), pha
             if keyed:
                 topic = 'pytest-keyed'
             container = 'mapping of test IDs to records' if keyed else 'list of test records'
+            predicate = ' where outcome == "passed"' if filtered else ''
+            if filtered:
+                topic = 'junit-passed'
             source = capture(r, topic, {
-                'problem':f'Find the median of the {field} column (seconds) from a nonempty {container}.',
+                'problem':f'Find the median of the {field} column (seconds) from a nonempty {container}{predicate}.',
                 'opportunities':[{'topic':topic,'value':'HIGH','skill_task':'REPORT_TIME'}]})
 
             def row(value):
                 if field == 'time':
-                    return dict(time=value, size=12)
+                    return dict(time=value, size=12, outcome='passed')
                 return dict(call=dict(duration=value), setup=dict(duration=11), duration=17)
 
             def table(rows):
+                if filtered:
+                    return [*rows, dict(time=0.01, outcome='failed')]
                 return {f'hidden-{i}': item for i, item in enumerate(rows)} if keyed else rows
 
             checks = tuple(LearningCase(case_id=key, context=topic,
@@ -825,17 +833,23 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=(), pha
             child = dict(skills.active())[other_task]
             assert len(attempts) == 2
             program = skills.codes.require_current(child)
-            assert program['input_field'] == dict(parent=rid, field=field, each='values' if keyed else True)
+            projection = dict(parent=rid, field=field, each='values' if keyed else True)
+            if filtered:
+                projection['where'] = dict(field='outcome', equals='passed')
+                no_contrast = tuple(c.model_copy(update={'data': c.data[:-1]}) for c in checks)
+                assert skills._reuse_candidate(source, no_contrast, []) is None
+            assert program['input_field'] == projection
             assert 'hidden-' not in program['source']
-            if keyed:
-                later = tuple(c.model_copy(update={'data': {f'new-{i}': row(n + 5)
-                              for i, n in enumerate(values)}})
+            if keyed or filtered:
+                later = tuple(c.model_copy(update={'data': table([row(n + 5) for n in values]) if filtered
+                              else {f'new-{i}': row(n + 5) for i, n in enumerate(values)}})
                               for c, values in zip(checks, ([0.66, 1.32], [1.71])))
                 assert skills._reuse_candidate(source, later, []) == child
             children.append((child, series[0]))
             for report in series:
                 rows = report.values() if keyed else report
-                values = [item['time'] if field == 'time' else item['call']['duration'] for item in rows]
+                values = [item['time'] if field == 'time' else item['call']['duration'] for item in rows
+                          if not filtered or item['outcome'] == 'passed']
                 assert skills.codes.invoke(child, report) == median(values)
         skills.codes.retire(rid, authority=r.authority)
         for child, report in children:

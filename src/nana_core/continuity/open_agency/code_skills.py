@@ -53,11 +53,20 @@ class InputRename(DTO):
         return CodeCandidate(source=updated)
 
 
+_PATH = r"^[a-zA-Z][a-zA-Z0-9_]{0,63}(\.[a-zA-Z][a-zA-Z0-9_]{0,63}){0,2}$"
+
+
+class RowMatch(DTO):
+    field: str = Field(pattern=_PATH)
+    equals: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+
+
 class InputField(DTO):
     """Project one explicitly named path from a JSON object or each row."""
     parent: str
     each: bool | Literal["values"] = False
-    field: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}(\.[a-zA-Z][a-zA-Z0-9_]{0,63}){0,2}$")
+    field: str = Field(pattern=_PATH)
+    where: RowMatch | None = None
 
     def apply(self, source):
         tree = ast.parse(source)
@@ -67,6 +76,9 @@ class InputField(DTO):
 
         path = self.field.split(".")
         each = self.each
+        where = self.where
+        if where and not each:
+            raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
 
         class ProjectField(ast.NodeTransformer):
             def visit_Name(self, node):
@@ -75,6 +87,13 @@ class InputField(DTO):
                 value = ast.Name(id="fieldrow", ctx=ast.Load()) if each else node
                 if each == "values":
                     value = ast.Subscript(value=node, slice=value, ctx=ast.Load())
+                conditions = []
+                if where:
+                    test = value
+                    for key in where.field.split("."):
+                        test = ast.Subscript(value=test, slice=ast.Constant(value=key), ctx=ast.Load())
+                    conditions.append(ast.Compare(left=test, ops=[ast.Eq()],
+                                                  comparators=[ast.Constant(value=where.equals)]))
                 for field in path:
                     value = ast.Subscript(value=value, slice=ast.Constant(value=field), ctx=ast.Load())
                 if each:
@@ -83,7 +102,7 @@ class InputField(DTO):
                     return ast.ListComp(elt=value, generators=[ast.comprehension(
                         target=ast.Name(id="fieldrow", ctx=ast.Store()),
                         iter=(ast.Call(func=ast.Name(id="sorted", ctx=ast.Load()), args=[node], keywords=[])
-                              if each == "values" else node), ifs=[], is_async=0)])
+                              if each == "values" else node), ifs=conditions, is_async=0)])
                 return value
 
         updated = ast.unparse(ProjectField().visit(tree))

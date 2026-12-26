@@ -5,7 +5,7 @@ import re
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
 from ..records import RecordService
-from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,adapted_parent
+from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,RowMatch,adapted_parent
 from ..open_agency.learning import LearningCase
 
 class TransformCodeProposer:
@@ -182,6 +182,18 @@ class SelfExtensionWork:
         # The host may supply either plain text or a structured observation.
         # Routing metadata cannot authorize a field seen in the oracle.
         problem = request_body.get('problem') if isinstance(request_body, dict) else request_body
+        # Take the predicate only from the approved request. Never infer a
+        # filter, field name or literal from a hidden oracle or its output.
+        where = None
+        if isinstance(problem, str) and re.search(r'\bwhere\b', problem, re.I):
+            match = re.search(r'\bwhere\s+([\w.]+)\s*==\s*"([\w-]+)"\s*\.?\s*$', problem, re.I)
+            if not match or re.search(r'\bwhere\b', problem[:match.start()], re.I):
+                return None
+            try:
+                where = RowMatch(field=match[1], equals=match[2])
+            except ValueError:
+                return None
+            problem = problem[:match.start()]
         # A named path never authorizes a similarly named sibling or its
         # top-level leaf. Do not infer paths from hidden input examples.
         names = set(re.findall(r'[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*', problem)) if isinstance(problem, str) else set()
@@ -230,17 +242,29 @@ class SelfExtensionWork:
             fields = [name for name in names if name.split('.', 1)[0] in roots]
             if len(fields) == 1:
                 column, = fields
-                path = column.split('.')
 
-                def project(row):
-                    for key in path:
+                def project(row, field):
+                    for key in field.split('.'):
                         if type(row) is not dict or key not in row:
                             return None
                         row = row[key]
                     return row
 
-                vectors = [[project(row) for row in rows(case.data)] for case in cases]
+                def project_rows(data):
+                    return [project(row, column) for row in rows(data)
+                            if not where or project(row, where.field) == where.equals]
+
+                vectors = [project_rows(case.data) for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
+
+        if where:
+            if not column_kind or not all(vectors):
+                return None
+            # A trial without a negative row cannot distinguish filtering
+            # from an unrestricted projection.
+            labels = [project(row, where.field) for case in cases for row in rows(case.data)]
+            if not all(type(label) is str for label in labels) or all(label == where.equals for label in labels):
+                return None
 
         for job, rid in self._reviewed():
             if rid in excluded or not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
@@ -266,7 +290,7 @@ class SelfExtensionWork:
                     if (column and column_kind is kind and not adapter and not adapted_parent(original)
                             and independent(vectors, previous)):
                         try:
-                            adapter = InputField(parent=rid, field=column, each=each)
+                            adapter = InputField(parent=rid, field=column, each=each, where=where)
                         except ValueError:
                             continue
                     continue
@@ -274,14 +298,17 @@ class SelfExtensionWork:
             # Check the row container and path even if IDs happen to match.
             projection = original.get('input_field')
             if projection and projection.get('each'):
-                if not column_kind or projection['each'] != each or projection['field'] != column:
+                if (not column_kind or projection['each'] != each or projection['field'] != column
+                        or projection.get('where') != (where.model_dump() if where else None)):
                     continue
-                old_vectors = [[project(row) for row in rows(c.data)] for c in previous]
+                old_vectors = [project_rows(c.data) for c in previous]
                 if (scalar_kind(v for vector in old_vectors for v in vector) is not column_kind
                         or not independent(vectors, previous)
                         or {digest(v) for v in old_vectors} & {digest(v) for v in vectors}):
                     continue
                 return rid
+            if where:
+                continue
             if uniform and old == first:
                 return rid
             if (adapter or adapted_parent(original) or type(first) is not dict
