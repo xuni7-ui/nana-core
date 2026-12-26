@@ -1541,7 +1541,8 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
             assert len(calls) == 18
 
 
-@pytest.mark.parametrize("independent", [True, False, "familiar-first", "fixed-title", "fixed-unchecked"])
+@pytest.mark.parametrize("independent", [True, False, "familiar-first", "fixed-title", "fixed-unchecked",
+                                           "two-questions", "unchecked-question"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
     initialize(home, active=0)
@@ -1583,6 +1584,9 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 examples.insert(2, ('海边', '冬青', '景云', (0,1,2)))
             for i, (film, name, driver, order) in enumerate(examples):
                 cue = question(film, name, driver, order)
+                if ((independent == 'two-questions' and i in (1, 2))
+                        or (independent == 'unchecked-question' and i == 1)):
+                    cue = cue.replace('在哪集合？', '碰头地点呢？')
                 if not i:
                     miss = ask(cue)
                     assert miss['judgment'] == 'ASK'
@@ -1598,7 +1602,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(query)
-            if not independent or independent == 'fixed-unchecked':
+            if not independent or independent in ('fixed-unchecked', 'unchecked-question'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS
                 r = app.runtime
@@ -1616,6 +1620,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 assert results['TRANSFER']['checked'] == 1
             assert '北楼' not in str(calls[-1])
             swapped = question('银河', '白芷', '林夏', (2,0,1) if fixed else (1,0,2))
+            if independent == 'two-questions':
+                swapped = swapped.replace('在哪集合？', '碰头地点呢？')
             assert '北楼' in ask(swapped)['text'] and '南楼' not in str(calls[-1])
             save(app, text=other, privacy='PROJECT', request_id='redirect', target_id=alternative['memory_id'],
                  request_digest=digest(query), recall_exchange_id=hit['exchange_record_id'])

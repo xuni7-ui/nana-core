@@ -301,7 +301,7 @@ def _movable_field_rules(first, second):
     from itertools import permutations
 
     # _role_form bounds the search to one heading and two body fields.
-    if len(first["labels"]) != 2 or first["anchors"][-1] != second["anchors"][-1]:
+    if len(first["labels"]) != 2:
         return None
     anchors = first["anchors"]
     separator = re.match(r"[^\w]+", anchors[1])
@@ -314,12 +314,16 @@ def _movable_field_rules(first, second):
     if any(names[i].startswith(names[j]) for i, j in permutations(range(3), 2)):
         return None
 
-    def arrange(order, markers=names):
+    endings = tuple(dict.fromkeys((anchors[-1], second["anchors"][-1])))
+    if len(endings) > 1 and any(not s.startswith(joiner) or not any(c.isalnum() for c in s) for s in endings):
+        return
+
+    def arrange(order, markers=names, ending=anchors[-1]):
         def move(field):
             i, before, after = field
             return order.index(i), before, after
 
-        form = {"anchors": [markers[order[0]], joiner + markers[order[1]], joiner + markers[order[2]], anchors[-1]],
+        form = {"anchors": [markers[order[0]], joiner + markers[order[1]], joiner + markers[order[2]], ending],
                 "heading": move(first["heading"]), "labels": sorted(map(move, first["labels"]))}
         if "word_counts" in first:
             form["word_counts"] = tuple(first["word_counts"][i] for i in order)
@@ -327,10 +331,15 @@ def _movable_field_rules(first, second):
 
     orders = tuple(permutations(range(3)))
     for order in orders[1:]:
-        if arrange(order) != second:
+        if arrange(order, ending=endings[-1]) != second:
             continue
         unseen = [p for p in orders if p not in (orders[0], order)]
-        rule = {"forms": (first, second, *map(arrange, unseen)), "movable_fields": True}
+        # Move a complete observed question with its punctuation. Each
+        # phrasing needs a separate check in a different unseen order.
+        variants = [arrange(p, ending=s) for s in endings for p in unseen]
+        rule = {"forms": (first, second, *variants), "movable_fields": True}
+        if len(endings) > 1:
+            rule["paired_questions"] = True
         # A swap leaves one clause in place. The two independent checks
         # must then move that clause to both remaining positions.
         for i, field in enumerate(order):
@@ -338,6 +347,9 @@ def _movable_field_rules(first, second):
                 rule["held_positions"] = tuple(p.index(field) for p in unseen)
         yield rule
         return
+
+    if len(endings) > 1:
+        return  # Do not infer independent vocabulary changes at the same time.
 
     # Align by the corrected note's fields, independent of question order.
     # Compare alternative names separately from changes in punctuation.
@@ -701,12 +713,18 @@ def _valid_hypotheses(profile, hypotheses):
 def _order_holdout_split(rule, candidates):
     """Keep practice frozen and all later inputs chronological, including repeats of a form."""
     forms = rule["forms"][2:]
-    families = rule.get("role_mixes", 2 if rule.get("paired_markers") else 1)
+    paired = rule.get("paired_markers") or rule.get("paired_questions")
+    families = rule.get("role_mixes", 2 if paired else 1)
     width = len(forms) // families
     # Only question shapes are visible here. No note, answer or execution result.
     positions = rule.get("held_positions")
-    orders = [next(((0, positions[i]) if positions else divmod(i, width) for i, form in enumerate(forms)
-                    if _mapped_title(form, terms[0])), None) for _, terms in candidates[2:]]
+    def shape_of(cue):
+        for i, form in enumerate(forms):
+            if _mapped_title(form, cue):
+                family, order = divmod(i, width)
+                return family, positions[order] if positions else order
+
+    orders = [shape_of(terms[0]) for _, terms in candidates[2:]]
     for index, shape in enumerate(orders[:8]):
         if shape is None:
             continue
@@ -1832,7 +1850,8 @@ class NoteRetrievalGrowth:
             rule = _cue_rules(snapshot).get(cue_method)
             if isinstance(rule, dict) and rule.get("movable_fields"):
                 split = _order_holdout_split(rule, candidates)
-                if split and (split > 3 or rule.get("role_mixes") or rule.get("held_positions")):
+                if split and (split > 3 or rule.get("role_mixes") or rule.get("held_positions")
+                              or rule.get("paired_questions")):
                     # Old CHECKED receipts never evaluated these partitions.
                     key_parts.extend([cue_method, split])
         key = digest(key_parts)
