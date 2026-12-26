@@ -60,6 +60,32 @@ class SelfExtensionWork:
             if all(self.codes.check_transfer(rid, c, authority=authority)['passed'] for c in cases):
                 self._transfers[key] = len(cases)
 
+    def restore_problems(self, contracts, *, authority):
+        """Recheck completed source tools in this realm, independent of host input order.
+
+        Only reviewed original programs can be adaptation parents. A direct
+        transfer can reuse either, but its cases cannot enable the program.
+        """
+        if authority is not self.runtime.authority:
+            raise CoreError('UNAUTHENTICATED_OPERATOR')
+        if (type(contracts) is not dict or not 1 <= len(contracts) <= 16
+                or any(type(key) is not str or not key for key in contracts)):
+            raise CoreError('SKILL_TEST_BOUND')
+        ordered = []
+        for source_id, cases in contracts.items():
+            task = _source_task(source_id)
+            for body, rid in self._reviewed(task):
+                if body.get('problem_source') != source_id:
+                    raise CoreError('SKILL_POLICY_CHANGED')
+                parent = adapted_parent(self.records.read(rid)['payload'])
+                priority = 2 if body.get('reused_skill') else int(bool(parent))
+                ordered.append((priority, source_id, cases))
+                break
+        for _, source_id, cases in sorted(ordered, key=lambda item: item[0]):
+            self.bind_problem(source_id, cases, authority=authority)
+        requested = {_source_task(source_id) for source_id in contracts}
+        return tuple((task, rid) for task, rid in self.active() if task in requested)
+
     def bind_problem(self, source_id, cases, *, authority):
         """Host supplies the independent oracle, never the implementation or a grant."""
         if authority is not self.runtime.authority:

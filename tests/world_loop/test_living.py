@@ -304,8 +304,8 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
                     assert not skills.active()
                     skills.bind_problem(gap,cases,authority=r.authority)
                 assert dict(skills.active()) == {task:rid}
-            skills.bind_problem(new_gap,turns,authority=r.authority)
-            assert dict(skills.active()) == {task:rid,new_task:rid} and len(attempts)==2
+            restored = skills.restore_problems({new_gap: turns, gap: cases}, authority=r.authority)
+            assert dict(restored) == dict(skills.active()) == {task:rid,new_task:rid} and len(attempts)==2
         else:
             skills.bind_problem(gap,cases,authority=r.authority)
         later=case('another-video',7,[segment(3,4,'early'),segment(6,8,'present')])
@@ -791,6 +791,7 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=(), pha
         result = skills.codes.invoke(rid, subsequent)
         assert result == median(subsequent) and len(attempts) == 2
         children = []
+        contracts = {gap: cases}
         for field, series, filtered in [('time', reports, False), ('call.duration', phases, False),
                                         ('call.duration', keyed_phases, False), ('time', passed_reports, True)]:
             if not series:
@@ -821,6 +822,7 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=(), pha
                 data=table([row(n) for n in values]), expected=float(median(values)))
                 for key, values in [('single', [1.12]), ('even', [2.06, 0.32, 2.3, 1.02])])
             other_task = skills.bind_problem(source, checks, authority=r.authority)
+            contracts[source] = checks
             for rows in ([{'size': 1, 'duration': 1}], [row(True)], [row(40), row(2), row(2)]):
                 malformed = checks[0].model_copy(update={'data': table(rows)})
                 assert skills._reuse_candidate(source, (malformed, checks[1]), []) is None
@@ -845,14 +847,31 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=(), pha
                               else {f'new-{i}': row(n + 5) for i, n in enumerate(values)}})
                               for c, values in zip(checks, ([0.66, 1.32], [1.71])))
                 assert skills._reuse_candidate(source, later, []) == child
-            children.append((child, series[0]))
+            children.append((child, series[0], other_task))
             for report in series:
                 rows = report.values() if keyed else report
                 values = [item['time'] if field == 'time' else item['call']['duration'] for item in rows
                           if not filtered or item['outcome'] == 'passed']
                 assert skills.codes.invoke(child, report) == median(values)
+        clock, identity = r.clock.source, r.identity_id
+    with fresh(tmp_path/'s'/'self.db', clock) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,), grant=False)
+        skills = r.work.world.skills
+        assert r.identity_id == identity and not skills.active()
+        if children:
+            missing = {k: v for k, v in contracts.items() if k != gap}
+            with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED'):
+                skills.restore_problems(missing, authority=r.authority)
+            assert not skills.active()
+        restored = dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority))
+        assert restored == {task: rid, **{name: child for child, _, name in children}}
+        assert skills.codes.invoke(rid, subsequent) == result and len(attempts) == 2
+        if passed_reports:
+            report = passed_reports[-1]
+            assert skills.codes.invoke(children[-1][0], report) == median(
+                item['time'] for item in report if item['outcome'] == 'passed')
         skills.codes.retire(rid, authority=r.authority)
-        for child, report in children:
+        for child, report, _ in children:
             with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
                 skills.codes.invoke(child, report)
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):

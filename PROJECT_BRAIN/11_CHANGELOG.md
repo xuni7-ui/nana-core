@@ -5401,3 +5401,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 99f896c 受控安装贯通 QQ 本地回执到 Space 按编号反证，原 G 选学后跨端命中，再重启已追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-回执与跨端反证合批安装)
 
 - 2026-12-26｜A S9 按来源显式条件复用隔离计时工具，纠正安装失败混算，未扩大执行权限。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-只统计获准条件内的安装计时)
+
+- 2026-12-26｜A 原隔离工具可倒序一次交齐独立案例，重启复核、实际报告复用和退役通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按依赖顺序恢复隔离工具)
