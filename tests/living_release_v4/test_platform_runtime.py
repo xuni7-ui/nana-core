@@ -200,6 +200,9 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert '西侧小厅' in hit['text'] and not hit['raw_body_persisted']
                 app.forget(missed['message_memory_id'])
                 assert 'recall_exchange_id' not in dispatch(app, retry)
+                assert dispatch(app, dict(operation='qq-private-project-receipt', channel_id='other',
+                    message_id='12', configuration_revision=app.config.revision)) == {
+                    'receipt':'UNAVAILABLE', 'external_delivery':False}
                 assert dispatch(app, dict(ordinary, message_id='14'))['judgment'] == 'ASK'
                 assert len(calls) == 8 and not platform['sent'] and not app.runtime.store.all('actions')
                 assert len(platform['calls']) == 8
@@ -1727,6 +1730,7 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
     import sys
 
     from nana_core.life import platform_runtime, portable_runtime
+    from nana_core.life.secret_binding import MemorySecretResolver
     from nana_core.life.memory_notes import save
     from tests.first_life_android_v2.test_continuous_inputs import running_owner
     from tests.independent_life.test_note_recall import render_from_supplied_sources
@@ -1749,7 +1753,8 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
 
     with counterpart() as (url, platform):
         channel = initialize_channel(home, url).model_copy(update={'shared_summary_read_authorized': True,
-            'shared_summary_topic': 'night-sky', 'send_authorized': False, 'shared_project_notes_read_authorized': True})
+            'credential_ref':'platform.source', 'shared_summary_topic': 'night-sky',
+            'send_authorized': False, 'shared_project_notes_read_authorized': True})
         cfg = load_config(home)
         update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1, 'qq_channels': (channel,)}),
                       expected_revision=cfg.revision)
@@ -1767,6 +1772,9 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             return {'recall_saved_note': True, 'recall_query_terms': [term]}
         with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls), \
                 running_owner(home, router) as owner:
+            resolver = MemorySecretResolver()
+            resolver.bind(channel.credential_ref, 'TEST_ONLY_NOT_SECRET_PLATFORM_TOKEN')
+            owner['control'].app.platforms.resolver = resolver
             rev = invoke('platform-status', machine=True)['configuration_revision']
             assert '默认仅临时上下文' in invoke('platform-status')
             summary = 'qq-private-project-summary'
@@ -1789,7 +1797,19 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             correction = 'qq-private-project-correction'
             retained = dict(operation=retain, channel_id='primary', message_id='32',
                             configuration_revision=rev, retain_shared_life=True)
-            miss = invoke(retain, retained, machine=True)
+            resolver.revoke(channel.credential_ref)
+            lookup = 'qq-private-project-receipt'
+            query = dict(operation=lookup, channel_id='primary', message_id='32', configuration_revision=rev)
+            counts = len(calls), len(platform['calls'])
+            assert 'QQ_CREDENTIAL_UNAVAILABLE' in invoke(retain, retained, blocked=True)
+            assert '未查到' in invoke(lookup, dict(query, message_id='99'))
+            assert 'QQ_TYPED_MESSAGE' in invoke(lookup, dict(query, retain_shared_life=True), blocked=True)
+            assert 'CONFIRMATION_REQUIRED' in invoke(lookup, dict(query, configuration_revision=rev-1), blocked=True)
+            assert '未重读 QQ 消息' in invoke(lookup, query)
+            miss = invoke(lookup, query, machine=True)
+            assert set(miss) == {'receipt', 'external_delivery', 'recall_exchange_id'}
+            assert miss['receipt'] == 'CURRENT' and not miss['external_delivery']
+            assert counts == (len(calls), len(platform['calls']))
             fix = dict(operation=correction, channel_id='primary', message_id='32', configuration_revision=rev,
                        recall_exchange_id=miss['recall_exchange_id'], approved_note='观星安排\n北坡')
             counts = len(calls), len(platform['calls'])
@@ -1805,9 +1825,15 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
                 assert not {'recall_exchange_id', 'exchange_record_id', 'recall_basis',
                             'recall_review', 'memory_id', 'text'}.intersection(receipt)
                 assert '已记录本次查找的更正' in invoke(retain, request)
+            assert invoke(lookup, query, machine=True) == dict(receipt='CURRENT', external_delivery=False,
+                                                               recall_feedback='SAVED_NOT_QUALIFIED')
+            resolver.bind(channel.credential_ref, 'TEST_ONLY_NOT_SECRET_PLATFORM_TOKEN')
             check_completed(retained)
             assert counts == (len(calls), len(platform['calls']))
             hit = invoke(retain, dict(retained, message_id='33'), machine=True)
+            retrieved = invoke(lookup, dict(query, message_id='33'), machine=True)
+            assert retrieved['exchange_record_id'] == hit['exchange_record_id']
+            assert 'message_memory_id' not in retrieved
             redirect = dict(operation=correction, channel_id='primary', message_id='33', configuration_revision=rev,
                             exchange_record_id=hit['exchange_record_id'], existing_note_id=saved['memory_id'])
             counts = len(calls), len(platform['calls'])

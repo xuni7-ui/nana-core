@@ -170,10 +170,65 @@ def _correction_request_id(ref, exchange):
     return "qq.recall." + digest([ref, exchange])
 
 
-def correct_qq_recall(app, channel, request):
-    """Bind feedback to an already retained private turn without fetching QQ."""
+def _prior_qq_cycle(store, binding, transport, message_id):
+    from .official_transport import qq_event_id
+
+    event_key = "local.surface." + digest(
+        [binding.platform, binding.adapter, binding.surface, digest([binding.binding_id, qq_event_id(transport, message_id)])]
+    )
+    return store.db.execute(
+        "SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id "
+        "WHERE e.source_key=?",
+        (event_key,),
+    ).fetchone()
+
+
+def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id):
+    """Return current correction status or a handle, never the retained exchange."""
     from ..continuity.records import RecordService
-    from .memory_notes import save
+    from .memory_notes import _note_receipt
+
+    if (not channel.allows_host_retention(binding) or not channel.shared_project_notes_read_authorized
+            or channel.private_memory_binding(app.config) != "UNIQUE_PRIVATE_BINDING"):
+        return {}
+    ref = ingress.recall_receipt_ref(channel, message_id)
+    records = RecordService(app.runtime.store)
+    for rid, in app.runtime.store.db.execute(
+            "SELECT r.record_id FROM record_dependencies d JOIN continuity_records r ON r.record_id=d.record_id "
+            "WHERE d.parent_kind='RECORD' AND d.parent_id=? AND d.relation_kind='SUPPORT' "
+            "AND r.record_kind='RELATIONSHIP_EVENT' AND r.scope=? AND r.lifecycle='ACTIVE' "
+            "AND r.privacy_class='PROJECT'", (cycle_record_id, binding.scope)):
+        if not records.current_support(rid):
+            continue
+        data = records.read(rid)['payload']
+        if (data.get('person_kind') != 'CONVERSATION_EXCHANGE' or data.get('qq_recall_ref') != ref
+                or data.get('entity_id') != binding.entity_id):
+            continue
+        if link := data.get('qq_confirmed_link'):
+            if data.get('judgment') == 'WATCH' and records.current_support(link):
+                return {'recall_basis': 'CONFIRMED_LINK'}
+            continue
+        if not data.get('recall_span'):
+            continue
+        # A private correction is single-use. Replaying the original
+        # message cannot authorize another write, even after erasure.
+        proof = _note_receipt(app.runtime, _correction_request_id(ref, rid))
+        if proof:
+            if records.current_support(proof[0]):
+                saved = records.read(proof[0])['payload']
+                if (saved.get('kind') == 'USER_MEMORY_NOTE_RECEIPT'
+                        and saved.get('recall_question_id') == data['user_memory_id']
+                        and saved.get('recall_span') == data['recall_span']):
+                    return {'recall_feedback': 'SAVED_NOT_QUALIFIED'}
+            return {}
+        if data.get('judgment') == 'ASK':
+            return {'recall_exchange_id': rid}
+        if data.get('judgment') == 'WATCH' and data.get('recall_prediction_id'):
+            return {'exchange_record_id': rid, 'recall_review': 'LINK_DIFFERENT_EXISTING_NOTE',
+                    'recall_basis': 'LEARNED_METHOD' if data.get('recall_lesson_record_id') else 'SAVED_NOTE'}
+    return {}
+
+def _retained_qq_binding(app, channel):
     from .official_transport import OfficialQQHTTPTransport
 
     binding = app.surfaces._binding(channel.binding_id)
@@ -185,6 +240,23 @@ def correct_qq_recall(app, channel, request):
                         request_limit=0, realm="AUTHENTICATED_PLATFORM")
     ingress = _qq_ingress(app, channel, transport)
     ingress.require_current_binding()
+    return binding, ingress
+
+
+def retained_qq_receipt(app, channel, message_id):
+    """Lookup only. An absent or withdrawn turn must never start an ingress."""
+    binding, ingress = _retained_qq_binding(app, channel)
+    prior = _prior_qq_cycle(app.runtime.store, binding, ingress.transport, message_id)
+    info = _recall_receipt(app, channel, ingress, binding, prior["record_id"], message_id) if prior else {}
+    return {"receipt": "CURRENT" if info else "UNAVAILABLE", "external_delivery": False, **info}
+
+
+def correct_qq_recall(app, channel, request):
+    """Bind feedback to an already retained private turn without fetching QQ."""
+    from ..continuity.records import RecordService
+    from .memory_notes import save
+
+    binding, ingress = _retained_qq_binding(app, channel)
     ref = ingress.recall_receipt_ref(channel, request["message_id"])
     missed = "recall_exchange_id" in request
     exchange = request["recall_exchange_id" if missed else "exchange_record_id"]
@@ -269,52 +341,6 @@ class QQReplyWorkflow:
             raise CoreError("QQ_BINDING_REFRESH_REQUIRED")
         self.ingress.require_current_binding()
 
-    def _recall_receipt(self, binding, cycle_record_id, message_id):
-        """Return current correction status or a handle, never the retained exchange."""
-        from ..continuity.records import RecordService
-        from .memory_notes import _note_receipt
-
-        channel = self.channel
-        if (not channel.allows_host_retention(binding) or not channel.shared_project_notes_read_authorized
-                or channel.private_memory_binding(self.app.config) != "UNIQUE_PRIVATE_BINDING"):
-            return {}
-        ref = self.ingress.recall_receipt_ref(channel, message_id)
-        records = RecordService(self.store)
-        for rid, in self.store.db.execute(
-                "SELECT r.record_id FROM record_dependencies d JOIN continuity_records r ON r.record_id=d.record_id "
-                "WHERE d.parent_kind='RECORD' AND d.parent_id=? AND d.relation_kind='SUPPORT' "
-                "AND r.record_kind='RELATIONSHIP_EVENT' AND r.scope=? AND r.lifecycle='ACTIVE' "
-                "AND r.privacy_class='PROJECT'", (cycle_record_id, binding.scope)):
-            if not records.current_support(rid):
-                continue
-            data = records.read(rid)['payload']
-            if (data.get('person_kind') != 'CONVERSATION_EXCHANGE' or data.get('qq_recall_ref') != ref
-                    or data.get('entity_id') != binding.entity_id):
-                continue
-            if link := data.get('qq_confirmed_link'):
-                if data.get('judgment') == 'WATCH' and records.current_support(link):
-                    return {'recall_basis': 'CONFIRMED_LINK'}
-                continue
-            if not data.get('recall_span'):
-                continue
-            # A private correction is single-use. Replaying the original
-            # message cannot authorize another write, even after erasure.
-            proof = _note_receipt(self.runtime, _correction_request_id(ref, rid))
-            if proof:
-                if records.current_support(proof[0]):
-                    saved = records.read(proof[0])['payload']
-                    if (saved.get('kind') == 'USER_MEMORY_NOTE_RECEIPT'
-                            and saved.get('recall_question_id') == data['user_memory_id']
-                            and saved.get('recall_span') == data['recall_span']):
-                        return {'recall_feedback': 'SAVED_NOT_QUALIFIED'}
-                return {}
-            if data.get('judgment') == 'ASK':
-                return {'recall_exchange_id': rid}
-            if data.get('judgment') == 'WATCH' and data.get('recall_prediction_id'):
-                return {'exchange_record_id': rid, 'recall_review': 'LINK_DIFFERENT_EXISTING_NOTE',
-                        'recall_basis': 'LEARNED_METHOD' if data.get('recall_lesson_record_id') else 'SAVED_NOTE'}
-        return {}
-
     def receive(self, message_id, *, retain_shared_life=False, summary=None):
         if not self.channel.enabled or not self.channel.read_authorized:
             raise CoreError("QQ_CHANNEL_DISABLED_OR_NOT_AUTHORIZED")
@@ -324,14 +350,7 @@ class QQReplyWorkflow:
                 or not self.channel.allows_host_summary(binding) or summary.topic != self.channel.shared_summary_topic):
             raise CoreError("QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED")
         from .official_transport import qq_event_id
-        event_key = "local.surface." + digest(
-            [binding.platform, binding.adapter, binding.surface, digest([binding.binding_id, qq_event_id(self.transport, message_id)])]
-        )
-        prior = self.store.db.execute(
-            "SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id "
-            "WHERE e.source_key=?",
-            (event_key,),
-        ).fetchone()
+        prior = _prior_qq_cycle(self.store, binding, self.transport, message_id)
         if prior:
             if (retain_shared_life or summary is not None) and not self.channel.send_authorized:
                 # A prior turn may have used a different dispatch policy.
@@ -345,7 +364,8 @@ class QQReplyWorkflow:
                     if mid:
                         receipt["summary_memory_ids"] = [mid]
                 elif retain_shared_life:
-                    receipt.update(self._recall_receipt(binding, prior['record_id'], message_id))
+                    receipt.update(_recall_receipt(self.app, self.channel, self.ingress, binding,
+                                                   prior['record_id'], message_id))
                 return receipt
             cycle = self.runtime.subject.result(dict(prior))
             action = self.store.db.execute(

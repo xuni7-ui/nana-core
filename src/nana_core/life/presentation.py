@@ -83,7 +83,8 @@ def _platform_status(runtime):
                'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED' else '原文留存不可用')
         rows.append(f'  成功读取后的留存条件  默认仅临时上下文，{summary}，{raw}')
         if channel.get('qq_retained_correction') == 'CURRENT_RECEIPT_REQUIRED':
-            rows.append('  已留存的查找可凭当前配置版本的有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
+            rows.append('  可用 qq-private-project-receipt --json 查询已留存的查找。')
+            rows.append('  凭当前配置版本的有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
     if not runtime['channels']:
         rows.append('未配置平台通道。')
     return '\n'.join(rows)
@@ -94,7 +95,11 @@ def private_qq_receipt(result):
     if result.get('delivery') == 'UNKNOWN_INPUT_ADMISSION_NO_AUTORETRY':
         return '原消息处理结果待核对，留存与送达均未确认。不会自动重试。'
     rows = []
-    if result.get('retention') == 'ALREADY_REVIEWED_NO_REPLAY':
+    if result.get('receipt') == 'UNAVAILABLE':
+        return '未查到当前可用的更正回执。本次未读取或发送 QQ 消息。'
+    if result.get('receipt') == 'CURRENT':
+        rows.append('已查到本地回执，未重读 QQ 消息。')
+    elif result.get('retention') == 'ALREADY_REVIEWED_NO_REPLAY':
         rows.append('此前已处理，本次未重读或补存。')
         if result.get('summary_memory_ids'):
             rows.append('此前确认的摘要仍可用。')

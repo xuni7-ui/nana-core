@@ -906,6 +906,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 源码 PlatformRuntime.view → /platforms、platform-status 与 Space platform/status。过去凭据暂时不可用会连同本地更正提示一起隐藏，现只在绑定核实、授权唯一且关闭发送时提示仍需当前配置版本的有效回执。读取新消息仍要求凭据、限额和预算，运行版本未同步时收回更正提示。受控模拟绑定 0.51 秒、运行端和 HTTP 切换 1.02 秒，无真实平台请求或新增费用。尚未打入 078d8274。
 
+## 当前 A 凭消息编号只查当前更正回执
+
+[实测] 源码 portable_runtime → 原 ControlServer → retained_qq_receipt → _prior_qq_cycle 和 _recall_receipt。以前没留机器回执须再提一次消息请求，凭据失效时连编号也拿不到。现在用 nana qq-private-project-receipt --home HOME --json，标准输入只含 operation（同命令）、channel_id、message_id、configuration_revision。绑定、激活、单一私聊、当前版本和原证据仍需有效。只答当前更正编号、依据或已记录，查无与撤回同为 UNAVAILABLE，不读平台、不补存、不重放、不显示原话。运行端模拟凭据撤除后原读取拒绝，查号更正可用，平台和模型计数不增。隔离 CLI 主场景 1.84 秒，重启撤回 1.68 秒，合成 OneBot、无新增费用。尚未合入 078d8274 安装。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

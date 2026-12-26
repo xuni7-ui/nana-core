@@ -31,15 +31,17 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
     if type(request) is not dict:
         raise CoreError("CLOUD_TYPED_REQUEST_REQUIRED")
     op = request.get("operation")
+    receipt_qq = op == 'qq-private-project-receipt'
     legacy = getattr(app, 'legacy_imports', None)
-    if legacy is not None and op not in ('control', 'provider-candidate-readiness'):
+    if legacy is not None and not receipt_qq and op not in ('control', 'provider-candidate-readiness'):
         legacy.reconcile()
     # Forwarders submit only qq-message. A host's one-turn consent must
     # name the current configuration and cannot trigger a social send.
     retain_qq = op == 'qq-private-project-message'
     summarize_qq = op == 'qq-private-project-summary'
     correct_qq = op == 'qq-private-project-correction'
-    if retain_qq or summarize_qq or correct_qq or op == 'qq-message':
+    host_qq = retain_qq or summarize_qq or correct_qq or receipt_qq
+    if host_qq or op == 'qq-message':
         fields = {'operation','channel_id','message_id'}
         if retain_qq:
             fields.update({'configuration_revision','retain_shared_life'})
@@ -47,8 +49,9 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
             fields.update({'configuration_revision', 'topic', 'approved_summary', 'summary_authorization'})
             if 'summary_correction_of' in request:
                 fields.add('summary_correction_of')
-        if correct_qq:
+        if correct_qq or receipt_qq:
             fields.add('configuration_revision')
+        if correct_qq:
             if 'recall_exchange_id' in request:
                 fields.update({'recall_exchange_id', 'approved_note' if 'approved_note' in request else 'existing_note_id'})
             else:
@@ -62,12 +65,15 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
             raise CoreError('QQ_TYPED_MESSAGE_REFERENCE_REQUIRED')
         if shutil.disk_usage(app.home).free < app.config.min_free_disk_mb * 1024 * 1024:
             raise CoreError('CLOUD_DISK_GUARD')
-        if retain_qq or summarize_qq or correct_qq:
+        if host_qq:
             revision = request['configuration_revision']
             if ((retain_qq and request['retain_shared_life'] is not True) or type(revision) is not int
                     or revision != app.config.revision or len(channels) != 1
                     or not channels[0].allows_host_retention(app.surfaces._binding(channels[0].binding_id))):
                 raise CoreError('QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED')
+            if receipt_qq:
+                from .platform_runtime import retained_qq_receipt
+                return retained_qq_receipt(app, channels[0], request['message_id'])
             if correct_qq:
                 from .platform_runtime import correct_qq_recall
                 return correct_qq_recall(app, channels[0], request)

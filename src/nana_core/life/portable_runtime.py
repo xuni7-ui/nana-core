@@ -279,7 +279,8 @@ def stop(home, emergency=False):
 
 
 _CORRECT_QQ = "qq-private-project-correction"
-_PRIVATE_QQ = ("qq-private-project-message", "qq-private-project-summary", _CORRECT_QQ)
+_RECEIPT_QQ = "qq-private-project-receipt"
+_PRIVATE_QQ = ("qq-private-project-message", "qq-private-project-summary", _CORRECT_QQ, _RECEIPT_QQ)
 
 
 def _platform_request(home, name):
@@ -310,6 +311,11 @@ def _platform_request(home, name):
         raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
     if name == "platform-status":
         return result
+    if name == _RECEIPT_QQ:
+        if result.get("receipt") not in ("CURRENT", "UNAVAILABLE") or result.get("external_delivery") is not False:
+            raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
+        return {k: result[k] for k in ("receipt", "external_delivery", "recall_basis", "recall_exchange_id",
+                "recall_review", "exchange_record_id", "recall_feedback") if k in result}
     if name == _CORRECT_QQ:
         if result.get("state") != "USER_NOTE_SAVED" or result.get("recall_feedback") != "SAVED_NOT_QUALIFIED":
             raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
@@ -578,7 +584,8 @@ def main(root=None):
                               "或 approved_note（明确另存项目笔记），"
                               "答错时给出 exchange_record_id、existing_note_id（另一条已有项目笔记的编号）")
                 s.description = ("仅限关闭发送的已授权项目私聊。标准输入 JSON 须含 operation（同命令名）、"
-                                 "channel_id、message_id、configuration_revision（见 platform-status）和 " + fields)
+                                 "channel_id、message_id、configuration_revision（见 platform-status）"
+                                 + ("。只查本地更正回执，不读取消息。" if name == _RECEIPT_QQ else "和 " + fields))
         if name == "recover-interrupted":
             s.add_argument("--expected-epoch", type=int, required=True)
             s.add_argument("--expected-subject", required=True)
