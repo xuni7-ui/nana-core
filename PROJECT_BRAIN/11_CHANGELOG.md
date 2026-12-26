@@ -5369,3 +5369,7 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A S8 按两种实际问法和不同顺序分别验证，换语序同时换问句可复用并反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-两种问法和新语序共同迁移)
 
 - 2026-12-26｜A S8 原 QQ 漏查经口语问题纠错后，Space 仅有片名提示也可按完整分条职责消歧。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名提示下的跨端口语分条查找)
+
+- 2026-12-26｜A 安装版 QQ 按口语整句纠错，经原 tick 迁移到 Space HTTP 四条连发，反证后恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-口语断句和更正回执合批安装)
+
+- 2026-12-26｜A QQ 读取额度状态给出最早释放时间，单独说明已有私聊纠错条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-区分读取限额和已有查找的更正条件)

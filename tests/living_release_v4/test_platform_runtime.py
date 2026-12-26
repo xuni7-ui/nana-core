@@ -712,6 +712,13 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
             )
             limited = display(command(app, "/platforms"))
             assert "读取预算不足" in limited and "新消息可按需读取" not in limited
+            assert 'qq-private-project-correction' not in limited
+            authorized = readonly.model_copy(update={"shared_project_notes_read_authorized":True})
+            update_config(home, cfg.model_copy(update={"revision": cfg.revision + 3,
+                          "qq_channels": (authorized,)}), expected_revision=cfg.revision + 2)
+            app.platforms.refresh()
+            local = display(command(app, "/platforms"))
+            assert '读取预算不足' in local and 'qq-private-project-correction' in local and '无需重读 QQ' in local
             assert not app.platforms.view()["channels"][0]["qq_next_message_memory"]
             assert not platform["calls"] and not platform["sent"] and not app.runtime.store.all("grants")
 
@@ -732,6 +739,10 @@ def test_status_predicts_next_read_capacity_without_fetch_or_retry(tmp_path):
             assert status()["qq_read_capacity"] == "LOCAL_CAPACITY_AVAILABLE" and not platform["calls"]
             flow.receive("1")
             limited = status()
+            from datetime import datetime, timezone
+            from nana_core.life.presentation import display
+            release = datetime.fromtimestamp(clock.utc_now_us() // 1_000_000 + 3601, timezone.utc)
+            assert f"{release:%Y-%m-%d %H:%M:%S} UTC" in display({'platform_runtime': app.platforms.view()})
             assert limited["qq_read_capacity"] == "QQ_INBOUND_HOURLY_CEILING"
             assert limited["qq_next_read_check"] == "QQ_CANONICAL_ACTIVATION_REQUIRED"
             clock.advance(limited["qq_hourly_release_at_us"] - clock.utc_now_us() - 1)

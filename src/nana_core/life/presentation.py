@@ -43,6 +43,8 @@ def _platform_status(runtime):
         'BUDGET_EXHAUSTED': '读取预算不足',
         'QQ_CANONICAL_ACTIVATION_REQUIRED': '缺少平台激活记录',
         'QQ_PRIVATE_MEMORY_BINDING_AMBIGUOUS': '私聊绑定重复',
+        'QQ_BINDING_REFRESH_REQUIRED': '通道配置已变化，等待运行端刷新',
+        'QQ_BINDING_UNVERIFIED': '本地绑定尚未核实',
     }
     for channel in runtime['channels']:
         sending = '已配置发送，仍须运行时授权' if channel['send_configured'] else '未配置发送'
@@ -58,7 +60,17 @@ def _platform_status(runtime):
         notes = '已授权' if channel['shared_project_notes_read_authorized'] else '未授权'
         rows.append(f'  读取授权配置  共享摘要{summary}，项目笔记{notes}')
         if gate != 'LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED':
-            rows.append('  当前无法读取新消息，以上授权暂不可用。')
+            rows.append('  当前无法读取新消息。')
+            if channel.get('qq_read_capacity') == 'QQ_INBOUND_HOURLY_CEILING':
+                release = channel.get('qq_hourly_release_at_us')
+                if release is None:
+                    rows.append('  每小时读取上限设为零，等待不会恢复额度。')
+                else:
+                    from datetime import datetime, timezone
+                    # Round up, since the oldest reservation still counts
+                    # at the exact hour boundary.
+                    when = datetime.fromtimestamp((release + 999999) // 1000000, timezone.utc)
+                    rows.append(f'  按当前记录，小时额度最早在 {when:%Y-%m-%d %H:%M:%S} UTC 腾出。')
         else:
             eligible = channel['qq_next_message_memory']
             available = [label for key, label in (('READ_SHARED_SUMMARY', '共享摘要'),
@@ -70,6 +82,10 @@ def _platform_status(runtime):
         raw = ('须逐条确认保留原文' if channel['host_single_message_retention'] ==
                'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED' else '原文留存不可用')
         rows.append(f'  成功读取后的留存条件  默认仅临时上下文，{summary}，{raw}')
+        if (channel.get('qq_binding_check') == 'LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED'
+                and channel['shared_project_notes_read_authorized']
+                and channel['host_single_message_retention'] == 'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED'):
+            rows.append('  已留存的查找可凭有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
     if not runtime['channels']:
         rows.append('未配置平台通道。')
     return '\n'.join(rows)
