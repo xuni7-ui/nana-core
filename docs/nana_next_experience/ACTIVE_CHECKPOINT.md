@@ -1014,6 +1014,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] b8a082f 下解释器只给标题，首条更正回执保留标题范围，同名笔记增加后再问原句却查不到。现在 LifeApplication.chat → confirmed_note_link 在同一查询时限内核对完整原问、原受众与有效 role_question 回执。受控 qq-private-project-message → correction → 重启后临时再问“海棠散场后，林青走哪里？”仅供南门，不留此次原文。换另一人或私聊联系人追问。另一次明确留存的相同请求经 receipt 只回 CONFIRMED_LINK，无答案和送达声明。忘记原始问句后回执 UNAVAILABLE，再问追问，无 Lesson。模拟 QQ 和模型 1.82 秒，外发及付费零。真实账户未验。
 
+## 当前 A 单条笔记的人名冲突与带书名号的学习
+
+[实测] 源码受控 OneBot HTTP 和 Space shadow，固定模拟解释与表达。只确认过林青，唯一标题命中时改问林夏，原 WATCH 变 ASK，表达无旧地点。原 confirmed_note_link 仅以当前同受众 role_question 回执否决冲突，未迁移答案。原问及撤回同测 2.02 秒。另将 QQ 获准更正写为「《海棠》散场后，林青走哪里？」时原先只选 NFKC_CASEFOLD。corrected_role_question 仅在检查子句时识别成对且完整的标题，保留实际标点供 G 核对。独立基线 0，评价与迁移通过，重启后新人物逆序及 Space 分句均仅给南门。角色反证后退回追问。test_one_private_qq_miss_teaches_a_segmented_space_question[quoted] 3.76 秒，均为整例耗时。未增加存储字段、模型调用或外发。真模型、账号、设备、自然日未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

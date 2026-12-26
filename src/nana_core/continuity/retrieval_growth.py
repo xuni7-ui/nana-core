@@ -183,7 +183,10 @@ def corrected_role_question(statement, hint, note):
     heading = _NAMED_FIELD.fullmatch(title.strip())
     if not heading or heading[2] != hint or not statement.endswith(("?", "？")):
         return False
-    clauses = re.split(r"[,，] ?", statement[:-1])
+    # Only the confirmed heading may carry a pair of work-title marks.
+    # Validate the prose separately and retain both marks in the actual frame.
+    prose = statement[:-1].replace(f"《{hint}》", hint, 1)
+    clauses = re.split(r"[,，] ?", prose)
     if not all(word.isalnum() for part in clauses for word in part.split(" ")):
         return False
     bound = _role_fields(statement, title.strip(), body, named_only=True)
@@ -196,6 +199,17 @@ def corrected_role_question(statement, hint, note):
         if value.isascii() and not re.search(rf"\b{re.escape(value)}\b", statement):
             return False
     return all(any(value in part for value in values.values()) for part in clauses)
+
+
+def conflicts_with_corrected_role(original, question, note):
+    """A single correction can rule out its answer, never teach a new one."""
+    title, _, body = note.partition("\n")
+    bound = _role_fields(original, title.strip(), body, named_only=True)
+    if not bound:
+        return False
+    form, _ = bound
+    return (_mapped_title(form, question) == title.strip()
+            and not _matches_body(form, question, body))
 
 
 def _role_form(example, snapshot):

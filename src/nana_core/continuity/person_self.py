@@ -245,7 +245,7 @@ def exchange_memory_use_refs(records, exchange):
 
 
 def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, question_text, rejected_hit=None,
-                        work_hint=None, exact_question=False, role_hint=None):
+                        work_hint=None, exact_question=False, role_hint=None, sole_note=None):
     """Return a current link, None for none, or (None, None) if unresolved."""
     deadline = time.monotonic() + 0.1
     store.db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
@@ -257,7 +257,7 @@ def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, quest
             # the identical question and an explicit role receipt before
             # using that span, under the same audience and query deadline.
             return _confirmed_note_link(store, entity_id, scope, topic, recipient, role_hint, question_text,
-                                        None, None, True, role_only=True)
+                                        None, None, True, role_only=True, sole_note=sole_note)
         return result
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
@@ -280,14 +280,25 @@ def _single_work_title(text):
 
 
 def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
-                         rejected_hit, work_hint, exact_question, *, role_only=False):
+                         rejected_hit, work_hint, exact_question, *, role_only=False, sole_note=None):
     audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
     matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
                    exchange_audience=audience, exchange_cue=cue, rejected_hit=rejected_hit, limit=9)
     if matches is None:
         return None, None
     if exact_question:
-        matches = [m for m in matches if m['payload']['user_statement'] == question_text]
+        exact = [m for m in matches if m['payload']['user_statement'] == question_text]
+        if role_only and sole_note and matches and not exact:
+            # One literal title hit cannot establish that the same role
+            # belongs to a different person in this recipient's question.
+            from .retrieval_growth import conflicts_with_corrected_role
+            prior = {m['payload']['user_memory_id']: m['payload'] for m in matches}
+            spans = {mid: data['recall_span'] for mid, data in prior.items()}
+            links = _current_note_links(store, scope, spans, role_only=True)
+            if links is None or any(mid == sole_note['memory_id'] and conflicts_with_corrected_role(
+                    prior[q]['user_statement'], question_text, sole_note['text']) for q, mid, _ in links):
+                return None, None
+        matches = exact
     if not matches:
         return None
     if rejected_hit is not None:

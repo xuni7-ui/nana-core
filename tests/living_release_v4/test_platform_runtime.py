@@ -150,7 +150,7 @@ def test_private_title_only_correction_tracks_the_exact_question_before_learning
             return dispatch(app, dict(operation='qq-private-project-'+op, channel_id='other',
                 configuration_revision=app.config.revision, message_id=str(n), **options))
 
-        for n, text in enumerate((question, question, question, '海棠散场后，林夏走哪里？', question, question), 21):
+        for n, text in enumerate((question, question, question, '海棠散场后，林夏走哪里？', question, question, '海棠散场后，林夏走哪里？'), 21):
             platform['messages'][n] = {'message_id':n, 'message_type':'private', 'time':n,
                 'sender':{'user_id':'44' if n != 23 else '43'}, 'message':text}
         with relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('海棠',),
@@ -162,6 +162,9 @@ def test_private_title_only_correction_tracks_the_exact_question_before_learning
                 assert miss['judgment'] == 'ASK'
                 owner('correction', 21, approved_note='剧目·海棠\n场记：林青\n南门',
                       recall_exchange_id=miss['recall_exchange_id'])
+                flow = QQReplyWorkflow(app, app.config.qq_channels[1], transport(url))
+                assert flow.receive(27)['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1]) and '南门' not in str(calls[-1])
                 save(app, text='剧目·海棠\n场记：林夏\n北门', privacy='PROJECT', request_id='second')
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
@@ -258,7 +261,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken"])
+                                      "date-title", "date-split-title", "spoken", "quoted"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -266,6 +269,10 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     from nana_core.storage import digest
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance, selected
+
+    quoted = crossed == 'quoted'
+    if quoted:
+        crossed = 'spoken'
 
     def interpret(request):
         query = request['role_input']['dialogue']['text']
@@ -298,7 +305,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
         second_cue = '林夏跟海风走哪边'
         if crossed == "spoken":
             tail_hints = ['银河']
-            platform['messages'][21]['message'] = '海棠散场后，林青走哪里？'
+            platform['messages'][21]['message'] = ('《海棠》' if quoted else '海棠') + '散场后，林青走哪里？'
         if crossed in ("prefix", "both"):
             platform['messages'][21]['message'] = '请问海棠散场后林青走哪里？'
             second_cue = '我想知道林夏跟海风走哪边'
@@ -307,6 +314,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
         def ask(key, text=question):
             if crossed == 'sequence' or (crossed in ('date-sequence','date-split-title','spoken') and '，' in text):
                 start = len(calls)
+                if quoted:
+                    text = text.replace('银河', '《银河》')
                 parts = text.split('，', 1) if '，' in text else (text[:2], text[2:])
                 if crossed == 'date-split-title':
                     prefix, question_text = parts
@@ -345,7 +354,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 elif crossed == "prefix":
                     checks = ('我想知道立春散场后白芷走哪里？', '请问云松跟星夜走哪边')
                 elif crossed == "spoken":
-                    checks = ('立春散场后，白芷走哪里', '云松跟星夜走哪边？')
+                    checks = (('《立春》' if quoted else '立春') + '散场后，白芷走哪里', '云松跟星夜走哪边？')
                 elif crossed == "wording":
                     checks = ('立春散场后白芷走哪边', '云松跟星夜走哪里？')
                 elif crossed:
