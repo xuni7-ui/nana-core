@@ -5357,3 +5357,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A S8 从 QQ 纠错学习两套完整称呼，Space 分条换序复用，未验证的混用仍追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端整套称呼分别迁移)
 
 - 2026-12-26｜A S3/S5/S6/S7 同题两条待回应后暂缓第三段，获准回应后重新考虑。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影同题等待回应时暂缓后续片段)
+
+- 2026-12-26｜A S9 从安装验收的分阶段计时需求适配指定嵌套列，阻止误复用旧列工具。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按测试执行阶段复用计时工具)

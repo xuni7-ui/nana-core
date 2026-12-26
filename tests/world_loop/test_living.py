@@ -728,10 +728,12 @@ def test_install_command_median_repairs_index_arithmetic_without_expanding_sandb
         static_check("def transform(data): return len(data) // 2")
     review_command_median(tmp_path, [841, 705, 750, 708], [895, 842, 832, 843, 874],
                           reports=([dict(name='first', time=0.827), dict(name='second', time=1.311)],
-                                   [dict(time=0.542), dict(time=0.513), dict(time=0.892)]))
+                                   [dict(time=0.542), dict(time=0.513), dict(time=0.892)]),
+                          phases=([dict(call=dict(duration=0.15), setup=dict(duration=1.21)),
+                                   dict(call=dict(duration=0.27), setup=dict(duration=0.04))],))
 
 
-def review_command_median(tmp_path, measurements, subsequent, *, reports=()):
+def review_command_median(tmp_path, measurements, subsequent, *, reports=(), phases=()):
     from statistics import median
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -784,15 +786,25 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=()):
         assert any(g['state']=='COMPLETED' for g in r.store.all('goals'))
         result = skills.codes.invoke(rid, subsequent)
         assert result == median(subsequent) and len(attempts) == 2
-        if reports:
-            source = capture(r, 'junit-timings', {
-                'problem':'Find the median of the time column (seconds) from a nonempty list of test records.',
-                'opportunities':[{'topic':'junit-timings','value':'HIGH','skill_task':'REPORT_TIME'}]})
-            checks = tuple(LearningCase(case_id=key, context='junit',
-                data=[dict(time=n, size=i) for i,n in enumerate(values)], expected=float(median(values)))
+        children = []
+        for field, series in [('time', reports), ('call.duration', phases)]:
+            if not series:
+                continue
+            topic = 'junit-timings' if field == 'time' else 'pytest-phases'
+            source = capture(r, topic, {
+                'problem':f'Find the median of the {field} column (seconds) from a nonempty list of test records.',
+                'opportunities':[{'topic':topic,'value':'HIGH','skill_task':'REPORT_TIME'}]})
+
+            def row(value):
+                if field == 'time':
+                    return dict(time=value, size=12)
+                return dict(call=dict(duration=value), setup=dict(duration=11), duration=17)
+
+            checks = tuple(LearningCase(case_id=key, context=topic,
+                data=[row(n) for n in values], expected=float(median(values)))
                 for key, values in [('single', [1.12]), ('even', [2.06, 0.32, 2.3, 1.02])])
             other_task = skills.bind_problem(source, checks, authority=r.authority)
-            for rows in ([{'size': 1}], [{'time': True}], [{'time': 40}, {'time': 2}, {'time': 2}]):
+            for rows in ([{'size': 1, 'duration': 1}], [row(True)], [row(40), row(2), row(2)]):
                 malformed = checks[0].model_copy(update={'data': rows})
                 assert skills._reuse_candidate(source, (malformed, checks[1]), []) is None
             r.work.world.observe(source)
@@ -803,13 +815,15 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=()):
                     break
             child = dict(skills.active())[other_task]
             assert len(attempts) == 2
-            assert skills.codes.require_current(child)['input_field'] == dict(parent=rid, field='time', each=True)
-            for report in reports:
-                assert skills.codes.invoke(child, report) == median(row['time'] for row in report)
+            assert skills.codes.require_current(child)['input_field'] == dict(parent=rid, field=field, each=True)
+            children.append((child, series[0]))
+            for report in series:
+                values = [item['time'] if field == 'time' else item['call']['duration'] for item in report]
+                assert skills.codes.invoke(child, report) == median(values)
         skills.codes.retire(rid, authority=r.authority)
-        if reports:
+        for child, report in children:
             with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
-                skills.codes.invoke(child, reports[0])
+                skills.codes.invoke(child, report)
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):
             skills.codes.invoke(rid, measurements)
         return result

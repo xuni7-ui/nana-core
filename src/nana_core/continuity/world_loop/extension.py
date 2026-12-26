@@ -213,12 +213,24 @@ class SelfExtensionWork:
 
         table = (first is list and uniform
                  and all(case.data and all(type(row) is dict for row in case.data) for case in cases))
+        column = column_kind = None
         if table:
-            fields = {key for case in cases for row in case.data for key in row
-                      if key in names and re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_]{0,63}', key)}
-            column = next(iter(fields)) if len(fields) == 1 else None
-            if column:
-                vectors = [[row.get(column) for row in case.data] for case in cases]
+            # Use only a path explicitly named in the problem. Missing
+            # parents must not fall back to a similarly named leaf.
+            roots = {key for case in cases for row in case.data for key in row}
+            fields = [name for name in names if name.split('.', 1)[0] in roots]
+            if len(fields) == 1:
+                column, = fields
+                path = column.split('.')
+
+                def project(row):
+                    for key in path:
+                        if type(row) is not dict or key not in row:
+                            return None
+                        row = row[key]
+                    return row
+
+                vectors = [[project(row) for row in case.data] for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
 
         for job, rid in self._reviewed():
@@ -244,9 +256,22 @@ class SelfExtensionWork:
                 if kind:
                     if (column and column_kind is kind and not adapter and not adapted_parent(original)
                             and independent(vectors, previous)):
-                        adapter = InputField(parent=rid, field=column, each=True)
+                        try:
+                            adapter = InputField(parent=rid, field=column, each=True)
+                        except ValueError:
+                            continue
                     continue
             if uniform and old == first:
+                # A prior column adapter already has a fixed projection.
+                # List shape alone cannot justify running it on a new path.
+                projection = original.get('input_field')
+                if projection and projection.get('each'):
+                    if not column_kind or projection['field'] != column:
+                        continue
+                    old_vectors = [[project(row) for row in c.data] for c in previous]
+                    if (scalar_kind(v for vector in old_vectors for v in vector) is not column_kind
+                            or {digest(v) for v in old_vectors} & {digest(v) for v in vectors}):
+                        continue
                 return rid
             if (adapter or adapted_parent(original) or type(first) is not dict
                     or any(shape(c.data) != old for c in previous)):
