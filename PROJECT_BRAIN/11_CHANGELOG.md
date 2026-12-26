@@ -5419,3 +5419,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 后来约定的片段称呼可关联原解读，撤回后反馈与称呼一起失效，保留原视频来源。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影的新称呼可追溯并撤回)
 
 - 2026-12-26｜A 原工具链自动组合已审日志解析和统计，实际使用两份安装日志，旧版不能脱离来源启用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-经审核的文本解析和统计工具在隔离环境组合)
+
+- 2026-12-26｜A 653fd5f 合批安装核对了共同观影后补称呼、组合工具跨版本拒用与复用、退役后独立统计。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同称呼及双来源工具合批安装)
