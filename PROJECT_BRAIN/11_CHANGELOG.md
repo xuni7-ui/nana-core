@@ -5395,3 +5395,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 同步 Space 按编号更正的三份接口文件，修复远端生成差异。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同步按编号更正的接口类型)
 
 - 2026-12-26｜A S8 两字段自然问句在 Space 分条复用，跨重启答对换序问题，反证后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-人物与片名自然问句分条复用)
+
+- 2026-12-26｜A 共同观影明确欢迎也按待回应数量排期，受控重启前后选择不同，无实际送达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影欢迎后仍看回应时机)

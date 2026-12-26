@@ -377,9 +377,7 @@ class SharedPresence:
                              "privacy_class": "PROJECT", "source_memory_ids": tuple(mid for mid in sources if mid),
                              "user_preference": "DECLINED" if declined else "ALLOW" if preferred else "UNKNOWN",
                              "relational_relevance": "RELEVANT" if discussion else "LOW"}
-                if preferred:
-                    yield candidate
-                elif discussion and not declined:
+                if discussion and not declined:
                     joint.append(candidate)
                 else:
                     other.append(candidate)
@@ -389,7 +387,7 @@ class SharedPresence:
         # It grants no preference, delivery or access to the previous dialogue.
         topics = {c['topic'] for c in joint}
         if topics:
-            # One stable hint and one follow-up per default topic. Defer
+            # One stable hint and one follow-up per topic. Defer
             # further clips without consuming their occurrence. A missing
             # reply says nothing about delivery, rejection or preference.
             waiting = Counter()
@@ -402,7 +400,10 @@ class SharedPresence:
             joint = [c for c in joint if waiting[c['topic']] < 2]
             if len(joint) > 1:
                 revisited = {key[0] for key in self.revisited_video_discussions(topics, now)}
-                joint.sort(key=lambda c: (waiting[c['topic']], c['topic'] not in revisited))
+                # A welcome breaks ties but cannot stand in for a reply
+                # to the previous clip or crowd out other shared interests.
+                joint.sort(key=lambda c: (waiting[c['topic']], c['user_preference'] != 'ALLOW',
+                                          c['topic'] not in revisited))
         yield from joint
         yield from other
 

@@ -457,7 +457,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'two-clips', 'withdrawn-clip'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
@@ -467,8 +467,13 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     forget_ocean = recovery == 'forgotten-ocean'
     study = recovery if str(recovery).startswith('study') else None
     revisit = recovery if recovery in ('return', 'forgotten-return', 'other-thread') else None
+    welcomed = recovery in ('welcome-pending', 'welcome-answered')
+    if welcomed:
+        recovery = recovery.removeprefix('welcome-')
     compare_pending = recovery if recovery in ('pending', 'answered') else None
-    if compare_pending:
+    if welcomed:
+        recovery = 'welcome'
+    elif compare_pending:
         revisit = 'return'
     if study:
         revisit = 'forgotten-return' if study == 'study-forgotten' else 'return'
@@ -879,7 +884,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 candidate_id = first_hint['event_id']
                 interpreted = second_interpretation
                 reply = respond('second-passage', retain=compare_pending == 'answered')
-                assert reply['text'] == '这是先前字幕片段的解读。' and not reply['delivered']
+                assert reply['text'] == (expected['welcome'] if welcomed else '这是先前字幕片段的解读。')
+                assert not reply['delivered']
                 app.pause(False)
             with LifeApplication(home, clock=clock) as app:
                 app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
@@ -893,7 +899,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 app.shared.reconcile()
                 newest = app.shared.inbox(privacy=('PROJECT',))['items'][0]
                 assert newest['topic'] == wanted and newest['delivery'] == 'NONE'
-                assert newest['video_topic_sharing'] == 'DEFAULT'
+                assert newest['video_topic_sharing'] == ('WELCOME' if welcomed and wanted == 'night-sky' else 'DEFAULT')
                 assert not app.runtime.store.all('actions')
             return
         if reopen:
