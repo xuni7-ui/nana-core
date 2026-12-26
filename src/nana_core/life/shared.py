@@ -443,7 +443,20 @@ class SharedPresence:
         # second film. The current discussion parent must still match.
         sources, reference = self.discussion_context(matches[0][1], topic, privacy, recipient,
                                           qq_shared_summary=qq_shared_summary)
-        return (sources, reference) if any(mid in sources for mid, _ in matches) else ((), None)
+        if not sources or any(mid in sources for mid, _ in matches):
+            return sources, reference
+        # A later approved name can identify the same clip, but cannot
+        # replace the original discussion or revive a superseded summary.
+        # Pin all three sources so withdrawing the name also retires this reply.
+        mention = matches[0][0]
+        if self.app.runtime.store.db.execute(
+                "SELECT 1 FROM memories n JOIN memories p ON p.memory_id=? "
+                "JOIN continuity_evidence e ON e.evidence_id=n.source_evidence_id "
+                "WHERE n.memory_id=? AND n.rowid>p.rowid AND n.privacy_class='PROJECT' "
+                "AND e.source_namespace='recorded.project.surface-summary'",
+                (sources[1], mention)).fetchone():
+            return (*sources, mention), reference
+        return (), None
 
     def discussion_context(self, text, topic, privacy, recipient, *, qq_shared_summary=False):
         """Answer a new private question from the shared experience, without reviving a prompt."""
@@ -575,7 +588,9 @@ class SharedPresence:
             if item['topic'] != topic:
                 continue
             cue = self._video_cue(item, binding.scope, binding.entity_id)
-            if cue and self._video_parents(cue[0], binding, allowed) == discussion:
+            # The optional third source is a newer name for the same
+            # video. Only the two original parents identify C's candidate.
+            if cue and self._video_parents(cue[0], binding, allowed) == discussion[:2]:
                 matches.append(item['candidate_record_id'])
         return matches[0] if len(matches) == 1 else None
 

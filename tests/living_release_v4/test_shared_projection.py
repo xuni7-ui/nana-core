@@ -457,13 +457,14 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
     if same_day:
         recovery = 'ordinary'
     busy = recovery == 'busy'
+    later_name = recovery in ('later-name', 'later-qq')
     forget_ocean = recovery == 'forgotten-ocean'
     study = recovery if str(recovery).startswith('study') else None
     revisit = recovery if recovery in ('return', 'forgotten-return', 'other-thread') else None
@@ -482,7 +483,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     reopen = recovery == 'reopen'
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
-    mixed_qq = recovery == 'qq'
+    mixed_qq = recovery in ('qq', 'later-qq')
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -573,6 +574,10 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='again',
                 topic=topic, text='记下这个话题', approved_summary=f'下次还想聊 {bvid} 的卫星过境。',
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+        if later_name:
+            alias, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='nickname',
+                topic=topic, text='后来我们换了个叫法', approved_summary=f'把 {bvid} 那段叫作光尾。',
+                summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
         if busy:
             def mention(i, clip):
                 clock.advance(SECOND)
@@ -607,6 +612,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         return '还需要一些线索。'
 
     def terms(request):
+        if later_name:
+            return {'recall_query_terms': ['光尾']}
         return {'recall_query_terms': ['卫星过境' if corrected else '流星轨迹']} if '划过' in request['role_input']['dialogue']['text'] else {}
 
     if mixed_qq:
@@ -640,15 +647,25 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         assert result['exchange_record_id']
                         current, = app.shared.inbox(privacy=('PROJECT',))['items']
                         assert current['delivery'] == 'NONE' and current['shared_video_reply'] == 'RETAINED_REPLY'
-                        app.forget(shared)
+                        app.forget(alias if later_name else shared)
                         continue
                     result = flow.ingress.receive(n, topic=topic) if flow is public else flow.receive(n)
                     if n == 41:
                         assert result['text'] == '这是先前字幕片段的解读。'
                         assert {shared,interpreted} <= set(calls[-1]['source_context_refs'])
+                        if later_name:
+                            assert alias in calls[-1]['source_context_refs']
                     else:
-                        assert all(not {shared,interpreted}.intersection(c['source_context_refs']) for c in calls[-2:])
-                        assert '流星轨迹的字幕' not in str(calls[-2:])
+                        if later_name:
+                            assert all(alias not in c['source_context_refs'] for c in calls[-2:])
+                        if later_name and flow is direct:
+                            # Withdrawing the later name leaves the earlier
+                            # summary available, but no longer locates the clip.
+                            assert result['text'] == '还需要一些线索。'
+                            assert all(interpreted not in c['source_context_refs'] for c in calls[-2:])
+                        else:
+                            assert all(not {shared,interpreted}.intersection(c['source_context_refs']) for c in calls[-2:])
+                            assert '流星轨迹的字幕' not in str(calls[-2:])
                     assert not result.get('exchange_record_id')
                 assert all('video_reference' not in call['role_input']['dialogue'] for call in calls)
                 assert len(calls) == 8 and not platform['sent'] and not app.runtime.store.all('actions')
@@ -679,6 +696,22 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert paraphrase('no-discussion')['text'] == '还需要一些线索。'
             assert not {shared, interpreted, other_clip}.intersection(calls[-1]['source_context_refs'])
             assert len(calls) == 6 and not app.runtime.store.all('actions')
+            return
+        if later_name:
+            def status():
+                current, = app.shared.inbox(privacy=('PROJECT',))['items']
+                return current['shared_video_reply'], current['delivery'], current['video_topic_sharing']
+            assert status() == ('NO_RETAINED_REPLY', 'NONE', 'DEFAULT')
+            reply = paraphrase('later', retain=True)
+            assert reply['text'] == '这是先前字幕片段的解读。' and not reply['delivered']
+            assert {interpreted, shared, alias} <= set(calls[-1]['source_context_refs'])
+            assert status() == ('RETAINED_REPLY', 'NONE', 'DEFAULT')
+            app.forget(alias)
+            assert status() == ('NO_RETAINED_REPLY', 'NONE', 'DEFAULT')
+            assert paraphrase('withdrawn')['text'] == '还需要一些线索。'
+            assert interpreted not in calls[-1]['source_context_refs'] and '光尾' not in calls[-1]['context_json']
+            assert follow('still-explicit')['text'] == '这是先前字幕片段的解读。'
+            assert not app.runtime.store.all('actions')
             return
         first = paraphrase('indirect', retain=natural)
         assert first['text'] == '这是先前字幕片段的解读。'
