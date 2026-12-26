@@ -277,7 +277,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='recorder')
                 driver_text = '剧目·银河\n场记：飞鸟\n司机：山川\n北门'
                 driver = save(app, text=driver_text, privacy='PROJECT', request_id='driver-note')
-                if crossed == 'date-split-title':
+                if crossed in ('date-split-title', 'spoken'):
                     save(app, text='剧目·银河漫游\n场记：山川\n司机：飞鸟\n后街',
                          privacy='PROJECT', request_id='longer')
                 assert ask('before')['judgment'] == 'ASK'
@@ -391,7 +391,10 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     request_digest=digest('driver'), recall_exchange_id=other_role['recall_exchange_id']))
                 fixed = ask('corrected', '银河的司机山川走哪里')
                 assert fixed.get('recall_basis') == 'CONFIRMED_LINK' and '北门' in fixed['text']
-                assert '南门' not in str(calls[-1])
+                assert '南门' not in str(calls[-1]) and '后街' not in str(calls[-1])
+                if crossed == 'spoken':
+                    assert ask('bare-title', '银河')['judgment'] == 'ASK'
+                    assert not supplied_notes(calls[-1])
                 app.forget(miss['message_memory_id'])
                 assert ask('withdrawn')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1]) and '南门' not in str(calls[-1]) and '北门' not in str(calls[-1])

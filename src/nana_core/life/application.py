@@ -808,8 +808,13 @@ class LifeApplication:
                 role_candidates=frozenset(saved_note_selection[0])
                 # An undated direct correction cannot override the requested
                 # recording day or become feedback about another day.
-                link=None if window is not None or _respond_to or (mixed_titles and title_only) else confirmed_note_link(
-                    r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,question_text=text)
+                # With overlapping titles a confirmed correction belongs
+                # to the same full question, never a bare title or fragment.
+                exact=bool(mixed_titles and title_only)
+                bare=exact and not any(ch.isalnum() for ch in whole.replace(note_terms[0], ''))
+                link=None if window is not None or _respond_to or bare else confirmed_note_link(
+                    r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,
+                    question_text=text,exact_question=exact)
                 if link is not None:
                     if (link[0] in role_candidates or (len(notes)==4 and link[0]
                             and _confirmed_joint_note(r,link[0],note_terms))):

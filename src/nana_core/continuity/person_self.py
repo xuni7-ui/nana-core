@@ -244,12 +244,14 @@ def exchange_memory_use_refs(records, exchange):
                  if mid != data.get('user_memory_id') and mid in support)
 
 
-def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, question_text, rejected_hit=None, work_hint=None):
+def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, question_text, rejected_hit=None,
+                        work_hint=None, exact_question=False):
     """Return a current link, None for none, or (None, None) if unresolved."""
     deadline = time.monotonic() + 0.1
     store.db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
     try:
-        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text, rejected_hit, work_hint)
+        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
+                                    rejected_hit, work_hint, exact_question)
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
             return None, None
@@ -270,12 +272,15 @@ def _single_work_title(text):
     return None
 
 
-def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text, rejected_hit, work_hint):
+def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
+                         rejected_hit, work_hint, exact_question):
     audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
     matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
                    exchange_audience=audience, exchange_cue=cue, rejected_hit=rejected_hit, limit=9)
     if matches is None:
         return None, None
+    if exact_question:
+        matches = [m for m in matches if m['payload']['user_statement'] == question_text]
     if not matches:
         return None
     if rejected_hit is not None:
