@@ -5367,3 +5367,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A QQ 更正后重查原消息返回已记录状态，撤回后取消，避免重复提示。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊纠错成功后不再重复提示)
 
 - 2026-12-26｜A S8 按两种实际问法和不同顺序分别验证，换语序同时换问句可复用并反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-两种问法和新语序共同迁移)
+
+- 2026-12-26｜A S8 原 QQ 漏查经口语问题纠错后，Space 仅有片名提示也可按完整分条职责消歧。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名提示下的跨端口语分条查找)

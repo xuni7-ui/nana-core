@@ -737,12 +737,13 @@ def _order_holdout_split(rule, candidates):
     return None
 
 
-def _framed_question(rule, cue, fragments):
+def _framed_question(rule, cue, fragments, *, require_boundaries=False):
     """A message break can stand for the learned separator between whole fields."""
+    fallback = "" if require_boundaries else cue
     if (not fragments or not isinstance(rule, dict) or not rule.get('movable_fields')
             or not 2 <= len(fragments) <= 4 or ''.join(fragments) != cue
-            or _mapped_title(rule, cue)):
-        return cue
+            or (not require_boundaries and _mapped_title(rule, cue))):
+        return fallback
     joiner = re.match(r"[^\w]+", rule["forms"][0]["anchors"][1]).group()
     # Record the end of each value before its separator. A copied
     # separator on either side of a break must remain exactly as typed.
@@ -754,7 +755,7 @@ def _framed_question(rule, cue, fragments):
             framed += joiner
         framed += part
     if len(framed) > 64:
-        return cue
+        return fallback
     for form in rule["forms"]:
         anchors = form["anchors"]
         fields = _cue_fields(anchors, framed, form.get("word_counts"))
@@ -770,7 +771,7 @@ def _framed_question(rule, cue, fragments):
                 ends.discard(offset)
             if breaks <= ends:
                 return framed
-    return cue
+    return fallback
 
 
 class NoteRetrievalEvaluator:
@@ -1189,8 +1190,9 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 if not rule:
                     continue
                 if role_terms:
-                    framed = _framed_question(rule, terms[0], role_fragments)
-                    if not _matches_role_terms(rule, framed, role_terms):
+                    framed = _framed_question(rule, terms[0], role_fragments,
+                                              require_boundaries=bool(role_fragments) and len(role_terms) == 1)
+                    if not framed or not _matches_role_terms(rule, framed, role_terms):
                         continue
                     role_applies = True
                     lookup_terms = (framed,)

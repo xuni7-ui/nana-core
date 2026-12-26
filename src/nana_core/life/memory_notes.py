@@ -199,6 +199,18 @@ def explicit_note_terms(terms, statement, *, earlier=()):
     return values
 
 
+def field_question_cue(term, statement):
+    """Keep a sparse hint attached to its full, single-message role question."""
+    if statement.count(term) != 1 or not general_recall_cue((statement,), statement):
+        return None
+    clauses = re.split(r"[,，;；、]", statement)
+    if (len(clauses) == 4 and clauses[-1].endswith(('?', '？'))
+            and all(part.isalnum() and len(part) >= 3 for part in clauses[:-1])
+            and any(part != term and part.endswith(term) for part in clauses[:-1])):
+        return statement
+    return None
+
+
 def role_recall_question(terms, statement, *, earlier, dated):
     """Read-only lookup across unanswered messages. Never turn a join into a label."""
     if dated:
@@ -210,6 +222,14 @@ def role_recall_question(terms, statement, *, earlier, dated):
     # complete learned ending, including any punctuation the speaker kept.
     if len(fragments) > 4 or sum(map(len, fragments)) > 64:
         return None
+    if len(terms) == 1:
+        # The sole hint must be an intact title. Only a qualified rule
+        # can supply the missing field boundaries, never this join itself.
+        whole = ''.join(fragments)
+        title, = terms
+        if whole.count(title) != 1 or not any(title in part for part in fragments):
+            return None
+        return general_recall_cue((whole,), whole)
     if any(not any(t in part for t in terms) for part in earlier):
         return None
     if any(not any(re.sub(r"[^\w]+$", "", left).endswith(t) or right.startswith(t) for t in terms)

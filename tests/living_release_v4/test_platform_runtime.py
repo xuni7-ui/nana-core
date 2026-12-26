@@ -1432,7 +1432,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
 @pytest.mark.parametrize("separator,labels,aliases", [
     ("是", "是是是", None), ("：", "：：：", None), ("是", "：是：", None), ("是", "：是是", None),
     ("是", "是是是", "both"), ("是", "是是是", "partial"), ("是", "是是是", "intact"),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact"])
+    ("口语", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1441,13 +1442,24 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
+    phrases = separator == '口语'
+    if phrases:
+        separator = '是'
+
+    def wording(text):
+        if phrases:
+            return text.replace('场记是', '记板的叫').replace('司机是', '开车的叫').replace('剧目是', '放映')
+        return text
+
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         pending = dialogue.get('unanswered_memory_ids', ())
         parts = [t['text'] for t in dialogue.get('recent_turns', ()) if t['message_memory_id'] in pending]
         parts.append(dialogue['text'])
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
-        if separator == '：' or labels == '：是：' or aliases:
+        if phrases:
+            terms = ['银河'] if '银河' in terms else ['立春'] if '立春' in parts[-1] else ['海棠']
+        elif separator == '：' or labels == '：是：' or aliases:
             terms = terms[:1]  # Including the original QQ miss.
         elif '立春' in parts[-1]:
             terms = ['立春']
@@ -1457,6 +1469,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         return text.replace('场记', '记录员').replace('剧目', '片名').replace('司机', '驾驶员')
 
     def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
+        text = wording(text)
         if aliases == 'intact':
             if key == 'swapped':
                 text = rename(text)
@@ -1464,6 +1477,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             text = text.replace('场记', '记录员')
         if separator == "是" and key != 'only':
             parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
+            if key == 'broken':
+                parts = [parts[0][:-1], parts[0][-1] + '，' + parts[1], parts[2]]
             if labels == '：是：':
                 # A pasted clause keeps its punctuation. The final question
                 # arrives alone, without any of the three search values.
@@ -1487,7 +1502,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                       'surface_bindings':(*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
         monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
         platform['messages'][22] = {'message_id':22, 'message_type':'private', 'time':22,
-            'sender':{'user_id':'44'}, 'message':'剧目是海棠，场记是林青，司机是霜叶，哪里集合？'.replace('是', separator)}
+            'sender':{'user_id':'44'}, 'message':wording('剧目是海棠，场记是林青，司机是霜叶，哪里集合？').replace('是', separator)}
         with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
@@ -1520,7 +1535,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                             cue = cue.replace('司机', '驾驶员')
                     save(app, text=f'剧目·{film}\n场记：{name}\n司机：{driver}\n后台', privacy='PROJECT',
                          request_id=f'label.{i}', request_digest=digest([cue, labels[i]]),
-                         recall_cue=cue.replace('是', labels[i]))
+                         recall_cue=wording(cue).replace('是', labels[i]))
                 app.pause(False)
                 if not aliases:
                     app.runtime.work.note_retrieval_growth.slice('project-work')
@@ -1568,6 +1583,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     assert learned_map() is None
                     assert not platform['sent']
                     return
+                if phrases:
+                    assert ask('broken')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if labels == '是是是':
                     # Only one title matches but both roles are reversed.
                     only = ask('only', '司机是白芷，场记是蓝天，剧目是立春，哪里集合？')

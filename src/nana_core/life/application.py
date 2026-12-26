@@ -780,8 +780,8 @@ class LifeApplication:
             # disjoint hints or introduce a note outside the joint matches.
             # A client may extract just the common title. Never infer
             # additional fields from history or from the candidate notes.
-            title_only=(privacy in allowed and len(note_terms)==1 and notes and not _respond_to
-                        and window is None and text.count(note_terms[0])==1
+            title_only=(privacy in allowed and len(note_terms)==1 and notes
+                        and window is None and sum(part.count(note_terms[0].casefold()) for part in input_fragments)==1
                         and note_terms[0] in notes[0]['text'].partition('\n')[0])
             if ((prefer_joint_terms or title_only) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
@@ -843,6 +843,9 @@ class LifeApplication:
                     and (len(note_terms)==1 or (prefer_joint_terms and not notes))
                     and (cue:=general_recall_cue(note_terms,text)
                               or segmented_recall_question(note_terms,text))):
+                if not notes and len(note_terms)==1:
+                    from .memory_notes import field_question_cue
+                    cue=field_question_cue(cue,text) or cue
                 if retain_shared_life:
                     feedback_terms=(cue,)
                 if not notes or (len(notes)==1 and notes[0]['privacy_class']=='PROJECT'):
