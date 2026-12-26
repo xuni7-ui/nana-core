@@ -24,7 +24,7 @@ _VIDEO_REFERENCE = re.compile(r'(?<![A-Za-z0-9])BV[A-Za-z0-9]{10}(?![A-Za-z0-9])
 
 
 def _paired_video_clues(rows, hints):
-    """Index two distinct clues by a single explicit clip ID, in recall order."""
+    """Index all distinct clues by a single explicit clip ID, in recall order."""
     from ..continuity.open_agency.world import nfkc_casefold
     clips = {}
     for mid, summary in rows:
@@ -36,7 +36,7 @@ def _paired_video_clues(rows, hints):
         for hint in hints:
             if hint in wording:
                 clips.setdefault(vid, {}).setdefault(hint, []).append(mid)
-    return {vid: clues for vid, clues in clips.items() if len(clues) == 2}
+    return {vid: clues for vid, clues in clips.items() if len(clues) == len(hints)}
 
 
 class SharedPresence:
@@ -453,8 +453,8 @@ class SharedPresence:
             if len(matches) > limit:
                 return (), 'MULTIPLE_MATCHES_CLARIFY'
         clues = None
-        if (privacy == 'PROJECT' and len(hints) == 2
-                and hints[0] not in hints[1] and hints[1] not in hints[0]
+        if (privacy == 'PROJECT' and 2 <= len(hints) <= 8
+                and not any(a in b for i, a in enumerate(hints) for j, b in enumerate(hints) if i != j)
                 and any(_VIDEO_REFERENCE.search(s) for _, s in summaries)):
             rows = summaries
             if len(rows) >= SUMMARY_WINDOW:
@@ -477,12 +477,14 @@ class SharedPresence:
         if not sources:
             return (), None
         if clues:
-            # One clue must come from the actual discussion, the other
-            # from a later approved name. Never join two unrelated recaps.
+            # The discussion must supply at least one clue. Every remaining
+            # clue must be supported by the SAME later approved summary.
             missing = [mids for mids in clues.values() if sources[1] not in mids]
-            if len(missing) != 1:
+            if not missing or len(missing) == len(clues):
                 return (), None
-            mention = missing[0][0]
+            mention = next((mid for mid in missing[0] if all(mid in ids for ids in missing[1:])), None)
+            if not mention:
+                return (), None
         elif any(mid in sources for mid, _ in matches):
             return sources, reference
         else:

@@ -5443,3 +5443,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A QQ 单次明确更正可在同一私聊按完整原问回读，撤回后回执失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单次更正后的原问回执)
 
 - 2026-12-26｜A 单条笔记改人名追问，带书名号的 QQ 更正能经独立评价迁移到 Space。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单条笔记的人名冲突与带书名号的学习)
+
+- 2026-12-26｜A 共同观影可用多条提示找回讨论，后来的称呼仍限同一份获准摘要。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影多线索复用同一称呼)

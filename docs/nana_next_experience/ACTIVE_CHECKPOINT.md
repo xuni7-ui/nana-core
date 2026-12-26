@@ -1018,6 +1018,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 源码受控 OneBot HTTP 和 Space shadow，固定模拟解释与表达。只确认过林青，唯一标题命中时改问林夏，原 WATCH 变 ASK，表达无旧地点。原 confirmed_note_link 仅以当前同受众 role_question 回执否决冲突，未迁移答案。原问及撤回同测 2.02 秒。另将 QQ 获准更正写为「《海棠》散场后，林青走哪里？」时原先只选 NFKC_CASEFOLD。corrected_role_question 仅在检查子句时识别成对且完整的标题，保留实际标点供 G 核对。独立基线 0，评价与迁移通过，重启后新人物逆序及 Space 分句均仅给南门。角色反证后退回追问。test_one_private_qq_miss_teaches_a_segmented_space_question[quoted] 3.76 秒，均为整例耗时。未增加存储字段、模型调用或外发。真模型、账号、设备、自然日未验。
 
+## 当前 A 共同观影多线索复用同一称呼
+
+[实测] 原来 INTERPRET 给出光尾、流星轨迹、夜航、字幕四个提示时，重启后仍要求更多线索。SharedPresence.related_discussion 现按原契约最多八个互不包含的提示关联唯一 BV，必须有原讨论，剩余线索须由同一条较新获准摘要证实。原三项依赖不扩充。相同场景中两片都吻合会澄清，撤回称呼后原保留回复失效，拆开的两份记录不能拼成新称呼。意愿存在，送达 NONE，偏好 DEFAULT。源码模拟解释表达与 OneBot HTTP，multi-name 2.40 秒、multi-qq 1.60 秒，群聊和关闭授权无解读。无新费用或外发，未验真平台。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

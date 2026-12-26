@@ -457,14 +457,15 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
     if same_day:
         recovery = 'ordinary'
     busy = recovery == 'busy'
-    pair_name = recovery in ('pair-name', 'pair-qq')
+    multi = recovery in ('multi-name', 'multi-qq')
+    pair_name = multi or recovery in ('pair-name', 'pair-qq')
     later_name = pair_name or recovery in ('later-name', 'later-qq')
     forget_ocean = recovery == 'forgotten-ocean'
     study = recovery if str(recovery).startswith('study') else None
@@ -484,7 +485,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     reopen = recovery == 'reopen'
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
-    mixed_qq = recovery in ('qq', 'later-qq', 'pair-qq')
+    mixed_qq = recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq')
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -577,7 +578,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
         if later_name:
             alias, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='nickname',
-                topic=topic, text='后来我们换了个叫法', approved_summary=f'把 {bvid} 那段叫作光尾。',
+                topic=topic, text='后来我们换了个叫法', approved_summary=f'把 {bvid} 那段叫作光尾。' + ('属于夜航系列。' if multi else ''),
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
         if busy:
             def mention(i, clip):
@@ -613,6 +614,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         return '还需要一些线索。'
 
     def terms(request):
+        if multi:
+            return {'recall_query_terms': ['光尾', '流星轨迹', '夜航', '字幕']}
         if pair_name:
             return {'recall_query_terms': ['光尾', '流星轨迹']}
         if later_name:
@@ -710,7 +713,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert {interpreted, shared, alias} <= set(calls[-1]['source_context_refs'])
             assert status() == ('RETAINED_REPLY', 'NONE', 'DEFAULT')
             if pair_name:
-                for i, keyword in enumerate(('光尾', '流星轨迹')):
+                clues = ('光尾与夜航', '流星轨迹与字幕') if multi else ('光尾', '流星轨迹')
+                for i, keyword in enumerate(clues):
                     other, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=f'other-name-{i}',
                         topic=topic, text='另一部也这样叫', approved_summary=f'BV1t55v6DE2x 里的{keyword}。',
                         summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
@@ -726,6 +730,13 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert status() == ('NO_RETAINED_REPLY', 'NONE', 'DEFAULT')
             assert paraphrase('withdrawn')['text'] == '还需要一些线索。'
             assert interpreted not in calls[-1]['source_context_refs'] and '光尾' not in calls[-1]['context_json']
+            if multi:
+                for i, word in enumerate(('夜航', '光尾')):
+                    app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=f'split-name-{i}',
+                        topic=topic, text='后续补充', approved_summary=f'{bvid} 的{word}。',
+                        summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+                assert paraphrase('separate-mentions')['text'] == '还需要一些线索。'
+                assert interpreted not in calls[-1]['source_context_refs']
             assert follow('still-explicit')['text'] == '这是先前字幕片段的解读。'
             assert not app.runtime.store.all('actions')
             return
