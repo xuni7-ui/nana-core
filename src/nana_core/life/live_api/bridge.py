@@ -167,6 +167,8 @@ class GatewayService:
                 "memory_metadata": True,
                 "memory_search": True,
                 "memory_notes": True,
+                "recall_existing_note_link": bool(principal and Role.MANAGER in principal.roles
+                                                  and "PROJECT" in self.privacy_for(principal)),
                 "conversation_feedback": True,
                 "memory_use_feedback": True,
                 "video_topic_sharing_feedback": True,

@@ -85,9 +85,18 @@ def test_manager_can_correct_a_literal_hit_without_redirecting_the_whole_topic(t
         assert "西楼" in reply["text"]
         assert reply["recall_basis"] == "SAVED_NOTE"
         assert reply["recall_review"] == "LINK_DIFFERENT_EXISTING_NOTE"
-        corrected = remember("redirect", notice, target_id=target["memory_id"],
-                             recall_exchange_id=reply["exchange_record_id"])
-        assert corrected["note_unchanged"]
+        assert http(server, "bootstrap", headers=headers)[1]["capabilities"]["recall_existing_note_link"]
+        link = {**base(service, "redirect"), "existing_note_id": target["memory_id"],
+                "privacy_class": "PROJECT", "consent": True, "recall_exchange_id": reply["exchange_record_id"]}
+        for mixed in (dict(text="unexpected edit"), dict(target_id=target["memory_id"]),
+                      dict(privacy_class="PUBLIC"), dict(recall_exchange_id=None), dict(consent=False)):
+            assert http(server, "memories/notes", "POST", {**link, **mixed}, headers)[0] == 400
+        status, receipt, _ = http(server, "memories/notes", "POST", link, headers)
+        assert status == 200 and receipt["data"]["state"] == "VERIFIED", receipt
+        corrected = receipt["data"]["result"]
+        assert corrected["note_unchanged"] and corrected["memory_id"] == target["memory_id"]
+        assert "东门" not in str(receipt)
+        assert http(server, "memories/notes", "POST", link, headers)[1]["data"]["result"] == corrected
         repeat = ask("repeat", question, retain=True)
         assert "东门" in repeat["text"] and repeat["recall_basis"] == "CONFIRMED_LINK"
         assert "西楼" not in str(calls[-2:])

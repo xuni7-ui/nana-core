@@ -8,7 +8,8 @@ from ..control import request as core_request
 
 
 class MemoryNoteRequest(WriteRequest):
-    text: str = Field(min_length=1, max_length=2048, repr=False)
+    text: str | None = Field(default=None, min_length=1, max_length=2048, repr=False)
+    existing_note_id: str | None = Field(default=None, min_length=1, max_length=96)
     privacy_class: Literal["PUBLIC", "PROJECT", "PERSONAL"]
     consent: Literal[True]
     target_id: str | None = Field(default=None, min_length=1, max_length=96)
@@ -21,6 +22,10 @@ class MemoryNoteRequest(WriteRequest):
     @model_serializer(mode="wrap")
     def compatible_receipt(self, handler):
         body = handler(self)
+        if self.existing_note_id is None:
+            body.pop("existing_note_id", None)
+        else:
+            body.pop("text", None)
         if self.recall_cue is None:
             body.pop("recall_cue", None)
         if self.recall_exchange_id is None:
@@ -37,6 +42,11 @@ class MemoryNoteRequest(WriteRequest):
         ):
             raise ValueError("one explicit project feedback source required")
         text = value.get("text")
+        if value.get("existing_note_id") is not None:
+            if text is not None or value.get("target_id") is not None or not value.get("recall_exchange_id"):
+                raise ValueError("an existing note link requires one exchange and no edit")
+        elif text is None:
+            raise ValueError("a new or edited note requires text")
         if type(text) is str:
             from ..memory_notes import screen
             from ...contracts import CoreError
@@ -66,15 +76,15 @@ def save(service, principal, body):
         "text": body.text,
         "privacy": body.privacy_class,
         "request_id": request_id,
-        "target_id": body.target_id,
+        "target_id": body.existing_note_id or body.target_id,
         "surface_binding_id": service.binding.surface_binding_id,
         "request_digest": fingerprint(body.model_dump(mode="json")),
     }
 
     def before():
-        if body.target_id:
+        if command["target_id"]:
             try:
-                target = _read(service, principal, body.target_id)
+                target = _read(service, principal, command["target_id"], project_only=bool(body.existing_note_id))
             except Exception:
                 raise ApiError("MEMORY_NOTE_TARGET_STALE", 409) from None
             from ..memory_notes import is_user_note
@@ -82,6 +92,10 @@ def save(service, principal, body):
 
             if not is_user_note(target):
                 raise ApiError("MEMORY_NOTE_TARGET_DENIED", 409)
+            if body.existing_note_id:
+                # Reuse the owner's unchanged-note contract without requiring
+                # the client to resubmit the original text.
+                command["text"] = target["text"]
             if PRIVACY_RANK[body.privacy_class] < PRIVACY_RANK[target["privacy_class"]]:
                 raise ApiError("MEMORY_NOTE_PRIVACY_DOWNGRADE_DENIED", 403)
         if body.privacy_class == "PERSONAL":
@@ -126,11 +140,13 @@ def save(service, principal, body):
 def _verify(service, principal, body, mid, *, command, saved):
     from ..memory_notes import is_user_note
 
-    unchanged = mid == body.target_id and (body.recall_exchange_id or body.recall_cue)
+    if body.existing_note_id and mid != body.existing_note_id:
+        raise ApiError("MEMORY_NOTE_UNVERIFIED", 503)
+    unchanged = mid == command["target_id"] and (body.recall_exchange_id or body.recall_cue)
     note = _read(service, principal, mid, proof=command if unchanged else None)
     if unchanged:
         if (saved.get("note_unchanged") is not True or saved.get("correction_of") != note["correction_of"]
-                or not is_user_note(note) or note["text"] != body.text or note["privacy_class"] != "PROJECT"):
+                or not is_user_note(note) or note["text"] != command["text"] or note["privacy_class"] != "PROJECT"):
             raise ApiError("MEMORY_NOTE_UNVERIFIED", 503)
         return
     if not is_user_note(note) or (note["text"], note["privacy_class"], note["correction_of"]) != (
@@ -141,7 +157,7 @@ def _verify(service, principal, body, mid, *, command, saved):
         raise ApiError("MEMORY_NOTE_UNVERIFIED", 503)
 
 
-def _read(service, principal, mid, *, proof=None):
+def _read(service, principal, mid, *, proof=None, project_only=False):
     import sqlite3
     from ..inspector import _ReadView
     from ...continuity.memory import MemoryService
@@ -153,7 +169,8 @@ def _read(service, principal, mid, *, proof=None):
         db.execute("BEGIN")
         view = _ReadView(db, path, service.binding.scope, service.privacy_for(principal))
         header = view.one("memories", mid)
-        if not header or header["entity_id"] != service.binding.entity_id:
+        if (not header or header["entity_id"] != service.binding.entity_id
+                or (project_only and header["privacy_class"] != "PROJECT")):
             raise ApiError("SCOPE_DENIED", 403)
         note = MemoryService(view).read(mid)
         if (note["entity_id"], note["scope"]) != (service.binding.entity_id, service.binding.scope):

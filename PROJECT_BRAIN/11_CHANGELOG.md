@@ -5389,3 +5389,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A QQ 新读取被凭据阻断时单列当前版本的本地更正条件，运行端未同步时隐藏。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-已有回执的本地更正与联网凭据分开)
 
 - 2026-12-26｜A 新增只查本地的 qq-private-project-receipt，凭据暂失也可取当前有效编号，撤回后不可见。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-凭消息编号只查当前更正回执)
+
+- 2026-12-26｜A Space 管理端可按现有项目笔记编号更正，客户端无需重传正文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-直接指定已有笔记更正)
