@@ -5413,3 +5413,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 近似片名不再把追问时的候选送入表达，原 G 能在更正录入日后选中精确片名和角色。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端近似片名按完整角色消歧)
 
 - 2026-12-26｜A 带逗号的 QQ 更正可支撑角色学习，Space 换说法后使用，撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-带停顿的单条漏答进入角色学习)
+
+- 2026-12-26｜A 63b4f7e 合批离线安装经 QQ 命令行和 Space HTTP 复用，近似片名仍可辨别，反证后恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-近似片名和跨端反证合批安装)
