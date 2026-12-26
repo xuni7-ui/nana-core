@@ -314,16 +314,22 @@ def _movable_field_rules(first, second):
     if any(names[i].startswith(names[j]) for i, j in permutations(range(3), 2)):
         return None
 
-    endings = tuple(dict.fromkeys((anchors[-1], second["anchors"][-1])))
-    if len(endings) > 1 and any(not s.startswith(joiner) or not any(c.isalnum() for c in s) for s in endings):
+    # Keep punctuation with the whole observed question. Never cross
+    # one example's field separator with the other example's ending.
+    other_separator = re.match(r"[^\w]+", second["anchors"][1])
+    if not other_separator:
+        return
+    styles = tuple(dict.fromkeys(((joiner, anchors[-1]), (other_separator.group(), second["anchors"][-1]))))
+    if len(styles) > 1 and any(not s.startswith(j) or not any(c.isalnum() for c in s) for j, s in styles):
         return
 
-    def arrange(order, markers=names, ending=anchors[-1]):
+    def arrange(order, markers=names, style=styles[0]):
+        delimiter, ending = style
         def move(field):
             i, before, after = field
             return order.index(i), before, after
 
-        form = {"anchors": [markers[order[0]], joiner + markers[order[1]], joiner + markers[order[2]], ending],
+        form = {"anchors": [markers[order[0]], delimiter + markers[order[1]], delimiter + markers[order[2]], ending],
                 "heading": move(first["heading"]), "labels": sorted(map(move, first["labels"]))}
         if "word_counts" in first:
             form["word_counts"] = tuple(first["word_counts"][i] for i in order)
@@ -331,14 +337,14 @@ def _movable_field_rules(first, second):
 
     orders = tuple(permutations(range(3)))
     for order in orders[1:]:
-        if arrange(order, ending=endings[-1]) != second:
+        if arrange(order, style=styles[-1]) != second:
             continue
         unseen = [p for p in orders if p not in (orders[0], order)]
         # Move a complete observed question with its punctuation. Each
         # phrasing needs a separate check in a different unseen order.
-        variants = [arrange(p, ending=s) for s in endings for p in unseen]
+        variants = [arrange(p, style=s) for s in styles for p in unseen]
         rule = {"forms": (first, second, *variants), "movable_fields": True}
-        if len(endings) > 1:
+        if len(styles) > 1:
             rule["paired_questions"] = True
         # A swap leaves one clause in place. The two independent checks
         # must then move that clause to both remaining positions.
@@ -348,7 +354,7 @@ def _movable_field_rules(first, second):
         yield rule
         return
 
-    if len(endings) > 1:
+    if len(styles) > 1:
         return  # Do not infer independent vocabulary changes at the same time.
 
     # Align by the corrected note's fields, independent of question order.
@@ -744,7 +750,17 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
             or not 2 <= len(fragments) <= 4 or ''.join(fragments) != cue
             or (not require_boundaries and _mapped_title(rule, cue))):
         return fallback
-    joiner = re.match(r"[^\w]+", rule["forms"][0]["anchors"][1]).group()
+    families = {}
+    for form in rule["forms"]:
+        joiner = re.match(r"[^\w]+", form["anchors"][1]).group()
+        families.setdefault(joiner, []).append(form)
+    matches = {question for joiner, forms in families.items()
+               if (question := _join_clauses(forms, joiner, fragments))}
+    # Without explicit punctuation, more than one reading may survive.
+    return matches.pop() if len(matches) == 1 else fallback
+
+
+def _join_clauses(forms, joiner, fragments):
     # Record the end of each value before its separator. A copied
     # separator on either side of a break must remain exactly as typed.
     framed = fragments[0]
@@ -755,8 +771,8 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
             framed += joiner
         framed += part
     if len(framed) > 64:
-        return fallback
-    for form in rule["forms"]:
+        return None
+    for form in forms:
         anchors = form["anchors"]
         fields = _cue_fields(anchors, framed, form.get("word_counts"))
         if fields:
@@ -771,7 +787,7 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
                 ends.discard(offset)
             if breaks <= ends:
                 return framed
-    return fallback
+    return None
 
 
 class NoteRetrievalEvaluator:
