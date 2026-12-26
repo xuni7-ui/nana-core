@@ -239,7 +239,7 @@ class SharedPresence:
         # No transcript, candidate wording or personal exchange enters ranking.
         records = RecordService(r.store)
         replies = r.store.db.execute("""
-            SELECT h.record_id,h.target_id,h.created_at_us,b.key,b.value,
+            SELECT h.record_id,h.target_id,h.created_at_us,d.parent_id,b.key,b.value,
                    json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id')
               FROM continuity_records h JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
               JOIN record_dependencies d ON d.record_id=h.record_id
@@ -256,13 +256,16 @@ class SharedPresence:
             (canonical(bindings), scope, now-3*DAY, now, canonical(sorted(topics)), entity))
         latest = {}
         revisited = set()
-        for rid, topic, at, binding_id, platform, thread in replies:
+        for rid, topic, at, candidate, binding_id, platform, thread in replies:
             audience = (topic, binding_id, platform, thread)
             if not thread or audience in revisited or not records.current_support(rid, read_payload=False):
                 continue
-            # Returning to the same private discussion can involve another
-            # clip. Each reply must still depend on its own current candidate.
-            if latest.setdefault(audience, at) - at >= DAY:
+            # Each video occurrence can produce just one social candidate.
+            # A reply about a different one is a second experience even
+            # within a day. Repeated questions on the same clip still need
+            # a later return. Neither case expresses a sharing preference.
+            last_at, last_candidate = latest.setdefault(audience, (at, candidate))
+            if last_candidate != candidate or last_at - at >= DAY:
                 revisited.add(audience)
         return revisited
 

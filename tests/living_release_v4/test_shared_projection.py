@@ -420,9 +420,9 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
     def ask(key, topic, text, retain=False):
         # Compare equally active topics by keeping the topic fixed. Only
         # the thread associated with the corrected miss differs.
-        another = history == 'study-other' or (history == 'clips' and topic == 'travel')
+        another = history == 'study-other' or (history in ('clips', 'withdrawn-clip') and topic == 'travel')
         return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=key,
-            topic='night-sky' if history == 'clips' else topic, text=text, thread_id='elsewhere' if another else 'daily',
+            topic='night-sky' if history in ('clips', 'withdrawn-clip') else topic, text=text, thread_id='elsewhere' if another else 'daily',
             retain_shared_life=retain))
 
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
@@ -457,9 +457,12 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered'])
+                                      'pending', 'answered', 'two-clips', 'withdrawn-clip'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
+    same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
+    if same_day:
+        recovery = 'ordinary'
     busy = recovery == 'busy'
     forget_ocean = recovery == 'forgotten-ocean'
     study = recovery if str(recovery).startswith('study') else None
@@ -494,6 +497,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
     initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=bindings, provider_context_tokens=budget,
+               **({'provider_calls_per_day':24} if same_day else {}),
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
@@ -740,7 +744,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
 
         if opinion:
             review('first-review', {'pause':'PAUSE', 'welcome':'WELCOME'}.get(opinion))
-    clock.advance(86401 * SECOND)
+    clock.advance((3601 if same_day else 86401) * SECOND)
     if opinion:
         with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
               LifeApplication(home, clock=clock, router=router) as app):
@@ -903,6 +907,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 candidate_id = first_hint['event_id']
                 interpreted = second_interpretation
                 assert not list(app.shared._video_topics(clock.utc_now_us()))
+                if same_day:
+                    assert not app.shared.revisited_video_discussions({'night-sky'}, clock.utc_now_us())
                 reply = respond('follow-waiting', retain=True)
                 assert reply['text'] == '这是先前字幕片段的解读。'
                 assert second_interpretation in calls[-1]['source_context_refs']
@@ -912,10 +918,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 waiting, = app.shared._video_topics(clock.utc_now_us())
                 assert waiting['topic'] == 'night-sky' and waiting['user_preference'] == 'UNKNOWN'
                 assert not app.runtime.store.all('actions')
-            # The second day's retained reply was about another clip in
+                if same_day == 'withdrawn-clip':
+                    app.forget(reply['message_memory_id'])
+            # The second retained reply was about another clip in
             # this conversation. Follow its effect through C/G and restart.
             clock.advance(86401 * SECOND)
-            _study_after_discussion(home, clock, 'clips')
+            _study_after_discussion(home, clock, 'withdrawn-clip' if same_day == 'withdrawn-clip' else 'clips')
         elif opinion == 'welcome':
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
                   LifeApplication(home, clock=clock, router=router) as app):

@@ -5379,3 +5379,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A QQ 学得的分工在 Space 只抽出片名和一人时仍核全原话，另一人不符就追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名与一个人名也要核全两人分工)
 
 - 2026-12-26｜A S8 分开验证并复用不同断句与问法，拒绝跨样本拼接。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分开验证口述与键入的断句)
+
+- 2026-12-26｜A 同日两部片的独立获准回复能改变同等需求的选学顺序，撤回后不再优先。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一私聊同日两段交流影响选学)
