@@ -223,6 +223,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
         terms = ['银河','山川'] if '银河' in query else ['林青','海棠']
         if '银河' in query and crossed in ('date-title', 'date-split-title', 'spoken'):
             terms = terms[:1]
+        if crossed == 'spoken' and '山川' in query:
+            terms = ['银河']
         if '海棠' in query and crossed in ('date-split-title', 'spoken'):
             terms = ['海棠']
         if '初雪' in query:
@@ -253,7 +255,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
             question = '请问山川跟银河走哪里？' if crossed == 'both' else '请问山川跟银河走哪边'
 
         def ask(key, text=question):
-            if crossed == 'sequence' or (crossed in ('date-sequence','date-split-title') and '，' in text):
+            if crossed == 'sequence' or (crossed in ('date-sequence','date-split-title','spoken') and '，' in text):
                 start = len(calls)
                 parts = text.split('，', 1) if '，' in text else (text[:2], text[2:])
                 if crossed == 'date-split-title':
@@ -382,6 +384,12 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     buried = ask('older-exact-title')
                     assert buried.get('recall_basis') == 'LEARNED_METHOD' and '南门' in buried['text']
                     assert len(supplied_notes(calls[-1])) == 1 and '后门' not in str(calls[-1])
+                if crossed == 'spoken':
+                    split = ask('spoken-break', '银河散场后，山川走哪里？')
+                    assert '南门' in split['text'] and '北门' not in str(calls[-1])
+                    assert len(supplied_notes(calls[-1])) == 1 and '后街' not in str(calls[-1])
+                    assert ask('inside', '银河散场，后山川走哪里？')['judgment'] == 'ASK'
+                    assert not supplied_notes(calls[-1])
                 other_role = ask('different', '银河的司机山川走哪里')
                 assert other_role['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1])
@@ -398,6 +406,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 app.forget(miss['message_memory_id'])
                 assert ask('withdrawn')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1]) and '南门' not in str(calls[-1]) and '北门' not in str(calls[-1])
+                if crossed == 'spoken':
+                    assert ask('forgot-split', '银河散场后，山川走哪里？')['judgment'] == 'ASK'
+                    assert not supplied_notes(calls[-1])
                 assert not platform['sent'] and len(platform['calls']) == 2
 
 

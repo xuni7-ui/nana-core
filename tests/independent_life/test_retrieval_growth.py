@@ -1052,6 +1052,9 @@ def test_title_hint_alone_cannot_label_a_role_from_an_unstructured_answer():
     note = '剧目·海棠\n场记：林青\n后台'
     assert not corrected_role_question('天气很好，海棠散场后林青走哪里？', '海棠', note)
     assert not corrected_role_question('海棠散场后，等等，林青走哪里？', '海棠', note)
+    film = 'Film: Blue Moon\nEditor: Mo Yu\nbackstage'
+    assert not corrected_role_question('After Blue Moonlight, which exit for Mo Yu?', 'Blue Moon', film)
+    assert not corrected_role_question('After Blue Moon, which exit for Mo Yun?', 'Blue Moon', film)
 
 
 def test_split_correction_needs_one_unbroken_source_span():
@@ -1239,8 +1242,9 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
 
 
 @pytest.mark.parametrize("separator,split,vary", [
-    (": ", False, False), (" ", False, False), (": ", True, False), (": ", True, True)
-], ids=[": ", " ", "split", "lengths"])
+    (": ", False, False), (" ", False, False), (": ", True, False), (": ", True, True),
+    (": ", "title", False),
+], ids=[": ", " ", "split", "lengths", "title"])
 def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separator, split, vary):
     home = tmp_path / 'life'
     initialize(home, active=0)
@@ -1249,7 +1253,9 @@ def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separa
     def interpret(request):
         text = request['role_input']['dialogue']['text']
         terms = [text]
-        if split and 'Hidden Lake' in text:
+        if split == 'title':
+            terms = ['Hidden Lake' if 'Hidden Lake' in text else 'Blue Moon']
+        elif split and 'Hidden Lake' in text:
             terms = ['Lake', 'Hidden', 'Lee']
             if 'Kim Lee' in text:
                 terms.append('Kim')

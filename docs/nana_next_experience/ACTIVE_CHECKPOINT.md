@@ -986,6 +986,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `4d3f546a8418c3d5a7531940af880cc9388c8e0b` 离线三特性 `/tmp/nra.fuzvfG/build/nana-first-life-portable-v1.tar.gz` SHA256 `c4a7dbac893d76af95da3171acc35ae0239effb6bf283ab359daf678fccd9322`。313 文件，preflight 与 BWRAP 通过，较 653fd5f 五个变动运行文件逐字相符。cli.log 从安装加载 166 模块。沿 63b4f7e 同一 QQ 控制端四组授权更正、Space HTTP 两条临时提问、固定模拟解释及表达。恢复运行后 1.042 秒原 D 提交原 C，选出相同 NOTE_MAP_46147511 用时由 62.433 降到 3.421 秒，两版选学时均用 11 次本地请求。学前追问 322 ms，学后重启只答南门 386 ms。已有笔记反证含重试 24 ms，再重启临时换问恢复追问 393 ms，新增完整原问回读 305 ms 仅答北门。全程 27.079 秒，含额外原问的 21 次本地模拟请求，无外发或新增费用。真实模型、QQ 平台、设备及自然跨日均未验。
 
+## 当前 A 保留多词字段与跨消息分句
+
+[实测] 从 a238ed66 复现。获准 PROJECT 更正只有片名提示时，After Blue Moon, which exit for Mo Yu? 之前不能形成完整练习。memory_notes._recall_source → corrected_role_question 核对每一分句、完整命名字段与单词边界后，原 G 在重启后对不同语序 Hidden Lake 与 Kim Lee 只提供 south，单姓或撤回后追问。QQ 私聊的“海棠散场后，林青走哪里？”更正经原 C/D/G 选用后，Space 连发“银河散场后”“山川走哪里？”先前没有候选，现在 _framed_question 只在已学到的逗号原位认分句，独取场记南门。错断、撤回后均不供笔记。源码受控模拟 12.94 秒，分句仍两次理解一次表达，未外发、无付费、无新增留存。承接现场与安装见上。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

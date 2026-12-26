@@ -183,8 +183,8 @@ def corrected_role_question(statement, hint, note):
     heading = _NAMED_FIELD.fullmatch(title.strip())
     if not heading or heading[2] != hint or not statement.endswith(("?", "？")):
         return False
-    clauses = re.split("[,，]", statement[:-1])
-    if not all(part.isalnum() for part in clauses):
+    clauses = re.split(r"[,，] ?", statement[:-1])
+    if not all(word.isalnum() for part in clauses for word in part.split(" ")):
         return False
     bound = _role_fields(statement, title.strip(), body, named_only=True)
     if not bound:
@@ -192,6 +192,9 @@ def corrected_role_question(statement, hint, note):
     # Keep the original punctuation. A separate aside cannot become
     # part of the learned wording merely by preceding a real question.
     _, values = bound
+    for value in values.values():
+        if value.isascii() and not re.search(rf"\b{re.escape(value)}\b", statement):
+            return False
     return all(any(value in part for value in values.values()) for part in clauses)
 
 
@@ -776,8 +779,27 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
             or (not require_boundaries and _mapped_title(rule, cue))):
         return fallback
     if not rule.get('movable_fields'):
-        if require_boundaries and _intact_role_fields(rule, cue, fragments):
-            return cue
+        if _mapped_title(rule, cue):
+            return cue if _intact_role_fields(rule, cue, fragments) else fallback
+        if len(fragments) == 2:
+            # Only a comma observed between two roles may be omitted at
+            # this exact break. Never insert a word or complete a name.
+            left, right = fragments
+            matches = []
+            for form in rule.get("forms", (rule,)):
+                if not isinstance(form, dict) or not form.get("labels"):
+                    continue
+                anchors = form["anchors"]
+                for i, anchor in enumerate(anchors[1:-1], 1):
+                    for mark in re.finditer(r"[,，] ?", anchor):
+                        question = left + mark[0] + right
+                        fields = _cue_fields(anchors, question, form.get("word_counts"))
+                        if fields and len(question) <= 64:
+                            pos = sum(len(a) + len(f) for a, f in zip(anchors[:i], fields))
+                            if pos + mark.start() == len(left):
+                                matches.append(question)
+            if len(matches) == 1 and _mapped_title(rule, matches[0]):
+                return matches[0]
         return fallback
     families = {}
     for form in rule["forms"]:
@@ -793,7 +815,7 @@ def _intact_role_fields(rule, cue, fragments):
     """Preserve literal wording and allow breaks only beside a whole learned value."""
     matches = []
     for form in rule.get("forms", (rule,)):
-        if form.get("labels"):
+        if isinstance(form, dict) and form.get("labels"):
             fields = _cue_fields(form["anchors"], cue, form.get("word_counts"))
             if fields:
                 matches.append((form["anchors"], fields))
