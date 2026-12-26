@@ -914,6 +914,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 源码管理端 bootstrap 新增 recall_existing_note_link，在 PROJECT 可见且具备管理角色时声明。POST memories/notes 带显式同意、recall_exchange_id 与 existing_note_id 后，客户端不再重传旧笔记正文。网关只在原项目范围读取有效笔记，原单一 owner 复核更正来源与不改笔记条件，再只读核对提交证明。受控 HTTP 中原来误答西楼，纠正后同问题只答东门，直接询问原排练室仍答西楼。回执不含地点，重复提交返回同一结果，混入文本编辑或换隐私层拒绝。主场景 1.57 秒，角色与伪回执检查通过，无外发或新增付费。A 接口源码，未改客户端，未入 078d8274 安装。
 
+## 当前 A 同步按编号更正的接口类型
+
+[实测] `fa99d66a` 远端检查 51931010872 暴露三份生成文件遗漏。原生成器 `python -m tools.nana_first_life_android_v2.schema` 已同步 JSON Schema、OpenAPI 和 Space 的 MemoryNoteRequest，二次生成三份散列不变。新写和编辑仍由原请求校验强制提供正文。仅更新接口描述，未新增运行调用或费用。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

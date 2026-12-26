@@ -2380,10 +2380,32 @@
             "type": "integer"
           },
           "text": {
-            "maxLength": 2048,
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Text"
+          },
+          "existing_note_id": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Existing Note Id"
           },
           "privacy_class": {
             "enum": [
@@ -2448,7 +2470,6 @@
           "expected_revision",
           "run_generation",
           "owner_epoch",
-          "text",
           "privacy_class",
           "consent"
         ],

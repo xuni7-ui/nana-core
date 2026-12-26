@@ -150,7 +150,8 @@ export type MemoryNoteRequest = {
   "expected_revision": number;
   "run_generation": string;
   "owner_epoch": number;
-  "text": string;
+  "text"?: (string | null);
+  "existing_note_id"?: (string | null);
   "privacy_class": "PUBLIC" | "PROJECT" | "PERSONAL";
   "consent": true;
   "target_id"?: (string | null);
