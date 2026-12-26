@@ -223,6 +223,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
         terms = ['银河','山川'] if '银河' in query else ['林青','海棠']
         if '银河' in query and crossed in ('date-title', 'date-split-title'):
             terms = terms[:1]
+        if '海棠' in query and crossed == 'date-split-title':
+            terms = ['海棠']
         if '初雪' in query:
             terms = ['初雪','远山']
         return {'recall_saved_note':True, 'recall_query_terms':terms}

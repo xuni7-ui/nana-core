@@ -5407,3 +5407,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 0b225d0 合批受控安装验证共同观影排序和隔离工具恢复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影排期和工具恢复合批安装)
 
 - 2026-12-26｜A QQ 学后 Space 只提片名也能处理分条更正录入日，角色相反或撤回时追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端只提示片名时保留录入日更正)
+
+- 2026-12-26｜A QQ 和 Space 都只提片名时，明确角色更正仍可选学、迁移、按日期回答和撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-漏答只给片名也能由明确角色更正选学)

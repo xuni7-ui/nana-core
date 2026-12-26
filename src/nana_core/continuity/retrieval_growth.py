@@ -96,7 +96,8 @@ def _cue_snapshot(store, snapshot):
             question = body.get("recall_question_id")
             if question:
                 start, end = body["recall_span"]
-                cue = records.memory.read(question)["text"][start:end]
+                statement = records.memory.read(question)["text"]
+                cue = statement if body.get("role_question") is True else statement[start:end]
             else:
                 cue = body["recall_cue"]
             cues.setdefault((mid, cue), question)
@@ -176,13 +177,26 @@ _FIELD_WORDS = re.compile(r"[^\W_]{2,}(?: [^\W_]{2,})*")
 _NAMED_FIELD = re.compile(rf"({_FIELD_WORDS.pattern})[^\w\s]+ *({_FIELD_WORDS.pattern})")
 
 
+def corrected_role_question(statement, hint, note):
+    """Does the correction itself ground both the title hint and a named role?"""
+    title, _, body = note.partition("\n")
+    heading = _NAMED_FIELD.fullmatch(title.strip())
+    if not heading or heading[2] != hint:
+        return False
+    return _role_fields(statement, title.strip(), body, named_only=True) is not None
+
+
 def _role_form(example, snapshot):
     """Bind complete named fields to their spans in a corrected question."""
     mid, cue, title = example
     if cue in snapshot.get("rejected", {}):
         return None
+    return _role_fields(cue, title, snapshot["cue_bodies"][mid])
+
+
+def _role_fields(cue, title, body, *, named_only=False):
     spans = []
-    for index, line in enumerate((title, *snapshot["cue_bodies"][mid].splitlines())):
+    for index, line in enumerate((title, *body.splitlines())):
         line = line.strip()
         # Keep a spoken label in the question frame when it precedes
         # its complete value. The practice pair must still agree on roles.
@@ -206,6 +220,8 @@ def _role_form(example, snapshot):
                 continue
             if start != cue.rfind(value) or value == line:
                 return None
+            if named_only and (not named or named[2] != value):
+                return None
             spans.append((start, index == 0, _frame(line, value), value))
             if len(spans) > 3:
                 return None
@@ -228,7 +244,7 @@ def _role_form(example, snapshot):
     widths = tuple(value.count(' ') + 1 for value in values.values())
     if any(width > 1 for width in widths):
         form["word_counts"] = widths
-    if _mapped_title(form, cue) == title and _matches_body(form, cue, snapshot["cue_bodies"][mid]):
+    if _mapped_title(form, cue) == title and _matches_body(form, cue, body):
         return form, values
 
 

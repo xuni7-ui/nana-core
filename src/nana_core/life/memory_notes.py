@@ -333,8 +333,18 @@ def _recall_source(runtime, exchange_id, scope, binding, text, target_id):
             or mid not in records.support(exchange_id)):
         raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
     start, end = data["recall_span"]
-    validate_recall_cue(source["text"][start:end], text, "PROJECT")
-    return {"recall_question_id": mid, "recall_span": [start, end]}
+    statement = source["text"]
+    hint = statement[start:end]
+    validate_recall_cue(hint, text, "PROJECT")
+    proof = {"recall_question_id": mid, "recall_span": [start, end]}
+    # Keep the original link span. Only a new explicit correction can
+    # qualify an already retained, single question as role practice.
+    if (data["judgment"] == "ASK" and statement.endswith(("?", "？"))
+            and statement[:-1].isalnum() and general_recall_cue((statement,), statement)):
+        from ..continuity.retrieval_growth import corrected_role_question
+        if corrected_role_question(statement, hint, text):
+            proof["role_question"] = True
+    return proof
 
 
 def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=None, request_digest=None,
@@ -493,7 +503,13 @@ def _finish(runtime, mid, target, request_id, request_digest, feedback):
             "correction_of": target,
         }
         if old:
-            if not records.current_support(old[0]) or records.read(old[0])["payload"] != payload:
+            if not records.current_support(old[0]):
+                raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
+            prior = records.read(old[0])["payload"]
+            # An idempotent replay never upgrades an older span-only receipt.
+            if "role_question" not in prior:
+                payload.pop("role_question", None)
+            if prior != payload:
                 raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
         else:
             note = records.memory.read(mid)
