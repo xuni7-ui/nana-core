@@ -41,6 +41,10 @@ _CONTINUED_DAY_NEGATIVE_FIRST = re.compile(
 )
 
 
+def _continued_day(text):
+    return _CONTINUED_DAY.fullmatch(text) or _CONTINUED_DAY_NEGATIVE_FIRST.fullmatch(text)
+
+
 def _explicit_recording_span(text, first, last):
     prefix = text[max(0, first.start()-32):first.start()]
     connector = text[first.end():last.start()].strip().lower()
@@ -88,7 +92,7 @@ def note_recording_window(text, timezone, *, observed_at_us=None, continuation=F
             offsets = _relative_recording_offsets(text)
             fragment = None
             if not dates and not offsets and continuation:
-                fragment = _CONTINUED_DAY.fullmatch(text) or _CONTINUED_DAY_NEGATIVE_FIRST.fullmatch(text)
+                fragment = _continued_day(text)
             if offsets or fragment:
                 try:
                     observed = EPOCH + timedelta(microseconds=observed_at_us)
@@ -152,19 +156,27 @@ def general_recall_cue(terms, statement):
     return cue
 
 
-def recording_scoped_question(terms, statement, earlier=()):
+def _recording_question_parts(statement, earlier):
     """Recover an intact question after a separate, already resolved recording day."""
     parts = (*earlier, statement) if earlier else re.split(r"[,，:：]", statement, maxsplit=1)
-    if len(parts) != 2:
+    if not 2 <= len(parts) <= 4:
         return None
-    prefix, question = (part.strip() for part in parts)
+    prefix = parts[0].strip()
     day = re.match(rf"(?:今天|昨天|{_CALENDAR_DATE})", prefix)
     if day:
         if not _DATE_BEFORE_SAVE.fullmatch(prefix[day.end():].removesuffix("的")):
             return None
     elif not re.fullmatch(rf"{_ENGLISH_SAVE}\s+(?:today|yesterday|on\s+{_CALENDAR_DATE})", prefix, re.I):
         return None
-    return segmented_recall_question(terms, question)
+    # The recording window was resolved in receipt order. Remove only
+    # complete date edits recognized by that same parser, never other turns.
+    question = parts[1:]
+    while len(question) > 1:
+        edit = _continued_day(question[0])
+        if not edit or not edit.group("day"):
+            break
+        question = question[1:]
+    return tuple(question) if len(question) > 1 else (question[0].strip(),)
 
 
 def explicit_note_terms(terms, statement, *, earlier=()):
@@ -193,7 +205,7 @@ def explicit_note_terms(terms, statement, *, earlier=()):
         fields[match[1].casefold()] = match[2]
     values = tuple(fields.values())
     if (not set(terms) < set(values) or len({v.casefold() for v in values}) != len(values)
-            or not (role_recall_question(values, statement, earlier=earlier, dated=False)
+            or not (role_recall_question(values, statement, earlier=earlier)
                     if earlier else segmented_recall_question(values, statement))):
         return terms
     return values
@@ -213,19 +225,24 @@ def field_question_cue(term, statement):
 
 def role_lookup(terms, statement, *, earlier, dated):
     """A join with an unhinted clause needs independent proof of every boundary."""
-    whole = role_recall_question(terms, statement, earlier=earlier, dated=dated)
-    if whole or dated or not earlier or len(earlier) > 3 or len(terms) != 2:
-        return whole, False
-    fragments = (*earlier, statement)
-    if any(not any(t in part for part in fragments) for t in terms):
-        return None, False
-    return segmented_recall_question(terms, ''.join(fragments)), True
-
-
-def role_recall_question(terms, statement, *, earlier, dated):
-    """Read-only lookup across unanswered messages. Never turn a join into a label."""
     if dated:
-        return recording_scoped_question(terms, statement, earlier)
+        parts = _recording_question_parts(statement, earlier)
+        if not parts:
+            return None, False, ()
+        *earlier, statement = parts
+        if not earlier and len(terms) > 1:
+            return segmented_recall_question(terms, statement), False, ()
+    fragments = (*earlier, statement) if earlier else ()
+    whole = role_recall_question(terms, statement, earlier=earlier)
+    if whole or not earlier or len(earlier) > 3 or len(terms) != 2:
+        return whole, False, fragments
+    if any(not any(t in part for part in fragments) for t in terms):
+        return None, False, ()
+    return segmented_recall_question(terms, ''.join(fragments)), True, fragments
+
+
+def role_recall_question(terms, statement, *, earlier):
+    """Read-only lookup across unanswered messages. Never turn a join into a label."""
     if not earlier:
         return general_recall_cue((statement,), statement)
     fragments = (*earlier, statement)

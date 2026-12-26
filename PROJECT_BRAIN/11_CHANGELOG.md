@@ -5403,3 +5403,7 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A S9 按来源显式条件复用隔离计时工具，纠正安装失败混算，未扩大执行权限。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-只统计获准条件内的安装计时)
 
 - 2026-12-26｜A 原隔离工具可倒序一次交齐独立案例，重启复核、实际报告复用和退役通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按依赖顺序恢复隔离工具)
+
+- 2026-12-26｜A 0b225d0 合批受控安装验证共同观影排序和隔离工具恢复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影排期和工具恢复合批安装)
+
+- 2026-12-26｜A QQ 学后 Space 只提片名也能处理分条更正录入日，角色相反或撤回时追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端只提示片名时保留录入日更正)

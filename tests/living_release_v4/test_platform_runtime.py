@@ -208,7 +208,8 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 assert len(platform['calls']) == 8
 
 
-@pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence"])
+@pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
+                                      "date-title", "date-split-title"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -220,6 +221,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     def interpret(request):
         query = request['role_input']['dialogue']['text']
         terms = ['银河','山川'] if '银河' in query else ['林青','海棠']
+        if '银河' in query and crossed in ('date-title', 'date-split-title'):
+            terms = terms[:1]
         if '初雪' in query:
             terms = ['初雪','远山']
         return {'recall_saved_note':True, 'recall_query_terms':terms}
@@ -246,14 +249,18 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
             question = '请问山川跟银河走哪里？' if crossed == 'both' else '请问山川跟银河走哪边'
 
         def ask(key, text=question):
-            if crossed == 'sequence' or (crossed == 'date-sequence' and '，' in text):
+            if crossed == 'sequence' or (crossed in ('date-sequence','date-split-title') and '，' in text):
                 start = len(calls)
                 parts = text.split('，', 1) if '，' in text else (text[:2], text[2:])
+                if crossed == 'date-split-title':
+                    prefix, question_text = parts
+                    dates = ('今天记下的', '不是今天，改成昨天') if prefix == '昨天记下的' else (prefix,)
+                    parts = (*dates, question_text[:2], question_text[2:])
                 seq = app.surfaces.receive_sequence(tuple(
                     SurfaceObservation(binding_id=space.binding_id, event_id=f'{key}.{i}', text=part)
                     for i, part in enumerate(parts)))
                 assert seq['coalesced'] and not seq['delivered']
-                assert [c['cognitive_role'] for c in calls[start:]] == ['INTERPRET','INTERPRET','SOCIAL']
+                assert [c['cognitive_role'] for c in calls[start:]] == ['INTERPRET']*len(parts)+['SOCIAL']
                 assert all(not r.get('exchange_record_id') for r in seq['results'])
                 return seq['results'][-1]
             return app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
@@ -298,11 +305,12 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 results = RecordService(store).read(job[0])['payload']['results']
                 assert results['BASELINE']['passed'] == 0
                 assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
-            if crossed in ('dated', 'date-sequence'):
+            dated = crossed in ('dated', 'date-sequence', 'date-title', 'date-split-title')
+            if dated:
                 clock.advance(86400 * 1_000_000)
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
-                if crossed in ('dated', 'date-sequence'):
+                if dated:
                     save(app, text='剧目·银河\n场记：白羽\n司机：山川\n西门',
                          privacy='PROJECT', request_id='today-driver')
                     yesterday = ask('after', '昨天记下的，' + question)

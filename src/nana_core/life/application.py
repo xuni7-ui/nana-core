@@ -790,14 +790,14 @@ class LifeApplication:
             # A client may extract just the common title. Never infer
             # additional fields from history or from the candidate notes.
             title_only=(privacy in allowed and len(note_terms)==1 and notes
-                        and window is None and sum(part.count(note_terms[0].casefold()) for part in input_fragments)==1
+                        and sum(part.count(note_terms[0].casefold()) for part in input_fragments)==1
                         and note_terms[0] in notes[0]['text'].partition('\n')[0])
             whole = None
             if ((prefer_joint_terms or title_only) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
                     and all(n['privacy_class']=='PROJECT' for n in notes)
                     and tuple(earlier)==_respond_to):
-                whole, needs_frame = role_lookup(note_terms, text,
+                whole, needs_frame, role_fragments = role_lookup(note_terms, text,
                     earlier=[t for t,_ in earlier.values()], dated=window is not None)
             if (whole
                     # One title can also occur inside another title. Only
@@ -823,7 +823,7 @@ class LifeApplication:
                         hits,proof=recall_with_qualified_method(r.store,r.authority,r.config.entity_id,
                             (r.config.scopes[0],),allowed,(whole,),role_terms=note_terms,
                             joint_literal=notes,event_window_us=window, needs_frame=needs_frame,
-                            role_fragments=(*(t for t,_ in earlier.values()),text) if earlier and window is None else ())
+                            role_fragments=role_fragments)
                     except CoreError as exc:
                         if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_STRATEGY_SCOPE_BOUND'}:
                             raise
