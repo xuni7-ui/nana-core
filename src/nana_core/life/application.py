@@ -759,8 +759,14 @@ class LifeApplication:
                 note_terms=explicit_note_terms(note_terms,text,earlier=tuple(t for t,_ in earlier.values()))
             literal_terms={term.casefold() for term in note_terms}
             input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier.values()))
-            prefer_joint_terms=len(literal_terms)>1 and all(
-                any(term in fragment for fragment in input_fragments) for term in literal_terms)
+            grounded_terms={term for term in literal_terms if any(term in part for part in input_fragments)}
+            prefer_joint_terms=len(literal_terms)>1 and grounded_terms==literal_terms
+            # Unrelated hints cannot fetch an old correction for a
+            # different conversation. A recording date has its own scope.
+            unsupported_join=bool(_respond_to and privacy=='PROJECT' and window is None
+                                  and literal_terms and not grounded_terms)
+            if unsupported_join:
+                note_terms=recall_query_terms=()
             named_link=None
             if (privacy=='PROJECT' and privacy in allowed and not _group_message and not _respond_to
                     and window is None and len(note_terms)==2 and not prefer_joint_terms):
@@ -793,7 +799,11 @@ class LifeApplication:
                         and sum(part.count(note_terms[0].casefold()) for part in input_fragments)==1
                         and any(note_terms[0] in n['text'].partition('\n')[0] for n in notes))
             whole = None
-            if ((prefer_joint_terms or title_only) and notes and not lesson_refs and not gap
+            # A last-message hint may name only the person. The earlier
+            # unanswered fragment must independently supply the whole title.
+            tail_hint=(len(earlier)==1 and len(note_terms)==1 and window is None
+                       and text.count(note_terms[0])==1)
+            if ((prefer_joint_terms or title_only or tail_hint) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
                     and all(n['privacy_class']=='PROJECT' for n in notes)
                     and tuple(earlier)==_respond_to):
@@ -802,7 +812,7 @@ class LifeApplication:
             # A short title can also match longer titles. A lone hint
             # must agree with the exact heading in G's qualified frame.
             mixed_titles=whole and len({n['text'].partition('\n')[0].strip() for n in notes})>1
-            if whole and (not mixed_titles or title_only or segmented_recall_question(note_terms,whole)):
+            if whole and (not mixed_titles or title_only or tail_hint or segmented_recall_question(note_terms,whole)):
                 from ..continuity.person_self import confirmed_note_link
                 from ..continuity.retrieval_growth import recall_with_qualified_method
                 role_candidates=frozenset(saved_note_selection[0])
@@ -948,7 +958,7 @@ class LifeApplication:
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
                     if selected != note_ids:
                         feedback_terms=()  # Sources changed while C was deciding.
-                    if role_candidates or window is not None:
+                    if role_candidates or window is not None or unsupported_join:
                         # A competing role or a reply from another recording
                         # day cannot supply an answer, even on an empty day.
                         if cycle.judgment.stance=='ASK':

@@ -1197,21 +1197,28 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     return rule
 
 
-def _matches_role_terms(rule, question, terms, *, movable=False):
+def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
     """Only a learned complete question can disambiguate a joint literal hit."""
     if not isinstance(rule, dict) or 'instead_of' in rule:
         return False
     if 'forms' in rule:
         forms = [form for form in rule['forms'] if _mapped_title(form, question)]
         return len(forms) == 1 and _matches_role_terms(
-            forms[0], question, terms, movable=rule.get('movable_fields', False))
+            forms[0], question, terms, movable=rule.get('movable_fields', False), fragments=fragments)
     fields = _cue_fields(rule['anchors'], question, rule.get("word_counts"))
     if not fields or not rule['labels']:
         return False
     if len(terms) == 1:
-        # The intact question supplies every role in a qualified frame.
-        # Its heading must independently agree with the lone search term.
-        return fields[rule['heading'][0]] == terms[0] and len(set(fields)) == len(fields)
+        title = fields[rule['heading'][0]]
+        if len(set(fields)) != len(fields):
+            return False
+        if title == terms[0]:
+            return True
+        # A model reading just the final message may return its one
+        # complete value. Require both values explicitly, in order.
+        return (len(fragments) == len(fields) == 2 and fields == [title, terms[0]]
+                and title in fragments[0] and terms[0] in fragments[1]
+                and all(question.count(value) == 1 for value in fields))
     if movable and len(terms) == 2 and len(fields) == 3:
         # The complete spoken clauses, not a second guessed search value,
         # supply the omitted role. Both hints must identify distinct fields.
@@ -1293,7 +1300,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                                                        and rule.get('movable_fields'))
                     framed = _framed_question(rule, terms[0], role_fragments,
                                               require_boundaries=needs_frame or bool(role_fragments and sparse))
-                    if not framed or not _matches_role_terms(rule, framed, role_terms):
+                    if not framed or not _matches_role_terms(rule, framed, role_terms, fragments=role_fragments):
                         continue
                     role_applies = True
                     lookup_terms = (framed,)

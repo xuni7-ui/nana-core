@@ -224,7 +224,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
         if '银河' in query and crossed in ('date-title', 'date-split-title', 'spoken'):
             terms = terms[:1]
         if crossed == 'spoken' and '山川' in query:
-            terms = ['银河']
+            terms = ['银河'] if '银河' in query else tail_hints
         if '海棠' in query and crossed in ('date-split-title', 'spoken'):
             terms = ['海棠']
         if '初雪' in query:
@@ -248,6 +248,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
 
         second_cue = '林夏跟海风走哪边'
         if crossed == "spoken":
+            tail_hints = ['银河']
             platform['messages'][21]['message'] = '海棠散场后，林青走哪里？'
         if crossed in ("prefix", "both"):
             platform['messages'][21]['message'] = '请问海棠散场后林青走哪里？'
@@ -265,7 +266,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 seq = app.surfaces.receive_sequence(tuple(
                     SurfaceObservation(binding_id=space.binding_id, event_id=f'{key}.{i}', text=part)
                     for i, part in enumerate(parts)))
-                assert seq['coalesced'] and not seq['delivered']
+                assert seq['coalesced'] and not seq['delivered'], seq['results']
                 assert [c['cognitive_role'] for c in calls[start:]] == ['INTERPRET']*len(parts)+['SOCIAL']
                 assert all(not r.get('exchange_record_id') for r in seq['results'])
                 return seq['results'][-1]
@@ -388,6 +389,14 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     split = ask('spoken-break', '银河散场后，山川走哪里？')
                     assert '南门' in split['text'] and '北门' not in str(calls[-1])
                     assert len(supplied_notes(calls[-1])) == 1 and '后街' not in str(calls[-1])
+                    tail_hints = ['海棠', '林青']
+                    unrelated = ask('unrelated', '银河散场后，山川走哪里？')
+                    assert unrelated['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    assert '后台' not in str(calls[-1])
+                    tail_hints = ['山川']
+                    last = ask('last-name', '银河散场后，山川走哪里？')
+                    assert '南门' in last['text'] and '北门' not in str(calls[-1])
+                    assert len(supplied_notes(calls[-1])) == 1 and '后街' not in str(calls[-1])
                     assert ask('inside', '银河散场，后山川走哪里？')['judgment'] == 'ASK'
                     assert not supplied_notes(calls[-1])
                 other_role = ask('different', '银河的司机山川走哪里')
@@ -406,10 +415,16 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 app.forget(miss['message_memory_id'])
                 assert ask('withdrawn')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1]) and '南门' not in str(calls[-1]) and '北门' not in str(calls[-1])
-                if crossed == 'spoken':
+                assert not platform['sent'] and len(platform['calls']) == 2
+            if crossed == 'spoken':
+                clock.advance(86401 * 1_000_000)
+                with LifeApplication(home, clock=clock, router=router) as app:
+                    app.pause()
                     assert ask('forgot-split', '银河散场后，山川走哪里？')['judgment'] == 'ASK'
                     assert not supplied_notes(calls[-1])
-                assert not platform['sent'] and len(platform['calls']) == 2
+                    tail_hints = ['海棠']
+                    assert ask('stale', '银河散场后，山川走哪里？')['judgment'] == 'ASK'
+                    assert not supplied_notes(calls[-1]) and '后台' not in str(calls[-1])
 
 
 def test_ambiguous_private_memory_binding_can_be_resolved_before_read(tmp_path, monkeypatch):
