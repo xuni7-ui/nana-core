@@ -52,6 +52,7 @@ def status(service, principal):
                                              else 'QQ_BINDING_REFRESH_REQUIRED')
                 row['qq_private_memory_binding'] = row['qq_next_read_check']
                 row['qq_next_message_memory'] = []
+                row['qq_retained_correction'] = 'UNAVAILABLE'
                 row['host_shared_project_summary'] = row['host_single_message_retention'] = 'UNAVAILABLE'
             if channel is not None and (value['owner_revision_matches'] or row['state'] == 'PENDING_OWNER_RESTART'):
                 row['backend'] = getattr(channel, 'backend', 'account')

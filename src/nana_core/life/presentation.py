@@ -82,10 +82,8 @@ def _platform_status(runtime):
         raw = ('须逐条确认保留原文' if channel['host_single_message_retention'] ==
                'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED' else '原文留存不可用')
         rows.append(f'  成功读取后的留存条件  默认仅临时上下文，{summary}，{raw}')
-        if (channel.get('qq_binding_check') == 'LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED'
-                and channel['shared_project_notes_read_authorized']
-                and channel['host_single_message_retention'] == 'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED'):
-            rows.append('  已留存的查找可凭有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
+        if channel.get('qq_retained_correction') == 'CURRENT_RECEIPT_REQUIRED':
+            rows.append('  已留存的查找可凭当前配置版本的有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
     if not runtime['channels']:
         rows.append('未配置平台通道。')
     return '\n'.join(rows)

@@ -719,6 +719,18 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
             app.platforms.refresh()
             local = display(command(app, "/platforms"))
             assert '读取预算不足' in local and 'qq-private-project-correction' in local and '无需重读 QQ' in local
+            offline = authorized.model_copy(update={"credential_ref": "fixture.unavailable"})
+            update_config(home, cfg.model_copy(update={"revision": cfg.revision + 4, "qq_channels": (offline,)}),
+                          expected_revision=cfg.revision + 3)
+            app.platforms.refresh()
+            state = app.platforms.view()["channels"][0]
+            assert state["qq_next_read_check"] == "QQ_CREDENTIAL_UNAVAILABLE"
+            assert state["host_single_message_retention"] == "UNAVAILABLE"
+            assert state["qq_retained_correction"] == "CURRENT_RECEIPT_REQUIRED"
+            local = display(command(app, "/platforms"))
+            assert "凭据不可用" in local and "当前配置版本的有效回执" in local
+            with pytest.raises(CoreError, match="QQ_CREDENTIAL_UNAVAILABLE"):
+                app.platforms.qq(offline.channel_id, "11")
             assert not app.platforms.view()["channels"][0]["qq_next_message_memory"]
             assert not platform["calls"] and not platform["sent"] and not app.runtime.store.all("grants")
 

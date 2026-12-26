@@ -659,7 +659,7 @@ class PlatformRuntime:
             if credential is not None:
                 credential.clear()
 
-    def _qq_binding_check(self, channel, pending, surface_ready, present):
+    def _qq_binding_check(self, channel, pending, surface_ready):
         """Inspect the actual reader binding without fetching a message or reserving a call."""
         import sqlite3
         from .live_api.contracts import ApiError
@@ -671,10 +671,6 @@ class PlatformRuntime:
             return "QQ_CHANNEL_DISABLED_OR_NOT_AUTHORIZED"
         if not surface_ready:
             return "SURFACE_PRIVACY_NOT_BOUND"
-        if not present:
-            return "QQ_CREDENTIAL_UNAVAILABLE"
-        if not channel.max_events_per_hour:
-            return "QQ_INBOUND_HOURLY_CEILING"
         if not channel.activation:
             return "QQ_CANONICAL_ACTIVATION_REQUIRED"
         try:
@@ -689,7 +685,12 @@ class PlatformRuntime:
         return "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
 
     def _qq_read_status(self, channel, pending, surface_ready, present):
-        binding = self._qq_binding_check(channel, pending, surface_ready, present)
+        # A correction rechecks the binding and the retained exchange but
+        # never resolves a platform secret or reserves an inbound read.
+        binding = self._qq_binding_check(channel, pending, surface_ready)
+        read_gate = binding
+        if not present and not pending and surface_ready and channel.enabled and channel.read_authorized:
+            read_gate = "QQ_CREDENTIAL_UNAVAILABLE"
         store = self.app.runtime.store
         limited, release = _qq_hourly_limit(store, channel)
         capacity = "LOCAL_CAPACITY_AVAILABLE"
@@ -699,7 +700,7 @@ class PlatformRuntime:
             capacity = "BUDGET_EXHAUSTED"
         return {"qq_binding_check": binding, "qq_read_capacity": capacity,
                 "qq_hourly_release_at_us": release,
-                "qq_next_read_check": (binding if binding != "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
+                "qq_next_read_check": (read_gate if read_gate != "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
                                        or capacity == "LOCAL_CAPACITY_AVAILABLE" else capacity)}
 
     def view(self):
@@ -719,6 +720,9 @@ class PlatformRuntime:
                     memory_binding = c.private_memory_binding(self.app.config)
                     host_ready = present and surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
                     checks = self._qq_read_status(c, pending, surface_ready, present)
+                    can_correct = (surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
+                                   and checks["qq_binding_check"] == "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
+                                   and c.shared_project_notes_read_authorized and c.allows_host_retention(binding))
                     # Local eligibility for a new inbound message. A configured
                     # grant alone says nothing about account reachability.
                     eligible = []
@@ -741,6 +745,7 @@ class PlatformRuntime:
                         "read_authorized": c.read_authorized,
                         "send_configured": c.send_authorized,
                         **({**checks, "qq_next_message_memory": eligible,
+                            "qq_retained_correction": ("CURRENT_RECEIPT_REQUIRED" if can_correct else "UNAVAILABLE"),
                             "shared_summary_read_authorized": c.shared_summary_read_authorized,
                             "shared_summary_topic_configured": c.shared_summary_topic is not None,
                             "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,
