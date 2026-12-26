@@ -56,7 +56,7 @@ class InputRename(DTO):
 class InputField(DTO):
     """Project one explicitly named path from a JSON object or each row."""
     parent: str
-    each: bool = False
+    each: bool | Literal["values"] = False
     field: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}(\.[a-zA-Z][a-zA-Z0-9_]{0,63}){0,2}$")
 
     def apply(self, source):
@@ -73,13 +73,17 @@ class InputField(DTO):
                 if node.id != "data":
                     return node
                 value = ast.Name(id="fieldrow", ctx=ast.Load()) if each else node
+                if each == "values":
+                    value = ast.Subscript(value=node, slice=value, ctx=ast.Load())
                 for field in path:
                     value = ast.Subscript(value=value, slice=ast.Constant(value=field), ctx=ast.Load())
                 if each:
                     # The comprehension binds only its own element, so it
                     # cannot capture a name used by the original transform.
                     return ast.ListComp(elt=value, generators=[ast.comprehension(
-                        target=ast.Name(id="fieldrow", ctx=ast.Store()), iter=node, ifs=[], is_async=0)])
+                        target=ast.Name(id="fieldrow", ctx=ast.Store()),
+                        iter=(ast.Call(func=ast.Name(id="sorted", ctx=ast.Load()), args=[node], keywords=[])
+                              if each == "values" else node), ifs=[], is_async=0)])
                 return value
 
         updated = ast.unparse(ProjectField().visit(tree))

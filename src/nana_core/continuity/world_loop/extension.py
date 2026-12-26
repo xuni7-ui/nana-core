@@ -211,13 +211,22 @@ class SelfExtensionWork:
             projected = {digest(v) for v in values}
             return len(projected) == len(cases) and not any(digest(c.data) in projected for c in previous)
 
-        table = (first is list and uniform
-                 and all(case.data and all(type(row) is dict for row in case.data) for case in cases))
+        # Keyed reports have different row IDs on every run. Match the
+        # requested path inside the rows, never copy their IDs into code.
+        keyed = type(first) is dict and all(
+            not any(name.split('.', 1)[0] in case.data for name in names) for case in cases)
+
+        def rows(data):
+            return [data[key] for key in sorted(data)] if keyed else data
+
+        table = ((keyed or (first is list and uniform))
+                 and all(case.data and all(type(row) is dict for row in rows(case.data)) for case in cases))
+        each = 'values' if keyed else True
         column = column_kind = None
         if table:
             # Use only a path explicitly named in the problem. Missing
             # parents must not fall back to a similarly named leaf.
-            roots = {key for case in cases for row in case.data for key in row}
+            roots = {key for case in cases for row in rows(case.data) for key in row}
             fields = [name for name in names if name.split('.', 1)[0] in roots]
             if len(fields) == 1:
                 column, = fields
@@ -230,7 +239,7 @@ class SelfExtensionWork:
                         row = row[key]
                     return row
 
-                vectors = [[project(row) for row in case.data] for case in cases]
+                vectors = [[project(row) for row in rows(case.data)] for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
 
         for job, rid in self._reviewed():
@@ -257,21 +266,23 @@ class SelfExtensionWork:
                     if (column and column_kind is kind and not adapter and not adapted_parent(original)
                             and independent(vectors, previous)):
                         try:
-                            adapter = InputField(parent=rid, field=column, each=True)
+                            adapter = InputField(parent=rid, field=column, each=each)
                         except ValueError:
                             continue
                     continue
+            # A prior column adapter already has a fixed projection.
+            # Check the row container and path even if IDs happen to match.
+            projection = original.get('input_field')
+            if projection and projection.get('each'):
+                if not column_kind or projection['each'] != each or projection['field'] != column:
+                    continue
+                old_vectors = [[project(row) for row in rows(c.data)] for c in previous]
+                if (scalar_kind(v for vector in old_vectors for v in vector) is not column_kind
+                        or not independent(vectors, previous)
+                        or {digest(v) for v in old_vectors} & {digest(v) for v in vectors}):
+                    continue
+                return rid
             if uniform and old == first:
-                # A prior column adapter already has a fixed projection.
-                # List shape alone cannot justify running it on a new path.
-                projection = original.get('input_field')
-                if projection and projection.get('each'):
-                    if not column_kind or projection['field'] != column:
-                        continue
-                    old_vectors = [[project(row) for row in c.data] for c in previous]
-                    if (scalar_kind(v for vector in old_vectors for v in vector) is not column_kind
-                            or {digest(v) for v in old_vectors} & {digest(v) for v in vectors}):
-                        continue
                 return rid
             if (adapter or adapted_parent(original) or type(first) is not dict
                     or any(shape(c.data) != old for c in previous)):
