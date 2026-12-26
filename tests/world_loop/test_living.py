@@ -885,15 +885,27 @@ def test_reviewed_log_extraction_composes_with_statistics(tmp_path):
     assert review_log_pipeline(tmp_path, log, log + '\nqq-private-project-receipt 772 ms json') == (982, 914.5)
 
 
-def review_log_pipeline(tmp_path, log, later, *, stopped=None):
+def test_report_timing_prefers_matching_reviewed_parser(tmp_path):
+    raw = '0.03s setup test.py\n0.84s call test.py\n1.35s call other.py\n0.21s call last.py'
+    later = 'ordinary output\n0.37s call a.py\n0.15s call b.py'
+    assert review_log_pipeline(tmp_path, raw, later, durations=True) == (840, 260)
+
+
+def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
     import re
     import statistics
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
 
-    def readings(text):
+    def receipts(text):
         return [int(x) for x in re.findall(r'^qq-private-project-receipt (\d+) ms json$', text, re.M)]
+
+    def elapsed(text):
+        return [float(x)*1000 for x in re.findall(r'^(\d+\.\d+)s +call +', text, re.M)]
+
+    readings = elapsed if durations else receipts
+    proposals = 4 if durations else 3
 
     def summary(text):
         return float(statistics.median(readings(text)))
@@ -907,12 +919,15 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None):
         calls.append(req)
         if len(calls) == 1:
             expr = '(sorted(data)[int((len(data)-1)/2)] + sorted(data)[int(len(data)/2)])/2'
+        elif durations and len(calls) == 2:
+            expr = ("[float(row[0].split('s')[0])*1000 for line in data.split('\\n') "
+                    "for row in [line.split()] if len(row)>2 and row[1]=='call']")
         else:
-            assert len(calls) <= 3
+            assert len(calls) <= proposals
             # First attempt includes unrelated commands. The isolated test
             # supplies a diagnostic only, never the hidden records.
             predicate = ''
-            if len(calls) == 3:
+            if len(calls) == proposals:
                 assert req.role_input['diagnostic']
                 predicate = " and row[0]=='qq-private-project-receipt'"
             expr = ("[int(row[1]) for line in data.split('\\n') for row in [line.split()] "
@@ -946,14 +961,24 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None):
         skills = r.work.world.skills
         median = develop('latency', 'Median of an unsorted nonempty list of milliseconds.',
                          [[18, 5, 12], [1, 16]], lambda v: float(statistics.median(v)))
+        survivors = {median}
+        if durations:
+            report_parser = develop('durations', 'Extract pytest call durations as milliseconds, ignoring setup.',
+                ['0.02s setup a\n1.54s call a', '0.20s call b\n0.52s call c'], elapsed)
         problem = 'Extract milliseconds in order from qq-private-project-receipt N ms json lines of a command log.'
         parser = develop('extract', problem,
                          ['other 20 ms json\nqq-private-project-receipt 19 ms json',
-                          'qq-private-project-receipt 8 ms json\nqq-private-project-receipt 2 ms json'], readings)
+                          'qq-private-project-receipt 8 ms json\nqq-private-project-receipt 2 ms json'], receipts)
+        if durations:
+            survivors.add(parser)
+            parser = report_parser
+            combined = develop('report-time', 'Median call duration in milliseconds from pytest durations.',
+                ['0.42s call a\n0.80s teardown a', '1.22s call a\n0.44s call b'], summary)
+        else:
+            combined = develop('receipt-time', problem + ' Return their median for nonempty results.',
+                               ['qq-private-project-receipt 6 ms json\nother 18 ms json',
+                                'qq-private-project-receipt 11 ms json\nqq-private-project-receipt 4 ms json'], summary)
         assert skills.codes.invoke(parser, log) == readings(log)
-        combined = develop('receipt-time', problem + ' Return their median for nonempty results.',
-                           ['qq-private-project-receipt 6 ms json\nother 18 ms json',
-                            'qq-private-project-receipt 11 ms json\nqq-private-project-receipt 4 ms json'], summary)
         chain = skills.codes.require_current(combined)
         assert chain['input_pipeline'] == dict(preprocess=parser, parent=median)
         # A previous reader only understands a standalone source digest.
@@ -973,7 +998,7 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None):
             if any(g['state']=='COMPLETED' for g in r.store.all('goals')):
                 break
         assert [(a['capability'],a['state']) for a in r.store.all('actions')] == [('world.skill','SUCCEEDED')]
-        assert any(g['state']=='COMPLETED' for g in r.store.all('goals')) and len(calls) == 3
+        assert any(g['state']=='COMPLETED' for g in r.store.all('goals')) and len(calls) == proposals
         assert skills.codes.invoke(combined, log) == first
         clock, identity = r.clock.source, r.identity_id
 
@@ -987,19 +1012,19 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None):
             skills.restore_problems(dict(list(contracts.items())[1:]), authority=r.authority)
         assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
         second = skills.codes.invoke(combined, later)
-        assert second == summary(later) and len(calls) == 3
+        assert second == summary(later) and len(calls) == proposals
         skills.codes.retire(parser, authority=r.authority)
         with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE|SKILL_PACKAGE_REJECTED'):
             skills.codes.package(combined, tmp_path/'retired')
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
             skills.codes.invoke(combined, later)
         assert skills.codes.invoke(median, readings(later)) == second
-        assert set(dict(skills.active()).values()) == {median}
+        assert set(dict(skills.active()).values()) == survivors
 
     with fresh(path, clock) as r, provider_harness(proposer=propose) as (transport, _):
         configure(r, tmp_path, transport, (resource,), grant=False)
         skills = r.work.world.skills
         available = dict(skills.restore_problems(contracts, authority=r.authority))
-        assert set(available.values()) == {median}
+        assert set(available.values()) == survivors
         assert skills.codes.invoke(median, readings(later)) == second
         return first, second

@@ -28,6 +28,26 @@ def _source_task(source_id):
     return 'SOURCE_' + digest(source_id)[:48].upper()
 
 
+def _problem_text(text):
+    """Only the approved request may describe a tool, never routing metadata."""
+    try:
+        body = json.loads(text)
+    except ValueError:
+        return text
+    except RecursionError:
+        return None
+    return body.get('problem') if isinstance(body, dict) else body
+
+
+def _problem_terms(problem):
+    if not isinstance(problem, str):
+        return set()
+    words = set(re.findall(r'[^\W_]{2,}', problem.casefold()))
+    for run in re.findall(r'[\u3400-\u9fff]{2,}', problem):
+        words.update(run[i:i+2] for i in range(len(run)-1))
+    return words
+
+
 class SelfExtensionWork:
     def __init__(self,runtime,*,specs=None,proposer=None,publish_opportunity=True,test_slice_size=None):
         self.runtime,self.store=runtime,runtime.store;self.records=RecordService(self.store)
@@ -198,16 +218,7 @@ class SelfExtensionWork:
         request = self.records.memory.metadata(source)
         inputs = {digest(c.data) for c in cases}
         adapter = None
-        text = self.records.memory.read(source)['text']
-        try:
-            request_body = json.loads(text)
-        except ValueError:
-            request_body = text
-        except RecursionError:
-            request_body = None
-        # The host may supply either plain text or a structured observation.
-        # Routing metadata cannot authorize a field seen in the oracle.
-        problem = request_body.get('problem') if isinstance(request_body, dict) else request_body
+        problem = _problem_text(self.records.memory.read(source)['text'])
         # Take the predicate only from the approved request. Never infer a
         # filter, field name or literal from a hidden oracle or its output.
         where = None
@@ -317,11 +328,11 @@ class SelfExtensionWork:
                                            and c.expected for c in previous):
                     kind = scalar_kind(v for c in previous for v in c.expected)
                     if kind:
-                        parsers.setdefault(kind, rid)
+                        parsers.setdefault(kind, []).append((rid, job['problem_source']))
                 if rid not in excluded and all(type(c.data) is list and c.data for c in previous):
                     kind = scalar_kind(v for c in previous for v in c.data)
                     if kind:
-                        consumers.setdefault(kind, rid)
+                        consumers.setdefault(kind, []).append((rid, job['problem_source']))
             if rid in excluded:
                 continue
             if table and old is list and all(type(c.data) is list and c.data for c in previous):
@@ -386,11 +397,32 @@ class SelfExtensionWork:
                 adapter = InputRename(parent=rid, old=missing, new=added)
             except ValueError:
                 continue
-        if not adapter:
-            for kind, parser in parsers.items():
-                if kind in consumers:
-                    return InputPipeline(preprocess=parser, parent=consumers[kind])
-        return adapter
+        if adapter:
+            return adapter
+        pairs = [(parser, consumer) for kind, choices in parsers.items()
+                 for parser in choices for consumer in consumers.get(kind, ())]
+        if not pairs:
+            return None
+        # Rank competing pipelines using only same-scope approved problems.
+        # Ties preserve review order. Neither outputs nor test diagnostics
+        # enter the ranking, and the three-attempt execution bound remains.
+        wanted = _problem_terms(problem)
+        descriptions = {}
+        for mid in {mid for pair in pairs for _, mid in pair}:
+            previous = self.records.memory.metadata(mid)
+            if all(previous[k] == request[k] for k in ('entity_id', 'scope', 'privacy_class')):
+                text = self.records.memory.read(mid)['text']
+                descriptions[mid] = _problem_terms(_problem_text(text))
+
+        def relevance(pair):
+            terms = descriptions[pair[0][1]] | descriptions[pair[1][1]]
+            return len(terms & wanted) / max(1, len(terms | wanted))
+
+        choices = [pair for pair in pairs if all(mid in descriptions for _, mid in pair)]
+        if not choices:
+            return None
+        parser, consumer = max(choices, key=relevance)
+        return InputPipeline(preprocess=parser[0], parent=consumer[0])
 
     def _try_reuse(self, work, source, cases, cycle, spec):
         if work.get('adapter_rejected'):
