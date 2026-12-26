@@ -296,7 +296,7 @@ def _role_width_variant(first, second):
                 "swapped_widths": True}
 
 
-def _movable_fields(first, second):
+def _movable_field_rules(first, second):
     """Discover independently named clauses from two differently ordered corrections."""
     from itertools import permutations
 
@@ -336,10 +336,11 @@ def _movable_fields(first, second):
         for i, field in enumerate(order):
             if i == field:
                 rule["held_positions"] = tuple(p.index(field) for p in unseen)
-        return rule
+        yield rule
+        return
 
     # Align by the corrected note's fields, independent of question order.
-    # All three names must exhibit exactly the same change of suffix.
+    # Compare alternative names separately from changes in punctuation.
     from os.path import commonprefix
     other = second["anchors"]
     if any(not part.startswith(joiner) for part in other[1:-1]):
@@ -368,7 +369,15 @@ def _movable_fields(first, second):
             # Product order pairs each mix with its complement in reverse.
             mixes = list(product(*alternatives))[1:-1]
             others = [arrange(p, mix) for mix in mixes for p in orders if p not in (orders[0], order)]
-            return {"forms": (first, second, *others), "movable_fields": True, "role_mixes": len(mixes)}
+            yield {"forms": (first, second, *others), "movable_fields": True, "role_mixes": len(mixes)}
+
+            # Two speakers may each use one vocabulary consistently.
+            # Test this narrower rule separately. Its checks cannot license
+            # mixing the names, or borrow credit from the mixed trial.
+            intact = [arrange(p, style) for style in (names, aligned) for p in orders
+                      if p not in (orders[0], order)]
+            yield {"forms": (first, second, *intact), "movable_fields": True, "role_mixes": 2}
+            return
 
         stems = [commonprefix(pair) for pair in zip(names, aligned)]
         if (any(len(stem) < 2 or not stem.isalnum() for stem in stems)
@@ -380,7 +389,8 @@ def _movable_fields(first, second):
         # A style is a unit. Never mix markers within an unseen question.
         others = [arrange(p, style) for style in (names, aligned) for p in orders
                   if p not in (orders[0], order)]
-        return {"forms": (first, second, *others), "movable_fields": True, "paired_markers": True}
+        yield {"forms": (first, second, *others), "movable_fields": True, "paired_markers": True}
+        return
 
 
 def _role_candidates(rule):
@@ -405,9 +415,7 @@ def _role_candidates(rule):
         widths = _role_width_variant(*rule["forms"])
         if widths:
             yield widths
-        movable = _movable_fields(*rule["forms"])
-        if movable:
-            yield movable
+        yield from _movable_field_rules(*rule["forms"])
 
 
 def _paired_rules(snapshot):

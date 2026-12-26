@@ -1431,8 +1431,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
 
 @pytest.mark.parametrize("separator,labels,aliases", [
     ("是", "是是是", None), ("：", "：：：", None), ("是", "：是：", None), ("是", "：是是", None),
-    ("是", "是是是", "both"), ("是", "是是是", "partial"),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias"])
+    ("是", "是是是", "both"), ("是", "是是是", "partial"), ("是", "是是是", "intact"),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1453,8 +1453,14 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             terms = ['立春']
         return {'recall_saved_note':True, 'recall_query_terms':terms}
 
+    def rename(text):
+        return text.replace('场记', '记录员').replace('剧目', '片名').replace('司机', '驾驶员')
+
     def ask(key, text='司机是飞鸟，场记是山川，剧目是银河，哪里集合？'):
-        if aliases:
+        if aliases == 'intact':
+            if key == 'swapped':
+                text = rename(text)
+        elif aliases:
             text = text.replace('场记', '记录员')
         if separator == "是" and key != 'only':
             parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
@@ -1500,7 +1506,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     ('立春','白芷','蓝天','司机是蓝天，剧目是立春，场记是白芷，哪里集合？'),
                     ('星夜','云松','白雪','剧目是星夜，司机是白雪，场记是云松，哪里集合？'),
                 )):
-                    if aliases:
+                    if aliases == 'intact':
+                        if i != 1:
+                            cue = rename(cue)
+                    elif aliases:
                         # Two approved examples define the names. Both later
                         # checks mix them, with different unseen word orders.
                         if i == 0 or (i == 2 and aliases == 'both'):
@@ -1541,8 +1550,12 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     results = records.read(rule['trial_record_id'])['payload']['results']
                     assert results['BASELINE']['passed'] == 0
                     assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+                    if aliases == 'intact':
+                        mixed = ask('mixed', '司机是飞鸟，记录员是山川，剧目是银河，哪里集合？')
+                        assert mixed['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     platform['messages'][23] = dict(platform['messages'][22], message_id=23, time=23,
-                        message='驾驶员是飞鸟，场记是山川，片名是银河，哪里集合？')
+                        message=('驾驶员是飞鸟，记录员是山川，片名是银河，哪里集合？' if aliases == 'intact'
+                                 else '驾驶员是飞鸟，场记是山川，片名是银河，哪里集合？'))
                     reply = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                         message_id='23', retain_shared_life=True, configuration_revision=app.config.revision))
                     assert '南门' in reply['text'] and reply['recall_basis'] == 'LEARNED_METHOD'

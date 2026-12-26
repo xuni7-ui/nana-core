@@ -5353,3 +5353,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-25｜A QQ 群聊按点名和话题选本人更正，避免新话题挤掉原分工。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多人点名时用话题定位本人更正)
 
 - 2026-12-25｜A S8 在两次示范只调换两个字段时，从独立迁移题验证第三个字段的两个新位置。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-两次示范只有部分分句换位)
+
+- 2026-12-26｜A S8 从 QQ 纠错学习两套完整称呼，Space 分条换序复用，未验证的混用仍追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端整套称呼分别迁移)
