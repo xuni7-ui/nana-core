@@ -1008,11 +1008,17 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
             assert len(calls) == 8 and not app.runtime.store.all('jobs')
         with LifeApplication(home, clock=clock) as app:
             work = app.runtime.work
-            work.maintenance.interval = SECOND
-            work.maintenance.discover()
+            # Keep the production scan interval. An explicit batch can
+            # reach C while idle without advancing the ordinary scan.
+            assert work.maintenance.interval == 60 * SECOND
             assert work.maintenance_slice() is None
             clock.advance(SECOND)
+            app.pause()
+            assert work.maintenance_slice() is None
+            app.pause(False)
             assert work.maintenance_slice()['retrieval_growth']['note_retrieval'] == 'OFFERED_TO_C'
+            assert not app.runtime.store.all('lessons')
+            assert next(j for j in app.runtime.store.all('jobs') if j['work_kind']=='SCAN')['cursor'] == 0
             advance(app)
             assert selected(app)[1].startswith('NOTE_MAP_')
             save(app, text='剧场·海棠\n南楼后台', privacy='PROJECT', request_id='later')

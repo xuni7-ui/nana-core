@@ -235,14 +235,22 @@ class LivingWork:
             return {'review_enqueued':head['record_id']}
         activity=self.maintenance.slice()
         growth=getattr(self,'note_retrieval_growth',None)
-        if activity and growth:
-            job=r.store.one('jobs',activity['work_id'])
-            scope=json.loads(job['body_json'])['scope']
-            try:activity['retrieval_growth']=growth.slice(scope)
+        if growth:
+            if activity:
+                job=r.store.one('jobs',activity['work_id'])
+                scope=json.loads(job['body_json'])['scope']
+            else:
+                scope=growth.pending_feedback()
+                if not scope:return None
+            try:
+                review=growth.slice(scope,feedback_only=not activity)
             except CoreError as exc:
                 if exc.code not in {'NOTE_RECALL_TIME_BOUND','NOTE_RECALL_SAFE_POINT_REQUIRED',
                     'NOTE_RECALL_INDEX_DEFINITION_MISMATCH','NOTE_STRATEGY_SCOPE_BOUND','NOTE_STRATEGY_SOURCE_CHANGED'}:raise
-                activity['retrieval_growth']={'note_retrieval':'DEFER','reason':exc.code}
+                review={'note_retrieval':'DEFER','reason':exc.code}
+            if not activity:
+                return {'retrieval_growth':review} if review else None
+            activity['retrieval_growth']=review
         return activity
     def opportunity(self):
         if self.paused:return None

@@ -1400,6 +1400,44 @@ class NoteRetrievalGrowth:
             runtime.store, runtime.config.entity_id, runtime.config.scopes, runtime.config.privacy_classes
         )
         self.restore()
+        # A cold owner may have taken over immediately after confirmation.
+        # This is only a wake hint. Receipts and C/G remain authoritative.
+        self._feedback_due = {}
+        for scope in runtime.config.scopes:
+            self.feedback_saved(scope)
+
+    def feedback_saved(self, scope):
+        if scope in self.runtime.config.scopes and "PROJECT" in self.runtime.config.privacy_classes:
+            self._feedback_due.setdefault(scope, self.runtime.clock.utc_now_us() + 1_000_000)
+
+    def pending_feedback(self):
+        """Consume one idle hint without scheduling or advancing a normal scan."""
+        if not self._feedback_due:
+            return None
+        r = self.runtime
+        now = r.clock.utc_now_us()
+        for scope, due in tuple(self._feedback_due.items()):
+            if now < due:
+                continue
+            del self._feedback_due[scope]
+            # Bound the wake check before reading flags. An older or sparse
+            # set of corrections still gets the usual scheduled review.
+            ready = r.store.db.execute("""
+                WITH recent AS MATERIALIZED (
+                    SELECT target_id,payload_artifact_id,created_at_us,privacy_class,lifecycle
+                      FROM continuity_records
+                     WHERE record_kind='RUNTIME_WORK' AND scope=?
+                     ORDER BY created_at_us DESC LIMIT 32)
+                SELECT count(*),max(h.created_at_us)
+                  FROM recent h CROSS JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
+                 WHERE h.lifecycle='ACTIVE' AND h.privacy_class='PROJECT'
+                   AND h.target_id GLOB 'user-note-request:*'
+                   AND CASE WHEN a.completeness='COMPLETE' AND json_valid(CAST(a.payload AS TEXT))
+                       THEN json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text'
+                         OR json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' END""", (scope,)).fetchone()
+            if ready[0] >= 4 and now - r.config.living.maintenance_interval_us <= ready[1] <= now:
+                return scope
+        return None
 
     def service(self):
         work = self.runtime.work
@@ -1691,11 +1729,13 @@ class NoteRetrievalGrowth:
                 )
             return None
 
-    def slice(self, scope):
+    def slice(self, scope, *, feedback_only=False):
         r = self.runtime
         if r.work.paused or "PROJECT" not in r.config.privacy_classes:
             return None
-        self.resume_selected(scope)
+        self._feedback_due.pop(scope, None)
+        if not feedback_only:
+            self.resume_selected(scope)
         try:
             try:
                 snapshot = self.evaluator.snapshot(scope, max_notes=self.max_notes)
@@ -1713,11 +1753,17 @@ class NoteRetrievalGrowth:
             raise
         if snapshot and len(snapshot["notes"]) < 3:
             return None  # no independent practice/evaluation/transfer yet
+        if feedback_only and (not feedback or not feedback["questions"]):
+            return None
         if feedback and len(feedback['cues']) >= 4:
             for method_id, eligible in self._review_order(feedback):
+                if feedback_only and not any((mid, terms[0]) in feedback["questions"] for mid, terms in eligible[:2]):
+                    continue
                 review = self._review(feedback, candidates=eligible, cue_method=method_id)
                 if review and review["note_retrieval"] != "CHECKED":
                     return review
+        if feedback_only:
+            return None
         if snapshot is None:
             return {"note_retrieval": "DEFER", "reason": "NOTE_STRATEGY_SCOPE_BOUND"}
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes)

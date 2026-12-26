@@ -517,6 +517,8 @@ def _finish(runtime, mid, target, request_id, request_digest, feedback):
                     tx, kind="RUNTIME_WORK", scope=note["scope"], payload=payload, target_id=key,
                     memories=(mid, feedback["recall_question_id"]) if "recall_question_id" in feedback else (mid,),
                 )
+            if feedback and (growth := getattr(runtime.work, "note_retrieval_growth", None)):
+                growth.feedback_saved(note["scope"])
     return _receipt(mid, target, bool(feedback), unchanged=feedback.get("note_unchanged", False))
 
 
