@@ -852,6 +852,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 8c65cdcf503952d9624c1007f2301d373325de33，Cloud 临时 /tmp/nra.EOjBBG/build/nana-first-life-portable-v1.tar.gz，SHA256 5cb4f5eb0cd5b3701c71e34151730b4c22d1fbb90f6d649034d55aab87337949。对照 4afbf5de 六个变更源码逐字核验，163 个已载 Core 模块全部来自新离线安装，PREFLIGHT_PASS、BWRAP_ISOLATION_VERIFIED，真实模型需绑定。probe.py、probe.log、probe.xml、phases.json 同目录。群聊双话题 2.21 秒，私聊更正依据撤回 2.52 秒，两套完整称呼迁移 3.30 秒，交换两字段学习及证据不足 1.51 和 1.28 秒，同题观影等待 5.50 秒。按上述顺序前三、后三分组，实际 pytest call.duration 中位数 2.5169 和 1.5120 秒，JUnit time 为 2.518 和 1.513 秒。隔离程序与 statistics.median 一致，复用、退役合计 1.32 秒。合成本地提案，未用付费或发送授权，未验现场。
 
+## 当前 A 整套称呼实装读写及停机回退
+
+[实测] 8c65cdc 安装 /tmp/nra.EOjBBG/cli.py、cli.log。单独合成 owner 中原 QQ CLI 读取四条主动保留的私聊，每次经明确纠错保存，固定仅标题模型替身，后台 tick 62.541 秒选用新方法。Space HTTP 同题四条连发，不留原文，含重试从 ASK 344 ms 到只选南门 402 ms。QQ 换另一套完整称呼复用，再关联已有相反笔记，Space 恢复 ASK 448 ms。25 次本地调用，73.591 秒，165 个已载 Core 模块均来自安装包。另在隔离合成库运行 /tmp/nra.wScpiL/install/.venv/bin/python -I -B tools/nana_next_experience/qualification/verify_role_recovery.py --intact /tmp/nra.wScpiL/install /tmp/nra.EOjBBG/install /workspace/nana-test-env/lib/python3.12/site-packages，见 guard.log。固定裁判、完整清单，八次逐一停机，4afbf5d 初始追问，升级后按角色切换东西馆，旧版接回 2.29 秒保留四个方法并继续写入，切回 2.244 秒读到新写入且正确复用。零外发零付费，虚拟分日，非现场、真机、异机或真实模型证据。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

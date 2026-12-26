@@ -5361,3 +5361,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A S9 从安装验收的分阶段计时需求适配指定嵌套列，阻止误复用旧列工具。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按测试执行阶段复用计时工具)
 
 - 2026-12-26｜A 8c65cdc 安装实测跨题点名、回执、两类语序和观影暂缓，隔离工具处理真实分阶段耗时。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多人话题和两类语序与观影节奏合批安装)
+
+- 2026-12-26｜A S10 同库停机回退保护完整称呼学习，另验原 CLI 到 Space HTTP 的学习与反证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-整套称呼实装读写及停机回退)

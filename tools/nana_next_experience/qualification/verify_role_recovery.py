@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 OLD = "e3102a4839e07fa5be23f14ebeeec6419e3d49f34621203d820e095d5c1ccd0c"
 NEW = "c8f60624af5d2648b08571233d39ac0840817af39457ed1fc6da3080233ff9e1"
 ALIASES = "7b6acfec4e554b811c7166d7fc99758d69c307a869cb2bf380b4d51de6e87a61"
+INTACT = "44cd1fa7bd93a7efefc5d9aac1bb851b8530c4165dc8fe33ab9ac3518e0e28b1"
 JUDGE = "41c28215b649e938fd7d6144d856002cb8ab33924869cbaa95b9c1bd272b9369"
 
 
@@ -19,7 +20,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("previous", "candidate", "test_packages"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--aliases", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--intact", action="store_true",
+                      help="Keep each speaker's vocabulary together in independently reordered checks")
+    mode.add_argument("--aliases", action="store_true",
                         help="Test a learned vocabulary unavailable to the older reader")
     args = parser.parse_args()
     old, new = args.previous.resolve(), args.candidate.resolve()
@@ -29,8 +33,9 @@ def main():
     host = runpy.run_path(str(judge))
     check, ask, note = host["check"], host["ask"], host["note"]
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
-    host["verify_install"](old, NEW if args.aliases else OLD)
-    host["verify_install"](new, ALIASES if args.aliases else NEW)
+    previous, candidate = (ALIASES, INTACT) if args.intact else (NEW, ALIASES) if args.aliases else (OLD, NEW)
+    host["verify_install"](old, previous)
+    host["verify_install"](new, candidate)
     sys.path.insert(0, str(old / "src"))
     from nana_core.life.live_api.supervisor import existing_identity
 
@@ -94,23 +99,32 @@ def main():
                   len(history), len(lessons), len(queries), round(time.monotonic()-started, 3), flush=True)
 
         phase(seed, old, 0, schedule[0][1])
-        if args.aliases:
+        if args.aliases or args.intact:
             # Two practice cases, two complementary unseen combinations.
             # Neither source contains the new title or the transfer answers.
             study = ("study", None, None)
+            if args.intact:
+                third = "解说是山岩、展出是流云、领队是雪松，去哪集合？"
+                fourth = "活动是月色、导览员是小白、带团人是飞雪，去哪集合？"
+                query = "解说是青山、领队是青田、展出是北辰，去哪集合？"
+                reverse = "带团人是青山、活动是北辰、导览员是青田，去哪集合？"
+            else:
+                third = "导览员是山岩、展出是流云、领队是雪松，去哪集合？"
+                fourth = "活动是月色、解说是小白、带团人是飞雪，去哪集合？"
+                query = "解说是青山、带团人是青田、展出是北辰，去哪集合？"
+                reverse = "领队是青山、活动是北辰、解说是青田，去哪集合？"
             phase(seed, old, 1, [
                 ask("展出是沧海、领队是秋山、解说是南风，去哪集合？"),
                 note("one", "展览·沧海\n队长：秋山\n讲解：南风\n大厅", "correct"),
                 note("two", "展览·落日\n队长：云虹\n讲解：秋雨\n大厅", "带团人是云虹、导览员是秋雨、活动是落日，去哪集合？"),
-                note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", "导览员是山岩、展出是流云、领队是雪松，去哪集合？"),
-                note("four", "展览·月色\n队长：飞雪\n讲解：小白\n大厅", "活动是月色、解说是小白、带团人是飞雪，去哪集合？"),
+                note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", third),
+                note("four", "展览·月色\n队长：飞雪\n讲解：小白\n大厅", fourth),
                 study, legacy,
             ])
             terms = ["青田", "北辰", "青山"]
-            query = "解说是青山、带团人是青田、展出是北辰，去哪集合？"
             before = ask(query, terms=terms)
             after = ask(query, east[1][1], learned=True, terms=terms)
-            opposite = ask("领队是青山、活动是北辰、解说是青田，去哪集合？", west[1][1], learned=True, terms=terms)
+            opposite = ask(reverse, west[1][1], learned=True, terms=terms)
             phase(seed, old, 2, [before])
             phase(seed, new, 3, [study])
             phase(seed, new, 4, [after, opposite, legacy, receipt])
@@ -121,7 +135,7 @@ def main():
             # finishes late in its virtual day.
             phase(seed, new, 6, [read_back, after, opposite])
             phase(seed, new, 7, [legacy])
-            print("SYNTHETIC_ALIAS_RECOVERY_PASS")
+            print("SYNTHETIC_INTACT_RECOVERY_PASS" if args.intact else "SYNTHETIC_ALIAS_RECOVERY_PASS")
             return
 
         phase(seed, old, 1, [*schedule[1][1][:-2], east, legacy, note("clip", clip), note("fresh", fresh)])
