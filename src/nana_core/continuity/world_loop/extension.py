@@ -304,9 +304,9 @@ class SelfExtensionWork:
                 return None
 
         # A reviewed text parser can fail a direct transfer because the
-        # new need also calls for analysis. Try a compatible pair only
-        # after single-tool reuse. Consult prior types, never new answers.
-        parsers, consumers = {}, {}
+        # new need also calls for analysis. A parser must have failed a
+        # direct trial before it can compete as part of a pair.
+        parsers, consumers, readers = {}, {}, []
         for job, rid in self._reviewed():
             if not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
@@ -363,6 +363,9 @@ class SelfExtensionWork:
             if where:
                 continue
             if uniform and old == first:
+                if first is str:
+                    readers.append(((rid, job['problem_source']),))
+                    continue
                 return rid
             if (adapter or adapted_parents(original) or type(first) is not dict
                     or any(shape(c.data) != old for c in previous)):
@@ -401,27 +404,31 @@ class SelfExtensionWork:
             return adapter
         pairs = [(parser, consumer) for kind, choices in parsers.items()
                  for parser in choices for consumer in consumers.get(kind, ())]
-        if not pairs:
+        # An unrelated text reader must not crowd out an applicable pair.
+        # Prefer direct reuse on ties, then review order. Neither outputs
+        # nor test diagnostics enter ranking. Keep the three-trial bound.
+        candidates = readers + pairs
+        if not candidates:
             return None
-        # Rank competing pipelines using only same-scope approved problems.
-        # Ties preserve review order. Neither outputs nor test diagnostics
-        # enter the ranking, and the three-attempt execution bound remains.
         wanted = _problem_terms(problem)
         descriptions = {}
-        for mid in {mid for pair in pairs for _, mid in pair}:
+        for mid in {mid for candidate in candidates for _, mid in candidate}:
             previous = self.records.memory.metadata(mid)
             if all(previous[k] == request[k] for k in ('entity_id', 'scope', 'privacy_class')):
                 text = self.records.memory.read(mid)['text']
                 descriptions[mid] = _problem_terms(_problem_text(text))
 
-        def relevance(pair):
-            terms = descriptions[pair[0][1]] | descriptions[pair[1][1]]
+        def relevance(candidate):
+            terms = set().union(*(descriptions[mid] for _, mid in candidate))
             return len(terms & wanted) / max(1, len(terms | wanted))
 
-        choices = [pair for pair in pairs if all(mid in descriptions for _, mid in pair)]
+        choices = [c for c in candidates if all(mid in descriptions for _, mid in c)]
         if not choices:
             return None
-        parser, consumer = max(choices, key=relevance)
+        best = max(choices, key=relevance)
+        if len(best) == 1:
+            return best[0][0]
+        parser, consumer = best
         return InputPipeline(preprocess=parser[0], parent=consumer[0])
 
     def _try_reuse(self, work, source, cases, cycle, spec):

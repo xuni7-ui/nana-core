@@ -5445,3 +5445,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 单条笔记改人名追问，带书名号的 QQ 更正能经独立评价迁移到 Space。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单条笔记的人名冲突与带书名号的学习)
 
 - 2026-12-26｜A 共同观影可用多条提示找回讨论，后来的称呼仍限同一份获准摘要。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影多线索复用同一称呼)
+
+- 2026-12-26｜A 安装回执读数与计时组合在原三次预算内共同排序并复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安装报告的单项和组合工具共同排序)

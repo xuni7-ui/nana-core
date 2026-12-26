@@ -886,8 +886,8 @@ def test_reviewed_log_extraction_composes_with_statistics(tmp_path):
 
 
 def test_report_timing_prefers_matching_reviewed_parser(tmp_path):
-    raw = '0.03s setup test.py\n0.84s call test.py\n1.35s call other.py\n0.21s call last.py'
-    later = 'ordinary output\n0.37s call a.py\n0.15s call b.py'
+    raw = '0.03s setup test.py\n0.84s call test.py\n1.35s call other.py\n0.21s call last.py\n98 installed modules 4.02 s'
+    later = 'ordinary output\n0.37s call a.py\n0.15s call b.py\n123 installed modules 1.20 s'
     assert review_log_pipeline(tmp_path, raw, later, durations=True) == (840, 260)
 
 
@@ -904,8 +904,11 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
     def elapsed(text):
         return [float(x)*1000 for x in re.findall(r'^(\d+\.\d+)s +call +', text, re.M)]
 
+    def loaded(text):
+        return [int(x) for x in re.findall(r'^(\d+) installed modules ', text, re.M)]
+
     readings = elapsed if durations else receipts
-    proposals = 4 if durations else 3
+    proposals = 5 if durations else 3
 
     def summary(text):
         return float(statistics.median(readings(text)))
@@ -922,6 +925,9 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
         elif durations and len(calls) == 2:
             expr = ("[float(row[0].split('s')[0])*1000 for line in data.split('\\n') "
                     "for row in [line.split()] if len(row)>2 and row[1]=='call']")
+        elif durations and len(calls) == 3:
+            expr = ("[int(row[0]) for line in data.split('\\n') for row in [line.split()] "
+                    "if len(row)==5 and row[1:3]==['installed','modules'] and row[4]=='s']")
         else:
             assert len(calls) <= proposals
             # First attempt includes unrelated commands. The isolated test
@@ -965,6 +971,13 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
         if durations:
             report_parser = develop('durations', 'Extract pytest call durations as milliseconds, ignoring setup.',
                 ['0.02s setup a\n1.54s call a', '0.20s call b\n0.52s call c'], elapsed)
+            # Installation verification also consumes the same stdout. A
+            # third text reader cannot exhaust the original transfer budget.
+            modules = develop('imports', 'Extract loaded module counts from installed verification summaries.',
+                ['log\n118 installed modules 2.598 s', '1s call a\n152 installed modules 9.397 s'],
+                loaded)
+            assert skills.codes.invoke(modules, log) == loaded(log)
+            survivors.add(modules)
         problem = 'Extract milliseconds in order from qq-private-project-receipt N ms json lines of a command log.'
         parser = develop('extract', problem,
                          ['other 20 ms json\nqq-private-project-receipt 19 ms json',
@@ -1027,4 +1040,6 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
         available = dict(skills.restore_problems(contracts, authority=r.authority))
         assert set(available.values()) == survivors
         assert skills.codes.invoke(median, readings(later)) == second
+        if durations:
+            assert skills.codes.invoke(modules, later) == loaded(later)
         return first, second
