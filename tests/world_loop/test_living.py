@@ -877,3 +877,129 @@ def review_command_median(tmp_path, measurements, subsequent, *, reports=(), pha
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE'):
             skills.codes.invoke(rid, measurements)
         return result
+
+
+def test_reviewed_log_extraction_composes_with_statistics(tmp_path):
+    log = ('qq-private-project-message 1333 ms json\nqq-private-project-receipt 982 ms json\n'
+           'qq-private-project-receipt 1176 ms json\nother timing\nqq-private-project-receipt 847 ms json')
+    assert review_log_pipeline(tmp_path, log, log + '\nqq-private-project-receipt 772 ms json') == (982, 914.5)
+
+
+def review_log_pipeline(tmp_path, log, later, *, stopped=None):
+    import re
+    import statistics
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    def readings(text):
+        return [int(x) for x in re.findall(r'^qq-private-project-receipt (\d+) ms json$', text, re.M)]
+
+    def summary(text):
+        return float(statistics.median(readings(text)))
+
+    calls = []
+
+    def propose(req):
+        if req.cognitive_role != 'SKILL':
+            return propose_from_context(req)
+        assert 'held-out' not in req.model_dump_json()
+        calls.append(req)
+        if len(calls) == 1:
+            expr = '(sorted(data)[int((len(data)-1)/2)] + sorted(data)[int(len(data)/2)])/2'
+        else:
+            assert len(calls) <= 3
+            # First attempt includes unrelated commands. The isolated test
+            # supplies a diagnostic only, never the hidden records.
+            predicate = ''
+            if len(calls) == 3:
+                assert req.role_input['diagnostic']
+                predicate = " and row[0]=='qq-private-project-receipt'"
+            expr = ("[int(row[1]) for line in data.split('\\n') for row in [line.split()] "
+                    "if len(row)==4 and row[2:]==['ms','json']" + predicate + "]")
+        return StructuredProposal(interpretation='Analyze timings from the cited source.',
+            source_refs=req.source_context_refs, skill_source='def transform(data): return ' + expr)
+
+    contracts = {}
+    active = {}
+
+    def develop(topic, problem, examples, oracle):
+        source = capture(r, topic, {'problem':problem,
+            'opportunities':[{'topic':topic,'value':'HIGH','skill_task':'COMMAND_TIMING'}]})
+        cases = tuple(LearningCase(case_id=f'held-out-{i}', context=topic, data=sample, expected=oracle(sample))
+                      for i, sample in enumerate(examples))
+        task = skills.bind_problem(source, cases, authority=r.authority)
+        contracts[source] = cases
+        r.work.world.observe(source)
+        for _ in range(40):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if task in dict(skills.active()):
+                break
+        active[task] = dict(skills.active())[task]
+        return active[task]
+
+    resource = 'synthetic://skill/data'
+    path = tmp_path/'s'/'self.db'
+    with fresh(path) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,))
+        skills = r.work.world.skills
+        median = develop('latency', 'Median of an unsorted nonempty list of milliseconds.',
+                         [[18, 5, 12], [1, 16]], lambda v: float(statistics.median(v)))
+        problem = 'Extract milliseconds in order from qq-private-project-receipt N ms json lines of a command log.'
+        parser = develop('extract', problem,
+                         ['other 20 ms json\nqq-private-project-receipt 19 ms json',
+                          'qq-private-project-receipt 8 ms json\nqq-private-project-receipt 2 ms json'], readings)
+        assert skills.codes.invoke(parser, log) == readings(log)
+        combined = develop('receipt-time', problem + ' Return their median for nonempty results.',
+                           ['qq-private-project-receipt 6 ms json\nother 18 ms json',
+                            'qq-private-project-receipt 11 ms json\nqq-private-project-receipt 4 ms json'], summary)
+        chain = skills.codes.require_current(combined)
+        assert chain['input_pipeline'] == dict(preprocess=parser, parent=median)
+        # A previous reader only understands a standalone source digest.
+        bundle = tmp_path/'pipeline'
+        export = skills.codes.package(combined, bundle)
+        manifest = json.loads((bundle/'manifest.json').read_text())
+        assert manifest['review_digest'] == chain['source_digest'] != export['source_digest']
+        assert export['source_digest'] == digest((bundle/'skill.py').read_bytes())
+        assert not export['installation_authority']
+        first = summary(log)
+        use = capture(r, 'check-log', {'opportunities':[{'topic':'check-log','value':'HIGH',
+            'resource':resource,'skill_record_id':combined,'data':log,'expected':first}]})
+        r.work.world.observe(use)
+        for _ in range(36):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if any(g['state']=='COMPLETED' for g in r.store.all('goals')):
+                break
+        assert [(a['capability'],a['state']) for a in r.store.all('actions')] == [('world.skill','SUCCEEDED')]
+        assert any(g['state']=='COMPLETED' for g in r.store.all('goals')) and len(calls) == 3
+        assert skills.codes.invoke(combined, log) == first
+        clock, identity = r.clock.source, r.identity_id
+
+    if stopped:
+        stopped(path, clock.utc_now_us(), identity, contracts)
+    with fresh(path, clock) as r, provider_harness(proposer=propose) as (transport, _):
+        assert r.identity_id == identity
+        configure(r, tmp_path, transport, (resource,), grant=False)
+        skills = r.work.world.skills
+        with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED'):
+            skills.restore_problems(dict(list(contracts.items())[1:]), authority=r.authority)
+        assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
+        second = skills.codes.invoke(combined, later)
+        assert second == summary(later) and len(calls) == 3
+        skills.codes.retire(parser, authority=r.authority)
+        with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE|SKILL_PACKAGE_REJECTED'):
+            skills.codes.package(combined, tmp_path/'retired')
+        with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
+            skills.codes.invoke(combined, later)
+        assert skills.codes.invoke(median, readings(later)) == second
+        assert set(dict(skills.active()).values()) == {median}
+
+    with fresh(path, clock) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,), grant=False)
+        skills = r.work.world.skills
+        available = dict(skills.restore_problems(contracts, authority=r.authority))
+        assert set(available.values()) == {median}
+        assert skills.codes.invoke(median, readings(later)) == second
+        return first, second

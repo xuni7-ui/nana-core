@@ -110,8 +110,43 @@ class InputField(DTO):
         return CodeCandidate(source=updated)
 
 
-def adapted_parent(body):
-    return (body.get("input_field") or body.get("input_rename") or {}).get("parent")
+class InputPipeline(DTO):
+    """Use a reviewed transform to supply the input of another one."""
+    preprocess: str
+    parent: str
+
+    def apply(self, before, after):
+        def expression(source):
+            statements = ast.parse(source).body[0].body
+            if len(statements) != 1 or not isinstance(statements[0], ast.Return) or not statements[0].value:
+                raise CoreError("SKILL_INPUT_PIPELINE_UNAVAILABLE")
+            return statements[0].value
+
+        # The outer iterable is evaluated once with the original input.
+        # The comprehension binds data locally for the second expression.
+        # No function lookup, new builtin or host call enters the sandbox.
+        tree = ast.parse("def transform(data): return [result for data in [initial]][0]")
+        stage = tree.body[0].body[0].value.value
+        stage.generators[0].iter.elts[0] = expression(before)
+        stage.elt = expression(after)
+        updated = ast.unparse(tree)
+        static_check(updated)
+        return CodeCandidate(source=updated)
+
+
+def adapted_parents(body):
+    if chain := body.get("input_pipeline"):
+        return chain["preprocess"], chain["parent"]
+    parent = (body.get("input_field") or body.get("input_rename") or {}).get("parent")
+    return (parent,) if parent else ()
+
+
+def reviewed_source_digest(source, lineage):
+    """Older hosts must not enable a pipeline as a standalone program."""
+    sha = static_check(source)
+    if "input_pipeline" in lineage:
+        return digest(["INPUT_PIPELINE_V1", sha, lineage["input_pipeline"]])
+    return sha
 
 
 class CodeProposerPort(Protocol):
@@ -408,22 +443,30 @@ class CodeSkillService:
             raise CoreError("SKILL_SOURCE_RETIRED")
         lineage = {}
         parents = ()
-        if type(proposer) in (InputRename, InputField):
-            base = self.require_current(proposer.parent)
-            if (adapted_parent(base) or base["spec"]["skill_kind"] != spec.skill_kind
-                    or not base["spec"]["task"].startswith("SOURCE_") or not spec.task.startswith("SOURCE_")
-                    or self.records.read(proposer.parent)["scope"] != self.records.read(cycle.record_id)["scope"]):
-                raise CoreError("SKILL_INPUT_RENAME_UNAVAILABLE")
-            candidate = proposer.apply(base["source"])
-            parents = (proposer.parent,)
-            key = "input_field" if type(proposer) is InputField else "input_rename"
+        adapters = {InputRename: "input_rename", InputField: "input_field", InputPipeline: "input_pipeline"}
+        if type(proposer) in adapters:
+            key = adapters[type(proposer)]
+            parents = adapted_parents({key: proposer.model_dump()})
+            sources = []
+            scope = self.records.read(cycle.record_id)["scope"]
+            for parent in parents:
+                base = self.require_current(parent)
+                if (adapted_parents(base) or base["spec"]["skill_kind"] != spec.skill_kind
+                        or not base["spec"]["task"].startswith("SOURCE_") or not spec.task.startswith("SOURCE_")
+                        or self.records.read(parent)["scope"] != scope):
+                    raise CoreError("SKILL_INPUT_RENAME_UNAVAILABLE")
+                sources.append(base["source"])
+            if len(parents) == 2 and (parents[0] == parents[1] or
+                    self.records.read(parents[0])["privacy_class"] != self.records.read(parents[1])["privacy_class"]):
+                raise CoreError("SKILL_INPUT_PIPELINE_UNAVAILABLE")
+            candidate = proposer.apply(*sources)
             lineage = {key: proposer.model_dump(mode="json", exclude_defaults=True)}
         else:
             candidate = proposer.implement(spec, diagnostic)
         if type(candidate) is not CodeCandidate:
             raise CoreError("SKILL_PROPOSAL_INVALID")
         candidate = CodeCandidate.model_validate_json(candidate.model_dump_json())
-        sha = static_check(candidate.source)
+        sha = reviewed_source_digest(candidate.source, lineage)
         scope = self.records.read(cycle.record_id)["scope"]
         for parent in candidate.source_record_ids:
             record = self.records.read(parent)
@@ -493,7 +536,7 @@ class CodeSkillService:
             raise CoreError("SKILL_NOT_TESTABLE")
         if not 1 <= len(cases) <= 16:
             raise CoreError("SKILL_TEST_BOUND")
-        self.require_parent(adapted_parent(body))
+        self.require_parents(body)
         if max_cases is not None and (type(max_cases) != int or not 1 <= max_cases <= 16):
             raise CoreError("SKILL_TEST_BOUND")
         contract = digest([c.model_dump(mode="json") for c in cases])
@@ -556,7 +599,7 @@ class CodeSkillService:
             or not all(x["passed"] for x in b["tests"]["cases"])
         ):
             raise CoreError("SKILL_REVIEW_REJECTED")
-        self.require_parent(adapted_parent(b))
+        self.require_parents(b)
         # Activation is an application reviewed local realm only. Invoking still
         # requires the ordinary world.skill Kernel Grant/Manager/Budget gates.
         with self.store.transaction(
@@ -590,12 +633,12 @@ class CodeSkillService:
             row["record_kind"] != "CODE_SKILL"
             or b["state"] != "ACTIVE"
             or not self.records.current_support(rid)
-            or static_check(b["source"]) != b["source_digest"]
+            or reviewed_source_digest(b["source"], b) != b["source_digest"]
         ):
             raise CoreError("SKILL_NOT_ACTIVE")
         if not 1 <= len(cases) <= 16:
             raise CoreError("SKILL_TEST_BOUND")
-        self.require_parent(adapted_parent(b))
+        self.require_parents(b)
         actual = [
             {"case_id": c.case_id, "input_digest": digest(c.data), "expected_digest": digest(c.expected)} for c in cases
         ]
@@ -706,16 +749,29 @@ class CodeSkillService:
         self._enabled.discard(rid)
         return suspended
 
-    def require_parent(self, parent_id):
-        if not parent_id:
-            return
+    def require_parents(self, body):
+        for parent in adapted_parents(body):
+            self.require_parent(parent)
+
+    def active_parent(self, parent_id):
+        """Find the live revision without enabling it in this realm."""
         original = self.store.one("continuity_records", parent_id)
+        if not original or original["record_kind"] != "CODE_SKILL":
+            return None
         current = self.store.db.execute(
             "SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' "
             "AND target_id=? AND lifecycle='ACTIVE'", (original["target_id"],)).fetchone()
-        if not current or self.records.read(current[0])["payload"]["state"] != "ACTIVE":
+        if (current and self.records.current_support(current[0])
+                and self.records.read(current[0])["payload"]["state"] == "ACTIVE"):
+            return current[0]
+
+    def require_parent(self, parent_id):
+        if not parent_id:
+            return
+        current = self.active_parent(parent_id)
+        if not current:
             raise CoreError("SKILL_NOT_ACTIVE")
-        self.require_current(current[0])
+        self.require_current(current)
 
     def require_current(self, rid):
         if rid not in self._enabled:
@@ -726,10 +782,10 @@ class CodeSkillService:
             row["record_kind"] != "CODE_SKILL"
             or b["state"] != "ACTIVE"
             or not self.records.current_support(rid)
-            or static_check(b["source"]) != b["source_digest"]
+            or reviewed_source_digest(b["source"], b) != b["source_digest"]
         ):
             raise CoreError("SKILL_NOT_ACTIVE")
-        self.require_parent(adapted_parent(b))
+        self.require_parents(b)
         return b
 
     def invoke(self, rid, data):
@@ -750,6 +806,8 @@ class CodeSkillService:
             or not self.records.current_support(rid)
         ):
             raise CoreError("SKILL_PACKAGE_REJECTED")
+        if "input_pipeline" in b:
+            self.require_parents(b)
         path = Path(destination)
         if path.exists():
             raise CoreError("DESTINATION_EXISTS")
@@ -758,7 +816,9 @@ class CodeSkillService:
         manifest = {
             "format": "LOCAL_SKILL_CANDIDATE_V1",
             "spec": b["spec"],
-            "source_digest": b["source_digest"],
+            "source_digest": static_check(b["source"]),
+            **({"review_digest": b["source_digest"], "input_pipeline": b["input_pipeline"]}
+               if "input_pipeline" in b else {}),
             "tests": b["tests"],
             "record_id": rid,
             "installation_authority": False,
@@ -766,6 +826,6 @@ class CodeSkillService:
         (path / "manifest.json").write_text(canonical(manifest))
         return {
             "manifest_digest": digest(manifest),
-            "source_digest": b["source_digest"],
+            "source_digest": manifest["source_digest"],
             "installation_authority": False,
         }

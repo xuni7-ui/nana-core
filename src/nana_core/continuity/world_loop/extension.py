@@ -5,7 +5,7 @@ import re
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
 from ..records import RecordService
-from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,RowMatch,adapted_parent
+from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,RowMatch,InputPipeline,adapted_parents
 from ..open_agency.learning import LearningCase
 
 class TransformCodeProposer:
@@ -77,7 +77,7 @@ class SelfExtensionWork:
             for body, rid in self._reviewed(task):
                 if body.get('problem_source') != source_id:
                     raise CoreError('SKILL_POLICY_CHANGED')
-                parent = adapted_parent(self.records.read(rid)['payload'])
+                parent = adapted_parents(self.records.read(rid)['payload'])
                 priority = 2 if body.get('reused_skill') else int(bool(parent))
                 ordered.append((priority, source_id, cases))
                 break
@@ -292,8 +292,12 @@ class SelfExtensionWork:
             if not all(type(label) is str for label in labels) or all(label == where.equals for label in labels):
                 return None
 
+        # A reviewed text parser can fail a direct transfer because the
+        # new need also calls for analysis. Try a compatible pair only
+        # after single-tool reuse. Consult prior types, never new answers.
+        parsers, consumers = {}, {}
         for job, rid in self._reviewed():
-            if rid in excluded or not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
+            if not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
             head = self.store.one('continuity_records', rid)
             if head['scope'] != request['scope'] or head['privacy_class'] != request['privacy_class']:
@@ -308,12 +312,24 @@ class SelfExtensionWork:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
+            if uniform and first is str and not where and not adapted_parents(original):
+                if rid in excluded and all(type(c.data) is str and type(c.expected) is list
+                                           and c.expected for c in previous):
+                    kind = scalar_kind(v for c in previous for v in c.expected)
+                    if kind:
+                        parsers.setdefault(kind, rid)
+                if rid not in excluded and all(type(c.data) is list and c.data for c in previous):
+                    kind = scalar_kind(v for c in previous for v in c.data)
+                    if kind:
+                        consumers.setdefault(kind, rid)
+            if rid in excluded:
+                continue
             if table and old is list and all(type(c.data) is list and c.data for c in previous):
                 # A vector and a table are both JSON lists. Keep looking for
                 # an exact table tool before adapting a scalar transform.
                 kind = scalar_kind(v for c in previous for v in c.data)
                 if kind:
-                    if (column and column_kind is kind and not adapter and not adapted_parent(original)
+                    if (column and column_kind is kind and not adapter and not adapted_parents(original)
                             and independent(vectors, previous)):
                         try:
                             adapter = InputField(parent=rid, field=column, each=each, where=where)
@@ -337,7 +353,7 @@ class SelfExtensionWork:
                 continue
             if uniform and old == first:
                 return rid
-            if (adapter or adapted_parent(original) or type(first) is not dict
+            if (adapter or adapted_parents(original) or type(first) is not dict
                     or any(shape(c.data) != old for c in previous)):
                 continue
             # Prefer exact reuse. For a wrapped input, project only a single
@@ -370,6 +386,10 @@ class SelfExtensionWork:
                 adapter = InputRename(parent=rid, old=missing, new=added)
             except ValueError:
                 continue
+        if not adapter:
+            for kind, parser in parsers.items():
+                if kind in consumers:
+                    return InputPipeline(preprocess=parser, parent=consumers[kind])
         return adapter
 
     def _try_reuse(self, work, source, cases, cycle, spec):
@@ -390,11 +410,12 @@ class SelfExtensionWork:
                 return False
             if rejected:
                 work['rejected_transfers'] = rejected
-            if isinstance(rid, (InputRename, InputField)):
+            if isinstance(rid, (InputRename, InputField, InputPipeline)):
                 try:
                     adapted = self.codes.propose(cycle, spec, rid)
                 except CoreError as exc:
-                    if exc.code in {'SKILL_INPUT_RENAME_UNAVAILABLE', 'SKILL_INPUT_FIELD_UNAVAILABLE', 'SKILL_SOURCE_BOUND'}:
+                    if exc.code in {'SKILL_INPUT_RENAME_UNAVAILABLE', 'SKILL_INPUT_FIELD_UNAVAILABLE',
+                                    'SKILL_INPUT_PIPELINE_UNAVAILABLE', 'SKILL_SOURCE_BOUND'}:
                         # Matching input shapes do not guarantee the source
                         # uses this key. Count only this parent as exhausted.
                         work['transfer_check'] = {
@@ -441,7 +462,8 @@ class SelfExtensionWork:
             work = head['payload']
             if work.get('adapted_from'):
                 try:
-                    self.codes.require_parent(work['adapted_from'])
+                    candidate = self.records.read(work['candidate_record_id'], include_history=True)
+                    self.codes.require_parents(candidate['payload'])
                 except CoreError as exc:
                     if exc.code == 'CURRENT_REALM_REVIEW_REQUIRED':
                         continue
@@ -584,7 +606,12 @@ class SelfExtensionWork:
             current = self.store.db.execute(
                 "SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' AND target_id=? "
                 "AND lifecycle='ACTIVE'", (original['target_id'],)).fetchone()
-            if current and self.records.current_support(current[0]) and self.records.read(current[0])['payload']['state']=='ACTIVE':
+            if not current or not self.records.current_support(current[0]):
+                continue
+            program = self.records.read(current[0])['payload']
+            # An active historical child cannot be restored after any
+            # parent retires. Independent tools must still be recoverable.
+            if program['state'] == 'ACTIVE' and all(self.codes.active_parent(p) for p in adapted_parents(program)):
                 yield body, current[0]
 
     def active(self):
