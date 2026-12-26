@@ -23,6 +23,22 @@ from ..presence.contracts import RuntimeEvent,Cause,DAY
 _VIDEO_REFERENCE = re.compile(r'(?<![A-Za-z0-9])BV[A-Za-z0-9]{10}(?![A-Za-z0-9])')
 
 
+def _paired_video_clues(rows, hints):
+    """Index two distinct clues by a single explicit clip ID, in recall order."""
+    from ..continuity.open_agency.world import nfkc_casefold
+    clips = {}
+    for mid, summary in rows:
+        ids = set(_VIDEO_REFERENCE.findall(summary))
+        if len(ids) != 1:
+            continue
+        vid, = ids
+        wording = nfkc_casefold(_VIDEO_REFERENCE.sub(' ', summary))
+        for hint in hints:
+            if hint in wording:
+                clips.setdefault(vid, {}).setdefault(hint, []).append(mid)
+    return {vid: clues for vid, clues in clips.items() if len(clues) == 2}
+
+
 class SharedPresence:
     def __init__(self,app):self.app=app;self.next_at=0
     def _group_binding(self, binding):
@@ -436,19 +452,44 @@ class SharedPresence:
             matches = matching(recent_summaries(self.app, topic, privacy, limit + 1, related_terms=terms))
             if len(matches) > limit:
                 return (), 'MULTIPLE_MATCHES_CLARIFY'
-        videos = {vid for _, summary in matches for vid in _VIDEO_REFERENCE.findall(summary)}
-        if len(videos) != 1 or any(not _VIDEO_REFERENCE.search(summary) for _, summary in matches):
-            return (), 'MULTIPLE_MATCHES_CLARIFY' if len(videos) > 1 else None
-        # A second approved mention of the same clip does not create a
-        # second film. The current discussion parent must still match.
-        sources, reference = self.discussion_context(matches[0][1], topic, privacy, recipient,
-                                          qq_shared_summary=qq_shared_summary)
-        if not sources or any(mid in sources for mid, _ in matches):
+        clues = None
+        if (privacy == 'PROJECT' and len(hints) == 2
+                and hints[0] not in hints[1] and hints[1] not in hints[0]
+                and any(_VIDEO_REFERENCE.search(s) for _, s in summaries)):
+            rows = summaries
+            if len(rows) >= SUMMARY_WINDOW:
+                rows = recent_summaries(self.app, topic, privacy, 33, related_terms=terms)
+            pairs = _paired_video_clues(rows, hints)
+            # A topic can contain many unrelated recaps. The wider
+            # query orders every hit ahead of all unrelated summaries.
+            overflow = len(rows) > 32 and any(h in nfkc_casefold(rows[-1][1]) for h in hints)
+            if len(pairs) > 1 or (pairs and overflow):
+                return (), 'MULTIPLE_MATCHES_CLARIFY'
+            if pairs and not matches:
+                (video, clues), = pairs.items()
+        if not clues:
+            videos = {vid for _, summary in matches for vid in _VIDEO_REFERENCE.findall(summary)}
+            if len(videos) != 1 or any(not _VIDEO_REFERENCE.search(summary) for _, summary in matches):
+                return (), 'MULTIPLE_MATCHES_CLARIFY' if len(videos) > 1 else None
+            video, = videos
+        sources, reference = self.discussion_context(video, topic, privacy, recipient,
+                                                    qq_shared_summary=qq_shared_summary)
+        if not sources:
+            return (), None
+        if clues:
+            # One clue must come from the actual discussion, the other
+            # from a later approved name. Never join two unrelated recaps.
+            missing = [mids for mids in clues.values() if sources[1] not in mids]
+            if len(missing) != 1:
+                return (), None
+            mention = missing[0][0]
+        elif any(mid in sources for mid, _ in matches):
             return sources, reference
+        else:
+            mention = matches[0][0]
         # A later approved name can identify the same clip, but cannot
         # replace the original discussion or revive a superseded summary.
         # Pin all three sources so withdrawing the name also retires this reply.
-        mention = matches[0][0]
         if self.app.runtime.store.db.execute(
                 "SELECT 1 FROM memories n JOIN memories p ON p.memory_id=? "
                 "JOIN continuity_evidence e ON e.evidence_id=n.source_evidence_id "

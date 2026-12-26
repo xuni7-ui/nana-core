@@ -5431,3 +5431,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 多词问句和跨消息分句可复用获准的角色更正，撤回即停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-保留多词字段与跨消息分句)
 
 - 2026-12-26｜A Space 只提取末条人名时可依前条片名消歧，阻断无依据的旧笔记回流。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-连发末条只提取人名)
+
+- 2026-12-26｜A 同一片段的原讨论和后来的称呼可共同定位，两部同名时追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同讨论和后来的称呼共同定位片段)

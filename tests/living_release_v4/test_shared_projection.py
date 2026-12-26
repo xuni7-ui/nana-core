@@ -457,14 +457,15 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
     if same_day:
         recovery = 'ordinary'
     busy = recovery == 'busy'
-    later_name = recovery in ('later-name', 'later-qq')
+    pair_name = recovery in ('pair-name', 'pair-qq')
+    later_name = pair_name or recovery in ('later-name', 'later-qq')
     forget_ocean = recovery == 'forgotten-ocean'
     study = recovery if str(recovery).startswith('study') else None
     revisit = recovery if recovery in ('return', 'forgotten-return', 'other-thread') else None
@@ -483,7 +484,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     reopen = recovery == 'reopen'
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
-    mixed_qq = recovery in ('qq', 'later-qq')
+    mixed_qq = recovery in ('qq', 'later-qq', 'pair-qq')
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -503,7 +504,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
     initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=bindings, provider_context_tokens=budget,
-               **({'provider_calls_per_day':24} if same_day else {}),
+               **({'provider_calls_per_day':24} if same_day or pair_name else {}),
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
@@ -612,6 +613,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         return '还需要一些线索。'
 
     def terms(request):
+        if pair_name:
+            return {'recall_query_terms': ['光尾', '流星轨迹']}
         if later_name:
             return {'recall_query_terms': ['光尾']}
         return {'recall_query_terms': ['卫星过境' if corrected else '流星轨迹']} if '划过' in request['role_input']['dialogue']['text'] else {}
@@ -706,6 +709,19 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert reply['text'] == '这是先前字幕片段的解读。' and not reply['delivered']
             assert {interpreted, shared, alias} <= set(calls[-1]['source_context_refs'])
             assert status() == ('RETAINED_REPLY', 'NONE', 'DEFAULT')
+            if pair_name:
+                for i, keyword in enumerate(('光尾', '流星轨迹')):
+                    other, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=f'other-name-{i}',
+                        topic=topic, text='另一部也这样叫', approved_summary=f'BV1t55v6DE2x 里的{keyword}。',
+                        summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
+                    if not i:
+                        other_alias = other
+                        assert paraphrase('specific')['text'] == '这是先前字幕片段的解读。'
+                    else:
+                        assert paraphrase('uncertain')['text'] == '你指哪一部？'
+                        assert not {interpreted, shared, alias}.intersection(calls[-1]['source_context_refs'])
+                        assert bvid not in str(calls[-1])
+                app.forget(other_alias)
             app.forget(alias)
             assert status() == ('NO_RETAINED_REPLY', 'NONE', 'DEFAULT')
             assert paraphrase('withdrawn')['text'] == '还需要一些线索。'
