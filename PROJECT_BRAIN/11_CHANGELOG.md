@@ -5439,3 +5439,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 7ac20d5 合批安装通过，工具经 world.skill 与重启复用统计本轮两份实际报告。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端分句共同观影和报告工具合批安装)
 
 - 2026-12-26｜A S8 练习人名同姓且片名同首字时能学习完整角色，反证退回追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-练习中同姓和同首字的角色迁移)
+
+- 2026-12-26｜A QQ 单次明确更正可在同一私聊按完整原问回读，撤回后回执失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单次更正后的原问回执)

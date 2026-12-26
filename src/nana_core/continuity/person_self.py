@@ -245,13 +245,20 @@ def exchange_memory_use_refs(records, exchange):
 
 
 def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, question_text, rejected_hit=None,
-                        work_hint=None, exact_question=False):
+                        work_hint=None, exact_question=False, role_hint=None):
     """Return a current link, None for none, or (None, None) if unresolved."""
     deadline = time.monotonic() + 0.1
     store.db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
     try:
-        return _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
-                                    rejected_hit, work_hint, exact_question)
+        result = _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
+                                      rejected_hit, work_hint, exact_question)
+        if result is None and role_hint and role_hint != cue and cue == question_text:
+            # A sparse correction keeps its original title span. Require
+            # the identical question and an explicit role receipt before
+            # using that span, under the same audience and query deadline.
+            return _confirmed_note_link(store, entity_id, scope, topic, recipient, role_hint, question_text,
+                                        None, None, True, role_only=True)
+        return result
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
             return None, None
@@ -273,7 +280,7 @@ def _single_work_title(text):
 
 
 def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
-                         rejected_hit, work_hint, exact_question):
+                         rejected_hit, work_hint, exact_question, *, role_only=False):
     audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
     matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
                    exchange_audience=audience, exchange_cue=cue, rejected_hit=rejected_hit, limit=9)
@@ -320,7 +327,7 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
         if not matches:
             return None  # A distinct question can receive its own correction.
     questions = {m['payload']['user_memory_id']: m['payload']['recall_span'] for m in matches}
-    links = _current_note_links(store, scope, questions)
+    links = _current_note_links(store, scope, questions, role_only=role_only)
     if links is None:
         return None, None
     if not links:
@@ -331,7 +338,7 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
     return next(iter(found.items())) if len(found) == 1 else (None, None)
 
 
-def _current_note_links(store, scope, questions):
+def _current_note_links(store, scope, questions, *, role_only=False):
     """Current correction receipts for a bounded set of visible questions."""
     records = RecordService(store)
     links = []
@@ -350,7 +357,8 @@ def _current_note_links(store, scope, questions):
         proof = records.read(ref)['payload']
         if (proof.get('kind') == 'USER_MEMORY_NOTE_RECEIPT'
                 and proof.get('recall_question_id') == question
-                and proof.get('recall_span') == questions[question]):
+                and proof.get('recall_span') == questions[question]
+                and (not role_only or proof.get('role_question') is True)):
             links.append((question, proof['memory_id'], ref))
     return links
 

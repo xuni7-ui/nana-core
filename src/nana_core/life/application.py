@@ -824,7 +824,8 @@ class LifeApplication:
                 bare=exact and not any(ch.isalnum() for ch in whole.replace(note_terms[0], ''))
                 link=None if window is not None or _respond_to or bare else confirmed_note_link(
                     r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,
-                    question_text=text,exact_question=exact)
+                    question_text=text,exact_question=exact,
+                    role_hint=note_terms[0] if title_only else None)
                 if link is not None:
                     if (link[0] in role_candidates or (len(notes)==4 and link[0]
                             and _confirmed_joint_note(r,link[0],note_terms))):

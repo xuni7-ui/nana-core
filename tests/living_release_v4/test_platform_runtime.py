@@ -135,6 +135,55 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
+def test_private_title_only_correction_tracks_the_exact_question_before_learning(tmp_path, monkeypatch):
+    from nana_core.life import platform_runtime
+    from nana_core.life.control import dispatch
+    from nana_core.life.memory_notes import save
+    from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
+
+    clock, home = VirtualClock(), tmp_path / 'home'
+    question = '海棠散场后，林青走哪里？'
+    with counterpart() as (url, platform):
+        note_channels(home, url)
+        monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
+        def owner(op, n, **options):
+            return dispatch(app, dict(operation='qq-private-project-'+op, channel_id='other',
+                configuration_revision=app.config.revision, message_id=str(n), **options))
+
+        for n, text in enumerate((question, question, question, '海棠散场后，林夏走哪里？', question, question), 21):
+            platform['messages'][n] = {'message_id':n, 'message_type':'private', 'time':n,
+                'sender':{'user_id':'44' if n != 23 else '43'}, 'message':text}
+        with relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('海棠',),
+                   meaning_builder=lambda _: {'recall_saved_note':True}) as (router, calls):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                equip(app, app.config.qq_channels[1], url, with_grant=False)
+                miss = owner('message', 21, retain_shared_life=True)
+                assert miss['judgment'] == 'ASK'
+                owner('correction', 21, approved_note='剧目·海棠\n场记：林青\n南门',
+                      recall_exchange_id=miss['recall_exchange_id'])
+                save(app, text='剧目·海棠\n场记：林夏\n北门', privacy='PROJECT', request_id='second')
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                flow = QQReplyWorkflow(app, app.config.qq_channels[1], transport(url))
+                reply = flow.receive(22)
+                assert '南门' in reply['text'] and '北门' not in str(calls[-1])
+                assert len(supplied_notes(calls[-1])) == 1 and not reply['raw_body_persisted']
+                other = QQReplyWorkflow(app, app.config.qq_channels[0], transport(url))
+                for ingress, n in ((other.ingress, 23), (flow.ingress, 24)):
+                    assert ingress.receive(n)['judgment'] == 'ASK'
+                    assert not supplied_notes(calls[-1])
+                saved = owner('message', 25, retain_shared_life=True)
+                assert saved['recall_basis'] == 'CONFIRMED_LINK'
+                receipt = owner('receipt', 25)
+                assert receipt['recall_basis'] == 'CONFIRMED_LINK' and '南门' not in str(receipt)
+                assert not receipt['external_delivery']
+                app.forget(miss['message_memory_id'])
+                assert owner('receipt', 25)['receipt'] == 'UNAVAILABLE'
+                assert flow.receive(26)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                assert not platform['sent'] and not app.runtime.store.all('lessons')
+
+
 @pytest.mark.parametrize("prediction", [False, True])
 def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_path, monkeypatch, prediction):
     from nana_core.life import platform_runtime
