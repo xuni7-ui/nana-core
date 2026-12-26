@@ -5,6 +5,7 @@ idempotent opportunities are not lessons, relationship facts or another will.
 """
 import json
 import re
+from collections import Counter
 from itertools import chain
 from ..contracts import CoreError
 from ..storage import canonical,digest
@@ -384,19 +385,21 @@ class SharedPresence:
         # A return changes only which already eligible topic reaches C first.
         # It grants no preference, delivery or access to the previous dialogue.
         topics = {c['topic'] for c in joint}
-        if len(topics) > 1:
-            revisited = {key[0] for key in self.revisited_video_discussions(topics, now)}
-            # Give another shared topic room while an earlier clip still
-            # waits in the current inbox. A missing retained reply says
-            # nothing about delivery, rejection or lasting preference.
-            waiting = set()
+        if topics:
+            # One stable hint and one follow-up per default topic. Defer
+            # further clips without consuming their occurrence. A missing
+            # reply says nothing about delivery, rejection or preference.
+            waiting = Counter()
             for item in self.inbox(privacy=('PROJECT',))['items']:
                 if item['topic'] not in topics or item.get('shared_video_reply') != 'NO_RETAINED_REPLY':
                     continue
                 head = r.store.one('continuity_records', item['candidate_record_id'])
                 if 0 <= now - head['created_at_us'] <= 7 * DAY:
-                    waiting.add(item['topic'])
-            joint.sort(key=lambda c: (c['topic'] in waiting, c['topic'] not in revisited))
+                    waiting[item['topic']] += 1
+            joint = [c for c in joint if waiting[c['topic']] < 2]
+            if len(joint) > 1:
+                revisited = {key[0] for key in self.revisited_video_discussions(topics, now)}
+                joint.sort(key=lambda c: (waiting[c['topic']], c['topic'] not in revisited))
         yield from joint
         yield from other
 

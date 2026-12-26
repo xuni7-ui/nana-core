@@ -811,15 +811,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 topic = 'night-sky'
                 first_hint, = hints()
                 clock.advance(6 * SECOND)
-                another = 'BV1t55v6DE5c'
-                mid4 = adapter.ingest(PublicReading(another, 'VIDEO_READING', clock.utc_now_us(),
-                    {'bvid':another, 'subtitle_segments':[{'text':'Further passage'}],
-                     'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
-                proposal = session.execute(session.prepare('video.more', 'INTERPRET', (mid4,), pinned_only=True))['record_id']
-                adapter.apply_proposal(mid4, session, proposal)
-                app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='more-clip',
-                    topic=topic, text='还有一段', approved_summary=f'我们讨论了 {another} 的开头字幕。',
-                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+                def new_clip(key, another):
+                    mid4 = adapter.ingest(PublicReading(another, 'VIDEO_READING', clock.utc_now_us(),
+                        {'bvid':another, 'subtitle_segments':[{'text':'Further passage'}],
+                         'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
+                    proposal = session.execute(session.prepare('video.'+key, 'INTERPRET', (mid4,), pinned_only=True))['record_id']
+                    adapter.apply_proposal(mid4, session, proposal)
+                    app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key+'-clip',
+                        topic=topic, text='还有一段', approved_summary=f'我们讨论了 {another} 的开头字幕。',
+                        summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+                new_clip('more', 'BV1t55v6DE5c')
             if opinion == 'ordinary':
                 more = app.shared.opportunity()
                 assert more['video_discussion_opportunity'] == topic
@@ -831,6 +832,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 pending = [c for c in app.shared.inbox(privacy=('PROJECT',))['items']
                            if c['shared_video_reply'] == 'NO_RETAINED_REPLY']
                 assert len(pending) == 2 and all(c['delivery'] == 'NONE' for c in pending)
+                clock.advance(6 * SECOND)
+                new_clip('later', 'BV1t55v6DE6d')
+                # Two outstanding items already cover this topic. The next
+                # clip stays open without using a new opportunity.
+                assert not list(app.shared._video_topics(clock.utc_now_us()))
                 assert hints() == [first_hint]
                 review('later-pause', 'PAUSE')
                 assert not hints()
@@ -896,12 +902,15 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert hints() == [first_hint]
                 candidate_id = first_hint['event_id']
                 interpreted = second_interpretation
+                assert not list(app.shared._video_topics(clock.utc_now_us()))
                 reply = respond('follow-waiting', retain=True)
                 assert reply['text'] == '这是先前字幕片段的解读。'
                 assert second_interpretation in calls[-1]['source_context_refs']
                 assert reply['exchange_record_id'] and not reply['delivered']
                 next_hint, = hints()
                 assert next_hint['event_id'] == pending[0]['candidate_record_id']
+                waiting, = app.shared._video_topics(clock.utc_now_us())
+                assert waiting['topic'] == 'night-sky' and waiting['user_preference'] == 'UNKNOWN'
                 assert not app.runtime.store.all('actions')
             # The second day's retained reply was about another clip in
             # this conversation. Follow its effect through C/G and restart.
