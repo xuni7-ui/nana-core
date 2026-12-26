@@ -5437,3 +5437,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 多种同型解析器竞争时依据获准需求选择组合，仍由隔离执行及独立样例裁决。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同型日志解析器按获准需求复用)
 
 - 2026-12-26｜A 7ac20d5 合批安装通过，工具经 world.skill 与重启复用统计本轮两份实际报告。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端分句共同观影和报告工具合批安装)
+
+- 2026-12-26｜A S8 练习人名同姓且片名同首字时能学习完整角色，反证退回追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-练习中同姓和同首字的角色迁移)

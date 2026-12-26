@@ -1124,7 +1124,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert selected(app) is None
 
 
-@pytest.mark.parametrize('one_failure', [False, True, 'prior-label'])
+@pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots'])
 def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
     from nana_core.life.config import update_config
@@ -1150,7 +1150,13 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
         assert seq['coalesced'] and not seq['delivered']
         return seq['results'][-1]
 
+    orders = range(1 if one_failure == 'shared-roots' else 2)
+
     def question(i, show, person):
+        if one_failure == 'shared-roots':
+            # 海棠/海风 and 林青/林夏 share initial characters. Those
+            # characters are not part of the wording for an unseen show.
+            return f'{show}散场后{person}走哪里'
         return f'{show}散场后{person}走哪里' if i % 2 else f'{person}跟{show}走哪边'
 
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
@@ -1161,7 +1167,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                      privacy='PROJECT', request_id=f'new.{i}')
             if one_failure is True:
                 assert split('before', '银河散场后', '山川走哪里')['judgment'] == 'ASK'
-            for i in range(2):
+            for i in orders:
                 assert app.chat(question(i, '银河', '山川'), privacy='PROJECT')['judgment'] == 'ASK'
             for i, (show, name) in enumerate((('海棠','林青'),('海风','林夏'),('立春','白芷'),('星夜','云松'))):
                 cue = question(i, show, name)
@@ -1185,7 +1191,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
         clock.advance(25 * 3600 * SECOND)
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
-            for i in range(2):
+            for i in orders:
                 hit = app.chat(question(i, '银河', '山川'), privacy='PROJECT', retain_shared_life=True)
                 assert hit['recall_basis'] == 'LEARNED_METHOD'
                 retained = RecordService(app.runtime.store).read(hit['exchange_record_id'])['payload']

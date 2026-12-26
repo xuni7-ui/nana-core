@@ -1006,6 +1006,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 7ac20d50a9abe2619b6ed0c4c196a57d5aeafb33。Cloud 临时包 `/tmp/nra.fMG0cA/build/nana-first-life-portable-v1.tar.gz` SHA256 `d4c5259adcb3d0442f207cced54888bbe4adb20958a6aa29d1a2d050a9500694`，313 文件，相对 4d3f546 的四处运行文件与 Git 逐字节一致。恢复可用 tools/nana_portable_cloud/build.py --revision 7ac20d5 --feature HOST_VAULT --feature NANALINK --feature PUBLIC_VIDEO_FRAMES 及锁定离线轮包，原机轮包目录 `/workspace/nana-reval-installed.7OjiEW/core/wheelhouse`。重启会释放 /tmp，根盘无余量。离线安装零网络，预检 BWRAP 通过。独立解释器 152 个安装模块跑 QQ 更正与 Space 分句 3.80 秒、多词角色 1.38 秒、同片双线索私聊 1.71 秒和 QQ 群私 1.65 秒（均为完整场景，固定模拟模型和平台）。同安装另以 tests/world_loop/test_living.py 的 review_log_pipeline(durations=True) 读两份实际报告，原 world.skill 首次 1990/1370/560/540 → 965 ms，冷恢复另一份 3800/1710/1650/1380 → 1680 ms，与 statistics.median 一致。两个不同场景不可作性能对照。含隔离生成、纠错、复用和退役 2.598 秒。模拟提案、受控权限，无外发或新增费用。未验生产、真机、真实平台模型和自然跨日。
 
+## 当前 A 练习中同姓和同首字的角色迁移
+
+[实测] d9da795 对“海棠、林青”和“海风、林夏”同问法只选 NFKC_CASEFOLD，未能把人名和片名作为完整变量。_paired_roles 现从两份已授权练习中分别核对完整角色绑定，即使句式一致也保留唯一映射。未写入示例答案。一条保留的失败与用户更正加三条明确关联经原 C/D/G，基线零命中、独立留出和迁移通过。虚拟跨日重启对未见“银河、山川”只给场记南门，另问初雪获独立确认才计成功。司机反证后提问不供笔记，G 停用且需求重新打开。固定模拟提案对照，目标场景 1.49 秒，零额外模型费用，待合批安装。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

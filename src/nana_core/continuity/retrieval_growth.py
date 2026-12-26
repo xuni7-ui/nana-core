@@ -264,8 +264,11 @@ def _paired_roles(first, second):
     if first and second:
         a, left = first
         b, right = second
-        if a != b and left.keys() == right.keys() and all(left[k] != right[k] for k in left):
-            return {"forms": (a, b)}
+        if left.keys() == right.keys() and all(left[k] != right[k] for k in left):
+            # Two complete bindings can agree even when both titles and
+            # names share characters. A string diff would freeze the common
+            # parts as wording. Keep one form, so it has only one reading.
+            return a if a == b else {"forms": (a, b)}
 
 
 def _question_variants(rule, *, edge):
@@ -444,6 +447,8 @@ def _role_candidates(rule):
     # identically. Only the two practice examples contribute text.
     if rule:
         yield rule
+        if "forms" not in rule:
+            return
         for edge in ("mark", "tail", "prefix"):
             candidate = _question_variants(rule, edge=edge)
             if candidate:
