@@ -97,6 +97,8 @@ def private_qq_receipt(result):
              'CONFIRMED_LINK': '查到经更正确认的笔记。'}
     if result.get('recall_basis') in basis:
         rows.append(basis[result['recall_basis']])
+    if result.get('recall_feedback') == 'SAVED_NOT_QUALIFIED':
+        rows.append('已记录本次查找的更正。学习效果需另行验证。')
     if result.get('recall_exchange_id'):
         rows.append('可直接指定已有项目笔记，也可以明确保存新笔记。')
     if result.get('recall_exchange_id') or result.get('recall_review') == 'LINK_DIFFERENT_EXISTING_NOTE':

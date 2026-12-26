@@ -317,7 +317,7 @@ def _platform_request(home, name):
     # Keep the owner's correction handles for machine clients. Never echo
     # the model wording, conversation, approved summary or provider payload.
     keys = ("raw_body_persisted", "summary_memory_ids", "retention", "judgment",
-            "recall_basis", "recall_exchange_id", "recall_review", "exchange_record_id",
+            "recall_basis", "recall_exchange_id", "recall_review", "exchange_record_id", "recall_feedback",
             "message_memory_id", "delivery", "external_delivery")
     return {k: result[k] for k in keys if k in result}
 

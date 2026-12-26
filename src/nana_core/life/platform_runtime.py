@@ -166,6 +166,10 @@ def _qq_ingress(app, channel, transport):
     )
 
 
+def _correction_request_id(ref, exchange):
+    return "qq.recall." + digest([ref, exchange])
+
+
 def correct_qq_recall(app, channel, request):
     """Bind feedback to an already retained private turn without fetching QQ."""
     from ..continuity.records import RecordService
@@ -214,7 +218,7 @@ def correct_qq_recall(app, channel, request):
             raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
         text = records.memory.read(target)["text"]
     return save(app, text=text, privacy="PROJECT", surface_binding_id=binding.binding_id,
-                request_id="qq.recall." + digest([ref, exchange]), request_digest=digest(request),
+                request_id=_correction_request_id(ref, exchange), request_digest=digest(request),
                 target_id=target, recall_exchange_id=exchange)
 
 
@@ -266,8 +270,9 @@ class QQReplyWorkflow:
         self.ingress.require_current_binding()
 
     def _recall_receipt(self, binding, cycle_record_id, message_id):
-        """Return only a current correction handle, never the retained exchange."""
+        """Return current correction status or a handle, never the retained exchange."""
         from ..continuity.records import RecordService
+        from .memory_notes import _note_receipt
 
         channel = self.channel
         if (not channel.allows_host_retention(binding) or not channel.shared_project_notes_read_authorized
@@ -292,6 +297,17 @@ class QQReplyWorkflow:
                 continue
             if not data.get('recall_span'):
                 continue
+            # A private correction is single-use. Replaying the original
+            # message cannot authorize another write, even after erasure.
+            proof = _note_receipt(self.runtime, _correction_request_id(ref, rid))
+            if proof:
+                if records.current_support(proof[0]):
+                    saved = records.read(proof[0])['payload']
+                    if (saved.get('kind') == 'USER_MEMORY_NOTE_RECEIPT'
+                            and saved.get('recall_question_id') == data['user_memory_id']
+                            and saved.get('recall_span') == data['recall_span']):
+                        return {'recall_feedback': 'SAVED_NOT_QUALIFIED'}
+                return {}
             if data.get('judgment') == 'ASK':
                 return {'recall_exchange_id': rid}
             if data.get('judgment') == 'WATCH' and data.get('recall_prediction_id'):

@@ -5363,3 +5363,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A 8c65cdc 安装实测跨题点名、回执、两类语序和观影暂缓，隔离工具处理真实分阶段耗时。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多人话题和两类语序与观影节奏合批安装)
 
 - 2026-12-26｜A S10 同库停机回退保护完整称呼学习，另验原 CLI 到 Space HTTP 的学习与反证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-整套称呼实装读写及停机回退)
+
+- 2026-12-26｜A QQ 更正后重查原消息返回已记录状态，撤回后取消，避免重复提示。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊纠错成功后不再重复提示)

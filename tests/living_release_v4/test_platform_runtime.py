@@ -1628,7 +1628,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 receipt = dispatch(app, review)
                 assert receipt.get('recall_basis') == 'CONFIRMED_LINK'
                 assert not {'text', 'recall_exchange_id', 'exchange_record_id', 'recall_review'}.intersection(receipt)
+                earlier = dict(request, message_id='24')
+                assert dispatch(app, earlier).get('recall_feedback') == 'SAVED_NOT_QUALIFIED'
                 app.forget(ambiguous['message_memory_id'])
+                assert 'recall_feedback' not in dispatch(app, earlier)
                 assert 'recall_basis' not in dispatch(app, review)
                 assert counts == (len(calls), len(platform['calls']))
                 assert not platform['sent']
@@ -1750,6 +1753,13 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             assert '未向 QQ 发送' in invoke(correction, fix)
             saved = invoke(correction, fix, machine=True)
             assert saved['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+            def check_completed(request):
+                receipt = invoke(retain, request, machine=True)
+                assert receipt.get('recall_feedback') == 'SAVED_NOT_QUALIFIED'
+                assert not {'recall_exchange_id', 'exchange_record_id', 'recall_basis',
+                            'recall_review', 'memory_id', 'text'}.intersection(receipt)
+                assert '已记录本次查找的更正' in invoke(retain, request)
+            check_completed(retained)
             assert counts == (len(calls), len(platform['calls']))
             hit = invoke(retain, dict(retained, message_id='33'), machine=True)
             redirect = dict(operation=correction, channel_id='primary', message_id='33', configuration_revision=rev,
@@ -1758,6 +1768,7 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             assert 'RECALL_SOURCE_INVALID' in invoke(correction, dict(redirect, existing_note_id=old['memory_id']),
                                                     blocked=True)
             assert '原笔记未改动' in invoke(correction, redirect)
+            check_completed(dict(retained, message_id='33'))
             assert counts == (len(calls), len(platform['calls']))
         assert not platform['sent'] and owner['actions'] == 0
 
