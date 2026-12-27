@@ -1218,6 +1218,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 源码 `2dbb454306bd8132fe3ea03766a9176e74c079ec`。临时目录 `/tmp/nra.DqnOt1/build/nana-first-life-portable-v1.tar.gz`，SHA256 `22bf916bc81df5af7bb0d045e3da63861fdf7b6ad34bf5bcadac4d8a464a0cc5`，313 文件，三特性离线安装，SQLite 3.53.1、BWRAP 预检通过。逐字比对自 3edf659 以来变更的运行文件，170 模块从安装目录加载。仅摘要、换绑、单称谓与两人提示、冷启纠正、选错反证和观影反馈、空闲唤醒共 21.06 秒。另 119 模块隔离复用四次 CI 核得 380 秒，整例 1.069 秒。远端 dfadd23 通过，9109dfc 与后继需另查。未使用真实模型、账号或设备，无新增付费。Cloud 临时盘会清除，依提交和哈希复核。
 
+## 当前 A Space 连发后按消息找回更正入口
+
+[实测] 原 `GET /receipts/{id}?client_message_id=…` 返回 QUERY_INVALID，网关重启连发结果为空。现在经理明确保留 PROJECT 私聊连发时，`GatewayService.send_sequence → SurfaceSession → retain_exchange` 沿原操作指纹和每条原事件区分交流。GET 指定消息只返回该条当前可用操作，普通 GET 和幂等 POST 沿旧契约。OpenAPI 已同步。HTTP 到 UDS 双问题实测，未命中可更正，选错可关联，冷账本不返回正文，已纠正、无关编号、降权及撤回均无入口，账本不写、无额外认知调用。连发整例 2.07 秒，含单条和 S8 反证对照 8.30 秒。未验客户端、真模型或平台，未外发或增付费。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

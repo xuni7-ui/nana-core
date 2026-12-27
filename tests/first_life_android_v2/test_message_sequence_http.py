@@ -176,7 +176,8 @@ def test_sequence_checks_whole_budget_before_consuming_any_input(tmp_path, retai
 
 
 @pytest.mark.parametrize("manager", [True, False])
-def test_retained_sequence_keeps_each_correction_with_its_own_question(tmp_path, manager):
+def test_retained_sequence_keeps_each_correction_with_its_own_question(tmp_path, manager, monkeypatch):
+    from nana_core.life.live_api.ledger import OperationLedger
     from .test_memory_notes import note
     from tests.independent_life.test_note_recall import render_from_supplied_sources
 
@@ -207,6 +208,15 @@ def test_retained_sequence_keeps_each_correction_with_its_own_question(tmp_path,
         assert "西楼" in first["text"] and first["recall_basis"] == "SAVED_NOTE"
         assert first["recall_review"] == "LINK_DIFFERENT_EXISTING_NOTE" and "recall_exchange_id" not in first
         assert second["recall_exchange_id"] == second["exchange_record_id"] and "recall_basis" not in second
+        def review(message_id, auth=headers):
+            path = "receipts/sequence?client_message_id=" + message_id
+            code, response, _ = http(server, path, headers=auth)
+            assert code == 200, response
+            return response["data"]["result"]
+
+        # Explicit message selection always yields just a current action,
+        # including when the original receipt still has cached text.
+        assert review("project-query") == {"recall_exchange_id":second["exchange_record_id"]}
         correction = note(service, "link", "排班·星河\n星期二", recall_exchange_id=second["recall_exchange_id"])
         saved = http(server, "memories/notes", "POST", correction, headers)[1]["data"]["result"]
         assert saved["recall_feedback"] == "SAVED_NOT_QUALIFIED"
@@ -228,6 +238,25 @@ def test_retained_sequence_keeps_each_correction_with_its_own_question(tmp_path,
         restored = login(server, service)
         original = http(server, "receipts/sequence", headers=restored)[1]["data"]["result"]
         assert original == result
+        assert review("project-query", restored) == {}
+        ledger = OperationLedger(service.ledger.document.path)
+        monkeypatch.setattr(service, "ledger", ledger)
+        monkeypatch.setattr(service, "receipt_privacy", {})
+        monkeypatch.setattr(service, "receipt_scopes", {})
+        before = ledger.document.read()
+        assert review("room-query", restored) == {"exchange_record_id":first["exchange_record_id"],
+                                                  "recall_review":"LINK_DIFFERENT_EXISTING_NOTE"}
+        assert review("project-query", restored) == review("unrelated", restored) == {}
+        assert http(server, "receipts/sequence", headers=restored)[1]["data"]["result"] == {}
+        service.auth.roles = (Role.CONVERSATION, Role.READER)
+        limited = login(server, service)
+        assert review("room-query", limited) == {}
+        service.auth.roles = tuple(Role)
+        headers = login(server, service)
+        from nana_core.life.control import request as owner_request
+        assert owner_request(service.supervisor.home, {"operation":"forget", "memory_id":first["message_memory_id"]})["ok"]
+        assert review("room-query", headers) == {}
+        assert not ledger.volatile and ledger.document.read() == before
         assert len(calls) == count
 
 

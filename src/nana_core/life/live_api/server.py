@@ -280,7 +280,8 @@ class Handler(BaseHTTPRequestHandler):
             result=service.platform_events.offer(channel,self._raw_request_body,self.headers.get('X-Nana-Signature'),platform=platform)
             self._json(202,{'contract':'nana-space-live/v2',**result})
             return
-        allowed_query = ({"cursor"} if route == "events" else
+        allowed_query = ({"client_message_id"} if route.startswith("receipts/") and self.command == "GET" else
+                         {"cursor"} if route == "events" else
                          {"provider_profile_id", "profile_revision", "after_id"} if route == "providers/models" else
                          PROVIDER_CANDIDATE_FIELDS if route == "providers/candidate-readiness" else set())
         if set(query) - allowed_query:
@@ -378,7 +379,10 @@ class Handler(BaseHTTPRequestHandler):
                 key = route.removeprefix("receipts/")
                 if not re.fullmatch("[A-Za-z0-9._:-]{1,96}", key):
                     raise ApiError("RECEIPT_NOT_FOUND", 404)
-                value = service.receipt(principal, key)
+                selected = query.get("client_message_id", [None])[0]
+                if selected is not None and not re.fullmatch("[A-Za-z0-9._:-]{1,96}", selected):
+                    raise ApiError("QUERY_INVALID")
+                value = service.receipt(principal, key, client_message_id=selected)
             elif route == "devices":
                 value = service.envelope({"devices": service.auth.devices(principal)})
             elif route == "host/operations":

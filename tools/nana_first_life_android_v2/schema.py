@@ -205,6 +205,12 @@ def generate():
             if "{" in short:
                 name = short.split("{")[1].split("}")[0]
                 operation["parameters"] = [{"name": name, "in": "path", "required": True, "schema": {"type": "string"}}]
+            if short == "/receipts/{id}":
+                operation["parameters"].append({
+                    "name": "client_message_id", "in": "query",
+                    "description": "Select one retained PROJECT sequence message for a current manager action only. No conversation body is returned.",
+                    "schema": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,96}$"},
+                })
             if short == "/events":
                 operation["parameters"] = [{"name": "cursor", "in": "query", "schema": {"type": "string"}}]
     doc = {

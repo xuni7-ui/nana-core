@@ -808,11 +808,17 @@ class GatewayService:
     def send_sequence(self,principal,body):
         if body.privacy_class not in self.privacy_for(principal):raise ApiError('SCOPE_DENIED',403)
         observations=[]
+        proof = None
+        if body.retain_shared_life and body.privacy_class == "PROJECT" and Role.MANAGER in principal.roles:
+            proof = fingerprint([principal.principal_id, body.idempotency_key,
+                                 fingerprint(self._operation_payload(body, "MESSAGE_SEQUENCE"))])
         for message in body.messages:
-            event_id='v2.'+hashlib.sha256((principal.principal_id+'\0'+message.client_message_id).encode()).hexdigest()[:56]
+            event_id = self.message_event_id(principal, message.client_message_id)
             observations.append({'binding_id':self.binding.surface_binding_id,'event_id':event_id,
                 'thread_id':body.thread_id,'topic':body.topic,'text':message.text,
                 'privacy_class':body.privacy_class,'retain_shared_life':body.retain_shared_life})
+            if proof:
+                observations[-1]['space_receipt_ref'] = proof
         command={'operation':'surface-sequence','observations':observations}
         if len(json.dumps(command).encode())>=LIMIT:raise ApiError('CORE_INPUT_BOUND',413)
 
@@ -1122,11 +1128,18 @@ class GatewayService:
             principal, body, body.operation, Role.HOST_ADMIN, call, lambda row: isinstance(row, dict), before, priority=body.operation == "STOP"
         )
 
-    def receipt(self, principal, key):
-        receipt = self._receipt(key, principal)
-        note = (receipt.operation == "MEMORY_NOTE"
-                and (not receipt.result or receipt.result.get("recall_feedback") == "SAVED_NOT_QUALIFIED"))
-        message = (receipt.operation == "MESSAGE" and not receipt.result and Role.CONVERSATION in principal.roles)
+    def receipt(self, principal, key, *, client_message_id=None):
+        if client_message_id is not None:
+            # Selecting one question is an action lookup, never a replay of
+            # cached text or a reason to reconcile an unrelated operation.
+            receipt = self.ledger.read(key, principal.principal_id).model_copy(update={"result": {}})
+            message = receipt.operation == "MESSAGE_SEQUENCE" and Role.CONVERSATION in principal.roles
+            note = False
+        else:
+            receipt = self._receipt(key, principal)
+            note = (receipt.operation == "MEMORY_NOTE"
+                    and (not receipt.result or receipt.result.get("recall_feedback") == "SAVED_NOT_QUALIFIED"))
+            message = (receipt.operation == "MESSAGE" and not receipt.result and Role.CONVERSATION in principal.roles)
         if ((note or message) and receipt.state == Completion.VERIFIED
                 and Role.MANAGER in principal.roles and "PROJECT" in self.privacy_for(principal)):
             # GET only. Preserve the original write result on idempotent POST.
@@ -1137,10 +1150,14 @@ class GatewayService:
                 # Cold terminal receipts have no body or cached watermark.
                 # Fence body-free projections against concurrent erasure.
                 before = self.receipt_privacy.get(key) if receipt.result else self._privacy_watermark()
-                refresh = current_review_handle if message else current_feedback
-                receipt = refresh(self, key, principal, receipt)
-                if before != self._privacy_watermark():
-                    return self.envelope(self._receipt(key, principal).model_dump(mode="json"), principal=principal)
+                if message:
+                    current = current_review_handle(self, key, principal, receipt, client_message_id=client_message_id)
+                else:
+                    current = current_feedback(self, key, principal, receipt)
+                if before == self._privacy_watermark():
+                    receipt = current
+                elif client_message_id is None:
+                    receipt = self._receipt(key, principal)
         return self.envelope(receipt.model_dump(mode="json"), principal=principal)
 
     def _assert_memory_scope(self, memory_id, principal=None):

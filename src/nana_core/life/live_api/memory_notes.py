@@ -269,7 +269,7 @@ def _question_stage(records, binding, body):
     return None
 
 
-def current_review_handle(service, key, principal, receipt):
+def current_review_handle(service, key, principal, receipt, *, client_message_id=None):
     """Recover only a supported manager action. Never replay retained wording."""
     import sqlite3
     from ...continuity.records import RecordService
@@ -301,7 +301,7 @@ def current_review_handle(service, key, principal, receipt):
             db.execute("BEGIN")
             view = _ReadView(db, path, binding.scope, service.privacy_for(principal))
             records = RecordService(view)
-            event_id = service.message_event_id(principal, receipt.client_request_id)
+            event_id = service.message_event_id(principal, client_message_id or receipt.client_request_id)
             source_key = "local.surface." + digest([surface.platform, surface.adapter, surface.surface,
                                                     digest([surface.binding_id, event_id])])
             row = db.execute(
