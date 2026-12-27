@@ -89,6 +89,12 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
                       AND e.source_reference GLOB 'local.chat.*') THEN 'null'
             END=?"""
         args.append(canonical(recipient))
+        if (recipient and recipient.get('platform') in {'qq.onebot', 'qq.official'}
+                and exchange_cue is None and not linked_questions):
+            # A topic summary grant cannot replay an earlier clip transcript
+            # via PERSON_SELF. prior_video_exchange verifies the private
+            # audience separately and supplies only a continuation hint.
+            sql += f" AND json_type({payload},'$.shared_candidate_id') IS NULL"
         if exchange_cue is not None:
             # Filter before truncation so later small talk cannot evict a correction.
             sql += f""" AND json_extract({payload},'$.judgment') IN ('ASK','WATCH')

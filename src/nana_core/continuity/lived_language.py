@@ -312,11 +312,15 @@ def video_sharing_preference(store, scope, entity_id, topic, *, recipient_contex
     return 'DEFAULT', None
 
 
-def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now):
+def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now, *, qq_discussion_ref=None):
     """One supported private return to the same reading and approved discussion."""
     from ..presence.contracts import DAY
 
     store = records.store
+    # A thread ID alone cannot authorize a QQ return. The local fingerprint
+    # also binds the account, private channel, topic and config revision.
+    if (recipient['platform'] in {'qq.onebot', 'qq.official'}) != bool(qq_discussion_ref):
+        return None
     parents = store.db.execute(
         "SELECT m.memory_id,e.source_namespace FROM memories m JOIN continuity_evidence e "
         "ON m.source_evidence_id=e.evidence_id WHERE m.memory_id IN (SELECT value FROM json_each(?)) "
@@ -341,11 +345,12 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
           AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id
           AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context')=?
+          AND json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref') IS ?
           AND ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs'))
           AND EXISTS (SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')
                       WHERE value IN (SELECT value FROM json_each(?)))
         ORDER BY h.rowid DESC LIMIT 16""",
-        (scope, topic, now-3*DAY, now-DAY, entity_id, canonical(recipient), next(iter(readings)),
+        (scope, topic, now-3*DAY, now-DAY, entity_id, canonical(recipient), qq_discussion_ref, next(iter(readings)),
          canonical(sorted(summaries))))
     return next((rid for rid, in prior if records.current_support(rid, read_payload=False)), None)
 

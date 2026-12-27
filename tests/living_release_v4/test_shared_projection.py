@@ -460,7 +460,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'qq-return', 'qq-rebound', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
@@ -488,7 +488,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     reopen = recovery == 'reopen'
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
-    qq_history = recovery if recovery in ('qq-return', 'qq-rebound', 'qq-temporary') else None
+    qq_history = recovery if recovery in ('qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
     mixed_qq = qq_history or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq')
     corrected = recovery == 'corrected'
     recovery = recovery is True
@@ -608,7 +608,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 return '这次只聊你问的字幕。'
             if sharing == 'WELCOME':
                 return '记得你愿意再聊这个话题。'
-            if revisit and request['role_input']['dialogue'].get('video_discussion_history'):
+            if (revisit or qq_history) and request['role_input']['dialogue'].get('video_discussion_history'):
                 return '接着上次的字幕聊，这次可以看看那道光的轨迹。'
             if '当时' in request['role_input']['dialogue']['text']:
                 choice = request['role_input']['dialogue'].get('video_reference')
@@ -661,17 +661,25 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         if n == 41:
                             equip(app, private, url, with_grant=False)
                         result = private_turn(app, n, '之前那道光划过，你怎么看？', n == 41 or qq_history != 'qq-temporary')
-                        assert result['text'] == '这是先前字幕片段的解读。'
+                        continuing = n == 42 and qq_history in ('qq-return', 'qq-rebound')
+                        assert result['text'] == ('接着上次的字幕聊，这次可以看看那道光的轨迹。'
+                                                  if continuing else '这是先前字幕片段的解读。')
+                        assert len(calls) == 2
+                        assert calls[-1]['role_input']['dialogue'].get('video_discussion_history') == (
+                            'PRIOR_EXCHANGE' if continuing else None)
+                        assert 'video_discussion_history' not in calls[0]['role_input']['dialogue']
+                        assert all('video_reference' not in c['role_input']['dialogue'] for c in calls)
+                        assert '这是先前字幕片段的解读。' not in str(calls)
                         current, = app.shared.inbox(privacy=('PROJECT',))['items']
                         assert current['delivery'] == 'NONE' and current['video_topic_sharing'] == 'DEFAULT'
                         assert current['shared_video_reply'] == 'RETAINED_REPLY'
                     if n == 41:
                         clock.advance(86401 * SECOND)
-                if qq_history == 'qq-rebound':
-                    cfg = load_config(home)
-                    other = private.model_copy(update={'channel_id':'replacement'})
-                    update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
-                        'qq_channels':(other,group)}), expected_revision=cfg.revision)
+                    if (n == 41 and qq_history == 'qq-switched') or (n == 42 and qq_history == 'qq-rebound'):
+                        cfg = load_config(home)
+                        other = private.model_copy(update={'channel_id':'replacement'})
+                        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+                            'qq_channels':(other,group)}), expected_revision=cfg.revision)
                 _study_after_discussion(home, clock, qq_history,
                                         qq_miss=lambda app, text: private_turn(app, 43, text, True))
                 assert not platform['sent']

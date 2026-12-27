@@ -346,7 +346,7 @@ class LifeApplication:
                     earlier[turn.message_memory_id]=(turn.text,source['observed_time_us'] if stated_at is None else stated_at)
         return earlier
 
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -628,6 +628,9 @@ class LifeApplication:
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
                 summary_candidates=optional,
+                qq_discussion_ref=(qq_discussion_ref if qq and discussion and retain_shared_life
+                    and allow_summaries and allow_notes and not project_status_query
+                    and not cycle.context_fit.saved_note_recall else None),
                 dialogue_source_allowed=current_source if (discussion or clarify_video or role_note_ids is not None or video_reviews
                     or (qq and not (allow_notes and allow_summaries))) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
@@ -996,7 +999,7 @@ class LifeApplication:
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
                     private_observations=_qq_private_observations,discussion=discussion,video_reference=video_reference,
-                    role_note_ids=role_note_ids)
+                    role_note_ids=role_note_ids,qq_discussion_ref=_qq_discussion_ref)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

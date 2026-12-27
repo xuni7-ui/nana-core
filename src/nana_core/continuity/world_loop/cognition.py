@@ -496,13 +496,13 @@ class CognitionSession:
         if route_snapshot is not None and type(route_snapshot) is not RouteSnapshot:raise CoreError('ROUTE_SNAPSHOT_REQUIRED')
         self.route_snapshot,self._route_guard=route_snapshot,route_guard
         if not 1<=max_calls_per_day<=128:raise CoreError("COGNITION_QUOTA_BOUND")
-    def prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False,summary_candidates=(),platform_query_terms=(),dialogue_source_allowed=None):
+    def prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False,summary_candidates=(),platform_query_terms=(),dialogue_source_allowed=None,qq_discussion_ref=None):
         previous=self.assembler.counter
         try:
             return self._prepare(key,role,source_ids,budget=budget,goal_id=goal_id,capabilities=capabilities,
                 role_input=role_input,volatile_input=volatile_input,pinned_only=pinned_only,query_terms=query_terms,subject_frame=subject_frame,
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,summary_candidates=summary_candidates,platform_query_terms=platform_query_terms,
-                dialogue_source_allowed=dialogue_source_allowed)
+                dialogue_source_allowed=dialogue_source_allowed,qq_discussion_ref=qq_discussion_ref)
         finally:
             # A framing callback briefly sees owner-local unretained input. Never
             # leave its closure as an assembler/long-lived plaintext cache.
@@ -539,7 +539,7 @@ class CognitionSession:
         enriched = {**clean, 'rejected_source': body['source']}
         return enriched if len(canonical(enriched).encode()) <= 8192 else clean
 
-    def _prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False,summary_candidates=(),platform_query_terms=(),dialogue_source_allowed=None,_preview=False):
+    def _prepare(self,key,role,source_ids,*,budget=None,goal_id=None,capabilities=(),role_input=None,volatile_input=None,pinned_only=False,query_terms=(),subject_frame=None,saved_note_selection=None,require_recall_note=False,summary_candidates=(),platform_query_terms=(),dialogue_source_allowed=None,qq_discussion_ref=None,_preview=False):
         if saved_note_selection is not None and (role!='SOCIAL' or not (role_input or {}).get('dialogue')):
             raise CoreError('DIALOGUE_NOTE_SELECTION_ROLE_REQUIRED')
         if require_recall_note and (saved_note_selection is None or len(saved_note_selection[0])!=1):
@@ -613,14 +613,15 @@ class CognitionSession:
                 raise CoreError('DIALOGUE_SOURCE_BINDING_INVALID')
             recipient = descriptor.recipient_context
             if (role == 'SOCIAL' and descriptor.communication_purpose and recipient and not actual.group_message
-                    and descriptor.video_reference == 'SHARE_INTENT_DELIVERY_UNVERIFIED'
                     and descriptor.privacy_class == 'PROJECT' and descriptor.context_mode in {'CHAT','SHARE','HELP'}
-                    and recipient.platform not in {'qq.onebot','qq.official'}):
+                    and (descriptor.video_reference == 'SHARE_INTENT_DELIVERY_UNVERIFIED'
+                         or (qq_discussion_ref and descriptor.retain_shared_life and not descriptor.video_reference))):
                 from ..lived_language import prior_video_exchange
                 video_scope = self.records.memory.metadata(descriptor.message_memory_id)['scope']
                 if video_scope in r.config.scopes and 'PROJECT' in allowed_for_role(self.transport, self.policy):
                     prior_video = prior_video_exchange(self.records, video_scope, r.config.entity_id, descriptor.topic,
-                                                       recipient.model_dump(mode='json'), source_ids, now)
+                                                       recipient.model_dump(mode='json'), source_ids, now,
+                                                       qq_discussion_ref=qq_discussion_ref)
                 if prior_video:
                     descriptor = descriptor.model_copy(update={'video_discussion_history':'PRIOR_EXCHANGE'})
                     actual = actual.model_copy(update={'video_discussion_history':'PRIOR_EXCHANGE'})

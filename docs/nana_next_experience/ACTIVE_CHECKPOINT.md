@@ -1118,6 +1118,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `4c208ba469c63c86c4d7555ddc3982b30f0c99f6` 本地 `/tmp/nra.YVebSp/build/nana-first-life-portable-v1.tar.gz` SHA256 `998b3ed60bd98c528f9460b066ad0849b8e7297e61598fb65732f7f4a9cb29f3`。313 文件，离线安装请求 0，BWRAP 隔离预检通过。`probe.log` 166 个 Core 模块全来自安装，12.30 秒。QQ 改指及复审 3.47 秒，先问再补人物 2.35 秒，Space 网关冷回查含复审 3.93 秒，旧标注空闲反证 1.44 秒。`pair.log` 118 个安装模块，原 world.skill 用模拟提案、独立评价实际处理 `596b24b` 与本包两次 probe 日志，以完整用例名配对 QQ 3720 与 3470、Space 3130 与 3930 毫秒，测试步骤已增加，不能视为性能差。反序重启、退役和回退合计含生成纠错 1.635 秒。仅本机隔离合成账号，无真实平台、模型、设备、自然跨日或新费用，未改发布指针。
 
+## 当前 A QQ 私聊同一片段的回访表达
+
+[实测] `f35e64a` 下相隔一个虚拟日重启再问，确认保留的 QQ 私聊仍重复介绍，换绑后 PERSON_SELF 还能给模型旧观影答句。`person_self.rows` 先排除 QQ 旧观影候选的逐字回放。`QQIngress → LifeApplication._model → CognitionSession → prior_video_exchange` 复用本机已核验的双授权、逐轮确认、禁发私聊指纹，同一账号渠道版本、收件人、话题、解读与摘要且先前交流仍有效，才在 SOCIAL 提供 `PRIOR_EXCHANGE`。模拟表达从重新介绍转为接着聊，两次调用均无旧答句，未传私下分享决定。临时回合或回访前换绑仍普通回应，回访后换绑也不影响新绑定选学。`test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 的 qq-return 4.06 秒与 qq-switched 3.99 秒，送达 NONE，反馈 DEFAULT，模拟 OneBot 零外发。仅源码、合成字幕与虚拟时间，未用真实模型或新增付费。前批 `4c208ba` 远端检查已通过。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
