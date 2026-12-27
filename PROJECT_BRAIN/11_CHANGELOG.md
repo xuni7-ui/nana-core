@@ -5541,3 +5541,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 修正仅授权摘要时共同观影回复状态，保留选学边界，687bebf 包不作交付。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-仅摘要授权的观影回复与选学分开)
 
 - 2026-12-27｜A S8 对两个人名的检索提示复核原句中的片名和分工，重启换序能答，撤回停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-两个人名也能对上完整口语提问)
+
+- 2026-12-27｜A 修正 QQ 仅摘要回归后合批受控安装，复核 Space 更正及原分支计时。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影分权与跨端检索合批安装)
