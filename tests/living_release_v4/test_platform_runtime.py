@@ -261,7 +261,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -273,11 +273,14 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     quoted = crossed == 'quoted'
     changed_marks = crossed == 'changed-marks'
     unmarked = crossed == 'unmarked'
-    if quoted or changed_marks or unmarked:
+    receipts = crossed == 'receipts'
+    if quoted or changed_marks or unmarked or receipts:
         crossed = 'spoken'
 
     def interpret(request):
         query = request['role_input']['dialogue']['text']
+        if receipts:
+            return {'recall_saved_note':True, 'recall_query_terms':[query.split('跟')[-1][:2]]}
         terms = ['银河','山川'] if '银河' in query else ['林青','海棠']
         if '银河' in query and crossed in ('date-title', 'date-split-title', 'spoken'):
             terms = terms[:1]
@@ -358,7 +361,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                               message_id='21', configuration_revision=app.config.revision)
                 correction = dict(lookup, operation='qq-private-project-correction', approved_note=approved,
                                   recall_exchange_id=miss['recall_exchange_id'])
-                if changed_marks:
+                if changed_marks or receipts:
                     dispatch(app, correction)
                 else:
                     dispatch(app, dict(operation='memory-note', text=approved, privacy='PROJECT',
@@ -391,8 +394,19 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     checks = ('立春散场后白芷走哪里？', '云松跟星夜走哪边')
                 for show, name, cue in (('海风','林夏',second_cue),
                                         ('立春','白芷',checks[0]), ('星夜','云松',checks[1])):
-                    save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT',
-                         request_id='label.'+digest(cue)[:8], request_digest=digest(cue), recall_cue=cue)
+                    approved = f'剧目·{show}\n场记：{name}\n后台'
+                    if receipts:
+                        n = 22 + ('海风', '立春', '星夜').index(show)
+                        platform['messages'][n] = dict(platform['messages'][21], message_id=n, time=n, message=cue)
+                        row = dispatch(app, dict(lookup, operation='qq-private-project-message',
+                                                 message_id=str(n), retain_shared_life=True))
+                        assert row['judgment'] == 'ASK'
+                        saved = dispatch(app, dict(correction, message_id=str(n), approved_note=approved,
+                                                   recall_exchange_id=row['recall_exchange_id']))
+                        assert saved['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                    else:
+                        save(app, text=approved, privacy='PROJECT', request_id='label.'+digest(cue)[:8],
+                             request_digest=digest(cue), recall_cue=cue)
                 app.pause(False)
                 app.runtime.work.note_retrieval_growth.slice('project-work')
                 advance(app)
@@ -465,6 +479,16 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 assert '南门' in answer['text'] and answer.get('recall_basis') == 'LEARNED_METHOD'
                 assert len(supplied_notes(calls[-1])) == 1
                 assert '海棠散场后林青走哪里' not in str(calls[-2:])
+                if receipts:
+                    counts = len(calls), len(platform['calls'])
+                    for n, stage in enumerate(('PRACTICE', 'PRACTICE', 'EVALUATION', 'TRANSFER'), 21):
+                        assert dispatch(app, dict(lookup, message_id=str(n))) == dict(
+                            receipt='CURRENT', external_delivery=False, recall_feedback='QUALIFIED_' + stage)
+                    app.forget(row['message_memory_id'])
+                    assert dispatch(app, dict(lookup, message_id='24'))['receipt'] == 'UNAVAILABLE'
+                    assert dispatch(app, lookup)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                    assert counts == (len(calls), len(platform['calls'])) and not platform['sent']
+                    return
                 if crossed == "both":
                     partial = ask('unchecked', '请问山川跟银河走哪边')
                     assert partial['judgment'] == 'ASK' and not supplied_notes(calls[-1])

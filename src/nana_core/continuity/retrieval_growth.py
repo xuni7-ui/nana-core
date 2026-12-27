@@ -1187,7 +1187,11 @@ def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
         return
     reader = LearningService(store, authority, (), scopes=(scope,), privacy_classes=privacy_classes)
     records = RecordService(store)
-    for lesson, method in reader.strategies(DOMAIN, scope):
+    yield from _verified_methods(records, entity_id, reader.strategies(DOMAIN, scope))
+
+
+def _verified_methods(records, entity_id, strategies):
+    for lesson, method in strategies:
         rule = records.read(lesson)["payload"]["rule"]
         trial = records.read(rule["trial_record_id"])
         if trial["record_kind"] != "LEARNING_TRIAL" or trial["payload"].get("domain") != DOMAIN:
@@ -1209,14 +1213,18 @@ def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             yield lesson, method, profile, rule["trial_record_id"]
 
 
-def qualified_correction_stage(runtime, scope, receipt, statement):
+def qualified_correction_stage(store, entity_id, scope, receipt, statement):
     """Report participation in G's current trials, never credit for live use."""
-    store = runtime.store
+    from .open_agency.learning import method_strategies
+
+    if store.schema_target < 13:
+        return "SAVED_NOT_QUALIFIED"
     records = RecordService(store)
     start, end = receipt["recall_span"]
     cue = statement if receipt.get("role_question") else statement[start:end]
-    for lesson, method, profile, trial in _qualified_methods(
-            store, runtime.authority, runtime.config.entity_id, scope, ("PROJECT",)):
+    strategies = method_strategies(records, DOMAIN, scope, ("PROJECT",))
+    for lesson, method, profile, trial in _verified_methods(
+            records, entity_id, ((rid, method) for _, rid, method in strategies)):
         if profile not in CUE_EVALUATORS.values():
             continue
         # A note can support many trials. The particular question must

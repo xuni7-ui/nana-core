@@ -5465,3 +5465,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 结构化安装输出按获准字段复用解析及统计程序，跳过旁边的错误输出。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-结构化安装结果的组合工具)
 
 - 2026-12-27｜A 96c686c 受控安装核验群聊同源更正及两个批次的实际计时报告。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊同源更正和结构化计时合批安装)
+
+- 2026-12-27｜A Space 只读回执区分参与练习、独立评价和迁移，QQ 四次更正后冷启动跨端复用和撤回实测。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-与-qq-逐题查学习阶段)

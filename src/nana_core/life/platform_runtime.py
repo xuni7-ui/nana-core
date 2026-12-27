@@ -223,7 +223,8 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id)
                         and saved.get('recall_question_id') == data['user_memory_id']
                         and saved.get('recall_span') == data['recall_span']):
                     from ..continuity.retrieval_growth import qualified_correction_stage
-                    stage = qualified_correction_stage(app.runtime, binding.scope, saved, data['user_statement'])
+                    stage = qualified_correction_stage(
+                        app.runtime.store, app.runtime.config.entity_id, binding.scope, saved, data['user_statement'])
                     return {'recall_feedback': stage}
             return {}
         if data.get('judgment') == 'ASK':

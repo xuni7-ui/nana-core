@@ -192,13 +192,99 @@ def _read(service, principal, mid, *, proof=None, project_only=False):
         return note
 
 
-def reconcile(service, key, principal, receipt):
+def _committed_note(service, key, principal, saved, *, feedback_for=None):
     """Read a bound original-Core commit proof; never dispatch the note again."""
     import sqlite3
     from ...storage import digest
     from ...continuity.records import RecordService
     from ..inspector import _ReadView
-    from ..memory_notes import _receipt, is_user_note
+    from ..memory_notes import is_user_note
+
+    request_id = "v2-note." + digest([principal.principal_id, key])
+    target = "user-note-request:" + digest(request_id)
+    path = service.supervisor.home / "subject/self.db"
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        view = _ReadView(db, path, service.binding.scope, service.privacy_for(principal))
+        records = RecordService(view)
+        row = db.execute(
+            "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=? ORDER BY rowid DESC LIMIT 1",
+            (target,),
+        ).fetchone()
+        if not row or not records.current_support(row[0]):
+            return None
+        body = records.read(row[0])["payload"]
+        if (
+            body.get("kind") != "USER_MEMORY_NOTE_RECEIPT"
+            or body.get("request_id") != request_id
+            or body.get("request_digest") != saved["digest"]
+        ):
+            return None
+        header = view.one("memories", body["memory_id"])
+        if not header or header["entity_id"] != service.binding.entity_id:
+            return None
+        note = records.memory.read(body["memory_id"])
+        if not is_user_note(note) or (note["entity_id"], note["scope"]) != (
+            service.binding.entity_id,
+            service.binding.scope,
+        ):
+            return None
+        if feedback_for is not None:
+            if (body["memory_id"] != feedback_for or note["privacy_class"] != "PROJECT"
+                    or not body.get("recall_question_id") or body["recall_question_id"] not in records.support(row[0])):
+                return None
+            stage = _question_stage(records, service.binding, body)
+            view.ensure_privacy_current()
+            return stage
+        view.ensure_privacy_current()
+        return body
+
+
+def _question_stage(records, binding, body):
+    """Check the original surface and question before disclosing any participation."""
+    from ...continuity.retrieval_growth import qualified_correction_stage
+
+    mid = body["recall_question_id"]
+    question = records.memory.read(mid)
+    if (question["entity_id"], question["scope"], question["privacy_class"]) != (
+            binding.entity_id, binding.scope, "PROJECT"):
+        return None
+    for (rid,) in records.store.db.execute(
+        "SELECT d.record_id FROM record_dependencies d JOIN continuity_records r USING(record_id) "
+        "WHERE d.parent_kind='MEMORY' AND d.parent_id=? AND d.relation_kind='SUPPORT' "
+        "AND r.scope=? AND r.record_kind='RELATIONSHIP_EVENT' AND r.lifecycle='ACTIVE' "
+        "AND r.privacy_class='PROJECT'", (mid, binding.scope)
+    ):
+        if not records.current_support(rid):
+            continue
+        data = records.read(rid)["payload"]
+        if (data.get("person_kind") == "CONVERSATION_EXCHANGE" and data.get("user_memory_id") == mid
+                and data.get("entity_id") == binding.entity_id and data.get("user_statement") == question["text"]
+                and data.get("recall_span") == body.get("recall_span")
+                and (data.get("recipient_context") or {}).get("binding_id") == binding.surface_binding_id):
+            return qualified_correction_stage(records.store, binding.entity_id, binding.scope, body, question["text"])
+    return None
+
+
+def current_feedback(service, key, principal, receipt):
+    """Decorate only a visible, verified correction. Never modify the ledger."""
+    saved = service.ledger.entry(key)
+    if not saved or saved["principal"] != principal.principal_id:
+        return receipt
+    try:
+        stage = _committed_note(service, key, principal, saved, feedback_for=receipt.result["memory_id"])
+    except Exception:
+        return receipt
+    if not stage:
+        return receipt
+    return receipt.model_copy(update={"result": {**receipt.result, "recall_feedback": stage}})
+
+
+def reconcile(service, key, principal, receipt):
+    """Read a bound original-Core commit proof; never dispatch the note again."""
+    from ..memory_notes import _receipt
     from .contracts import Completion
 
     if Role.MANAGER not in principal.roles:
@@ -207,39 +293,10 @@ def reconcile(service, key, principal, receipt):
         saved = service.ledger.entry(key)
         if not saved or saved["principal"] != principal.principal_id:
             return receipt
-        request_id = "v2-note." + digest([principal.principal_id, key])
-        target = "user-note-request:" + digest(request_id)
-        path = service.supervisor.home / "subject/self.db"
         try:
-            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-                db.row_factory = sqlite3.Row
-                db.execute("PRAGMA query_only=ON")
-                db.execute("BEGIN")
-                view = _ReadView(db, path, service.binding.scope, service.privacy_for(principal))
-                records = RecordService(view)
-                row = db.execute(
-                    "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id=? ORDER BY rowid DESC LIMIT 1",
-                    (target,),
-                ).fetchone()
-                if not row or not records.current_support(row[0]):
-                    return receipt
-                body = records.read(row[0])["payload"]
-                if (
-                    body.get("kind") != "USER_MEMORY_NOTE_RECEIPT"
-                    or body.get("request_id") != request_id
-                    or body.get("request_digest") != saved["digest"]
-                ):
-                    return receipt
-                header = view.one("memories", body["memory_id"])
-                if not header or header["entity_id"] != service.binding.entity_id:
-                    return receipt
-                note = records.memory.read(body["memory_id"])
-                if not is_user_note(note) or (note["entity_id"], note["scope"]) != (
-                    service.binding.entity_id,
-                    service.binding.scope,
-                ):
-                    return receipt
-                view.ensure_privacy_current()
+            body = _committed_note(service, key, principal, saved)
+            if not body:
+                return receipt
         except Exception:
             return receipt  # Absent/withdrawn/unavailable never means failure or retry.
         current = service.ledger.read(key, principal.principal_id)

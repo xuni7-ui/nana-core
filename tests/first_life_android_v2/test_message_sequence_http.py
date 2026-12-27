@@ -299,3 +299,58 @@ def test_withdrawal_withholds_the_whole_multi_source_cached_reply(tmp_path, monk
         receipt=http(server,'receipts/sequence',headers=headers)[1]['data']
         assert receipt['state']=='VERIFIED' and receipt['result']=={'state':'BODY_WITHHELD_SOURCE_CHANGED'}
         assert 'A deliberately synthetic language response' not in str(receipt) and len(calls)==4
+
+
+def test_project_correction_receipts_follow_current_learning_without_replaying_writes(tmp_path):
+    import time
+    from nana_core.life.control import request
+    from .test_memory_notes import note
+    from tests.independent_life.test_note_recall import render_from_supplied_sources
+
+    def interpret(request):
+        query = request["role_input"]["dialogue"]["text"]
+        return {"recall_saved_note": True, "recall_query_terms": [query.split("跟")[-1][:2]]}
+
+    with sequence_api(tmp_path, renderer=render_from_supplied_sources, meaning_builder=interpret) as (server, service, calls):
+        headers = login(server, service)
+        home = service.supervisor.home
+        proofs = []
+
+        def get(key):
+            status, receipt, _ = http(server, "receipts/" + key, headers=headers)
+            assert status == 200
+            return receipt["data"]["result"]
+
+        for show, name, question in (
+            ("海棠", "林青", "海棠散场后，林青走哪里？"),
+            ("海风", "林夏", "林夏跟海风走哪边"),
+            ("立春", "白芷", "立春散场后，白芷走哪里"),
+            ("星夜", "云松", "云松跟星夜走哪边？"),
+        ):
+            key = "label-" + str(len(proofs))
+            message = {**base(service, "ask-" + key), "text": question, "retain_shared_life": True}
+            reply = http(server, "messages", "POST", message, headers)[1]["data"]["result"]
+            assert reply["judgment"] == "ASK", reply
+            link = note(service, key, f"剧目·{show}\n场记：{name}\n后台", recall_exchange_id=reply["recall_exchange_id"])
+            status, receipt, _ = http(server, "memories/notes", "POST", link, headers)
+            assert status == 200, receipt
+            original = receipt["data"]["result"]
+            assert original["recall_feedback"] == "SAVED_NOT_QUALIFIED" and get(key) == original
+            proofs.append((key, link, original))
+
+        assert request(home, {"operation": "control", "command": "resume"})["ok"]
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline and get("label-0")["recall_feedback"] == "SAVED_NOT_QUALIFIED":
+            time.sleep(.25)
+        assert request(home, {"operation": "control", "command": "pause"})["ok"]
+        for (key, link, original), stage in zip(proofs, ("PRACTICE", "PRACTICE", "EVALUATION", "TRANSFER"), strict=True):
+            assert get(key) == dict(original, recall_feedback="QUALIFIED_" + stage)
+            assert http(server, "memories/notes", "POST", link, headers)[1]["data"]["result"] == original
+        service.auth.roles = (Role.READER,)
+        headers = login(server, service)
+        assert get("label-3") == proofs[3][2]
+        service.auth.roles = tuple(Role)
+        headers = login(server, service)
+        assert request(home, {"operation": "forget", "memory_id": proofs[0][2]["memory_id"]})["ok"]
+        assert get("label-3") == {"state": "BODY_WITHHELD_SOURCE_CHANGED"}
+        assert len(calls) == 8

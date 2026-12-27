@@ -1111,7 +1111,19 @@ class GatewayService:
         )
 
     def receipt(self, principal, key):
-        return self.envelope(self._receipt(key, principal).model_dump(mode="json"), principal=principal)
+        receipt = self._receipt(key, principal)
+        if (receipt.operation == "MEMORY_NOTE" and receipt.state == Completion.VERIFIED
+                and receipt.result.get("recall_feedback") == "SAVED_NOT_QUALIFIED"
+                and Role.MANAGER in principal.roles and "PROJECT" in self.privacy_for(principal)):
+            # GET only. Preserve the original write result on idempotent POST.
+            from .memory_notes import current_feedback
+
+            with self.read_lock:
+                self.supervisor.verify_binding()
+                receipt = current_feedback(self, key, principal, receipt)
+                if self.receipt_privacy.get(key) != self._privacy_watermark():
+                    return self.envelope(self._receipt(key, principal).model_dump(mode="json"), principal=principal)
+        return self.envelope(receipt.model_dump(mode="json"), principal=principal)
 
     def _assert_memory_scope(self, memory_id, principal=None):
         import sqlite3
