@@ -329,8 +329,9 @@ class SelfExtensionWork:
                 vectors = [project_rows(case.data) for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
 
+        flatten_requested = isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I)
         if where:
-            if not column_kind or not all(vectors):
+            if not column or (not column_kind and not flatten_requested) or not all(vectors):
                 return None
             # A trial without a negative row cannot distinguish filtering
             # from an unrestricted projection.
@@ -341,9 +342,9 @@ class SelfExtensionWork:
         # Concatenate explicitly requested arrays before applying a reviewed
         # list transform. Do not infer the path from a successful test output.
         flatten_path = None
-        if isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I):
-            directive = re.search(r'(?:^|[.?!]\s+)flatten ([\w.]+) across (?:reports|records|rows)\.?$', problem, re.I)
-            if (not directive or where or first is not list or column != directive[1]
+        if flatten_requested:
+            directive = re.search(r'(?:^|[.?!]\s+)flatten ([\w.]+) across (?:reports|records|rows)\.?$', problem.rstrip(), re.I)
+            if (not directive or first is not list or column != directive[1]
                     or len(re.findall(r'\bflatten\b', problem, re.I)) != 1
                     or not InputField.valid_path(directive[1])):
                 return None
@@ -413,6 +414,8 @@ class SelfExtensionWork:
             projection = original.get('input_field', {})
             if flatten_path:
                 if projection.get('each') == 'flatten' and projection['field'] == flatten_path:
+                    if projection.get('where') != (where.model_dump() if where else None):
+                        continue
                     prior = combined(previous)
                     if not prior or {digest(v) for v in prior} & {digest(v) for v in joined}:
                         return None
@@ -421,7 +424,7 @@ class SelfExtensionWork:
                         and all(shape(item) == item_shape for item in c.data) for c in previous)):
                     if not independent(joined, previous):
                         return None
-                    candidate = InputField(parent=rid, field=flatten_path, each='flatten')
+                    candidate = InputField(parent=rid, field=flatten_path, each='flatten', where=where)
                 else:
                     continue
                 if rid not in excluded:

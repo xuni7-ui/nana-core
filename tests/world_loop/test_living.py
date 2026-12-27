@@ -1244,12 +1244,21 @@ def test_overlap_from_selected_ci_log_rows(tmp_path):
     assert concurrent_seconds(tmp_path, log) == 5
 
 
+def test_only_selected_steps_contribute_to_ci_overlap(tmp_path):
+    reports = [{'name': 'original-core-feedback', 'steps': _jobs((0, 4), (5, 10))},
+               {'name': 'client-feedback', 'steps': _jobs((0, 10))},
+               {'name': 'original-core-feedback', 'steps': _jobs((2, 7))}]
+    assert concurrent_seconds(tmp_path, reports) == 4
+
+
 def concurrent_seconds(tmp_path, reports):
     from collections import Counter
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
 
     def flatten(data):
+        if 'steps' in data[0]:
+            return [step for row in data if row['name'] == 'original-core-feedback' for step in row['steps']]
         return [job for row in data for job in row['jobs']]
 
     def read_jobs(log):
@@ -1261,7 +1270,7 @@ def concurrent_seconds(tmp_path, reports):
     def oracle(data):
         if isinstance(data, dict):
             data = read_jobs(data['stdout'])
-        jobs = flatten(data) if 'jobs' in data[0] else data
+        jobs = flatten(data) if 'jobs' in data[0] or 'steps' in data[0] else data
         ticks = Counter(t for job in jobs for t in range(job['startedAt'], job['completedAt']))
         return sum(count >= 2 for count in ticks.values())
 
@@ -1306,6 +1315,20 @@ def concurrent_seconds(tmp_path, reports):
             need + extract + ' Read stdout.', samples, 'input_pipeline', report(reports),
             report('original-core-feedback\t0\t7'), report('\n'.join(reversed(reports.splitlines()))),
             read_jobs(reports), [dict(samples[0], code=1)], 'Read stderr only.', reader=reader)
+
+    if 'steps' in reports[0]:
+        def bundle(steps):
+            return [{'name':'original-core-feedback', 'steps':steps[:1]},
+                    {'name':'client-feedback', 'steps':_jobs((0, 20))},
+                    {'name':'original-core-feedback', 'steps':steps[1:]}]
+
+        samples = [bundle(_jobs((2, 9), (0, 7))), bundle(_jobs((4, 12), (8, 11), (9, 14)))]
+        request = need + 'Flatten steps across rows where name == "original-core-feedback".'
+        return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
+            request, samples, 'input_field', reports, bundle(_jobs((6, 15), (11, 14))),
+            reports[::-1], flatten(reports),
+            [bundle(base[0]), [*samples[0], {'name':'client-feedback','steps':_jobs((1, 3))}]],
+            request.replace('original-core-feedback', 'absent'))
 
     def wrap(jobs):
         return [{'jobs': jobs[:1], 'ignored': jobs}, {'jobs': jobs[1:]}]
