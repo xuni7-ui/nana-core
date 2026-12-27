@@ -128,7 +128,7 @@ class GatewayService:
                 and Role.MANAGER not in principal.roles):
             # A new login can retain the same principal ID with fewer roles.
             # Project the current view without rewriting the original receipt.
-            restricted = {"recall_exchange_id", "recall_basis", "recall_review",
+            restricted = {"recall_exchange_id", "recall_basis", "recall_review", "shared_video_reply",
                           "summary_memory_ids", "summary_correction_of"}
 
             def visible(row):
@@ -791,6 +791,10 @@ class GatewayService:
         if (Role.MANAGER in principal.roles and body.retain_shared_life and body.privacy_class == "PROJECT"
                 and binding_id == self.binding.surface_binding_id
                 and row.get("raw_body_persisted") is True and row.get("exchange_record_id")):
+            if row.get("shared_video_reply") == "RETAINED_REPLY":
+                # The manager can review this retained exchange. A natural
+                # follow-up need not disclose a prior candidate identifier.
+                safe["shared_video_reply"] = "RETAINED_REPLY"
             if row.get("judgment") == "ASK" and row.get("recall_exchange_id") == row["exchange_record_id"]:
                 safe["recall_exchange_id"] = row["recall_exchange_id"]
             elif row.get("judgment") == "WATCH" and row.get("recall_review") == "LINK_DIFFERENT_EXISTING_NOTE":

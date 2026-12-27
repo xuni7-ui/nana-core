@@ -460,12 +460,13 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'space-http', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
     if same_day:
         recovery = 'ordinary'
+    space_http = recovery == 'space-http'
     busy = recovery == 'busy'
     multi = recovery in ('multi-name', 'multi-qq')
     pair_name = multi or recovery in ('pair-name', 'pair-qq')
@@ -504,7 +505,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
     # Portable installations register the local CLI ahead of Space.
     bindings = (space,)
-    if study:
+    if study or space_http:
         bindings = (space.model_copy(update={'platform':'cloud.cli'}),
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
@@ -627,6 +628,64 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         if later_name:
             return {'recall_query_terms': ['光尾']}
         return {'recall_query_terms': ['卫星过境' if corrected else '流星轨迹']} if '划过' in request['role_input']['dialogue']['text'] else {}
+
+    if space_http:
+        from nana_core.life.live_api.contracts import Binding
+        from nana_core.life.live_api.supervisor import existing_identity
+        from tests.first_life_android_v2.test_message_sequence_http import bound_api, base, http, login
+        from nana_core.life.config import load_config, update_config
+
+        # The subtitle interpretation above already used one fixture call.
+        cfg = load_config(home)
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'provider_calls_per_day':9,
+            'provider_calls_per_hour':9, 'per_provider_calls_per_day':9, 'provider_total_calls_limit':9}),
+            expected_revision=cfg.revision)
+        subject, lineage, _ = existing_identity(home)
+        assert subject == identity
+        binding = Binding(subject_id=subject, lineage_binding=lineage)
+        with (pytest.MonkeyPatch.context() as patch,
+              bound_api(tmp_path, home, binding, renderer=render, meaning_builder=terms,
+                        clock=clock) as (server, service, calls)):
+            patch.setattr('nana_core.presence.cli.Clock', lambda: clock)
+            headers = login(server, service)
+            def ask(key, retain=False):
+                body = {**base(service, key), 'topic':topic, 'text':'之前那道光划过，你怎么看？',
+                        'retain_shared_life':retain}
+                status, envelope, _ = http(server, 'messages', 'POST', body, headers)
+                assert status == 200 and envelope['data']['state'] == 'VERIFIED', envelope
+                return envelope['data']['result']
+
+            assert 'shared_video_reply' not in ask('transient')
+            reply = ask('video-review', True)
+            assert reply['text'] == '这是先前字幕片段的解读。'
+            assert reply.get('shared_video_reply') == 'RETAINED_REPLY'
+            assert 'shared_video_candidate_id' not in reply and not reply['external_delivery']
+            exchange = reply['exchange_record_id']
+            sample = dict(sample_id='share-review', review_target=exchange, mode='CASUAL', context='SYNTHETIC',
+                candidate_response=reply['text'], human_judgment='PARTIAL', provenance='USER_PROVIDED_REVIEW',
+                observed_at_us=clock.utc_now_us(), video_topic_sharing='PAUSE')
+            feedback = {**base(service, 'review-pause'), 'exchange_record_id':exchange, 'sample':sample,
+                        'consent':True}
+            status, saved, _ = http(server, 'conversation/feedback', 'POST', feedback, headers)
+            assert status == 200 and saved['data']['state'] == 'VERIFIED', saved
+            assert not saved['data']['result']['delivery_proven']
+            assert ask('follow-up')['text'] == '这次只聊你问的字幕。'
+            from nana_core.life.control import request
+            from nana_core.life.live_api.contracts import Role
+            service.auth.roles = (Role.CONVERSATION, Role.READER)
+            limited = login(server, service)
+            path = 'receipts/video-review'
+            view = http(server, path, headers=limited)[1]['data']['result']
+            assert 'shared_video_reply' not in view and view['text'] == reply['text']
+            service.auth.roles = tuple(Role)
+            headers = login(server, service)
+            assert http(server, path, headers=headers)[1]['data']['result'] == reply
+            assert request(home, {'operation':'forget', 'memory_id':reply['message_memory_id']})['ok']
+            assert http(server, path, headers=headers)[1]['data']['result'] == {
+                'state':'BODY_WITHHELD_SOURCE_CHANGED'}
+            assert ask('after-withdrawal')['text'] == '这是先前字幕片段的解读。'
+            assert len(calls) == 8
+        return
 
     if mixed_qq:
         from nana_core.life.config import load_config, update_config

@@ -24,7 +24,16 @@ def sequence_api(tmp_path,roles=tuple(Role),*,stream_fixture=None,renderer=None,
             "provider_calls_per_hour": max(cfg.provider_calls_per_hour, total_limit),
             "provider_calls_per_day": max(cfg.provider_calls_per_day, total_limit),
             "per_provider_calls_per_day": max(cfg.per_provider_calls_per_day, total_limit)}), expected_revision=cfg.revision)
-    with relay(home,'CHAT',stream_fixture=stream_fixture,renderer=renderer,meaning_builder=meaning_builder) as (router,calls),running_owner(home,router,coalesce_continuations=coalesce_continuations) as owner:
+    with bound_api(tmp_path, home, binding, stream_fixture=stream_fixture, renderer=renderer,
+                   meaning_builder=meaning_builder, coalesce_continuations=coalesce_continuations,
+                   roles=roles) as api:
+        yield api
+
+
+@contextmanager
+def bound_api(tmp_path, home, binding, *, roles=tuple(Role), stream_fixture=None, renderer=None,
+              meaning_builder=None, coalesce_continuations=False, clock=None):
+    with relay(home,'CHAT',stream_fixture=stream_fixture,renderer=renderer,meaning_builder=meaning_builder) as (router,calls),running_owner(home,router,coalesce_continuations=coalesce_continuations,clock=clock) as owner:
         shutil.copyfile(home/'test-providers.json',home/'providers.json')
         supervisor=SimpleNamespace(home=home,binding=binding,provider_live_authorized=False,
             status=lambda:{'owner_epoch':owner['control'].app.runtime.lease.epoch,'process_ready':True,'source_commit':'a'*40},

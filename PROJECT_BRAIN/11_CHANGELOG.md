@@ -5513,3 +5513,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A S9/S10 按受审字段组合日志解析与分析程序，真实 CI 中仅 Core 并行 354 秒，退役后回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-从作业日志单独测量-core-并行时长)
 
 - 2026-12-27｜A 合批安装 07088aa 通过原 C/G、QQ 与 Space 对照及 Core 并行计时复用，未发布。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影回执与长聊学习合批安装)
+
+- 2026-12-27｜A Space 自然追问可识别可反馈的观影回复，实走本地 HTTP 明示暂停及撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-自然追问后的共同观影反馈)
