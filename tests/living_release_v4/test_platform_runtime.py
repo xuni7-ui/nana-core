@@ -540,6 +540,13 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     fixed = dispatch(app, dict(operation='qq-message', channel_id='other', message_id='26'))
                     assert '北门' in fixed['text'] and '南门' not in str(calls[-1])
                     counts = len(calls), len(platform['calls'])
+                    app.pause(False)
+                    app.runtime.work.note_retrieval_growth.slice('project-work', feedback_only=True)
+                    app.pause()
+                    assert app.runtime.store.all('lessons')[0]['state'] == 'SUSPENDED'
+                    reviewed = dispatch(app, follow)
+                    assert reviewed == dict(detail, recall_feedback='CORRECTED_METHOD_SUSPENDED')
+                    assert '暂停' in private_qq_receipt(reviewed)
                     app.forget(row['message_memory_id'])
                     assert dispatch(app, dict(lookup, message_id='24'))['receipt'] == 'UNAVAILABLE'
                     assert dispatch(app, lookup)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'

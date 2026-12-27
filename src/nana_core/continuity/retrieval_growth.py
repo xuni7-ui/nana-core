@@ -1284,8 +1284,33 @@ def qualified_correction_stage(records, entity_id, scope, receipt, exchange_id, 
     if (receipt.get("note_unchanged") and exchange.get("judgment") == "WATCH"
             and exchange.get("recall_lesson_record_id") and prediction and prediction != receipt["memory_id"]
             and prediction in exchange.get("render_memory_refs", ()) and prediction in records.support(exchange_id)):
+        if _suspended_after_prediction(records, scope, exchange["recall_lesson_record_id"], receipt,
+                                       cue, prediction):
+            return "CORRECTED_METHOD_SUSPENDED"
         return "LEARNED_PREDICTION_CORRECTED"
     return "SAVED_NOT_QUALIFIED"
+
+
+def _suspended_after_prediction(records, scope, lesson, receipt, cue, prediction):
+    """A different episode or a stale suspension cannot close this correction."""
+    for rid, in records.store.db.execute(
+        "SELECT a.record_id FROM lessons l JOIN strategy_assessments a USING(lesson_id) "
+        "JOIN continuity_records r ON r.record_id=a.record_id "
+        "JOIN record_dependencies d ON d.record_id=r.record_id AND d.parent_kind='MEMORY' "
+        "JOIN memory_dependencies p ON p.memory_id=d.parent_id AND p.parent_kind='MEMORY' "
+        "WHERE l.record_id=? AND l.state='SUSPENDED' AND a.verdict='COUNTEREXAMPLE' "
+        "AND p.parent_id=? AND r.record_kind='STRATEGY_REVIEW' AND r.lifecycle='ACTIVE' "
+        "AND r.scope=? AND r.privacy_class='PROJECT' AND d.relation_kind='SUPPORT' LIMIT 2",
+        (lesson, receipt["recall_question_id"], scope),
+    ):
+        if not records.current_support(rid):
+            continue
+        episode = records.read(rid)["payload"]["episode"]
+        case = episode["case"]
+        if (case["data"].get("terms") == [cue] and case["expected"] == [receipt["memory_id"]]
+                and episode.get("actual_result_digest") == digest([prediction])):
+            return True
+    return False
 
 
 def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
@@ -1586,22 +1611,25 @@ class NoteRetrievalGrowth:
             if now < due:
                 continue
             del self._feedback_due[scope]
-            # Bound the wake check before reading flags. An older or sparse
-            # set of corrections still gets the usual scheduled review.
+            # One redirect can refute a live lesson whose four labels
+            # predate this bounded window. Verify the full evidence in slice.
             ready = r.store.db.execute("""
                 WITH recent AS MATERIALIZED (
                     SELECT target_id,payload_artifact_id,created_at_us,privacy_class,lifecycle
                       FROM continuity_records
                      WHERE record_kind='RUNTIME_WORK' AND scope=?
                      ORDER BY created_at_us DESC LIMIT 32)
-                SELECT count(*),max(h.created_at_us)
+                SELECT count(*),max(h.created_at_us),
+                       max(CASE WHEN json_type(CAST(a.payload AS TEXT),'$.note_unchanged')='true'
+                                THEN h.created_at_us END)
                   FROM recent h CROSS JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
                  WHERE h.lifecycle='ACTIVE' AND h.privacy_class='PROJECT'
                    AND h.target_id GLOB 'user-note-request:*'
                    AND CASE WHEN a.completeness='COMPLETE' AND json_valid(CAST(a.payload AS TEXT))
                        THEN json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text'
                          OR json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' END""", (scope,)).fetchone()
-            if ready[0] >= 4 and now - r.config.living.maintenance_interval_us <= ready[1] <= now:
+            latest = ready[1] if ready[0] >= 4 else ready[2]
+            if latest is not None and now - r.config.living.maintenance_interval_us <= latest <= now:
                 return scope
         return None
 
@@ -1924,7 +1952,14 @@ class NoteRetrievalGrowth:
         if feedback and len(feedback['cues']) >= 4:
             for method_id, eligible in self._review_order(feedback):
                 if feedback_only and not any((mid, terms[0]) in feedback["questions"] for mid, terms in eligible[:2]):
-                    continue
+                    # Annotation-only practice can still have a later real
+                    # rejection. Recheck the live method without opening a
+                    # new study or promoting that rejection into practice.
+                    if (not any(terms[0] in feedback["rejected"] for _, terms in eligible[2:])
+                            or not qualified_method(r.store, r.authority, r.config.entity_id, scope,
+                                                    r.config.privacy_classes, profile=feedback["profile"],
+                                                    method_id=method_id)):
+                        continue
                 review = self._review(feedback, candidates=eligible, cue_method=method_id)
                 if review and review["note_retrieval"] != "CHECKED":
                     return review

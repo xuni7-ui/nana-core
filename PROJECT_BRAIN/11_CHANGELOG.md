@@ -5489,3 +5489,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A Space 网关丢失易失结果后可从原主体只读核实单次更正阶段，保持撤回和角色隔离。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-重启后只回查更正阶段)
 
 - 2026-12-27｜A QQ 先问再补字段的纠正能迁移到 Space 问句居中分条输入，冲突时不带出备选笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先问问题再补人物与剧目)
+
+- 2026-12-27｜A S8 单次纠正可触发旧方法复审，QQ 与 Space 分开呈现已纠正和原 G 已暂停。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-纠正后空闲复审与暂停回执)

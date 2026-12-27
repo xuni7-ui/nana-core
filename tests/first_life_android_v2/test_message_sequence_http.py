@@ -387,6 +387,14 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
             service.auth.roles = tuple(Role)
             headers = login(server, service)
             assert not ledger.volatile and before == ledger.document.read()
+            assert request(home, {"operation": "control", "command": "resume"})["ok"]
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline and get("redirect").get("recall_feedback") != "CORRECTED_METHOD_SUSPENDED":
+                time.sleep(.2)
+            assert request(home, {"operation": "control", "command": "pause"})["ok"]
+            assert get("redirect") == {"recall_feedback": "CORRECTED_METHOD_SUSPENDED"}
+            assert get("label-3") == {"recall_feedback": "SAVED_NOT_QUALIFIED"}
+            assert not ledger.volatile and before == ledger.document.read()
             assert request(home, {"operation": "forget", "memory_id": proofs[0][2]["memory_id"]})["ok"]
             assert get("label-0") == {}
         assert get("label-3") == {"state": "BODY_WITHHELD_SOURCE_CHANGED"}

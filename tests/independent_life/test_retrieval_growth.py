@@ -1357,6 +1357,14 @@ def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_p
                 redirect('echo', old, '剧场·海棠\n南楼')
             with pytest.raises(CoreError, match='MEMORY_NOTE_RECALL_SOURCE_INVALID'):
                 redirect('invent', target, '另一场地\n田径场')
+            # The four training labels no longer fit the idle wake window.
+            clock.advance(1_000_000)
+            records = RecordService(app.runtime.store)
+            with app.runtime.store.transaction('fixture.intervening_work') as tx:
+                for i in range(32):
+                    records.create(tx, kind='RUNTIME_WORK', scope='project-work', target_id=f'work.{i}',
+                                   memories=(old['memory_id'],), payload={'step': i})
+            clock.advance(1_000_000)
             assert redirect('correct', target, correction)['note_unchanged']
             assert reply['recall_review'] == 'LINK_DIFFERENT_EXISTING_NOTE'
             immediate = app.chat('海棠小组彩排在哪？', privacy='PROJECT')
@@ -1368,7 +1376,10 @@ def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_p
             assert '南楼' not in str(calls[-2:])
             assert lesson not in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
             app.pause(False)
-            app.runtime.work.note_retrieval_growth.slice('project-work')
+            growth = app.runtime.work.note_retrieval_growth
+            clock.advance(2_000_000)
+            assert growth.pending_feedback() == 'project-work'
+            growth.slice('project-work', feedback_only=True)
             assert selected(app) is None
             assert RecordService(app.runtime.store).memory.read(old['memory_id'])['text'] == '剧场·海棠\n南楼'
 
