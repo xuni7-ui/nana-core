@@ -181,11 +181,12 @@ def corrected_role_question(statement, hint, note):
     """Does the correction itself ground both the title hint and a named role?"""
     title, _, body = note.partition("\n")
     heading = _NAMED_FIELD.fullmatch(title.strip())
-    if not heading or heading[2] != hint or not statement.endswith(("?", "？")):
+    if not heading or heading[2] != hint:
         return False
     # Only the confirmed heading may carry a pair of work-title marks.
     # Validate the prose separately and retain both marks in the actual frame.
-    prose = statement[:-1].replace(f"《{hint}》", hint, 1)
+    marked = statement.endswith(("?", "？"))
+    prose = (statement[:-1] if marked else statement).replace(f"《{hint}》", hint, 1)
     clauses = re.split(r"[,，] ?", prose)
     if not all(word.isalnum() for part in clauses for word in part.split(" ")):
         return False
@@ -194,7 +195,12 @@ def corrected_role_question(statement, hint, note):
         return False
     # Keep the original punctuation. A separate aside cannot become
     # part of the learned wording merely by preceding a real question.
-    _, values = bound
+    form, values = bound
+    # The retained ASK and explicit correction establish the intent. In
+    # plain chat without a question mark, require words between the fields
+    # and after the last one. A list of names is not a reusable wording.
+    if not marked and not all(any(ch.isalnum() for ch in part) for part in form["anchors"][1:]):
+        return False
     for value in values.values():
         if value.isascii() and not re.search(rf"\b{re.escape(value)}\b", statement):
             return False

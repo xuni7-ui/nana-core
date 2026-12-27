@@ -261,7 +261,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -272,7 +272,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
 
     quoted = crossed == 'quoted'
     changed_marks = crossed == 'changed-marks'
-    if quoted or changed_marks:
+    unmarked = crossed == 'unmarked'
+    if quoted or changed_marks or unmarked:
         crossed = 'spoken'
 
     def interpret(request):
@@ -309,7 +310,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
             if changed_marks:
                 question = '山川跟《银河》走哪边'
             film = '《海棠》' if quoted or changed_marks else '海棠'
-            platform['messages'][21]['message'] = film + '散场后，林青走哪里？'
+            platform['messages'][21]['message'] = film + '散场后，林青走哪里' + ('' if unmarked else '？')
+            if unmarked:
+                second_cue += '？'
         if crossed in ("prefix", "both"):
             platform['messages'][21]['message'] = '请问海棠散场后林青走哪里？'
             second_cue = '我想知道林夏跟海风走哪边'
@@ -374,6 +377,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     checks = ('我想知道立春散场后白芷走哪边', '请问云松跟星夜走哪里？')
                 elif crossed == "prefix":
                     checks = ('我想知道立春散场后白芷走哪里？', '请问云松跟星夜走哪边')
+                elif unmarked:
+                    checks = ('立春散场后，白芷走哪里？', '云松跟星夜走哪边')
                 elif changed_marks:
                     checks = ('立春散场后，白芷走哪里？', '云松跟《星夜》走哪边')
                 elif crossed == "spoken":
