@@ -351,16 +351,25 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     message_id='21', retain_shared_life=True, configuration_revision=app.config.revision))
                 assert miss['judgment'] == 'ASK' and miss.get('recall_exchange_id')
                 approved = '剧目·海棠\n场记：林青\n后台'
+                lookup = dict(operation='qq-private-project-receipt', channel_id='other',
+                              message_id='21', configuration_revision=app.config.revision)
+                correction = dict(lookup, operation='qq-private-project-correction', approved_note=approved,
+                                  recall_exchange_id=miss['recall_exchange_id'])
                 if changed_marks:
-                    lookup = dict(operation='qq-private-project-receipt', channel_id='other',
-                                  message_id='21', configuration_revision=app.config.revision)
-                    dispatch(app, dict(lookup, operation='qq-private-project-correction', approved_note=approved,
-                                       recall_exchange_id=miss['recall_exchange_id']))
-                    assert dispatch(app, lookup)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                    dispatch(app, correction)
                 else:
                     dispatch(app, dict(operation='memory-note', text=approved, privacy='PROJECT',
                         request_id='first', target_id=None, surface_binding_id='qq.primary',
                         request_digest=digest('first'), recall_exchange_id=miss['recall_exchange_id']))
+                if quoted or changed_marks:
+                    assert dispatch(app, lookup)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                    notes_before = len(app.runtime.store.all('memories'))
+                    if quoted:
+                        with pytest.raises(CoreError, match='MEMORY_NOTE_REQUEST_CONFLICT'):
+                            dispatch(app, correction)
+                    else:
+                        assert dispatch(app, correction)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                    assert len(app.runtime.store.all('memories')) == notes_before
                 if crossed == "both":
                     checks = ('我想知道立春散场后白芷走哪边', '请问云松跟星夜走哪里？')
                 elif crossed == "prefix":
@@ -412,7 +421,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     assert ask('forgot', '昨天记下的，' + question)['judgment'] == 'ASK'
                     assert not supplied_notes(calls[-1]) and not platform['sent']
                     return
-                if changed_marks:
+                if quoted or changed_marks:
                     from nana_core.life.presentation import private_qq_receipt
                     counts = len(calls), len(platform['calls'])
                     receipt = dispatch(app, lookup)
@@ -495,7 +504,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 app.forget(miss['message_memory_id'])
                 assert ask('withdrawn')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1]) and '南门' not in str(calls[-1]) and '北门' not in str(calls[-1])
-                if changed_marks:
+                if quoted or changed_marks:
                     assert dispatch(app, lookup) == dict(receipt='UNAVAILABLE', external_delivery=False)
                 assert not platform['sent'] and len(platform['calls']) == 2
             if crossed == 'spoken':

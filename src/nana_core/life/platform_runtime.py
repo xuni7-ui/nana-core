@@ -186,7 +186,7 @@ def _prior_qq_cycle(store, binding, transport, message_id):
 def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id):
     """Return current correction status or a handle, never the retained exchange."""
     from ..continuity.records import RecordService
-    from .memory_notes import _note_receipt
+    from .memory_notes import _note_receipt, qq_correction_receipts
 
     if (not channel.allows_host_retention(binding) or not channel.shared_project_notes_read_authorized
             or channel.private_memory_binding(app.config) != "UNIQUE_PRIVATE_BINDING"):
@@ -212,7 +212,10 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id)
             continue
         # A private correction is single-use. Replaying the original
         # message cannot authorize another write, even after erasure.
-        proof = _note_receipt(app.runtime, _correction_request_id(ref, rid))
+        linked = qq_correction_receipts(app.runtime, binding.scope, data['user_memory_id'])
+        if len(linked) > 1:
+            return {}
+        proof = linked[0] if linked else _note_receipt(app.runtime, _correction_request_id(ref, rid))
         if proof:
             if records.current_support(proof[0]):
                 saved = records.read(proof[0])['payload']

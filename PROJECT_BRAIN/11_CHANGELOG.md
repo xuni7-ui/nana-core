@@ -5453,3 +5453,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-26｜A S8 学习片名标记随语序变化，后续两种组合均需独立验证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-从获准问法学习片名标记与语序)
 
 - 2026-12-27｜A QQ 更正回执按原 G 来源显示参与阶段，分开报告以后实际使用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-更正参与学习的回执)
+
+- 2026-12-27｜A QQ 已从通用入口更正的提问不再显示为待更正，阻止跨入口重复保存。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧入口更正与专用回执一致)

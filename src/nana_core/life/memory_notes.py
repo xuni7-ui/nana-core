@@ -297,7 +297,18 @@ def validate_recall_cue(cue, text, privacy):
     _screen_cue(cue)
 
 
-def _recall_source(runtime, exchange_id, scope, binding, text, target_id):
+def qq_correction_receipts(runtime, scope, question_id):
+    """Both owner paths support their receipt with the same retained QQ input."""
+    # Include retired rows. Erasure must never reopen a single-use correction.
+    return runtime.store.db.execute(
+        "SELECT r.record_id, r.target_id FROM record_dependencies d "
+        "JOIN continuity_records r ON r.record_id=d.record_id "
+        "WHERE d.parent_kind='MEMORY' AND d.parent_id=? AND d.relation_kind='SUPPORT' "
+        "AND r.scope=? AND r.privacy_class='PROJECT' AND r.record_kind='RUNTIME_WORK' "
+        "AND r.target_id LIKE 'user-note-request:%' LIMIT 2", (question_id, scope)).fetchall()
+
+
+def _recall_source(runtime, exchange_id, scope, binding, text, target_id, request_id):
     from ..continuity.records import RecordService
 
     records = RecordService(runtime.store)
@@ -332,6 +343,11 @@ def _recall_source(runtime, exchange_id, scope, binding, text, target_id):
             or source["source_provenance"]["source_namespace"] != "recorded.conversation.input"
             or mid not in records.support(exchange_id)):
         raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
+    if data.get("qq_recall_ref"):
+        prior = qq_correction_receipts(runtime, scope, mid)
+        if prior and (len(prior) != 1 or prior[0][1] != "user-note-request:" + digest(request_id)
+                      or not records.current_support(prior[0][0])):
+            raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
     start, end = data["recall_span"]
     statement = source["text"]
     hint = statement[start:end]
@@ -382,7 +398,7 @@ def save(app, *, text, privacy, request_id, target_id=None, surface_binding_id=N
         if (type(recall_exchange_id) is not str or not request_digest or privacy != "PROJECT"
                 or recall_cue is not None):
             raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
-        feedback = _recall_source(r, recall_exchange_id, scope, binding, text, target_id)
+        feedback = _recall_source(r, recall_exchange_id, scope, binding, text, target_id, request_id)
     if recall_cue is not None:
         feedback = {"recall_cue": recall_cue}
         validate_recall_cue(recall_cue, text, privacy)
