@@ -585,6 +585,29 @@ class ContextAssembler:
             return compact_cost<literal_cost
         memory_groups=_verification_groups(memories,protected) if growth is not None else [(row,[(row,None)]) for row in memories]
         references={};indexed=set()
+        if request.task_class == 'world.social' and conversation_topic and pinned_only and not source_only:
+            # A private video discussion can require several distinct,
+            # approved names. Share only identical metadata. Keep each
+            # statement literal with its own provenance and recording times.
+            summaries = [m for m in memories if m['memory_id'] in required_memory_ids
+                         and m['privacy_class'] == 'PROJECT' and m['assessment'] == 'CURRENT'
+                         and m['source_provenance']['source_namespace'] == 'recorded.project.surface-summary'
+                         and m['source_provenance'].get('coverage') == 'SUMMARY']
+            common = ('memory_type', 'epistemic_kind', 'authority', 'assessment', 'confidence')
+            if len(summaries) >= 3 and len({tuple(m[k] for k in common) for m in summaries}) == 1:
+                originals = [literal(m) for m in summaries]
+                body = {k: summaries[0][k] for k in common}
+                body['individual_summaries'] = [
+                    {k: m[k] for k in ('memory_id', 'text', 'event_time_us', 'observed_time_us', 'ingested_time_us')}
+                    for m in summaries]
+                block = originals[0].model_copy(update={
+                    'data_json': canonical(body),
+                    'source_memory_ids': tuple(m['memory_id'] for m in summaries),
+                    'source_evidence_ids': tuple(m['source_evidence_id'] for m in summaries),
+                    'source_event_ids': tuple(m['event_id'] for m in summaries)})
+                if prefer_compact(block, originals):
+                    indexed.update(block.source_memory_ids)
+                    candidates.append((max(map(memory_score, summaries)), block))
         if recent_turns and conversation_topic and pinned_only and not source_only:
             # These local receipts repeat a fixed metadata notice. The actual
             # speech and speaker bindings stay in the scoped dialogue turns.

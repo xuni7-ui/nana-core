@@ -503,14 +503,15 @@ class SharedPresence:
         if not sources:
             return (), None
         if clues:
-            # The discussion must supply at least one clue. Every remaining
-            # clue must be supported by the SAME later approved summary.
+            # The discussion must supply at least one clue. Prefer a single
+            # later summary that corroborates all remaining clues.
             missing = [mids for mids in clues.values() if sources[1] not in mids]
             if not missing or len(missing) == len(clues):
                 return (), None
             mention = next((mid for mid in missing[0] if all(mid in ids for ids in missing[1:])), None)
             if not mention:
-                return (), None
+                extra = self._linked_video_summaries(sources[1], missing)
+                return ((*sources, *extra), reference) if extra else ((), None)
         elif any(mid in sources for mid, _ in matches):
             return sources, reference
         else:
@@ -526,6 +527,28 @@ class SharedPresence:
                 (sources[1], mention)).fetchone():
             return (*sources, mention), reference
         return (), None
+
+    def _linked_video_summaries(self, original, missing):
+        """Two later names need the original summary's owner, binding and thread."""
+        # recent_summaries already checked access, current support and topic.
+        # _paired_video_clues requires one identical explicit clip ID per row.
+        candidates = sorted(set().union(*missing))
+        keys = dict(self.app.runtime.store.db.execute(
+            "SELECT n.memory_id,n.predicate_key FROM memories n JOIN memories p ON p.memory_id=? "
+            "WHERE n.memory_id IN (SELECT value FROM json_each(?)) AND n.rowid>=p.rowid "
+            "AND n.privacy_class='PROJECT' AND n.lifecycle='ACTIVE' AND n.assessment='CURRENT'",
+            (original, canonical([original, *candidates]))))
+        prefix = (keys.get(original) or '').rpartition('.')[0]
+        if not re.fullmatch(r'surface-summary\.[a-f0-9]{32}', prefix):
+            return ()
+        linked = {mid for mid in candidates if (keys.get(mid) or '').startswith(prefix + '.')}
+        evidence = []
+        for ids in missing:
+            matches = linked.intersection(ids)
+            if len(matches) != 1:
+                return ()
+            evidence.append(matches.pop())
+        return tuple(dict.fromkeys(evidence)) if len(set(evidence)) == 2 else ()
 
     def discussion_context(self, text, topic, privacy, recipient, *, qq_shared_summary=False):
         """Answer a new private question from the shared experience, without reviving a prompt."""

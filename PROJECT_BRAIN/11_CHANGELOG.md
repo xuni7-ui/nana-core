@@ -5521,3 +5521,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A QQ群聊点名不再把同一原话的过时更正补回，撤回原话后不借悬空更正回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊点名排除过时更正)
 
 - 2026-12-27｜A S8 从私聊更正迁移到只有一个人名提示的四条连发和单条换序，未命中时不再暴露竞争材料。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单个人名贯通长短问法)
+
+- 2026-12-27｜A QQ 和 Space 能依据同一讨论下分次获准的称呼继续聊片段，控制上下文用量，撤回任一所需依据后失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一讨论分两次补充的观影称呼)

@@ -460,7 +460,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'space-http', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
@@ -468,7 +468,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         recovery = 'ordinary'
     space_http = recovery == 'space-http'
     busy = recovery == 'busy'
-    multi = recovery in ('multi-name', 'multi-qq')
+    split = recovery in ('split-space', 'split-qq')
+    multi = split or recovery in ('multi-name', 'multi-qq')
     pair_name = multi or recovery in ('pair-name', 'pair-qq')
     later_name = pair_name or recovery in ('later-name', 'later-qq')
     forget_ocean = recovery == 'forgotten-ocean'
@@ -490,7 +491,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     qq_history = recovery if recovery in ('qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
-    mixed_qq = qq_history or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq')
+    mixed_qq = qq_history or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq')
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -505,7 +506,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
     # Portable installations register the local CLI ahead of Space.
     bindings = (space,)
-    if study or space_http:
+    if study or space_http or (split and not mixed_qq):
         bindings = (space.model_copy(update={'platform':'cloud.cli'}),
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
@@ -581,7 +582,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='again',
                 topic=topic, text='记下这个话题', approved_summary=f'下次还想聊 {bvid} 的卫星过境。',
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
-        if later_name:
+        if split:
+            def name_event(key, word, thread='daily'):
+                return app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key, thread_id=thread,
+                    topic=topic, text='补充片段称呼', summary_owner_ref='1'*64,
+                    approved_summary=f'把 {bvid} 那段叫作{word}。',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids'][0]
+            alias = name_event('nickname', '光尾')
+            series = name_event('series', '夜航')
+            other_thread = name_event('elsewhere', '夜航', 'other')
+        elif later_name:
             alias, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='nickname',
                 topic=topic, text='后来我们换了个叫法', approved_summary=f'把 {bvid} 那段叫作光尾。' + ('属于夜航系列。' if multi else ''),
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
@@ -794,6 +804,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         assert {shared,interpreted} <= set(calls[-1]['source_context_refs'])
                         if later_name:
                             assert alias in calls[-1]['source_context_refs']
+                        if split:
+                            assert series in calls[-1]['source_context_refs']
+                            assert other_thread not in calls[-1]['source_context_refs']
                     else:
                         if later_name:
                             assert all(alias not in c['source_context_refs'] for c in calls[-2:])
@@ -846,6 +859,24 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert reply['text'] == '这是先前字幕片段的解读。' and not reply['delivered']
             assert {interpreted, shared, alias} <= set(calls[-1]['source_context_refs'])
             assert status() == ('RETAINED_REPLY', 'NONE', 'DEFAULT')
+            if split:
+                import json
+                blocks = json.loads(calls[-1]['context_json'])['blocks']
+                assert any(block['kind'] == 'PERSON_SELF' for block in blocks)
+                grouped, = (block for block in blocks if block['kind'] == 'MEMORY'
+                            and series in block['source_memory_ids'])
+                rows = json.loads(grouped['data_json'])['individual_summaries']
+                assert [row['memory_id'] for row in rows] == grouped['source_memory_ids']
+                assert len(grouped['source_evidence_ids']) == len(grouped['source_event_ids']) == len(rows) == 3
+                actual = {row['memory_id']: row['text'] for row in rows}
+                assert '光尾' in actual[alias] and '夜航' in actual[series] and '流星轨迹' in actual[shared]
+                assert series in calls[-1]['source_context_refs']
+                assert other_thread not in calls[-1]['source_context_refs']
+                app.forget(series)
+                assert status() == ('NO_RETAINED_REPLY', 'NONE', 'DEFAULT')
+                assert paraphrase('other-thread')['text'] == '还需要一些线索。'
+                assert interpreted not in calls[-1]['source_context_refs']
+                return
             if pair_name:
                 clues = ('光尾与夜航', '流星轨迹与字幕') if multi else ('光尾', '流星轨迹')
                 for i, keyword in enumerate(clues):
