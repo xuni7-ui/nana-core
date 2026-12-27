@@ -5539,3 +5539,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A S9/S10 按授权路径筛数组成员，复用经独立纠错的计时工具核对原分支并行作业。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-报告内筛选作业后复用计时工具)
 
 - 2026-12-27｜A 修正仅授权摘要时共同观影回复状态，保留选学边界，687bebf 包不作交付。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-仅摘要授权的观影回复与选学分开)
+
+- 2026-12-27｜A S8 对两个人名的检索提示复核原句中的片名和分工，重启换序能答，撤回停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-两个人名也能对上完整口语提问)

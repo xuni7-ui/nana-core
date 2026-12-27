@@ -1405,11 +1405,10 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
                 and all(value in part and question.count(value) == 1
                         for value, part in zip(fields, fragments)))
     if movable and len(terms) == 2 and len(fields) == 3:
-        # The complete spoken clauses, not a second guessed search value,
-        # supply the omitted role. Both hints must identify distinct fields.
-        return (len(set(fields)) == 3 and len(set(terms)) == 2
-                and fields[rule['heading'][0]] in terms and set(terms) < set(fields)
-                and all(question.count(t) == 1 for t in terms))
+        # Both hints may be people. The complete learned clauses must
+        # uniquely supply the title too if it was omitted by the interpreter.
+        return (len(set(fields)) == 3 and len(set(terms)) == 2 and set(terms) < set(fields)
+                and all(question.count(t) == 1 for t in fields))
     if sorted(fields) == sorted(terms):
         return True
     if not rule.get('word_counts'):

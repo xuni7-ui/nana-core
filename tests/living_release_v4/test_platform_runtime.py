@@ -1741,7 +1741,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("是", "是是是", "both"), ("是", "是是是", "partial"), ("是", "是是是", "intact"),
     ("口语", "是是是", None), ("部分口语", "是是是", None), ("末条人名", "是是是", None),
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias"])
+    ("双人提示", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1751,7 +1752,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_retrieval_growth import advance
 
     partial = separator == '部分口语'
-    person_only = separator == '单人提示'
+    two_people = separator == '双人提示'
+    person_only = separator in ('单人提示', '双人提示')
     final_person = separator == '末条人名' or person_only
     phrases = partial or final_person or separator == '口语'
     if phrases:
@@ -1770,7 +1772,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
         if phrases:
             terms = ['银河'] if '银河' in terms else ['立春'] if '立春' in parts[-1] else ['海棠']
-            if person_only and terms != ['海棠']:
+            if two_people and terms != ['海棠']:
+                terms = ['山川', '飞鸟'] if terms == ['银河'] else ['白芷', '蓝天']
+            elif person_only and terms != ['海棠']:
                 terms = ['山川'] if terms == ['银河'] else ['蓝天']
             elif final_person and pending and '叫' in parts[-1]:
                 terms = [parts[-1].split('叫')[-1].split('，')[0]]
