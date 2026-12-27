@@ -1634,20 +1634,20 @@ class NoteRetrievalGrowth:
             # A fresh correction can complete a set or refute a lesson
             # even if all other labels predate this window. Only slice can
             # count independent examples against current note support.
+            # Bound the indexed scan by the maintenance interval, not by
+            # how many unrelated jobs happened to finish since the receipt.
             latest = r.store.db.execute("""
-                WITH recent AS MATERIALIZED (
-                    SELECT target_id,payload_artifact_id,created_at_us,privacy_class,lifecycle
-                      FROM continuity_records
-                     WHERE record_kind='RUNTIME_WORK' AND scope=?
-                     ORDER BY created_at_us DESC LIMIT 32)
-                SELECT max(h.created_at_us)
-                  FROM recent h CROSS JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
-                 WHERE h.lifecycle='ACTIVE' AND h.privacy_class='PROJECT'
+                SELECT 1
+                  FROM continuity_records h INDEXED BY autonomy_record_lookup
+                  CROSS JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
+                 WHERE h.record_kind='RUNTIME_WORK' AND h.scope=? AND h.created_at_us BETWEEN ? AND ?
+                   AND h.lifecycle='ACTIVE' AND h.privacy_class='PROJECT'
                    AND h.target_id GLOB 'user-note-request:*'
                    AND CASE WHEN a.completeness='COMPLETE' AND json_valid(CAST(a.payload AS TEXT))
                        THEN json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text'
-                         OR json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' END""", (scope,)).fetchone()[0]
-            if latest is not None and now - r.config.living.maintenance_interval_us <= latest <= now:
+                         OR json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' END
+                 LIMIT 1""", (scope, now - r.config.living.maintenance_interval_us, now)).fetchone()
+            if latest:
                 return scope
         return None
 

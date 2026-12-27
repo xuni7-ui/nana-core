@@ -5527,3 +5527,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A S9/S10 按任务筛选后展开步骤，实用分支检查数据算出 Core 步骤重叠 349 秒，独立复核及退役回退通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按任务筛选再计算实际步骤重叠)
 
 - 2026-12-27｜A 3edf659 受控安装核回群聊、分工、观影、Space HTTP 及筛后 CI 步骤复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊与四条分工及分次观影合批安装)
+
+- 2026-12-27｜A S8 冷启空闲处理不再被无关工作挤掉，沿用原扫描周期及 C/G。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重启时空闲处理刚收到的纠正)

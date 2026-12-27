@@ -1016,6 +1016,13 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
                     assert receipt['memory_id'] == existing['memory_id'] and receipt['note_unchanged']
                     assert dispatch(app, feedback) == receipt
             assert len(calls) == 8 and not app.runtime.store.all('jobs')
+            # Recovery should still find the last correction when other
+            # work was recorded between its receipt and the next idle tick.
+            clock.advance(SECOND)
+            with app.runtime.store.transaction('fixture.after_feedback') as tx:
+                for step in range(32):
+                    records.create(tx, kind='RUNTIME_WORK', scope='project-work', target_id=f'after.{step}',
+                                   memories=(receipt['memory_id'],), payload={'step': step})
         with LifeApplication(home, clock=clock) as app:
             work = app.runtime.work
             # Keep the production scan interval. An explicit batch can
