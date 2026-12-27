@@ -325,6 +325,36 @@ class SelfExtensionWork:
             if not all(type(label) is str for label in labels) or all(label == where.equals for label in labels):
                 return None
 
+        # Concatenate explicitly requested arrays before applying a reviewed
+        # list transform. Do not infer the path from a successful test output.
+        flatten_path = None
+        if isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I):
+            directive = re.search(r'(?:^|[.?!]\s+)flatten ([\w.]+) across (?:reports|records|rows)\.?$', problem, re.I)
+            if (not directive or where or first is not list or column != directive[1]
+                    or len(re.findall(r'\bflatten\b', problem, re.I)) != 1
+                    or not InputField.valid_path(directive[1])):
+                return None
+            flatten_path = directive[1]
+
+            def combined(examples):
+                result = []
+                for case in examples:
+                    if type(case.data) is not list:
+                        return None
+                    groups = project_rows(case.data)
+                    if not any(groups) or not all(type(group) is list for group in groups):
+                        return None
+                    result.append([item for group in groups for item in group])
+                return result
+
+            joined = combined(cases)
+            if (not joined or not any(len(c.data) > 1 for c in cases)
+                    or len({digest(v) for v in joined}) != len(cases)):
+                return None
+            item_shape = shape(joined[0][0])
+            if any(shape(item) != item_shape for items in joined for item in items):
+                return None
+
         batch = (table and first is list and not where and column_kind is str
                  and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
         if batch:
@@ -348,7 +378,7 @@ class SelfExtensionWork:
                 continue
             _, previous = self.specs[job['task']]
             old = shape(previous[0].data)
-            if not batch and not projected and any(digest(c.data) in inputs for c in previous):
+            if not batch and not projected and not flatten_path and any(digest(c.data) in inputs for c in previous):
                 continue
             try:
                 original = self.codes.require_current(rid)
@@ -356,6 +386,25 @@ class SelfExtensionWork:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
+            projection = original.get('input_field', {})
+            if flatten_path:
+                if projection.get('each') == 'flatten' and projection['field'] == flatten_path:
+                    prior = combined(previous)
+                    if not prior or {digest(v) for v in prior} & {digest(v) for v in joined}:
+                        return None
+                    candidate = rid
+                elif (not adapted_parents(original) and all(type(c.data) is list and c.data
+                        and all(shape(item) == item_shape for item in c.data) for c in previous)):
+                    if not independent(joined, previous):
+                        return None
+                    candidate = InputField(parent=rid, field=flatten_path, each='flatten')
+                else:
+                    continue
+                if rid not in excluded:
+                    readers.append(((candidate, job['problem_source']),))
+                continue
+            if projection.get('each') == 'flatten':
+                continue
             fields = original.get('input_fields')
             if fields or projected:
                 if not projected:

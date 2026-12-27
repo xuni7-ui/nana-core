@@ -1100,7 +1100,6 @@ def test_pair_measurements_from_two_reports(tmp_path):
 
 def pair_reports(tmp_path, left, right):
     import re
-    from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
 
@@ -1136,6 +1135,22 @@ def pair_reports(tmp_path, left, right):
         return StructuredProposal(interpretation='Compare the same named calls only.',
             source_refs=req.source_context_refs, skill_source='def transform(data): return ' + expr)
 
+    need = ('Pair unique pytest call durations by entire case name, preserving left order. '
+            'Return common names only with both times in rounded milliseconds. Read ')
+    training = [dict(left='1.00s call X[a]', right='0.10s call X[b]'),
+                dict(left='0.30s setup P\n0.34s call Y', right='0.18s call Y\n0.15s call P')]
+    original = [report('0.19s call A\n0.50s call B','2.51s call B\n1.60s call A'),
+                report('0.82s call C[one two]', '0.10s call C[one two]\n0.90s call C[three]')]
+    return _exercise_adaptation(tmp_path, propose, calls, oracle, need+'left and right.', training,
+        need+'left.result.stdout and right.result.stdout only.', original, 'input_fields',
+        report(left, right), report('0.07s call D', '0.16s call D'), report(right, left),
+        dict(left=left, right=right), [dict(v, run='changed') for v in (original[0], report(**training[0]))],
+        need+'left.result.stdout only.')
+
+
+def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wrapped, original, key,
+                         pair, new, other, fallback, duplicates, partial_request):
+    from nana_core.continuity.open_agency.learning import LearningCase
     active, contracts = {}, {}
 
     def develop(topic, problem, examples):
@@ -1156,31 +1171,25 @@ def pair_reports(tmp_path, left, right):
 
     resource = 'synthetic://skill/data'
     path = tmp_path/'s'/'self.db'
-    need = ('Pair unique pytest call durations by entire case name, preserving left order. '
-            'Return common names only with both times in rounded milliseconds. Read ')
     with fresh(path) as r, provider_harness(proposer=propose) as (transport, _):
         configure(r, tmp_path, transport, (resource,))
         skills = r.work.world.skills
-        base = develop('compare', need+'left and right.', [
-            dict(left='1.00s call X[a]', right='0.10s call X[b]'),
-            dict(left='0.30s setup P\n0.34s call Y', right='0.18s call Y\n0.15s call P')])
-        original = [report('0.19s call A\n0.50s call B','2.51s call B\n1.60s call A'),
-                    report('0.82s call C[one two]', '0.10s call C[one two]\n0.90s call C[three]')]
-        wrapped = need+'left.result.stdout and right.result.stdout only.'
+        base = develop('compare', problem, training)
         tool = develop('compare-results', wrapped, original)
-        assert skills.codes.require_current(tool)['input_fields']['parent'] == base
-        pair = report(left, right)
+        assert skills.codes.require_current(tool)[key]['parent'] == base
+        if key == 'input_field':
+            with pytest.raises(CoreError, match='SKILL_TRANSFORM_DATA_ERROR'):
+                skills.codes.invoke(tool, [{'jobs': ''}])
         answer = oracle(pair)
         assert answer and skills.codes.invoke(tool, pair) == answer
-        new = report('0.07s call D', '0.16s call D')
         transfer = capture(r, 'compare-next', {'problem':wrapped})
         checks = tuple(LearningCase(case_id=f'next-{i}', context='transfer', data=v, expected=oracle(v))
                        for i, v in enumerate((pair, new)))
         assert skills._reuse_candidate(transfer, checks, []) == tool
-        for old in (original[0], report('1.00s call X[a]', '0.10s call X[b]')):
-            duplicate = checks[1].model_copy(update={'data':dict(old, run='changed')})
+        for old in duplicates:
+            duplicate = checks[1].model_copy(update={'data':old})
             assert skills._reuse_candidate(transfer, (checks[0], duplicate), []) is None
-        partial = capture(r, 'compare-partial', {'problem':need+'left.result.stdout only.'})
+        partial = capture(r, 'compare-partial', {'problem':partial_request})
         assert skills._reuse_candidate(partial, checks, []) is None
         use = capture(r, 'paired', {'opportunities':[{'topic':'paired','value':'HIGH',
             'resource':resource,'skill_record_id':tool,'data':pair,'expected':answer}]})
@@ -1197,10 +1206,64 @@ def pair_reports(tmp_path, left, right):
         configure(r, tmp_path, transport, (resource,), grant=False)
         skills = r.work.world.skills
         assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
-        other = report(right, left)
         assert skills.codes.invoke(tool, other) == oracle(other) and len(calls) == 2
         skills.codes.retire(tool, authority=r.authority)
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
             skills.codes.invoke(tool, pair)
-        assert skills.codes.invoke(base, dict(left=left, right=right)) == answer
+        assert skills.codes.invoke(base, fallback) == answer
     return answer
+
+
+def test_job_overlap_across_reports(tmp_path):
+    assert concurrent_seconds(tmp_path, [
+        {'jobs': _jobs((3, 9), (5, 9))}, {'jobs': _jobs((6, 10), (11, 12))}]) == 4
+
+
+def _jobs(*pairs):
+    return [dict(name='test', startedAt=a, completedAt=b) for a, b in pairs]
+
+
+def concurrent_seconds(tmp_path, reports):
+    from collections import Counter
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    def flatten(data):
+        return [job for row in data for job in row['jobs']]
+
+    def oracle(data):
+        jobs = flatten(data) if 'jobs' in data[0] else data
+        ticks = Counter(t for job in jobs for t in range(job['startedAt'], job['completedAt']))
+        return sum(count >= 2 for count in ticks.values())
+
+    calls = []
+
+    def propose(req):
+        if req.cognitive_role != 'SKILL':
+            return propose_from_context(req)
+        assert 'held-out' not in req.model_dump_json()
+        calls.append(req)
+        assert len(calls) <= 2
+        # Pairwise overlaps overcount intervals with three or more running jobs.
+        expr = ("sum(max(0,min(a['completedAt'],b['completedAt'])-max(a['startedAt'],b['startedAt'])) "
+                "for i,a in enumerate(data) for b in data[i+1:])")
+        if len(calls) == 2:
+            assert req.role_input['diagnostic']
+            expr = ("sum(times[i+1]-t for times in [sorted(v for j in data for v in "
+                    "[j['startedAt'],j['completedAt']])] for i,t in enumerate(times[:-1]) "
+                    "if sum(j['startedAt'] <= t < j['completedAt'] for j in data) >= 2)")
+        return StructuredProposal(interpretation='Measure elapsed time once per segment.',
+            source_refs=req.source_context_refs, skill_source='def transform(data): return ' + expr)
+
+    need = ('Count integer seconds with two or more simultaneous jobs using startedAt inclusive '
+            'and completedAt exclusive. ')
+    base = [_jobs((1, 8), (3, 10), (4, 6)), _jobs((2, 5), (5, 8))]
+
+    def wrap(jobs):
+        return [{'jobs': jobs[:1], 'ignored': jobs}, {'jobs': jobs[1:]}]
+
+    examples = [wrap(_jobs((2, 9), (0, 7))), wrap(_jobs((4, 12), (8, 11), (9, 14)))]
+    return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
+        need + 'Flatten jobs across reports.', examples, 'input_field', reports,
+        wrap(_jobs((6, 15), (11, 14))), reports[::-1], flatten(reports),
+        [wrap(base[0]), [{'jobs': flatten(examples[1]), 'run': 5}]], need + 'Flatten ignored across reports.')
