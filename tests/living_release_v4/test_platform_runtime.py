@@ -1740,8 +1740,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("是", "是是是", None), ("：", "：：：", None), ("是", "：是：", None), ("是", "：是是", None),
     ("是", "是是是", "both"), ("是", "是是是", "partial"), ("是", "是是是", "intact"),
     ("口语", "是是是", None), ("部分口语", "是是是", None), ("末条人名", "是是是", None),
-    ("单人提示", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only"])
+    ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1845,7 +1845,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     ('立春','白芷','蓝天','司机是蓝天，剧目是立春，场记是白芷，哪里集合？'),
                     ('星夜','云松','白雪','剧目是星夜，司机是白雪，场记是云松，哪里集合？'),
                 )):
-                    if aliases == 'intact':
+                    if aliases in ('single', 'unconfirmed'):
+                        if i == 0 or (i == 1 and aliases == 'single'):
+                            cue = cue.replace('场记', '记录员')
+                    elif aliases == 'intact':
                         if i != 1:
                             cue = rename(cue)
                     elif aliases:
@@ -1868,7 +1871,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             clock.advance(86400 * 1_000_000)
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
-                if labels == '：是是' or aliases == 'partial':
+                if labels == '：是是' or aliases in ('partial', 'unconfirmed'):
                     # Later checks never cover every alternate marker.
                     assert ask('after')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     return
@@ -1896,6 +1899,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     platform['messages'][23] = dict(platform['messages'][22], message_id=23, time=23,
                         message=('驾驶员是飞鸟，记录员是山川，片名是银河，哪里集合？' if aliases == 'intact'
                                  else '驾驶员是飞鸟，场记是山川，片名是银河，哪里集合？'))
+                    if aliases == 'single':
+                        platform['messages'][23]['message'] = question.replace('场记', '记录员')
                     reply = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                         message_id='23', retain_shared_life=True, configuration_revision=app.config.revision))
                     assert '南门' in reply['text'] and reply['recall_basis'] == 'LEARNED_METHOD'

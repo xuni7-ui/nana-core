@@ -5531,3 +5531,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A S8 冷启空闲处理不再被无关工作挤掉，沿用原扫描周期及 C/G。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重启时空闲处理刚收到的纠正)
 
 - 2026-12-27｜A Space 冷账本只读恢复原管理员的私聊更正和共同观影反馈编号，同事件不同请求不能取用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-网关重启后找回更正入口)
+
+- 2026-12-27｜A S8 只换一个角色称谓的跨端复用经原 G 留出双向验证，反证后暂停。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-只改一个人物称谓也能跨端复用)
