@@ -76,6 +76,7 @@ class SharedPresence:
         scope=app.runtime.config.scopes[0] if scope is None else scope
         entity_id=app.runtime.config.entity_id if entity_id is None else entity_id
         states = {}
+        audiences = None
         for row in s.db.execute("SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'shared-candidate:%' ORDER BY created_at_us DESC,rowid DESC LIMIT 64"):
             if row['scope']!=scope or row['scope'] not in app.policy.allowed_scopes or row['privacy_class'] not in allowed or row['lifecycle']!='ACTIVE':continue
             try:
@@ -117,15 +118,17 @@ class SharedPresence:
                         item['video_topic_sharing'] = choice
                         if state == 'ELIGIBLE' and choice == 'PAUSE':
                             item['state'] = 'DEFER_VIDEO_TOPIC_PAUSED'
+                        if audiences is None:
+                            audiences = self._qq_discussion_audiences(scope, entity_id)
                         item['shared_video_reply'] = ('RETAINED_REPLY' if self._has_retained_reply(
-                            row['record_id'], scope, readable) else 'NO_RETAINED_REPLY')
+                            row['record_id'], scope, readable, audiences=audiences) else 'NO_RETAINED_REPLY')
                 out.append(item)
             except CoreError:continue
             if len(out)>=16 or len(canonical(out).encode())>8000:
                 if len(canonical(out).encode())>8000:out.pop()
                 break
         return {'items':out,'coverage':'ORIGINAL_C_APPROVED_CANDIDATES_ONLY','external_delivery':False}
-    def _has_retained_reply(self, candidate_id, scope, privacy):
+    def _has_retained_reply(self, candidate_id, scope, privacy, *, audiences=None):
         # A retained exchange selected this item or used its exact video sources.
         # This is neither a delivery receipt nor evidence that they liked it.
         records = RecordService(self.app.runtime.store)
@@ -140,6 +143,12 @@ class SharedPresence:
             body = records.read(rid)['payload']
             if (body.get('person_kind') == 'CONVERSATION_EXCHANGE'
                     and body.get('shared_candidate_id') == candidate_id and records.current_support(rid)):
+                # A past exchange still suppresses duplicate notifications.
+                # Only a current audience can mark the clip answered for C.
+                recipient = body.get('recipient_context') or {}
+                if audiences is not None and recipient.get('platform') in {'qq.onebot', 'qq.official'}:
+                    if audiences.get(body.get('qq_discussion_ref')) != [recipient.get('binding_id'), body.get('topic')]:
+                        continue
                 return True
         return False
 
@@ -236,6 +245,30 @@ class SharedPresence:
                 and not idea["skill_task"] and "SOCIALIZE" in idea["possible_behaviors"]
                 and idea["expected_value"] != "LOW")
 
+    def _qq_discussion_audiences(self, scope, entity, topics=None):
+        """Only current private bindings can contribute discussion history."""
+        from .config import load_config
+
+        if not self.app.config.qq_channels:
+            return {}
+        try:
+            current = load_config(self.app.home)
+        except CoreError:
+            return {}
+        if current != self.app.config:
+            return {}
+        bindings = {b.binding_id: b for b in current.surface_bindings
+                    if b.enabled and b.scope == scope and b.entity_id == entity}
+        private = {}
+        for channel in current.qq_channels:
+            binding = bindings.get(channel.binding_id)
+            if not binding or not channel.enabled or (topics is not None and channel.shared_summary_topic not in topics):
+                continue
+            ref = channel.discussion_audience(current, binding)
+            if ref:
+                private[ref] = [binding.binding_id, channel.shared_summary_topic]
+        return private
+
     def revisited_video_discussions(self, topics, now):
         """Break attention ties using current returns to one private discussion."""
         r = self.app.runtime
@@ -249,28 +282,9 @@ class SharedPresence:
                     if b.enabled and b.scope == scope and b.entity_id == entity
                     and b.mode != 'PLATFORM_ADAPTER_NO_SEND' and b.surface == 'chat.direct'
                     and 'PROJECT' in b.retention_classes() and not self._group_binding(b)}
-        # A QQ thread name alone is not an audience. Require the same
-        # explicitly retained private channel, grants, revision and topic on
-        # both returns and the corrected miss. Never infer it for older rows.
-        private = {}
-        if self.app.config.qq_channels:
-            from .config import load_config
-
-            try:
-                current = load_config(self.app.home)
-            except CoreError:
-                current = None
-            if current == self.app.config:
-                for channel in current.qq_channels:
-                    if not channel.enabled or channel.shared_summary_topic not in topics:
-                        continue
-                    binding = self.app.surfaces._binding(channel.binding_id)
-                    if binding.scope != scope or binding.entity_id != entity:
-                        continue
-                    ref = channel.discussion_audience(self.app.config, binding)
-                    if ref:
-                        bindings[binding.binding_id] = binding.platform
-                        private[ref] = [binding.binding_id, channel.shared_summary_topic]
+        private = self._qq_discussion_audiences(scope, entity, topics)
+        for binding_id, _ in private.values():
+            bindings[binding_id] = self.app.surfaces._binding(binding_id).platform
         if not bindings:
             return set()
         # Select only linked reply metadata, before applying the local window.

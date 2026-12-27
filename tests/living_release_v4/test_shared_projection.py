@@ -758,6 +758,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         app.pause()
                         if n == 41:
                             equip(app, private, url, with_grant=False)
+                        if n == 42:
+                            before, = app.shared.inbox(privacy=('PROJECT',))['items']
+                            assert before['shared_video_reply'] == (
+                                'NO_RETAINED_REPLY' if qq_history == 'qq-switched' else 'RETAINED_REPLY')
+                            assert before['delivery'] == 'NONE' and before['video_topic_sharing'] == 'DEFAULT'
                         result = private_turn(app, n, '之前那道光划过，你怎么看？', n == 41 or qq_history != 'qq-temporary')
                         if n == 42:
                             receipt(41, qq_history != 'qq-switched')
