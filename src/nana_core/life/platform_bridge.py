@@ -462,6 +462,42 @@ def private_memory_channels(config, *, binding_id, account, endpoint, kind, send
             and c.activation == activation and "qq." + c.backend == platform]
 
 
+def _recall_receipt_ref(owner, binding_id, revision, event_id):
+    return digest([owner, binding_id, revision, event_id])
+
+
+def private_correction_guard(store, owner, binding_id, revision):
+    """Check this turn's private audience against retained question receipts."""
+    from functools import lru_cache
+
+    @lru_cache(maxsize=128)
+    def allowed(memory_id):
+        # A retained turn's evidence names the original subject event. Use
+        # its correlation ID, never a platform fetch or a replay of the body.
+        row = store.db.execute("""
+            SELECT json_extract(CAST(a.payload AS TEXT),'$.qq_recall_ref'),
+                   json_extract(CAST(b.payload AS TEXT),'$.input.surface.correlation_id')
+              FROM record_dependencies d JOIN continuity_records h ON h.record_id=d.record_id
+              JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
+              JOIN memories m ON m.memory_id=d.parent_id
+              JOIN continuity_evidence v ON v.evidence_id=m.source_evidence_id
+              LEFT JOIN subject_events e ON e.source_key=v.source_reference
+              LEFT JOIN continuity_records r ON r.record_id=e.record_id AND r.lifecycle='ACTIVE'
+              LEFT JOIN artifacts b ON b.artifact_id=r.payload_artifact_id
+             WHERE d.parent_kind='MEMORY' AND d.parent_id=? AND d.relation_kind='SUPPORT'
+               AND h.record_kind='RELATIONSHIP_EVENT' AND h.lifecycle='ACTIVE' AND h.privacy_class='PROJECT'
+               AND json_extract(CAST(a.payload AS TEXT),'$.user_memory_id')=m.memory_id
+               AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
+               AND json_type(CAST(a.payload AS TEXT),'$.qq_recall_ref')='text'
+             LIMIT 1""", (memory_id,)).fetchone()
+        if not row:
+            return True  # Ordinary dialogue keeps its own source checks.
+        ref, event_id = row
+        return bool(owner and event_id and ref == _recall_receipt_ref(owner, binding_id, revision, event_id))
+
+    return allowed
+
+
 class QQIngress:
     """Fetch from an authenticated fixed account, then original SurfaceSession/C."""
 
@@ -525,8 +561,8 @@ class QQIngress:
     def recall_receipt_ref(self, channel, message_id):
         from .official_transport import qq_event_id
 
-        return digest([self.summary_owner(channel), channel.binding_id,
-                       self.app.config.revision, qq_event_id(self.transport, message_id)])
+        return _recall_receipt_ref(self.summary_owner(channel), channel.binding_id,
+                                   self.app.config.revision, qq_event_id(self.transport, message_id))
 
     def _group_message(self, message_id, segments):
         from .dialogue_contracts import GroupMessage
@@ -614,6 +650,7 @@ class QQIngress:
             origin=self.transport.realm, retain_shared_life=retain_shared_life, topic=topic, **approved),
             reply_target=reply_target, _group_message=group_message,
             _qq_shared_summary=shared, _qq_shared_notes=notes,
+            _qq_note_owner=self.summary_owner(matches[0]) if notes else None,
             _qq_discussion_ref=(matches[0].discussion_audience(
                 self.app.config, self.app.surfaces._binding(self.binding_id))
                 if shared and notes and bound_topic == topic and retain_shared_life and not reply_target

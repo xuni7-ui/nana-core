@@ -346,7 +346,7 @@ class LifeApplication:
                     earlier[turn.message_memory_id]=(turn.text,source['observed_time_us'] if stated_at is None else stated_at)
         return earlier
 
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None,question_allowed=None):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -455,6 +455,9 @@ class LifeApplication:
                         checked[source]=current_video_feedback(self.runtime.store, m, topic,
                             recipient_context if self.config.shared_presence else None)
                     if is_dialogue_origin(provenance):
+                        if (question_allowed and checked[source] and source != mid
+                                and provenance['source_namespace']=='recorded.conversation.input'):
+                            checked[source]=question_allowed(source)
                         dialogue_origins.add(source)
                 except CoreError:
                     checked[source]=False
@@ -631,7 +634,7 @@ class LifeApplication:
                 qq_discussion_ref=(qq_discussion_ref if qq and discussion and retain_shared_life
                     and allow_summaries and allow_notes and not project_status_query
                     and not cycle.context_fit.saved_note_recall else None),
-                dialogue_source_allowed=current_source if (discussion or clarify_video or role_note_ids is not None or video_reviews
+                dialogue_source_allowed=current_source if (question_allowed or discussion or clarify_video or role_note_ids is not None or video_reviews
                     or (qq and not (allow_notes and allow_summaries))) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
@@ -682,7 +685,7 @@ class LifeApplication:
             first-=1
         del self._recent[:first]
 
-    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,()),_qq_recall_ref=None,_qq_discussion_ref=None):
+    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,()),_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
             raise CoreError('DIALOGUE_SEQUENCE_BOUND')
         if type(text) is not str or not 1<=len(text)<=2048:raise CoreError('LOCAL_MESSAGE_BOUND')
@@ -722,6 +725,12 @@ class LifeApplication:
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         allow_notes=(not recipient_context or recipient_context.platform not in {'qq.onebot','qq.official'}
                      or (_qq_shared_notes and _group_message is None and privacy=='PROJECT'))
+        question_allowed = None
+        if (recipient_context and recipient_context.platform in {'qq.onebot','qq.official'}
+                and _group_message is None and privacy == 'PROJECT'):
+            from .platform_bridge import private_correction_guard
+            question_allowed = private_correction_guard(r.store, _qq_note_owner, recipient_context.binding_id,
+                                                        self.config.revision)
         literal=LiteralSpanInterpreter().interpret(text);kind=literal.kind if literal.basis=='LITERAL_SPAN' else 'UNCLEAR';basis='EXPLICIT' if literal.basis=='LITERAL_SPAN' else 'INTERPRETED';rid=None;provider_state='LIVE_PROVIDER_NOT_RUN'
         project_status_query=literal.kind=='PROJECT_STATUS'
         explicit_boundary=kind in _BOUNDARY_SIGNALS and basis=='EXPLICIT'
@@ -741,7 +750,7 @@ class LifeApplication:
                 else:
                     discussion,video_reference=self.shared.discussion_context(text,topic,privacy,recipient_context,
                         qq_shared_summary=_qq_shared_summary)
-            session,rid,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion)
+            session,rid,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion,question_allowed=question_allowed)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None
@@ -802,7 +811,7 @@ class LifeApplication:
                 if len(named)==1 and (cue:=general_recall_cue(inferred,text)):
                     from ..continuity.person_self import confirmed_note_link
                     named_link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
-                        recipient_context,cue,question_text=text,work_hint=named[0])
+                        recipient_context,cue,question_text=text,work_hint=named[0],question_allowed=question_allowed)
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
                 (r.config.scopes[0],),allowed,note_terms,event_window_us=window,
                 prefer_joint_terms=prefer_joint_terms or named_link is not None)
@@ -849,7 +858,7 @@ class LifeApplication:
                 bare=exact and not any(ch.isalnum() for ch in whole.replace(note_terms[0], ''))
                 link=None if window is not None or _respond_to or bare else confirmed_note_link(
                     r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,
-                    question_text=text,exact_question=exact,
+                    question_text=text,exact_question=exact,question_allowed=question_allowed,
                     role_hint=note_terms[0] if title_only else None,
                     sole_note=notes[0] if title_only and len(notes)==1 else None)
                 if link is not None:
@@ -903,7 +912,7 @@ class LifeApplication:
                 if not notes or (len(notes)==1 and notes[0]['privacy_class']=='PROJECT'):
                     from ..continuity.person_self import confirmed_note_link
                     link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
-                                             recipient_context,cue,question_text=text,
+                                             recipient_context,cue,question_text=text,question_allowed=question_allowed,
                                              rejected_hit=(text,notes[0]['memory_id']) if notes else None)
                     if link:
                         note_id,feedback_ref=link
@@ -999,7 +1008,7 @@ class LifeApplication:
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
                     private_observations=_qq_private_observations,discussion=discussion,video_reference=video_reference,
-                    role_note_ids=role_note_ids,qq_discussion_ref=_qq_discussion_ref)
+                    role_note_ids=role_note_ids,qq_discussion_ref=_qq_discussion_ref,question_allowed=question_allowed)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

@@ -251,19 +251,19 @@ def exchange_memory_use_refs(records, exchange):
 
 
 def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, question_text, rejected_hit=None,
-                        work_hint=None, exact_question=False, role_hint=None, sole_note=None):
+                        work_hint=None, exact_question=False, role_hint=None, sole_note=None, question_allowed=None):
     """Return a current link, None for none, or (None, None) if unresolved."""
     deadline = time.monotonic() + 0.1
     store.db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
     try:
         result = _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
-                                      rejected_hit, work_hint, exact_question)
+                                      rejected_hit, work_hint, exact_question, question_allowed=question_allowed)
         if result is None and role_hint and role_hint != cue and cue == question_text:
             # A sparse correction keeps its original title span. Require
             # the identical question and an explicit role receipt before
             # using that span, under the same audience and query deadline.
             return _confirmed_note_link(store, entity_id, scope, topic, recipient, role_hint, question_text,
-                                        None, None, True, role_only=True, sole_note=sole_note)
+                                        None, None, True, role_only=True, sole_note=sole_note, question_allowed=question_allowed)
         return result
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
@@ -286,12 +286,15 @@ def _single_work_title(text):
 
 
 def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
-                         rejected_hit, work_hint, exact_question, *, role_only=False, sole_note=None):
+                         rejected_hit, work_hint, exact_question, *, role_only=False, sole_note=None, question_allowed=None):
     audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
     matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
                    exchange_audience=audience, exchange_cue=cue, rejected_hit=rejected_hit, limit=9)
     if matches is None:
         return None, None
+    if question_allowed:
+        matches = [row for row in matches if row['payload'].get('qq_recall_ref')
+                   and question_allowed(row['payload']['user_memory_id'])]
     if exact_question:
         exact = [m for m in matches if m['payload']['user_statement'] == question_text]
         if role_only and sole_note and matches and not exact:

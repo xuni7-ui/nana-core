@@ -135,7 +135,8 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
-def test_private_title_only_correction_tracks_the_exact_question_before_learning(tmp_path, monkeypatch):
+@pytest.mark.parametrize('replace', [False, True], ids=['same-channel', 'new-channel'])
+def test_private_title_only_correction_tracks_the_exact_question_before_learning(tmp_path, monkeypatch, replace):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
     from nana_core.life.memory_notes import save
@@ -181,9 +182,23 @@ def test_private_title_only_correction_tracks_the_exact_question_before_learning
                 receipt = owner('receipt', 25)
                 assert receipt['recall_basis'] == 'CONFIRMED_LINK' and '南门' not in str(receipt)
                 assert not receipt['external_delivery']
-                app.forget(miss['message_memory_id'])
-                assert owner('receipt', 25)['receipt'] == 'UNAVAILABLE'
+                if not replace:
+                    app.forget(miss['message_memory_id'])
+                    assert owner('receipt', 25)['receipt'] == 'UNAVAILABLE'
+                    assert flow.receive(26)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    assert not platform['sent'] and not app.runtime.store.all('lessons')
+                    return
+            cfg = load_config(home)
+            replacement = cfg.qq_channels[1].model_copy(update={'channel_id':'replacement'})
+            update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+                          'qq_channels':(cfg.qq_channels[0], replacement)}), expected_revision=cfg.revision)
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                flow = QQReplyWorkflow(app, replacement, transport(url))
+                start = len(calls)
                 assert flow.receive(26)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                assert len(calls) == start + 2
+                assert '南门' not in str(calls[start:]) and '北门' not in str(calls[start:])
                 assert not platform['sent'] and not app.runtime.store.all('lessons')
 
 
