@@ -261,7 +261,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -271,7 +271,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     from tests.independent_life.test_retrieval_growth import advance, selected
 
     quoted = crossed == 'quoted'
-    changed_marks = crossed == 'changed-marks'
+    person_hint = crossed == 'person-and-title'
+    changed_marks = crossed == 'changed-marks' or person_hint
     unmarked = crossed == 'unmarked'
     receipts = crossed == 'receipts'
     if quoted or changed_marks or unmarked or receipts:
@@ -279,6 +280,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
 
     def interpret(request):
         query = request['role_input']['dialogue']['text']
+        if person_hint:
+            return {'recall_saved_note':True, 'recall_query_terms':['林青' if '林青' in query else '山川']}
         if receipts:
             return {'recall_saved_note':True, 'recall_query_terms':[query.split('跟')[-1][:2]]}
         terms = ['银河','山川'] if '银河' in query else ['林青','海棠']
@@ -479,6 +482,12 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 assert '南门' in answer['text'] and answer.get('recall_basis') == 'LEARNED_METHOD'
                 assert len(supplied_notes(calls[-1])) == 1
                 assert '海棠散场后林青走哪里' not in str(calls[-2:])
+                if person_hint:
+                    assert '后街' not in str(calls[-1]) and '北门' not in str(calls[-1])
+                    app.forget(miss['message_memory_id'])
+                    assert ask('withdrawn')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    assert not platform['sent']
+                    return
                 if receipts:
                     counts = len(calls), len(platform['calls'])
                     for n, stage in enumerate(('PRACTICE', 'PRACTICE', 'EVALUATION', 'TRANSFER'), 21):

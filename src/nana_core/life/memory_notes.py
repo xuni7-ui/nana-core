@@ -183,6 +183,23 @@ def explicit_note_terms(terms, statement, *, earlier=()):
     """Use whole fields in this pending question, preserving every original hint."""
     if not 1 <= len(terms) <= 2 or len(earlier) > 3 or len(statement) + sum(map(len, earlier)) > 64:
         return terms
+    # The interpreter may have kept only a person. One explicitly
+    # delimited work in the same question can narrow that search. Keep
+    # adjacent topic phrases on their original confirmed-link path.
+    if not earlier and len(terms) == 1 and statement.count("《") == statement.count("》") == 1:
+        title = re.search(r"《([^《》]+)》", statement)
+        hint = terms[0]
+        if title and all(re.fullmatch(r"[^\W_]{2,}(?: [^\W_]{2,})*", s) for s in (title[1], hint)):
+            values = (title[1], hint)
+            clauses = re.split(r"[,，;；、]", statement)
+            if (all(any(value in part for value in values) for part in clauses)
+                    and (not hint.isascii() or re.search(rf"\b{re.escape(hint)}\b", statement))
+                    and segmented_recall_question(values, statement)):
+                start = statement.index(hint)
+                left, right = sorted(((title.start(), title.end()), (start, start + len(hint))))
+                if (any(c.isalnum() for c in statement[left[1]:right[0]])
+                        and any(c.isalnum() for c in statement[right[1]:])):
+                    return values
     # Split each message independently. A break can separate fields or
     # sit next to a pasted comma, but must never complete a word or label.
     parts = []
