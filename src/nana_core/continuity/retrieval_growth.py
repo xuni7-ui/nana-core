@@ -1628,24 +1628,22 @@ class NoteRetrievalGrowth:
             if now < due:
                 continue
             del self._feedback_due[scope]
-            # One redirect can refute a live lesson whose four labels
-            # predate this bounded window. Verify the full evidence in slice.
-            ready = r.store.db.execute("""
+            # A fresh correction can complete a set or refute a lesson
+            # even if all other labels predate this window. Only slice can
+            # count independent examples against current note support.
+            latest = r.store.db.execute("""
                 WITH recent AS MATERIALIZED (
                     SELECT target_id,payload_artifact_id,created_at_us,privacy_class,lifecycle
                       FROM continuity_records
                      WHERE record_kind='RUNTIME_WORK' AND scope=?
                      ORDER BY created_at_us DESC LIMIT 32)
-                SELECT count(*),max(h.created_at_us),
-                       max(CASE WHEN json_type(CAST(a.payload AS TEXT),'$.note_unchanged')='true'
-                                THEN h.created_at_us END)
+                SELECT max(h.created_at_us)
                   FROM recent h CROSS JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
                  WHERE h.lifecycle='ACTIVE' AND h.privacy_class='PROJECT'
                    AND h.target_id GLOB 'user-note-request:*'
                    AND CASE WHEN a.completeness='COMPLETE' AND json_valid(CAST(a.payload AS TEXT))
                        THEN json_type(CAST(a.payload AS TEXT),'$.recall_question_id')='text'
-                         OR json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' END""", (scope,)).fetchone()
-            latest = ready[1] if ready[0] >= 4 else ready[2]
+                         OR json_type(CAST(a.payload AS TEXT),'$.recall_cue')='text' END""", (scope,)).fetchone()[0]
             if latest is not None and now - r.config.living.maintenance_interval_us <= latest <= now:
                 return scope
         return None

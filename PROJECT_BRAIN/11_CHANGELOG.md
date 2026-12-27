@@ -5505,3 +5505,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 私聊改绑不再借原问题关联选笔记，保留同绑定重启后的正确答复及撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊纠正回读核原消息归属)
 
 - 2026-12-27｜A S8 从纠正中归纳两种互补的角色称呼，换端复用，证据不足不学，反证后暂停。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-双字段换称与交叉验证)
+
+- 2026-12-27｜A S8 长聊隔开的四次纠正可在重启后空闲选学，不动原维护游标。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-长聊间隔后的第四次纠正)

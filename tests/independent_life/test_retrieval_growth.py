@@ -987,6 +987,16 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             subject = app.runtime.identity_id
             for i, name in enumerate(('木棉', '白杨', '云杉', '银杏')):
+                if i == 3:
+                    # The last correction adds a new note after unrelated work.
+                    # Only the earlier three corrections are outside the idle window.
+                    clock.advance(SECOND)
+                    records = RecordService(app.runtime.store)
+                    with app.runtime.store.transaction('fixture.intervening_work') as tx:
+                        for step in range(32):
+                            records.create(tx, kind='RUNTIME_WORK', scope='project-work', target_id=f'work.{step}',
+                                           memories=(receipt['memory_id'],), payload={'step': step})
+                    clock.advance(SECOND)
                 existing = (save(app, text=f'剧场·{name}\n二楼', privacy='PROJECT', request_id=f'saved.{i}')
                             if i % 2 == 0 else None)
                 reply = ask(app, name)
