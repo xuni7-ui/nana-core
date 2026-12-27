@@ -870,25 +870,30 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
     if not rule.get('movable_fields'):
         if _mapped_title(rule, cue):
             return cue if _intact_role_fields(rule, cue, fragments) else fallback
-        if len(fragments) == 2:
-            # Only a comma observed between two roles may be omitted at
-            # this exact break. Never insert a word or complete a name.
-            left, right = fragments
-            matches = []
-            for form in rule.get("forms", (rule,)):
-                if not isinstance(form, dict) or not form.get("labels"):
-                    continue
-                anchors = form["anchors"]
-                for i, anchor in enumerate(anchors[1:-1], 1):
-                    for mark in re.finditer(r"[,，] ?", anchor):
-                        question = left + mark[0] + right
-                        fields = _cue_fields(anchors, question, form.get("word_counts"))
-                        if fields and len(question) <= 64:
-                            pos = sum(len(a) + len(f) for a, f in zip(anchors[:i], fields))
-                            if pos + mark.start() == len(left):
-                                matches.append(question)
-            if len(matches) == 1 and _mapped_title(rule, matches[0]):
-                return matches[0]
+        # A question clause may precede or separate two qualifications.
+        # Restore only a separator learned by this form at each exact break.
+        # _cue_fields excludes punctuation from values, so every inserted
+        # comma must match an anchor, including its position and spacing.
+        matches = set()
+        for form in rule.get("forms", (rule,)):
+            if not isinstance(form, dict) or not form.get("labels"):
+                continue
+            anchors = form["anchors"]
+            marks = [mark for anchor in anchors for mark in re.findall(r"[,，] ?", anchor)]
+            if len(marks) < len(fragments) - 1:
+                continue
+            for mark in set(marks):
+                question = fragments[0]
+                for part in fragments[1:]:
+                    if not question.endswith(mark) and not part.startswith(mark):
+                        question += mark
+                    question += part
+                if len(question) <= 64 and _cue_fields(anchors, question, form.get("word_counts")):
+                    matches.add(question)
+        if len(matches) == 1:
+            question, = matches
+            if _mapped_title(rule, question):
+                return question
         return fallback
     families = {}
     for form in rule["forms"]:
@@ -911,7 +916,7 @@ def _intact_role_fields(rule, cue, fragments):
     if len(matches) != 1:
         return False
     (anchors, fields), = matches
-    edges = set()
+    edges = {edge for mark in re.finditer(r"[,，] ?", cue) for edge in mark.span()}
     end = 0
     for anchor, field in zip(anchors, fields):
         start = end + len(anchor)

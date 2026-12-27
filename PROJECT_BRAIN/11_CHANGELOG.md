@@ -5495,3 +5495,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 4c208ba 离线包验证纠正复审、跨入口及两次安装实测日志配对和回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-纠正复审与计时配对合批安装)
 
 - 2026-12-27｜A 同一获准 QQ 私聊回访片段可接着聊，换绑和临时回合不传历史提示，不回放旧观影答句。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-私聊同一片段的回访表达)
+
+- 2026-12-27｜A QQ 更正教过的问法能迁移到 Space 三条连发，问句提前或居中都按原限定查找。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分三条补问与限定人物)

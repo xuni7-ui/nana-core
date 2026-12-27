@@ -234,7 +234,7 @@ def explicit_note_terms(terms, statement, *, earlier=()):
         fields[match[1].casefold()] = match[2]
     values = tuple(fields.values())
     if (not set(terms) < set(values) or len({v.casefold() for v in values}) != len(values)
-            or not (role_recall_question(values, statement, earlier=earlier)
+            or not (role_lookup(values, statement, earlier=earlier, dated=False)[0]
                     if earlier else segmented_recall_question(values, statement))):
         return terms
     return values

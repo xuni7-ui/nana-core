@@ -261,7 +261,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "clauses", "leading-question"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "clauses", "leading-question", "three-parts"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -271,7 +271,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     from tests.independent_life.test_retrieval_growth import advance, selected
 
     quoted = crossed == 'quoted'
-    leading = crossed == 'leading-question'
+    three_parts = crossed == 'three-parts'
+    leading = three_parts or crossed == 'leading-question'
     person_hint = crossed == 'person-and-title' or leading
     changed_marks = crossed == 'changed-marks' or person_hint
     unmarked = crossed == 'unmarked'
@@ -339,6 +340,10 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 if quoted:
                     text = text.replace('银河', '《银河》')
                 parts = text.split('，', 1) if '，' in text else (text[:2], text[2:])
+                if three_parts:
+                    parts = text.split('，')
+                    if key == 'first-question':
+                        parts[0] += '，'
                 if crossed == 'date-split-title':
                     prefix, question_text = parts
                     dates = ('今天记下的', '不是今天，改成昨天') if prefix == '昨天记下的' else (prefix,)
@@ -496,6 +501,10 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     assert '南门' in answer['text'] and '北门' not in str(calls[-1]) and '后街' not in str(calls[-1])
                     assert len(supplied_notes(calls[-1])) == 1
                     assert not answer.get('exchange_record_id')
+                    if three_parts:
+                        early = ask('first-question', '走哪里，剧目是银河，场记是山川？')
+                        assert '南门' in early['text'] and '北门' not in str(calls[-1])
+                        assert len(supplied_notes(calls[-1])) == 1
                     mixed = '场记是山川，走哪里，剧目是银河？' if leading else '山川去哪儿，银河散场后？'
                     assert ask('mixed', mixed)['judgment'] == 'ASK'
                     assert not supplied_notes(calls[-1])

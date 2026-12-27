@@ -1122,6 +1122,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `f35e64a` 下相隔一个虚拟日重启再问，确认保留的 QQ 私聊仍重复介绍，换绑后 PERSON_SELF 还能给模型旧观影答句。`person_self.rows` 先排除 QQ 旧观影候选的逐字回放。`QQIngress → LifeApplication._model → CognitionSession → prior_video_exchange` 复用本机已核验的双授权、逐轮确认、禁发私聊指纹，同一账号渠道版本、收件人、话题、解读与摘要且先前交流仍有效，才在 SOCIAL 提供 `PRIOR_EXCHANGE`。模拟表达从重新介绍转为接着聊，两次调用均无旧答句，未传私下分享决定。临时回合或回访前换绑仍普通回应，回访后换绑也不影响新绑定选学。`test_video_discussion_needs_matching_shared_context_without_claiming_delivery` 的 qq-return 4.06 秒与 qq-switched 3.99 秒，送达 NONE，反馈 DEFAULT，模拟 OneBot 零外发。仅源码、合成字幕与虚拟时间，未用真实模型或新增付费。前批 `4c208ba` 远端检查已通过。
 
+## 当前 A 分三条补问与限定人物
+
+[实测] 基线 `e1c5b44`。Space 连发“场记是山川”“走哪边”“剧目是银河？”只抽到人名，学习前 ASK 仍带备选给表达，获准 QQ 更正及独立验证后也答不出。`explicit_note_terms → role_lookup` 先以两个完整显式值收窄，`_framed_question` 仅按已学字面位置核对逗号，包括问句提前、夹在两值中间及某一条自带分隔符。原 C/D/G 策略不变。重启后该场景只给南门，未验证的问法混搭及撤回均 ASK 且不供笔记。`three-parts` 4.30 秒，原两段 2.94 与 2.36 秒。模拟解释和表达、OneBot 与 Space 隔离入口，未外发或新增付费，未验真实账号和模型。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
