@@ -690,7 +690,18 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             service.auth.roles = tuple(Role)
             headers = login(server, service)
             assert http(server, path, headers=headers)[1]['data']['result'] == reply
-            assert request(home, {'operation':'forget', 'memory_id':reply['message_memory_id']})['ok']
+            from nana_core.life.live_api.ledger import OperationLedger
+            with pytest.MonkeyPatch.context() as cold:
+                ledger = OperationLedger(service.ledger.document.path)
+                cold.setattr(service, 'ledger', ledger)
+                cold.setattr(service, 'receipt_privacy', {})
+                cold.setattr(service, 'receipt_scopes', {})
+                assert http(server, path, headers=headers)[1]['data']['result'] == {
+                    'shared_video_reply':'RETAINED_REPLY', 'exchange_record_id':exchange}
+                assert http(server, 'receipts/transient', headers=headers)[1]['data']['result'] == {}
+                assert request(home, {'operation':'forget', 'memory_id':reply['message_memory_id']})['ok']
+                assert http(server, path, headers=headers)[1]['data']['result'] == {}
+                assert not ledger.volatile
             assert http(server, path, headers=headers)[1]['data']['result'] == {
                 'state':'BODY_WITHHELD_SOURCE_CHANGED'}
             assert ask('after-withdrawal')['text'] == '这是先前字幕片段的解读。'

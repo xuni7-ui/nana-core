@@ -269,6 +269,71 @@ def _question_stage(records, binding, body):
     return None
 
 
+def current_review_handle(service, key, principal, receipt):
+    """Recover only a supported manager action. Never replay retained wording."""
+    import sqlite3
+    from ...continuity.records import RecordService
+    from ...contracts import CoreError
+    from ...storage import digest
+    from ..config import load_config
+    from ..inspector import _ReadView
+    from ..memory_notes import correction_receipts
+    from .ledger import fingerprint
+
+    saved = service.ledger.entry(key)
+    if not saved or saved["principal"] != principal.principal_id:
+        return receipt
+    proof = fingerprint([principal.principal_id, key, saved["digest"]])
+    binding = service.binding
+    home = service.supervisor.home
+    try:
+        surface = next((s for s in load_config(home).surface_bindings
+                        if s.binding_id == binding.surface_binding_id and s.platform == "nana.space"
+                        and s.mode == "DEVELOPMENT_SHADOW_NO_SEND" and s.surface == "chat.direct"
+                        and s.scope == binding.scope and s.entity_id == binding.entity_id
+                        and "PROJECT" in s.retention_classes()), None)
+        if not surface:
+            return receipt
+        path = home / "subject/self.db"
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            view = _ReadView(db, path, binding.scope, service.privacy_for(principal))
+            records = RecordService(view)
+            event_id = service.message_event_id(principal, receipt.client_request_id)
+            source_key = "local.surface." + digest([surface.platform, surface.adapter, surface.surface,
+                                                    digest([surface.binding_id, event_id])])
+            row = db.execute(
+                "SELECT r.record_id FROM subject_events e JOIN subject_cycles c USING(subject_event_id) "
+                "JOIN record_dependencies d ON d.parent_id=c.record_id "
+                "JOIN continuity_records r ON r.record_id=d.record_id "
+                "WHERE e.source_key=? AND e.entity_id=? AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT' "
+                "AND r.record_kind='RELATIONSHIP_EVENT' AND r.privacy_class='PROJECT' "
+                "AND r.scope=? AND r.lifecycle='ACTIVE' LIMIT 2",
+                (source_key, binding.entity_id, binding.scope)).fetchall()
+            if len(row) != 1 or not records.current_support(row[0][0]):
+                return receipt
+            rid = row[0][0]
+            data = records.read(rid)["payload"]
+            if (data.get("person_kind") != "CONVERSATION_EXCHANGE" or data.get("space_receipt_ref") != proof
+                    or data.get("entity_id") != binding.entity_id
+                    or (data.get("recipient_context") or {}).get("binding_id") != surface.binding_id):
+                return receipt
+            result = {}
+            if data.get("shared_candidate_id"):
+                result = {"exchange_record_id":rid, "shared_video_reply":"RETAINED_REPLY"}
+            elif data.get("recall_span") and not correction_receipts(view, binding.scope, data["user_memory_id"]):
+                if data.get("judgment") == "ASK":
+                    result = {"recall_exchange_id":rid}
+                elif data.get("judgment") == "WATCH" and data.get("recall_prediction_id"):
+                    result = {"exchange_record_id":rid, "recall_review":"LINK_DIFFERENT_EXISTING_NOTE"}
+            view.ensure_privacy_current()
+            return receipt.model_copy(update={"result":result})
+    except (CoreError, OSError, sqlite3.Error, ValueError):
+        return receipt
+
+
 def current_feedback(service, key, principal, receipt):
     """Recheck the stage only. Never rehydrate a cold result or modify the ledger."""
     saved = service.ledger.entry(key)

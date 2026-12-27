@@ -326,10 +326,10 @@ def validate_recall_cue(cue, text, privacy):
     _screen_cue(cue)
 
 
-def qq_correction_receipts(runtime, scope, question_id):
-    """Both owner paths support their receipt with the same retained QQ input."""
+def correction_receipts(store, scope, question_id):
+    """Both owner paths support their receipt with the same retained input."""
     # Include retired rows. Erasure must never reopen a single-use correction.
-    return runtime.store.db.execute(
+    return store.db.execute(
         "SELECT r.record_id, r.target_id FROM record_dependencies d "
         "JOIN continuity_records r ON r.record_id=d.record_id "
         "WHERE d.parent_kind='MEMORY' AND d.parent_id=? AND d.relation_kind='SUPPORT' "
@@ -373,7 +373,7 @@ def _recall_source(runtime, exchange_id, scope, binding, text, target_id, reques
             or mid not in records.support(exchange_id)):
         raise CoreError("MEMORY_NOTE_RECALL_SOURCE_INVALID")
     if data.get("qq_recall_ref"):
-        prior = qq_correction_receipts(runtime, scope, mid)
+        prior = correction_receipts(runtime.store, scope, mid)
         if prior and (len(prior) != 1 or prior[0][1] != "user-note-request:" + digest(request_id)
                       or not records.current_support(prior[0][0])):
             raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")

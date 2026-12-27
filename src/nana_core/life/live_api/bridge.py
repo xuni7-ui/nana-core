@@ -872,6 +872,10 @@ class GatewayService:
             lambda result:result.get('state')=='SUBJECT_SEQUENCE_REVIEWED',before,
             bind_privacy_before=True)
 
+    @staticmethod
+    def message_event_id(principal, client_id):
+        return "v2." + hashlib.sha256((principal.principal_id + "\0" + client_id).encode()).hexdigest()[:56]
+
     def send(self, principal, body, *, surface_binding_id=None, progress=None):
         principal.require(Role.CONVERSATION)
         if body.privacy_class not in self.privacy_for(principal):
@@ -882,9 +886,7 @@ class GatewayService:
         context=(principal,surface_binding_id or self.binding.surface_binding_id,body.thread_id,
             body.topic,body.privacy_class,body.run_generation,body.owner_epoch)
         continuation=None
-        event_id = (
-            "v2." + hashlib.sha256((principal.principal_id + "\0" + body.client_request_id).encode()).hexdigest()[:56]
-        )
+        event_id = self.message_event_id(principal, body.client_request_id)
         observation = {
             "binding_id": surface_binding_id or self.binding.surface_binding_id,
             "event_id": event_id,
@@ -894,6 +896,12 @@ class GatewayService:
             "privacy_class": body.privacy_class,
             "retain_shared_life": body.retain_shared_life,
         }
+        if (body.retain_shared_life and body.privacy_class == "PROJECT" and Role.MANAGER in principal.roles
+                and observation["binding_id"] == self.binding.surface_binding_id):
+            # Bind only this retained exchange to the original operation.
+            # A repeated client event ID alone does not identify a receipt.
+            observation["space_receipt_ref"] = fingerprint(
+                [principal.principal_id, body.idempotency_key, fingerprint(self._operation_payload(body, "MESSAGE"))])
         if body.shared_video_candidate_id:
             observation["shared_video_candidate_id"] = body.shared_video_candidate_id
         if body.approved_summary is not None:
@@ -1116,18 +1124,21 @@ class GatewayService:
 
     def receipt(self, principal, key):
         receipt = self._receipt(key, principal)
-        if (receipt.operation == "MEMORY_NOTE" and receipt.state == Completion.VERIFIED
-                and (not receipt.result or receipt.result.get("recall_feedback") == "SAVED_NOT_QUALIFIED")
+        note = (receipt.operation == "MEMORY_NOTE"
+                and (not receipt.result or receipt.result.get("recall_feedback") == "SAVED_NOT_QUALIFIED"))
+        message = (receipt.operation == "MESSAGE" and not receipt.result and Role.CONVERSATION in principal.roles)
+        if ((note or message) and receipt.state == Completion.VERIFIED
                 and Role.MANAGER in principal.roles and "PROJECT" in self.privacy_for(principal)):
             # GET only. Preserve the original write result on idempotent POST.
-            from .memory_notes import current_feedback
+            from .memory_notes import current_feedback, current_review_handle
 
             with self.read_lock:
                 self.supervisor.verify_binding()
                 # Cold terminal receipts have no body or cached watermark.
-                # Fence a fresh, stage-only projection against concurrent erasure.
+                # Fence body-free projections against concurrent erasure.
                 before = self.receipt_privacy.get(key) if receipt.result else self._privacy_watermark()
-                receipt = current_feedback(self, key, principal, receipt)
+                refresh = current_review_handle if message else current_feedback
+                receipt = refresh(self, key, principal, receipt)
                 if before != self._privacy_watermark():
                     return self.envelope(self._receipt(key, principal).model_dump(mode="json"), principal=principal)
         return self.envelope(receipt.model_dump(mode="json"), principal=principal)

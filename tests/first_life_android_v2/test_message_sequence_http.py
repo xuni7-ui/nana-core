@@ -46,7 +46,9 @@ def bound_api(tmp_path, home, binding, *, roles=tuple(Role), stream_fixture=None
         finally:server.shutdown();thread.join(3);server.server_close()
 
 
-def test_retained_project_miss_returns_a_correction_handle_only_for_unqualified_lookup(tmp_path):
+def test_retained_project_miss_returns_a_correction_handle_only_for_unqualified_lookup(tmp_path, monkeypatch):
+    from nana_core.life.live_api.ledger import OperationLedger
+    from nana_core.life.control import request
     from .test_memory_notes import note
 
     def interpret(_):
@@ -63,9 +65,34 @@ def test_retained_project_miss_returns_a_correction_handle_only_for_unqualified_
         assert dated["judgment"] == "ASK" and "recall_exchange_id" not in dated
         row = ask("general", "What did I save about ORION?")
         assert row["recall_exchange_id"] == row["exchange_record_id"]
-        correction = note(service, "link", "排班·星河\n星期二", recall_exchange_id=row["recall_exchange_id"])
+        def receipt_result(key):
+            return http(server, "receipts/" + key, headers=headers)[1]["data"]["result"]
+
+        # A second operation with the same client event only sees no-replay.
+        duplicate = {**base(service, "other-key"), "client_request_id":"general",
+                     "text":"What did I save about ORION?", "retain_shared_life":True}
+        prior = http(server, "messages", "POST", duplicate, headers)[1]["data"]["result"]
+        assert prior["state"] == "ALREADY_REVIEWED_NO_REPLAY"
+        ledger = OperationLedger(service.ledger.document.path)
+        monkeypatch.setattr(service, "ledger", ledger)
+        monkeypatch.setattr(service, "receipt_privacy", {})
+        monkeypatch.setattr(service, "receipt_scopes", {})
+        before = ledger.document.read()
+        result = receipt_result("general")
+        assert result == {"recall_exchange_id":row["exchange_record_id"]}
+        assert receipt_result("dated") == receipt_result("other-key") == {}
+        service.auth.roles = (Role.CONVERSATION, Role.READER)
+        headers = login(server, service)
+        assert receipt_result("general") == {}
+        service.auth.roles = tuple(Role)
+        headers = login(server, service)
+        assert not ledger.volatile and ledger.document.read() == before
+        correction = note(service, "link", "排班·星河\n星期二", recall_exchange_id=result["recall_exchange_id"])
         status, receipt, _ = http(server, "memories/notes", "POST", correction, headers)
         assert status == 200 and receipt["data"]["result"]["recall_feedback"] == "SAVED_NOT_QUALIFIED"
+        assert receipt_result("general") == {}
+        assert request(service.supervisor.home, {"operation":"forget", "memory_id":row["message_memory_id"]})["ok"]
+        assert receipt_result("general") == {}
         assert len(calls) == 4
 
 
@@ -370,8 +397,16 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
         query = {**base(service, "new"), "text": "山川跟银河走哪边？", "retain_shared_life": True}
         hit = http(server, "messages", "POST", query, headers)[1]["data"]["result"]
         assert hit.get("recall_basis") == "LEARNED_METHOD" and "南门" in hit["text"]
+        from nana_core.life.live_api.ledger import OperationLedger
+        with monkeypatch.context() as cold:
+            cold.setattr(service, "ledger", OperationLedger(service.ledger.document.path))
+            cold.setattr(service, "receipt_privacy", {})
+            cold.setattr(service, "receipt_scopes", {})
+            handle = get("new")
+            assert handle == {"exchange_record_id":hit["exchange_record_id"],
+                              "recall_review":"LINK_DIFFERENT_EXISTING_NOTE"}
         redirect = {**base(service, "redirect"), "existing_note_id": target, "privacy_class": "PROJECT",
-                    "consent": True, "recall_exchange_id": hit["exchange_record_id"]}
+                    "consent": True, "recall_exchange_id": handle["exchange_record_id"]}
         original = http(server, "memories/notes", "POST", redirect, headers)[1]["data"]["result"]
         assert original["note_unchanged"] and original["recall_feedback"] == "SAVED_NOT_QUALIFIED"
         assert get("redirect") == dict(original, recall_feedback="LEARNED_PREDICTION_CORRECTED")
@@ -379,7 +414,6 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
         repeat = http(server, "messages", "POST", {**query, **base(service, "fixed")}, headers)[1]["data"]["result"]
         assert repeat["recall_basis"] == "CONFIRMED_LINK" and "北门" in repeat["text"]
         assert "南门" not in str(calls[-1])
-        from nana_core.life.live_api.ledger import OperationLedger
         with monkeypatch.context() as cold:
             ledger = OperationLedger(service.ledger.document.path)
             cold.setattr(service, "ledger", ledger)
@@ -388,7 +422,7 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
             before = ledger.document.read()
             assert get("redirect") == {"recall_feedback": "LEARNED_PREDICTION_CORRECTED"}
             assert get("label-3") == {"recall_feedback": "QUALIFIED_TRANSFER"}
-            assert get("north") == {}
+            assert get("north") == get("new") == {}
             assert http(server, "memories/notes", "POST", redirect, headers)[1]["data"]["result"] == {}
             service.auth.roles = (Role.READER,)
             headers = login(server, service)

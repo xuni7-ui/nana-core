@@ -50,6 +50,7 @@ class SurfaceObservation(DTO):
     approved_summary:str|None=Field(default=None,min_length=1,max_length=512)
     summary_authorization:Literal['NONE','EXPLICIT_PROJECT_SUMMARY','EXPLICIT_PERSONAL_SUMMARY']='NONE'
     summary_owner_ref:str|None=Field(default=None,pattern=r'^[a-f0-9]{64}$')
+    space_receipt_ref:str|None=Field(default=None,pattern=r'^[a-f0-9]{64}$')
     summary_correction_of:str|None=Field(default=None,pattern=r'^[A-Za-z0-9._:-]{1,96}$')
     shared_video_candidate_id:str|None=Field(default=None,pattern=r'^[A-Za-z0-9._:-]{1,96}$')
 
@@ -304,6 +305,8 @@ class SurfaceSession:
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
             reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message,
+            _space_receipt_ref=(o.space_receipt_ref if b.platform=='nana.space' and b.surface=='chat.direct'
+                and b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.privacy_class=='PROJECT' and o.retain_shared_life else None),
             _qq_shared_summary=_qq_shared_summary,_qq_shared_notes=_qq_shared_notes,_qq_recall_ref=_qq_recall_ref,_qq_discussion_ref=_qq_discussion_ref,
             _qq_private_observations=_qq_private_observations,_qq_note_owner=_qq_note_owner,_shared_video=(o.shared_video_candidate_id,discussion))
         return {**result,'binding_id':b.binding_id,'source_key':canonical_key,'summary_memory_ids':summary,
