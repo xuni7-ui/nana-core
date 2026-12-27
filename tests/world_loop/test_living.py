@@ -1251,7 +1251,14 @@ def test_only_selected_steps_contribute_to_ci_overlap(tmp_path):
     assert concurrent_seconds(tmp_path, reports) == 4
 
 
-def concurrent_seconds(tmp_path, reports):
+def test_select_jobs_inside_runs_before_measuring_overlap(tmp_path):
+    runs = [{'run': 'a', 'jobs': [dict(name='original-core-feedback', startedAt=1, completedAt=9),
+                                  dict(name='client-feedback', startedAt=0, completedAt=11)]},
+            {'run': 'b', 'jobs': [dict(name='original-core-feedback', startedAt=4, completedAt=10)]}]
+    assert concurrent_seconds(tmp_path, runs, selected_jobs=True) == 5
+
+
+def concurrent_seconds(tmp_path, reports, *, selected_jobs=False):
     from collections import Counter
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -1259,7 +1266,8 @@ def concurrent_seconds(tmp_path, reports):
     def flatten(data):
         if 'steps' in data[0]:
             return [step for row in data if row['name'] == 'original-core-feedback' for step in row['steps']]
-        return [job for row in data for job in row['jobs']]
+        return [job for row in data for job in row['jobs']
+                if not selected_jobs or job['name'] == 'original-core-feedback']
 
     def read_jobs(log):
         import csv
@@ -1329,6 +1337,19 @@ def concurrent_seconds(tmp_path, reports):
             reports[::-1], flatten(reports),
             [bundle(base[0]), [*samples[0], {'name':'client-feedback','steps':_jobs((1, 3))}]],
             request.replace('original-core-feedback', 'absent'))
+
+    if selected_jobs:
+        def bundle(jobs):
+            selected = [dict(job, name='original-core-feedback') for job in jobs]
+            return [{'jobs': selected[:1] + _jobs((0, 17))}, {'jobs': selected[1:]}]
+
+        request = need + 'Flatten jobs across reports where jobs.name == "original-core-feedback".'
+        samples = [bundle(_jobs((2, 9), (0, 7))), bundle(_jobs((4, 12), (8, 11), (9, 14)))]
+        return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
+            request, samples, 'input_field', reports, bundle(_jobs((6, 15), (11, 14))),
+            reports[::-1], flatten(reports),
+            [[*samples[0], {'jobs': _jobs((20, 26))}], [{'jobs': flatten(samples[1])}]],
+            request.replace('jobs.name', 'name'))
 
     def wrap(jobs):
         return [{'jobs': jobs[:1], 'ignored': jobs}, {'jobs': jobs[1:]}]

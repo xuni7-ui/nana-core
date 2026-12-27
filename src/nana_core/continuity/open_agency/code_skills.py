@@ -60,6 +60,11 @@ class RowMatch(DTO):
     field: str = Field(pattern=_PATH)
     equals: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
 
+    def item_field(self, column):
+        """A path explicitly below the flattened column selects list elements."""
+        prefix = column + "."
+        return self.field[len(prefix):] if self.field.startswith(prefix) else None
+
 
 class InputField(DTO):
     """Project one explicitly named path from a JSON object or each row."""
@@ -91,13 +96,19 @@ class InputField(DTO):
                 value = ast.Subscript(value=value, slice=ast.Constant(key), ctx=ast.Load())
             # List concatenation also rejects a string or mapping on a
             # later call, instead of silently iterating characters or keys.
-            condition = ""
+            outer = inner = ""
             if where:
-                test = ast.Name(id="row", ctx=ast.Load())
-                for key in where.field.split("."):
+                field = where.item_field(self.field)
+                test = ast.Name(id="item" if field else "row", ctx=ast.Load())
+                for key in (field or where.field).split("."):
                     test = ast.Subscript(value=test, slice=ast.Constant(key), ctx=ast.Load())
                 condition = f" if {ast.unparse(test)} == {where.equals!r}"
-            before = f"def transform(data): return [item for row in data{condition} for item in {ast.unparse(value)} + []]"
+                if field:
+                    inner = condition
+                else:
+                    outer = condition
+            before = (f"def transform(data): return [item for row in data{outer} "
+                      f"for item in {ast.unparse(value)} + []{inner}]")
             return InputPipeline.compose(before, source)
 
         class ProjectField(ast.NodeTransformer):

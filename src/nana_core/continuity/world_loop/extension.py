@@ -221,6 +221,9 @@ class SelfExtensionWork:
         inputs = {digest(c.data) for c in cases}
         adapter = None
         problem = _problem_text(self.records.memory.read(source)['text'])
+        # Rank on the entire approved request, including the predicate.
+        # Only path discovery below needs the predicate removed.
+        wanted = _problem_terms(problem)
         # Take the predicate only from the approved request. Never infer a
         # filter, field name or literal from a hidden oracle or its output.
         where = None
@@ -306,7 +309,8 @@ class SelfExtensionWork:
         table = ((keyed or (first is list and uniform))
                  and all(case.data and all(type(row) is dict for row in rows(case.data)) for case in cases))
         each = 'values' if keyed else True
-        column = column_kind = None
+        flatten_requested = isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I)
+        column = column_kind = item_field = None
         if table:
             # Use only a path explicitly named in the problem. Missing
             # parents must not fall back to a similarly named leaf.
@@ -322,15 +326,17 @@ class SelfExtensionWork:
                         row = row[key]
                     return row
 
+                if where and flatten_requested:
+                    item_field = where.item_field(column)
+
                 def project_rows(data):
                     return [project(row, column) for row in rows(data)
-                            if not where or project(row, where.field) == where.equals]
+                            if not where or item_field or project(row, where.field) == where.equals]
 
                 vectors = [project_rows(case.data) for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
 
-        flatten_requested = isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I)
-        if where:
+        if where and not item_field:
             if not column or (not column_kind and not flatten_requested) or not all(vectors):
                 return None
             # A trial without a negative row cannot distinguish filtering
@@ -358,13 +364,24 @@ class SelfExtensionWork:
                     groups = project_rows(case.data)
                     if not any(groups) or not all(type(group) is list for group in groups):
                         return None
-                    result.append([item for group in groups for item in group])
+                    items = [item for group in groups for item in group]
+                    if item_field:
+                        labels = [project(item, item_field) for item in items]
+                        if not all(type(label) is str for label in labels):
+                            return None
+                        items = [item for item, label in zip(items, labels) if label == where.equals]
+                        if not items:
+                            return None
+                    result.append(items)
                 return result
 
             joined = combined(cases)
             if (not joined or not any(len(c.data) > 1 for c in cases)
                     or len({digest(v) for v in joined}) != len(cases)):
                 return None
+            if item_field and all(len(items) == sum(map(len, groups))
+                                  for items, groups in zip(joined, vectors)):
+                return None  # No negative element to establish that filtering matters.
             item_shape = shape(joined[0][0])
             if any(shape(item) != item_shape for items in joined for item in items):
                 return None
@@ -580,7 +597,6 @@ class SelfExtensionWork:
         candidates = readers + pairs
         if not candidates:
             return None
-        wanted = _problem_terms(problem)
         descriptions = {}
         for mid in {mid for candidate in candidates for _, mid in candidate}:
             previous = self.records.memory.metadata(mid)

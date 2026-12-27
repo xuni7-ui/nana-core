@@ -5535,3 +5535,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A S8 只换一个角色称谓的跨端复用经原 G 留出双向验证，反证后暂停。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-只改一个人物称谓也能跨端复用)
 
 - 2026-12-27｜A 共同观影收件箱和原 C 待答判断排除换绑前 QQ 回复，维持通知抑制。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影换绑后按当前授权显示回复)
+
+- 2026-12-27｜A S9/S10 按授权路径筛数组成员，复用经独立纠错的计时工具核对原分支并行作业。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-报告内筛选作业后复用计时工具)
