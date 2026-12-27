@@ -312,6 +312,44 @@ def video_sharing_preference(store, scope, entity_id, topic, *, recipient_contex
     return 'DEFAULT', None
 
 
+def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now):
+    """One supported private return to the same reading and approved discussion."""
+    from ..presence.contracts import DAY
+
+    store = records.store
+    parents = store.db.execute(
+        "SELECT m.memory_id,e.source_namespace FROM memories m JOIN continuity_evidence e "
+        "ON m.source_evidence_id=e.evidence_id WHERE m.memory_id IN (SELECT value FROM json_each(?)) "
+        "AND m.entity_id=? AND m.scope=? AND ((e.source_namespace='recorded.project.material' "
+        "AND e.source_reference LIKE 'open-life:bilibili-model:%') OR "
+        "(e.source_namespace='recorded.project.surface-summary' AND m.privacy_class='PROJECT'))",
+        (canonical(sources), entity_id, scope)).fetchall()
+    readings = {mid for mid, kind in parents if kind == 'recorded.project.material'}
+    summaries = {mid for mid, kind in parents if kind == 'recorded.project.surface-summary'}
+    if len(readings) != 1 or not summaries:
+        return None
+    # Filter on the rendered parents before the history window. Other
+    # messages in a busy conversation cannot replace the clip discussion.
+    prior = store.db.execute("""
+        SELECT h.record_id FROM continuity_records h
+        JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
+        JOIN record_dependencies d ON d.record_id=h.record_id
+        WHERE h.scope=? AND h.target_id=? AND h.privacy_class='PROJECT' AND h.lifecycle='ACTIVE'
+          AND h.record_kind='RELATIONSHIP_EVENT' AND h.created_at_us BETWEEN ? AND ?
+          AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
+          AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
+          AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id
+          AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
+          AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context')=?
+          AND ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs'))
+          AND EXISTS (SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')
+                      WHERE value IN (SELECT value FROM json_each(?)))
+        ORDER BY h.rowid DESC LIMIT 16""",
+        (scope, topic, now-3*DAY, now-DAY, entity_id, canonical(recipient), next(iter(readings)),
+         canonical(sorted(summaries))))
+    return next((rid for rid, in prior if records.current_support(rid, read_payload=False)), None)
+
+
 def has_video_feedback(store, scope, entity_id, topic):
     # Include withdrawn reviews so a later withdrawal cannot revive an older
     # opinion. The target index keeps ordinary conversation off this path.

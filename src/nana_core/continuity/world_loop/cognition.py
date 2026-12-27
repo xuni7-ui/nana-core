@@ -310,6 +310,10 @@ class OpenAIJSONTransport:
                 inner_hint += (' video_reference records your earlier choice about discussing this clip.'
                     ' Use it only when relevant. It cannot establish delivery, user feedback or viewing beyond'
                     ' the supplied coverage. Do not infer reasons for silence or quote internal labels.')
+            if body['role_input']['dialogue'].get('video_discussion_history'):
+                inner_hint += (' You have discussed this clip here before. Continue from the current question'
+                    ' without repeating an introduction. The earlier exchange establishes no delivery, preference,'
+                    ' or viewing. Do not invent its wording.')
             if body['role_input']['dialogue'].get('video_topic_sharing'):
                 inner_hint += (' video_topic_sharing is explicit feedback about unsolicited clips on this topic.'
                     ' PAUSE means respond to this question without proposing more clips. WELCOME permits interest,'
@@ -594,6 +598,7 @@ class CognitionSession:
         current=tuple(current)
         world_stamp=self._world_stamp(r.config.scopes,allowed_for_request(self.transport,self.policy,role_input))
         history_support={}
+        prior_video=None
         recent_turns=()
         if role in {'INTERPRET','SOCIAL'} and 'dialogue' in role_input:
             from ..memory import PRIVACY_RANK
@@ -602,6 +607,24 @@ class CognitionSession:
             actual=DialogueContext.model_validate_json(canonical(volatile_input['dialogue']))
             stored=actual.model_copy(update={'text':None,'recent_turns':(),'group_message':None,'unanswered_memory_ids':()})
             if set(volatile_input)!={'dialogue'} or not actual.text or stored!=descriptor or descriptor.message_memory_id not in source_ids or descriptor.phase!=('INTERPRET' if role=='INTERPRET' else 'RENDER'):raise CoreError('DIALOGUE_SOURCE_BINDING_INVALID')
+            # Only Core can populate this hint. Include it in token accounting
+            # without projecting the previous transcript or its identifiers.
+            if descriptor.video_discussion_history:
+                raise CoreError('DIALOGUE_SOURCE_BINDING_INVALID')
+            recipient = descriptor.recipient_context
+            if (role == 'SOCIAL' and descriptor.communication_purpose and recipient and not actual.group_message
+                    and descriptor.video_reference == 'SHARE_INTENT_DELIVERY_UNVERIFIED'
+                    and descriptor.privacy_class == 'PROJECT' and descriptor.context_mode in {'CHAT','SHARE','HELP'}
+                    and recipient.platform not in {'qq.onebot','qq.official'}):
+                from ..lived_language import prior_video_exchange
+                video_scope = self.records.memory.metadata(descriptor.message_memory_id)['scope']
+                if video_scope in r.config.scopes and 'PROJECT' in allowed_for_role(self.transport, self.policy):
+                    prior_video = prior_video_exchange(self.records, video_scope, r.config.entity_id, descriptor.topic,
+                                                       recipient.model_dump(mode='json'), source_ids, now)
+                if prior_video:
+                    descriptor = descriptor.model_copy(update={'video_discussion_history':'PRIOR_EXCHANGE'})
+                    actual = actual.model_copy(update={'video_discussion_history':'PRIOR_EXCHANGE'})
+                    role_input = {'dialogue': descriptor.model_dump(mode='json')}
             # Each displayed message has its own ID. Inherited turn IDs
             # track withdrawal locally, without crowding out the latest reply.
             visible=[]
@@ -739,6 +762,11 @@ class CognitionSession:
                             or head['scope'] not in req.scopes or not self.records.current_support(cycle.record_id)
                             or PRIVACY_RANK[head['privacy_class']]>PRIVACY_RANK[actual.privacy_class]):
                         raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
+                    if prior_video:
+                        if (not surface or surface['surface'] != 'chat.direct' or head['scope'] != video_scope
+                                or descriptor.topic != cycle.context_fit.topic_key):
+                            raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
+                        extra_parents = (*extra_parents, prior_video)
                     if descriptor.video_topic_sharing:
                         from ..lived_language import video_sharing_preference
                         if (not surface or surface['surface']!='chat.direct' or group_message

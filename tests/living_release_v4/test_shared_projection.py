@@ -459,7 +459,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
-                                      'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
+                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'qq-return', 'qq-rebound', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
@@ -472,7 +472,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     later_name = pair_name or recovery in ('later-name', 'later-qq')
     forget_ocean = recovery == 'forgotten-ocean'
     study = recovery if str(recovery).startswith('study') else None
-    revisit = recovery if recovery in ('return', 'forgotten-return', 'other-thread') else None
+    revisit = recovery if recovery in ('return', 'withdrawn-history', 'forgotten-return', 'other-thread') else None
     welcomed = recovery in ('welcome-pending', 'welcome-answered')
     if welcomed:
         recovery = recovery.removeprefix('welcome-')
@@ -608,6 +608,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 return '这次只聊你问的字幕。'
             if sharing == 'WELCOME':
                 return '记得你愿意再聊这个话题。'
+            if revisit and request['role_input']['dialogue'].get('video_discussion_history'):
+                return '接着上次的字幕聊，这次可以看看那道光的轨迹。'
             if '当时' in request['role_input']['dialogue']['text']:
                 choice = request['role_input']['dialogue'].get('video_reference')
                 if choice == 'CHOSE_SILENCE':
@@ -710,6 +712,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                             assert '流星轨迹的字幕' not in str(calls[-2:])
                     assert not result.get('exchange_record_id')
                 assert all('video_reference' not in call['role_input']['dialogue'] for call in calls)
+                assert all('video_discussion_history' not in call['role_input']['dialogue'] for call in calls)
                 assert len(calls) == 8 and not platform['sent'] and not app.runtime.store.all('actions')
                 return
 
@@ -851,14 +854,28 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
               LifeApplication(home, clock=clock, router=router) as app):
             app.pause()
             expected = {'pause':'这次只聊你问的字幕。', 'welcome':'记得你愿意再聊这个话题。'}
+            if revisit == 'withdrawn-history':
+                app.forget(noted['message_memory_id'])
             result = follow('revisit', retain=revisit in ('return', 'forgotten-return'))
-            assert result['text'] == expected.get(opinion, '这是先前字幕片段的解读。'), result
+            if revisit == 'withdrawn-history':
+                assert 'video_discussion_history' not in calls[-1]['role_input']['dialogue']
+                assert result['text'] == '这是先前字幕片段的解读。' and not result['delivered']
+                return
+            if revisit:
+                assert calls[-1]['role_input']['dialogue'].get('video_discussion_history') == 'PRIOR_EXCHANGE'
+                assert 'video_discussion_history' not in calls[-2]['role_input']['dialogue']
+                assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
+                assert result['text'] == '接着上次的字幕聊，这次可以看看那道光的轨迹。'
+                assert noted['message_memory_id'] not in calls[-1]['primary_source_refs']
+            else:
+                assert result['text'] == expected.get(opinion, '这是先前字幕片段的解读。'), result
             assert not result['delivered'] and 'video_topic_sharing' not in calls[0]['role_input']['dialogue']
             assert 'first-review' not in str(calls)
             other = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='other-thread',
                 topic='night-sky', thread_id='elsewhere', text=f'还记得 {bvid} 吗？',
                 retain_shared_life=revisit == 'other-thread'))
             assert other['text'] == '这是先前字幕片段的解读。'
+            assert 'video_discussion_history' not in calls[-1]['role_input']['dialogue']
             assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
             if revisit == 'forgotten-return':
                 app.forget(result['message_memory_id'])
