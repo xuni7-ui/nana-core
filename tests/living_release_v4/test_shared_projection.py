@@ -810,6 +810,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     if n == 43:
                         result = direct.ingress.receive(n, retain_shared_life=True)
                         assert result['exchange_record_id']
+                        assert 'shared_video_reply' not in result  # No project note receipt grant.
+                        assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
                         current, = app.shared.inbox(privacy=('PROJECT',))['items']
                         assert current['delivery'] == 'NONE' and current['shared_video_reply'] == 'RETAINED_REPLY'
                         app.forget(alias if later_name else shared)

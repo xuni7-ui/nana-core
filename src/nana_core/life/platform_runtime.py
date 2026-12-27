@@ -123,12 +123,13 @@ class QQChannelBinding(DTO):
         return (self.allows_host_retention(binding) and self.shared_summary_read_authorized
                 and self.shared_summary_topic is not None)
 
-    def discussion_audience(self, config, binding):
-        """Current private topic only. A replacement account cannot inherit prior returns."""
-        if (not self.shared_project_notes_read_authorized or not self.allows_host_summary(binding)
+    def discussion_audience(self, config, binding, *, reply_only=False):
+        """Counting a retained reply does not require or confer note access."""
+        if ((not reply_only and not self.shared_project_notes_read_authorized) or not self.allows_host_summary(binding)
                 or self.binding_id != binding.binding_id or self.private_memory_binding(config) != "UNIQUE_PRIVATE_BINDING"):
             return None
-        return digest(["qq.discussion", config.revision, self.channel_id, self.binding_id,
+        purpose = "qq.discussion" if self.shared_project_notes_read_authorized else "qq.reply"
+        return digest([purpose, config.revision, self.channel_id, self.binding_id,
                        self.backend, self.account_id, self.endpoint, self.target_id, self.shared_summary_topic])
 
     @model_validator(mode='after')

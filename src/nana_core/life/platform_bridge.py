@@ -652,8 +652,8 @@ class QQIngress:
             _qq_shared_summary=shared, _qq_shared_notes=notes,
             _qq_note_owner=self.summary_owner(matches[0]) if notes else None,
             _qq_discussion_ref=(matches[0].discussion_audience(
-                self.app.config, self.app.surfaces._binding(self.binding_id))
-                if shared and notes and bound_topic == topic and retain_shared_life and not reply_target
+                self.app.config, self.app.surfaces._binding(self.binding_id), reply_only=True)
+                if shared and bound_topic == topic and retain_shared_life and not reply_target
                 and self.app.config.shared_presence else None),
             _qq_recall_ref=(self.recall_receipt_ref(matches[0], message_id)
                             if notes and retain_shared_life and not reply_target else None),

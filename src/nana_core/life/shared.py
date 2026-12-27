@@ -119,7 +119,7 @@ class SharedPresence:
                         if state == 'ELIGIBLE' and choice == 'PAUSE':
                             item['state'] = 'DEFER_VIDEO_TOPIC_PAUSED'
                         if audiences is None:
-                            audiences = self._qq_discussion_audiences(scope, entity_id)
+                            audiences = self._qq_discussion_audiences(scope, entity_id, reply_only=True)
                         item['shared_video_reply'] = ('RETAINED_REPLY' if self._has_retained_reply(
                             row['record_id'], scope, readable, audiences=audiences) else 'NO_RETAINED_REPLY')
                 out.append(item)
@@ -245,7 +245,7 @@ class SharedPresence:
                 and not idea["skill_task"] and "SOCIALIZE" in idea["possible_behaviors"]
                 and idea["expected_value"] != "LOW")
 
-    def _qq_discussion_audiences(self, scope, entity, topics=None):
+    def _qq_discussion_audiences(self, scope, entity, topics=None, *, reply_only=False):
         """Only current private bindings can contribute discussion history."""
         from .config import load_config
 
@@ -264,7 +264,7 @@ class SharedPresence:
             binding = bindings.get(channel.binding_id)
             if not binding or not channel.enabled or (topics is not None and channel.shared_summary_topic not in topics):
                 continue
-            ref = channel.discussion_audience(current, binding)
+            ref = channel.discussion_audience(current, binding, reply_only=reply_only)
             if ref:
                 private[ref] = [binding.binding_id, channel.shared_summary_topic]
         return private

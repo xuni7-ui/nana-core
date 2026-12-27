@@ -5537,3 +5537,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 共同观影收件箱和原 C 待答判断排除换绑前 QQ 回复，维持通知抑制。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影换绑后按当前授权显示回复)
 
 - 2026-12-27｜A S9/S10 按授权路径筛数组成员，复用经独立纠错的计时工具核对原分支并行作业。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-报告内筛选作业后复用计时工具)
+
+- 2026-12-27｜A 修正仅授权摘要时共同观影回复状态，保留选学边界，687bebf 包不作交付。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-仅摘要授权的观影回复与选学分开)

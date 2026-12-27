@@ -412,7 +412,7 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
                     gap['recall_lesson_record_id'] = recall_lesson_id
     if space_receipt_ref and (shared_candidate_id or 'recall_span' in gap):
         gap['space_receipt_ref'] = space_receipt_ref
-    if qq_discussion_ref and qq_recall_ref and (shared_candidate_id or 'recall_span' in gap):
+    if qq_discussion_ref and (shared_candidate_id or (qq_recall_ref and 'recall_span' in gap)):
         gap['qq_discussion_ref'] = qq_discussion_ref
     with store.transaction('subject.conversation_retained') as tx:
         return records.create(tx, kind='RELATIONSHIP_EVENT', scope=scope, target_id=topic,
