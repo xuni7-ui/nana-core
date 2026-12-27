@@ -5481,3 +5481,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A S8 从私聊纠错学习整段换位，经独立验证后在 Space 重启分句复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-倒序分句的跨端理解)
 
 - 2026-12-27｜A S3/S5/S6/S7 同片段隔天回访问答可接续，撤回与换线程对照回归普通回答，送达和评价分开。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-隔天接续同一片段的私聊)
+
+- 2026-12-27｜A 596b24b 离线安装验证分句、纠错和回访问答，安装内批量处理两份实际日志并完成退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分句与回访问答及批量工具合批安装)
