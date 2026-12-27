@@ -5503,3 +5503,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A c12d25d 受控离线安装已验证私聊回访隔离、三条连发及多报告实际复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊回访与三条连发及多报告合批安装)
 
 - 2026-12-27｜A 私聊改绑不再借原问题关联选笔记，保留同绑定重启后的正确答复及撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊纠正回读核原消息归属)
+
+- 2026-12-27｜A S8 从纠正中归纳两种互补的角色称呼，换端复用，证据不足不学，反证后暂停。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-双字段换称与交叉验证)

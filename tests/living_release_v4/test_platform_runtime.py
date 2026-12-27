@@ -276,7 +276,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "clauses", "leading-question", "three-parts"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "clauses", "leading-question", "three-parts", "paired-labels", "unverified-labels"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -286,7 +286,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     from tests.independent_life.test_retrieval_growth import advance, selected
 
     quoted = crossed == 'quoted'
-    three_parts = crossed == 'three-parts'
+    aliases = crossed in ('paired-labels', 'unverified-labels')
+    partial = crossed == 'unverified-labels'
+    three_parts = crossed == 'three-parts' or aliases
     leading = three_parts or crossed == 'leading-question'
     person_hint = crossed == 'person-and-title' or leading
     changed_marks = crossed == 'changed-marks' or person_hint
@@ -339,6 +341,10 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 platform['messages'][21]['message'] = '走哪里，剧目是海棠，场记是林青？'
                 second_cue = '场记是林夏，走哪边，剧目是海风？'
                 question = '场记是山川，走哪边，剧目是银河？'
+            if aliases:
+                platform['messages'][21]['message'] = '剧目是海棠，场记是林青，走哪里？'
+                second_cue = '记录员是林夏，片名是海风，走哪里？'
+                question = '记录员是山川，剧目是银河，走哪里？'
             if clauses:
                 second_cue = '林夏去哪儿，海风放映完'
                 question = '山川走哪里，银河散场后？'
@@ -350,7 +356,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
             question = '请问山川跟银河走哪里？' if crossed == 'both' else '请问山川跟银河走哪边'
 
         def ask(key, text=question):
-            if crossed == 'sequence' or (crossed in ('date-sequence','date-split-title','spoken') and '，' in text):
+            if key != 'rebuttal' and (crossed == 'sequence' or (
+                    crossed in ('date-sequence','date-split-title','spoken') and '，' in text)):
                 start = len(calls)
                 if quoted:
                     text = text.replace('银河', '《银河》')
@@ -412,6 +419,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     checks = ('我想知道立春散场后白芷走哪边', '请问云松跟星夜走哪里？')
                 elif crossed == "prefix":
                     checks = ('我想知道立春散场后白芷走哪里？', '请问云松跟星夜走哪边')
+                elif aliases:
+                    checks = ('剧目是立春，记录员是白芷，走哪里？',
+                              '记录员是云松，剧目是星夜，走哪里？' if partial else '场记是云松，片名是星夜，走哪里？')
                 elif leading:
                     checks = ('走哪里，剧目是立春，场记是白芷？', '场记是云松，走哪边，剧目是星夜？')
                 elif clauses:
@@ -446,6 +456,11 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 app.pause(False)
                 app.runtime.work.note_retrieval_growth.slice('project-work')
                 advance(app)
+                if partial:
+                    assert not selected(app) or not selected(app)[1].startswith('NOTE_MAP_')
+                    app.pause()
+                    assert ask('unchecked')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    return
                 assert selected(app)[1].startswith('NOTE_MAP_')
                 from nana_core.continuity.records import RecordService
                 store = app.runtime.store
@@ -516,10 +531,22 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     assert '南门' in answer['text'] and '北门' not in str(calls[-1]) and '后街' not in str(calls[-1])
                     assert len(supplied_notes(calls[-1])) == 1
                     assert not answer.get('exchange_record_id')
-                    if three_parts:
+                    if three_parts and not aliases:
                         early = ask('first-question', '走哪里，剧目是银河，场记是山川？')
                         assert '南门' in early['text'] and '北门' not in str(calls[-1])
                         assert len(supplied_notes(calls[-1])) == 1
+                    if aliases:
+                        hit = ask('rebuttal')
+                        assert hit.get('recall_basis') == 'LEARNED_METHOD' and '南门' in hit['text']
+                        save(app, text=driver_text, privacy='PROJECT', request_id='redirect',
+                             target_id=driver['memory_id'], surface_binding_id=space.binding_id,
+                             request_digest=digest(question), recall_exchange_id=hit['exchange_record_id'])
+                        assert ask('recheck')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                        app.pause(False)
+                        app.runtime.work.note_retrieval_growth.slice('project-work', feedback_only=True)
+                        assert app.runtime.store.all('lessons')[0]['state'] == 'SUSPENDED'
+                        assert not platform['sent']
+                        return
                     mixed = '场记是山川，走哪里，剧目是银河？' if leading else '山川去哪儿，银河散场后？'
                     assert ask('mixed', mixed)['judgment'] == 'ASK'
                     assert not supplied_notes(calls[-1])

@@ -409,18 +409,19 @@ def _movable_field_rules(first, second):
     """Discover independently named clauses from two differently ordered corrections."""
     from itertools import permutations
 
-    # _role_form bounds the search to one heading and two body fields.
-    if len(first["labels"]) != 2:
+    # _role_form bounds the search to one heading and one or two body fields.
+    size = 1 + len(first["labels"])
+    if size not in (2, 3):
         return None
     anchors = first["anchors"]
     separator = re.match(r"[^\w]+", anchors[1])
-    if not separator or not anchors[2].startswith(separator.group()):
+    if not separator or any(not a.startswith(separator.group()) for a in anchors[2:-1]):
         return None
     joiner = separator.group()
     names = [anchors[0], *(part[len(joiner):] for part in anchors[1:-1])]
     if any(joiner in name or not re.fullmatch(r"[^\W_]+[^\w]*", name) for name in names):
         return None
-    if any(names[i].startswith(names[j]) for i, j in permutations(range(3), 2)):
+    if any(names[i].startswith(names[j]) for i, j in permutations(range(size), 2)):
         return None
 
     # Keep punctuation with the whole observed question. Never cross
@@ -438,17 +439,19 @@ def _movable_field_rules(first, second):
             i, before, after = field
             return order.index(i), before, after
 
-        form = {"anchors": [markers[order[0]], delimiter + markers[order[1]], delimiter + markers[order[2]], ending],
+        form = {"anchors": [markers[order[0]], *(delimiter + markers[i] for i in order[1:]), ending],
                 "heading": move(first["heading"]), "labels": sorted(map(move, first["labels"]))}
         if "word_counts" in first:
             form["word_counts"] = tuple(first["word_counts"][i] for i in order)
         return form
 
-    orders = tuple(permutations(range(3)))
+    orders = tuple(permutations(range(size)))
     for order in orders[1:]:
         if arrange(order, style=styles[-1]) != second:
             continue
         unseen = [p for p in orders if p not in (orders[0], order)]
+        if not unseen:
+            return  # Two fields already exhausted both orders.
         # Move a complete observed question with its punctuation. Each
         # phrasing needs a separate check in a different unseen order.
         variants = [arrange(p, style=s) for s in styles for p in unseen]
@@ -478,7 +481,7 @@ def _movable_field_rules(first, second):
     for order in orders:
         if any(i == field for i, field in enumerate(order)):
             continue
-        aligned = [observed[order.index(i)] for i in range(3)]
+        aligned = [observed[order.index(i)] for i in range(size)]
         if arrange(order, aligned) != second:
             continue
         # The notes can identify equivalent role names even when the
@@ -486,7 +489,7 @@ def _movable_field_rules(first, second):
         # can vary independently. Leave changes of syntax to paired styles.
         alternatives = [tuple(dict.fromkeys(pair)) for pair in zip(names, aligned)]
         markers = [marker for pair in alternatives for marker in pair]
-        if (len(markers) >= 5 and all(len(m) >= 2 for m in markers)
+        if (len(markers) >= size + 2 and all(len(m) >= 2 for m in markers)
                 and len({re.search(r"[^\w]*$", m).group() for m in markers}) == 1
                 and not any(a.startswith(b) for a, b in permutations(markers, 2))
                 and all(not commonprefix(pair) for pair in alternatives if len(pair) == 2)):
@@ -495,8 +498,15 @@ def _movable_field_rules(first, second):
             # At most six mixed vocabularies and four unseen orders.
             # Product order pairs each mix with its complement in reverse.
             mixes = list(product(*alternatives))[1:-1]
-            others = [arrange(p, mix) for mix in mixes for p in orders if p not in (orders[0], order)]
+            # For two fields the new evidence is the combination of
+            # independently named roles. G still needs complementary
+            # mixtures in opposite orders, on different unseen inputs.
+            others = [arrange(p, mix) for mix in mixes for p in orders
+                      if size == 2 or p not in (orders[0], order)]
             yield {"forms": (first, second, *others), "movable_fields": True, "role_mixes": len(mixes)}
+
+            if size == 2:
+                return
 
             # Two speakers may each use one vocabulary consistently.
             # Test this narrower rule separately. Its checks cannot license
@@ -506,9 +516,11 @@ def _movable_field_rules(first, second):
             yield {"forms": (first, second, *intact), "movable_fields": True, "role_mixes": 2}
             return
 
+        if size == 2:
+            return
         stems = [commonprefix(pair) for pair in zip(names, aligned)]
         if (any(len(stem) < 2 or not stem.isalnum() for stem in stems)
-                or any(stems[i].startswith(stems[j]) for i, j in permutations(range(3), 2))):
+                or any(stems[i].startswith(stems[j]) for i, j in permutations(range(size), 2))):
             return None
         changes = {(a[len(stem):], b[len(stem):]) for a, b, stem in zip(names, aligned, stems)}
         if len(changes) != 1:
