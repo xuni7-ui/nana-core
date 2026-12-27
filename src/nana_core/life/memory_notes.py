@@ -212,11 +212,23 @@ def explicit_note_terms(terms, statement, *, earlier=()):
         if not fields or not all(fields):
             return terms
         parts.extend(fields)
-    if not 3 <= len(parts) <= 4 or not parts[-1].strip() or re.search("[:：]", parts[-1]):
+    if not 3 <= len(parts) <= 4 or not parts[-1].strip():
+        return terms
+    # A speaker can ask first or between two qualifications. Keep
+    # the original clause order for G. Only recover the explicit values.
+    field_pattern = r" *([^\W_是]+(?: [^\W_是]+)*) *[:：是] *([^\W_是]+(?: [^\W_是]+)*) *"
+    qualifiers = parts[:-1]
+    if parts[-1].endswith(("?", "？")) and re.fullmatch(field_pattern, parts[-1][:-1]):
+        questions = [i for i, part in enumerate(qualifiers) if not re.search("[:：是]", part)]
+        if len(questions) == 1 and re.fullmatch(r" *[^\W_]{2,}(?: [^\W_]+)* *", parts[questions[0]]):
+            qualifiers = [v for i, v in enumerate(qualifiers) if i != questions[0]] + [parts[-1][:-1]]
+        elif re.search("[:：]", parts[-1]):
+            return terms
+    elif re.search("[:：]", parts[-1]):
         return terms
     fields = {}
-    for part in parts[:-1]:
-        match = re.fullmatch(r" *([^\W_是]+(?: [^\W_是]+)*) *[:：是] *([^\W_是]+(?: [^\W_是]+)*) *", part)
+    for part in qualifiers:
+        match = re.fullmatch(field_pattern, part)
         if not match or match[1].endswith(("不", "非")) or match[1].casefold() in fields:
             return terms
         fields[match[1].casefold()] = match[2]
