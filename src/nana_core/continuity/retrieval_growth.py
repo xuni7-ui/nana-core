@@ -1393,11 +1393,12 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
             return False
         if title == terms[0]:
             return True
-        # A last-message hint can only identify the last complete field.
-        # Require one intact value per message, with independently checked
-        # clause orders for a second person.
-        return (len(fragments) == len(fields) and fields[-1] == terms[0]
-                and (len(fields) == 2 or (movable and len(fields) == 3))
+        # A verified permutation binds all three fields independently
+        # of which one the interpreter retained. _framed_question has
+        # already checked each message break against the learned anchors.
+        if movable and len(fields) == 3:
+            return terms[0] in fields and all(question.count(value) == 1 for value in fields)
+        return (len(fragments) == len(fields) == 2 and fields[-1] == terms[0]
                 and all(value in part and question.count(value) == 1
                         for value, part in zip(fields, fragments)))
     if movable and len(terms) == 2 and len(fields) == 3:

@@ -280,11 +280,11 @@ def role_recall_question(terms, statement, *, earlier):
     if len(fragments) > 4 or sum(map(len, fragments)) > 64:
         return None
     if len(terms) == 1:
-        # The sole hint must be an intact title. Only a qualified rule
-        # can supply the missing field boundaries, never this join itself.
+        # Preserve one intact hint. The qualified rule must establish
+        # its role and the missing field boundaries.
         whole = ''.join(fragments)
-        title, = terms
-        if whole.count(title) != 1 or not any(title in part for part in fragments):
+        hint, = terms
+        if whole.count(hint) != 1 or not any(hint in part for part in fragments):
             return None
         return general_recall_cue((whole,), whole)
     if any(not any(t in part for t in terms) for part in earlier):

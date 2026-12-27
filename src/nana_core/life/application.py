@@ -812,7 +812,7 @@ class LifeApplication:
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
             from .memory_notes import (note_recording_window, general_recall_cue,
-                                       segmented_recall_question, role_lookup, explicit_note_terms)
+                                       segmented_recall_question, role_lookup, explicit_note_terms, field_question_cue)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=self._pending_fragments(_respond_to,recipient_context,topic,privacy)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
@@ -883,7 +883,14 @@ class LifeApplication:
             # people. Only G's verified frame can bind each earlier clause.
             tail_hint=(1<=len(earlier)<=2 and len(note_terms)==1 and window is None
                        and text.count(note_terms[0])==1)
-            if ((prefer_joint_terms or title_only or tail_hint) and notes and not lesson_refs and not gap
+            # The question itself may arrive separately from all three
+            # qualifications. Punctuation here only identifies a possible
+            # question. The learned frame must check the actual breaks.
+            field_hint=(len(note_terms)==1 and notes and window is None and not title_only
+                        and not _group_message and privacy=='PROJECT' and tuple(earlier)==_respond_to
+                        and field_question_cue(note_terms[0], '，'.join(
+                            [t for t,_ in earlier.values()] + [text])) is not None)
+            if ((prefer_joint_terms or title_only or tail_hint or field_hint) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
                     and all(n['privacy_class']=='PROJECT' for n in notes)
                     and tuple(earlier)==_respond_to):
@@ -892,7 +899,7 @@ class LifeApplication:
             # A short title can also match longer titles. A lone hint
             # must agree with the exact heading in G's qualified frame.
             mixed_titles=whole and len({n['text'].partition('\n')[0].strip() for n in notes})>1
-            if whole and (not mixed_titles or title_only or tail_hint or segmented_recall_question(note_terms,whole)):
+            if whole and (not mixed_titles or title_only or tail_hint or field_hint or segmented_recall_question(note_terms,whole)):
                 from ..continuity.person_self import confirmed_note_link
                 from ..continuity.retrieval_growth import recall_with_qualified_method
                 role_candidates=frozenset(saved_note_selection[0])
@@ -929,7 +936,10 @@ class LifeApplication:
                         # At the literal limit a newer title can crowd out
                         # the only exact title and role. G already read the
                         # qualified snapshot under this scope and privacy.
-                        if title_only and len(hits)==1 and not proof:
+                        if field_hint and not proof:
+                            # A lone name hit cannot settle a multi-role request.
+                            saved_note_selection=((),(),None)
+                        elif title_only and len(hits)==1 and not proof:
                             # No qualified frame applied. Keep the ordinary
                             # title lookup and its original feedback span.
                             role_candidates=frozenset()
@@ -951,7 +961,6 @@ class LifeApplication:
                     and (cue:=general_recall_cue(note_terms,text)
                               or segmented_recall_question(note_terms,text))):
                 if not notes and len(note_terms)==1:
-                    from .memory_notes import field_question_cue
                     cue=field_question_cue(cue,text) or cue
                 if retain_shared_life:
                     feedback_terms=(cue,)

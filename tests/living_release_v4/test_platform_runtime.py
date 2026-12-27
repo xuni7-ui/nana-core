@@ -1740,7 +1740,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("是", "是是是", None), ("：", "：：：", None), ("是", "：是：", None), ("是", "：是是", None),
     ("是", "是是是", "both"), ("是", "是是是", "partial"), ("是", "是是是", "intact"),
     ("口语", "是是是", None), ("部分口语", "是是是", None), ("末条人名", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person"])
+    ("单人提示", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1750,7 +1751,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_retrieval_growth import advance
 
     partial = separator == '部分口语'
-    final_person = separator == '末条人名'
+    person_only = separator == '单人提示'
+    final_person = separator == '末条人名' or person_only
     phrases = partial or final_person or separator == '口语'
     if phrases:
         separator = '是'
@@ -1768,7 +1770,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
         if phrases:
             terms = ['银河'] if '银河' in terms else ['立春'] if '立春' in parts[-1] else ['海棠']
-            if final_person and pending and '叫' in parts[-1]:
+            if person_only and terms != ['海棠']:
+                terms = ['山川'] if terms == ['银河'] else ['蓝天']
+            elif final_person and pending and '叫' in parts[-1]:
                 terms = [parts[-1].split('叫')[-1].split('，')[0]]
             if partial and terms != ['海棠']:
                 terms.append('山川' if terms == ['银河'] else '蓝天')
@@ -1791,10 +1795,12 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 text = rename(text)
         elif aliases:
             text = text.replace('场记', '记录员')
-        if separator == "是" and key != 'only':
+        if separator == "是" and key != 'only' and not (person_only and key == 'swapped'):
             parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
             if key == 'broken':
                 parts = [parts[0][:-1], parts[0][-1] + '，' + parts[1], parts[2]]
+            if person_only and key != 'broken':
+                parts[2:] = parts[2].split('，')
             if labels == '：是：':
                 # A pasted clause keeps its punctuation. The final question
                 # arrives alone, without any of the three search values.
@@ -1902,6 +1908,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     assert learned_map() is None
                     assert not platform['sent']
                     return
+                if person_only:
+                    changed = ask('different', '剧目是银河，司机是飞鸟，场记是山川，几点集合？')
+                    assert changed['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if partial:
                     unknown = ask('unhinted', '司机是晨光，场记是山川，剧目是银河，哪里集合？')
                     assert unknown['judgment'] == 'ASK' and not supplied_notes(calls[-1])
