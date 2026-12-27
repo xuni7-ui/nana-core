@@ -226,13 +226,16 @@ class SelfExtensionWork:
         wanted = _problem_terms(problem)
         # Take the predicate only from the approved request. Never infer a
         # filter, field name or literal from a hidden oracle or its output.
-        where = None
+        where = outer_where = None
         if isinstance(problem, str) and re.search(r'\bwhere\b', problem, re.I):
-            match = re.search(r'\bwhere\s+([\w.]+)\s*==\s*"([\w-]+)"\s*\.?\s*$', problem, re.I)
+            equality = r'([\w.]+)\s*==\s*"([\w-]+)"'
+            match = re.search(rf'\bwhere\s+{equality}(?:\s+and\s+{equality})?\s*\.?\s*$', problem, re.I)
             if not match or re.search(r'\bwhere\b', problem[:match.start()], re.I):
                 return None
             try:
                 where = RowMatch(field=match[1], equals=match[2])
+                if match[3]:
+                    outer_where = RowMatch(field=match[3], equals=match[4])
             except ValueError:
                 return None
             problem = problem[:match.start()]
@@ -310,7 +313,9 @@ class SelfExtensionWork:
                  and all(case.data and all(type(row) is dict for row in rows(case.data)) for case in cases))
         each = 'values' if keyed else True
         flatten_requested = isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I)
-        column = column_kind = item_field = None
+        if outer_where and not flatten_requested:
+            return None
+        column = column_kind = item_field = row_filter = None
         if table:
             # Use only a path explicitly named in the problem. Missing
             # parents must not fall back to a similarly named leaf.
@@ -326,23 +331,33 @@ class SelfExtensionWork:
                         row = row[key]
                     return row
 
+                if outer_where:
+                    # Bind the report and its elements independently. Never
+                    # drop a conjunct or use a sibling path as a fallback.
+                    if outer_where.item_field(column):
+                        where, outer_where = outer_where, where
+                    if not where.item_field(column) or outer_where.item_field(column):
+                        return None
                 if where and flatten_requested:
                     item_field = where.item_field(column)
+                row_filter = outer_where if item_field else where
 
                 def project_rows(data):
                     return [project(row, column) for row in rows(data)
-                            if not where or item_field or project(row, where.field) == where.equals]
+                            if not row_filter or project(row, row_filter.field) == row_filter.equals]
 
                 vectors = [project_rows(case.data) for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
 
-        if where and not item_field:
-            if not column or (not column_kind and not flatten_requested) or not all(vectors):
+        if where and not column:
+            return None
+        if row_filter:
+            if (not column_kind and not flatten_requested) or not all(vectors):
                 return None
             # A trial without a negative row cannot distinguish filtering
             # from an unrestricted projection.
-            labels = [project(row, where.field) for case in cases for row in rows(case.data)]
-            if not all(type(label) is str for label in labels) or all(label == where.equals for label in labels):
+            labels = [project(row, row_filter.field) for case in cases for row in rows(case.data)]
+            if not all(type(label) is str for label in labels) or all(label == row_filter.equals for label in labels):
                 return None
 
         # Concatenate explicitly requested arrays before applying a reviewed
@@ -431,7 +446,8 @@ class SelfExtensionWork:
             projection = original.get('input_field', {})
             if flatten_path:
                 if projection.get('each') == 'flatten' and projection['field'] == flatten_path:
-                    if projection.get('where') != (where.model_dump() if where else None):
+                    if (projection.get('where') != (where.model_dump() if where else None)
+                            or projection.get('outer_where') != (outer_where.model_dump() if outer_where else None)):
                         continue
                     prior = combined(previous)
                     if not prior or {digest(v) for v in prior} & {digest(v) for v in joined}:
@@ -441,7 +457,8 @@ class SelfExtensionWork:
                         and all(shape(item) == item_shape for item in c.data) for c in previous)):
                     if not independent(joined, previous):
                         return None
-                    candidate = InputField(parent=rid, field=flatten_path, each='flatten', where=where)
+                    candidate = InputField(parent=rid, field=flatten_path, each='flatten',
+                                           where=where, outer_where=outer_where)
                 else:
                     continue
                 if rid not in excluded:

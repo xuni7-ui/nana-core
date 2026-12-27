@@ -5551,3 +5551,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A S8 首问人名与分句标题分别核实，同名换片追问，跨端学习可撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-首问只提取人名时分句核对片名)
 
 - 2026-12-27｜A Space 可查观影暂停是否仍有效，区分旧选择、已留回应和送达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-查询观影反馈当前效力)
+
+- 2026-12-27｜A S9 双层筛选实际 CI 运行与任务，隔离复用、重启和退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-同时筛运行与任务后复用统计)

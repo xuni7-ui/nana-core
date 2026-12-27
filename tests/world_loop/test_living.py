@@ -1258,7 +1258,15 @@ def test_select_jobs_inside_runs_before_measuring_overlap(tmp_path):
     assert concurrent_seconds(tmp_path, runs, selected_jobs=True) == 5
 
 
-def concurrent_seconds(tmp_path, reports, *, selected_jobs=False):
+def test_select_jobs_only_within_successful_runs(tmp_path):
+    runs = [{'conclusion':'success', 'jobs':[dict(name='original-core-feedback', startedAt=1, completedAt=9),
+                                             dict(name='other', startedAt=0, completedAt=12)]},
+            {'conclusion':'failure', 'jobs':[dict(name='original-core-feedback', startedAt=0, completedAt=9)]},
+            {'conclusion':'success', 'jobs':[dict(name='original-core-feedback', startedAt=4, completedAt=10)]}]
+    assert concurrent_seconds(tmp_path, runs, selected_jobs=True, successful=True) == 5
+
+
+def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=False):
     from collections import Counter
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -1266,7 +1274,7 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False):
     def flatten(data):
         if 'steps' in data[0]:
             return [step for row in data if row['name'] == 'original-core-feedback' for step in row['steps']]
-        return [job for row in data for job in row['jobs']
+        return [job for row in data if not successful or row['conclusion'] == 'success' for job in row['jobs']
                 if not selected_jobs or job['name'] == 'original-core-feedback']
 
     def read_jobs(log):
@@ -1341,14 +1349,21 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False):
     if selected_jobs:
         def bundle(jobs):
             selected = [dict(job, name='original-core-feedback') for job in jobs]
-            return [{'jobs': selected[:1] + _jobs((0, 17))}, {'jobs': selected[1:]}]
+            rows = [{'jobs': selected[:1] + _jobs((0, 17))}, {'jobs': selected[1:]}]
+            if successful:
+                rows = [dict(row, conclusion='success') for row in rows]
+                rows.append({'conclusion':'failure', 'jobs':[dict(selected[0], startedAt=0, completedAt=19)]})
+            return rows
 
         request = need + 'Flatten jobs across reports where jobs.name == "original-core-feedback".'
+        if successful:
+            request = request.replace('where ', 'where conclusion == "success" and ')
         samples = [bundle(_jobs((2, 9), (0, 7))), bundle(_jobs((4, 12), (8, 11), (9, 14)))]
+        extra = {'conclusion':'success'} if successful else {}
         return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
             request, samples, 'input_field', reports, bundle(_jobs((6, 15), (11, 14))),
             reports[::-1], flatten(reports),
-            [[*samples[0], {'jobs': _jobs((20, 26))}], [{'jobs': flatten(samples[1])}]],
+            [[*samples[0], dict(extra, jobs=_jobs((20, 26)))], [dict(extra, jobs=flatten(samples[1]))]],
             request.replace('jobs.name', 'name'))
 
     def wrap(jobs):

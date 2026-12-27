@@ -72,6 +72,7 @@ class InputField(DTO):
     each: bool | Literal["values", "flatten"] = False
     field: str = Field(pattern=_PATH)
     where: RowMatch | None = None
+    outer_where: RowMatch | None = None
 
     @staticmethod
     def valid_path(name):
@@ -86,6 +87,9 @@ class InputField(DTO):
         path = self.field.split(".")
         each = self.each
         where = self.where
+        if self.outer_where and (each != "flatten" or not where or not where.item_field(self.field)
+                                 or self.outer_where.item_field(self.field)):
+            raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if where and not each:
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if each == "flatten":
@@ -97,12 +101,14 @@ class InputField(DTO):
             # List concatenation also rejects a string or mapping on a
             # later call, instead of silently iterating characters or keys.
             outer = inner = ""
-            if where:
-                field = where.item_field(self.field)
+            for match in (self.outer_where, where):
+                if not match:
+                    continue
+                field = match.item_field(self.field)
                 test = ast.Name(id="item" if field else "row", ctx=ast.Load())
-                for key in (field or where.field).split("."):
+                for key in (field or match.field).split("."):
                     test = ast.Subscript(value=test, slice=ast.Constant(key), ctx=ast.Load())
-                condition = f" if {ast.unparse(test)} == {where.equals!r}"
+                condition = f" if {ast.unparse(test)} == {match.equals!r}"
                 if field:
                     inner = condition
                 else:
