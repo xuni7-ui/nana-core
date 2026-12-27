@@ -5491,3 +5491,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A QQ 先问再补字段的纠正能迁移到 Space 问句居中分条输入，冲突时不带出备选笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先问问题再补人物与剧目)
 
 - 2026-12-27｜A S8 单次纠正可触发旧方法复审，QQ 与 Space 分开呈现已纠正和原 G 已暂停。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-纠正后空闲复审与暂停回执)
+
+- 2026-12-27｜A 4c208ba 离线包验证纠正复审、跨入口及两次安装实测日志配对和回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-纠正复审与计时配对合批安装)
