@@ -5463,3 +5463,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A QQ 群内晚到的旧更正被引用时仍能识别同一作者较新版本及撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊引用较早更正时保留同源更新)
 
 - 2026-12-27｜A 结构化安装输出按获准字段复用解析及统计程序，跳过旁边的错误输出。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-结构化安装结果的组合工具)
+
+- 2026-12-27｜A 96c686c 受控安装核验群聊同源更正及两个批次的实际计时报告。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊同源更正和结构化计时合批安装)
