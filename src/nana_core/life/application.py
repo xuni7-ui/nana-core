@@ -833,9 +833,9 @@ class LifeApplication:
                         and sum(part.count(note_terms[0].casefold()) for part in input_fragments)==1
                         and any(note_terms[0] in n['text'].partition('\n')[0] for n in notes))
             whole = None
-            # A last-message hint may name only the person. The earlier
-            # unanswered fragment must independently supply the whole title.
-            tail_hint=(len(earlier)==1 and len(note_terms)==1 and window is None
+            # A final name may complete a question about one or two
+            # people. Only G's verified frame can bind each earlier clause.
+            tail_hint=(1<=len(earlier)<=2 and len(note_terms)==1 and window is None
                        and text.count(note_terms[0])==1)
             if ((prefer_joint_terms or title_only or tail_hint) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message

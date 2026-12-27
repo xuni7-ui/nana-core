@@ -1393,11 +1393,13 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
             return False
         if title == terms[0]:
             return True
-        # A model reading just the final message may return its one
-        # complete value. Require both values explicitly, in order.
-        return (len(fragments) == len(fields) == 2 and fields == [title, terms[0]]
-                and title in fragments[0] and terms[0] in fragments[1]
-                and all(question.count(value) == 1 for value in fields))
+        # A last-message hint can only identify the last complete field.
+        # Require one intact value per message, with independently checked
+        # clause orders for a second person.
+        return (len(fragments) == len(fields) and fields[-1] == terms[0]
+                and (len(fields) == 2 or (movable and len(fields) == 3))
+                and all(value in part and question.count(value) == 1
+                        for value, part in zip(fields, fragments)))
     if movable and len(terms) == 2 and len(fields) == 3:
         # The complete spoken clauses, not a second guessed search value,
         # supply the omitted role. Both hints must identify distinct fields.
