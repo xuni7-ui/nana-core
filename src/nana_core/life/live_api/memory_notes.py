@@ -264,7 +264,7 @@ def _question_stage(records, binding, body):
                 and data.get("entity_id") == binding.entity_id and data.get("user_statement") == question["text"]
                 and data.get("recall_span") == body.get("recall_span")
                 and (data.get("recipient_context") or {}).get("binding_id") == binding.surface_binding_id):
-            return qualified_correction_stage(records.store, binding.entity_id, binding.scope, body, question["text"])
+            return qualified_correction_stage(records, binding.entity_id, binding.scope, body, rid, data)
     return None
 
 

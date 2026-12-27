@@ -493,6 +493,29 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     for n, stage in enumerate(('PRACTICE', 'PRACTICE', 'EVALUATION', 'TRANSFER'), 21):
                         assert dispatch(app, dict(lookup, message_id=str(n))) == dict(
                             receipt='CURRENT', external_delivery=False, recall_feedback='QUALIFIED_' + stage)
+                    from nana_core.life.presentation import private_qq_receipt
+                    platform['messages'][25] = dict(platform['messages'][21], message_id=25, time=25, message=question)
+                    follow = dict(lookup, message_id='25')
+                    hit = dispatch(app, dict(follow, operation='qq-private-project-message', retain_shared_life=True))
+                    assert hit['recall_basis'] == 'LEARNED_METHOD' and '南门' in hit['text']
+                    assert dispatch(app, follow)['recall_basis'] == 'LEARNED_METHOD'
+                    counts = len(calls), len(platform['calls'])
+                    redirect = dict(follow, operation='qq-private-project-correction',
+                                    exchange_record_id=hit['exchange_record_id'], existing_note_id=driver['memory_id'])
+                    saved = dispatch(app, redirect)
+                    assert saved['note_unchanged'] and saved['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                    detail = dispatch(app, follow)
+                    assert detail == dict(receipt='CURRENT', external_delivery=False,
+                                          recall_feedback='LEARNED_PREDICTION_CORRECTED')
+                    assert '已学方法' in private_qq_receipt(detail)
+                    assert counts == (len(calls), len(platform['calls']))
+                    assert ask('recheck', '银河散场后，山川走哪里？')['judgment'] == 'ASK'
+                    assert not supplied_notes(calls[-1])
+                    assert ask('same-elsewhere')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    platform['messages'][26] = dict(platform['messages'][25], message_id=26, time=26)
+                    fixed = dispatch(app, dict(operation='qq-message', channel_id='other', message_id='26'))
+                    assert '北门' in fixed['text'] and '南门' not in str(calls[-1])
+                    counts = len(calls), len(platform['calls'])
                     app.forget(row['message_memory_id'])
                     assert dispatch(app, dict(lookup, message_id='24'))['receipt'] == 'UNAVAILABLE'
                     assert dispatch(app, lookup)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'

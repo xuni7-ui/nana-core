@@ -120,6 +120,8 @@ def private_qq_receipt(result):
     stages = {'QUALIFIED_PRACTICE': '练习', 'QUALIFIED_EVALUATION': '独立评价', 'QUALIFIED_TRANSFER': '迁移验证'}
     if feedback == 'SAVED_NOT_QUALIFIED':
         rows.append('已记录本次查找的更正。学习效果需另行验证。')
+    elif feedback == 'LEARNED_PREDICTION_CORRECTED':
+        rows.append('本次已学方法选错了笔记。已按你的更正关联另一条已有笔记，原笔记内容未变。')
     elif feedback in stages:
         rows.append(f'本次更正用于{stages[feedback]}。相关方法已通过独立评价与迁移验证。实际使用情况请查看后续查找回执。')
     if result.get('recall_exchange_id'):

@@ -1082,6 +1082,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 实际需要在一次受控调用中逐份核对安装日志，避免混合不同测试集。查本机 jq、gh 和原 G 已审字段投影、文本解析及统计，复用现有单份工具，SelfExtensionWork 对明确逐项和唯一字段的请求生成一层隔离映射，未新增 Python 权限或写入能力。原先解析器退役后再启动会尝试恢复其下游批处理并中断，现按依赖顺序独立复核，任一上游退役均拒用，单独统计仍可用。test_report_timing_prefers_matching_reviewed_parser[batch] 5.75 秒，同一内容换包装、换顺序或复用旧样本不算独立迁移。06:51 UTC 云环境恢复，原三批 CI 通过，未另启执行者。源码 review_log_pipeline 用 /tmp/nra.WWx68d 和 /tmp/nra.f3Nn4p 的实际 probe.log 加受控结构化外层，world.skill 一次分开得 2700 和 1650 毫秒，与独立统计相同，重启逆序和退役回退共 5.357 秒。两份分别有六项和一项，不作性能比较。模型提议为模拟，未增加费用，未验通用开发或旧版读取。
 
+## 当前 A 纠正已学方法实际选错的笔记
+
+[实测] QQ 私聊与 Space 的同一轮更正提交仍回 SAVED_NOT_QUALIFIED。此前重新查也只见已保存，现在 qq-private-project-receipt 和 Space 管理者 GET receipts 经 qualified_correction_stage 核对当前受支持的原 WATCH、已学方法、实际表达所用笔记与另指的已有笔记，回 LEARNED_PREDICTION_CORRECTED。只说明这次选错，不据此宣称已重新学会。固定模拟解释与表达、隔离 Store。QQ 经原 owner 原先只选南门，明确纠正后同私聊临时问只给北门，Space 同句及换说法追问，未送达。Space HTTP 单独验证更正后同端只取北门，重放 POST 保持原值，撤回来源收起回执。用例分别 3.85 和 3.20 秒，Space 测试夹具为六轮模拟调用配 12 次，生产限制不变。无真实模型、账号、外发或新增计费。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

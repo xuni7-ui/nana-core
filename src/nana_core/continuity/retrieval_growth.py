@@ -1214,13 +1214,14 @@ def _verified_methods(records, entity_id, strategies):
             yield lesson, method, profile, rule["trial_record_id"]
 
 
-def qualified_correction_stage(store, entity_id, scope, receipt, statement):
-    """Report participation in G's current trials, never credit for live use."""
+def qualified_correction_stage(records, entity_id, scope, receipt, exchange_id, exchange):
+    """Report a verified trial role or direct correction of a rendered prediction."""
     from .open_agency.learning import method_strategies
 
+    store = records.store
     if store.schema_target < 13:
         return "SAVED_NOT_QUALIFIED"
-    records = RecordService(store)
+    statement = exchange["user_statement"]
     start, end = receipt["recall_span"]
     cue = statement if receipt.get("role_question") else statement[start:end]
     strategies = method_strategies(records, DOMAIN, scope, ("PROJECT",))
@@ -1247,6 +1248,13 @@ def qualified_correction_stage(store, entity_id, scope, receipt, statement):
                              ("QUALIFIED_TRANSFER", spec.transfer)):
             if any(case.data["terms"] == [cue] and case.expected == [receipt["memory_id"]] for case in cases):
                 return stage
+    # The write path checked both sources. Show historical use only while
+    # the rendered prediction and the explicit alternate link are supported.
+    prediction = exchange.get("recall_prediction_id")
+    if (receipt.get("note_unchanged") and exchange.get("judgment") == "WATCH"
+            and exchange.get("recall_lesson_record_id") and prediction and prediction != receipt["memory_id"]
+            and prediction in exchange.get("render_memory_refs", ()) and prediction in records.support(exchange_id)):
+        return "LEARNED_PREDICTION_CORRECTED"
     return "SAVED_NOT_QUALIFIED"
 
 

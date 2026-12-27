@@ -20,7 +20,10 @@ def sequence_api(tmp_path,roles=tuple(Role),*,stream_fixture=None,renderer=None,
         from nana_core.life.config import load_config, update_config
         cfg = load_config(home)
         update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1,
-            "provider_total_calls_limit": total_limit}), expected_revision=cfg.revision)
+            "provider_total_calls_limit": total_limit,
+            "provider_calls_per_hour": max(cfg.provider_calls_per_hour, total_limit),
+            "provider_calls_per_day": max(cfg.provider_calls_per_day, total_limit),
+            "per_provider_calls_per_day": max(cfg.per_provider_calls_per_day, total_limit)}), expected_revision=cfg.revision)
     with relay(home,'CHAT',stream_fixture=stream_fixture,renderer=renderer,meaning_builder=meaning_builder) as (router,calls),running_owner(home,router,coalesce_continuations=coalesce_continuations) as owner:
         shutil.copyfile(home/'test-providers.json',home/'providers.json')
         supervisor=SimpleNamespace(home=home,binding=binding,provider_live_authorized=False,
@@ -311,7 +314,8 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
         query = request["role_input"]["dialogue"]["text"]
         return {"recall_saved_note": True, "recall_query_terms": [query.split("跟")[-1][:2]]}
 
-    with sequence_api(tmp_path, renderer=render_from_supplied_sources, meaning_builder=interpret) as (server, service, calls):
+    with sequence_api(tmp_path, renderer=render_from_supplied_sources, meaning_builder=interpret,
+                      total_limit=12) as (server, service, calls):
         headers = login(server, service)
         home = service.supervisor.home
         proofs = []
@@ -351,6 +355,22 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
         assert get("label-3") == proofs[3][2]
         service.auth.roles = tuple(Role)
         headers = login(server, service)
+        for key, body in (("south", "场记：山川\n司机：飞鸟\n南门"), ("north", "场记：飞鸟\n司机：山川\n北门")):
+            payload = note(service, key, "剧目·银河\n" + body)
+            target = http(server, "memories/notes", "POST", payload, headers)[1]["data"]["result"]["memory_id"]
+        query = {**base(service, "new"), "text": "山川跟银河走哪边？", "retain_shared_life": True}
+        hit = http(server, "messages", "POST", query, headers)[1]["data"]["result"]
+        assert hit.get("recall_basis") == "LEARNED_METHOD" and "南门" in hit["text"]
+        redirect = {**base(service, "redirect"), "existing_note_id": target, "privacy_class": "PROJECT",
+                    "consent": True, "recall_exchange_id": hit["exchange_record_id"]}
+        original = http(server, "memories/notes", "POST", redirect, headers)[1]["data"]["result"]
+        assert original["note_unchanged"] and original["recall_feedback"] == "SAVED_NOT_QUALIFIED"
+        assert get("redirect") == dict(original, recall_feedback="LEARNED_PREDICTION_CORRECTED")
+        assert http(server, "memories/notes", "POST", redirect, headers)[1]["data"]["result"] == original
+        repeat = http(server, "messages", "POST", {**query, **base(service, "fixed")}, headers)[1]["data"]["result"]
+        assert repeat["recall_basis"] == "CONFIRMED_LINK" and "北门" in repeat["text"]
+        assert "南门" not in str(calls[-1])
         assert request(home, {"operation": "forget", "memory_id": proofs[0][2]["memory_id"]})["ok"]
         assert get("label-3") == {"state": "BODY_WITHHELD_SOURCE_CHANGED"}
-        assert len(calls) == 8
+        assert get("redirect") == {"state": "BODY_WITHHELD_SOURCE_CHANGED"}
+        assert len(calls) == 12
