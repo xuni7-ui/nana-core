@@ -304,7 +304,7 @@ def test_withdrawal_withholds_the_whole_multi_source_cached_reply(tmp_path, monk
         assert 'A deliberately synthetic language response' not in str(receipt) and len(calls)==4
 
 
-def test_project_correction_receipts_follow_current_learning_without_replaying_writes(tmp_path):
+def test_project_correction_receipts_follow_current_learning_without_replaying_writes(tmp_path, monkeypatch):
     import time
     from nana_core.life.control import request
     from .test_memory_notes import note
@@ -370,7 +370,25 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
         repeat = http(server, "messages", "POST", {**query, **base(service, "fixed")}, headers)[1]["data"]["result"]
         assert repeat["recall_basis"] == "CONFIRMED_LINK" and "北门" in repeat["text"]
         assert "南门" not in str(calls[-1])
-        assert request(home, {"operation": "forget", "memory_id": proofs[0][2]["memory_id"]})["ok"]
+        from nana_core.life.live_api.ledger import OperationLedger
+        with monkeypatch.context() as cold:
+            ledger = OperationLedger(service.ledger.document.path)
+            cold.setattr(service, "ledger", ledger)
+            cold.setattr(service, "receipt_privacy", {})
+            cold.setattr(service, "receipt_scopes", {})
+            before = ledger.document.read()
+            assert get("redirect") == {"recall_feedback": "LEARNED_PREDICTION_CORRECTED"}
+            assert get("label-3") == {"recall_feedback": "QUALIFIED_TRANSFER"}
+            assert get("north") == {}
+            assert http(server, "memories/notes", "POST", redirect, headers)[1]["data"]["result"] == {}
+            service.auth.roles = (Role.READER,)
+            headers = login(server, service)
+            assert get("redirect") == {}
+            service.auth.roles = tuple(Role)
+            headers = login(server, service)
+            assert not ledger.volatile and before == ledger.document.read()
+            assert request(home, {"operation": "forget", "memory_id": proofs[0][2]["memory_id"]})["ok"]
+            assert get("label-0") == {}
         assert get("label-3") == {"state": "BODY_WITHHELD_SOURCE_CHANGED"}
         assert get("redirect") == {"state": "BODY_WITHHELD_SOURCE_CHANGED"}
         assert len(calls) == 12

@@ -1113,15 +1113,18 @@ class GatewayService:
     def receipt(self, principal, key):
         receipt = self._receipt(key, principal)
         if (receipt.operation == "MEMORY_NOTE" and receipt.state == Completion.VERIFIED
-                and receipt.result.get("recall_feedback") == "SAVED_NOT_QUALIFIED"
+                and (not receipt.result or receipt.result.get("recall_feedback") == "SAVED_NOT_QUALIFIED")
                 and Role.MANAGER in principal.roles and "PROJECT" in self.privacy_for(principal)):
             # GET only. Preserve the original write result on idempotent POST.
             from .memory_notes import current_feedback
 
             with self.read_lock:
                 self.supervisor.verify_binding()
+                # Cold terminal receipts have no body or cached watermark.
+                # Fence a fresh, stage-only projection against concurrent erasure.
+                before = self.receipt_privacy.get(key) if receipt.result else self._privacy_watermark()
                 receipt = current_feedback(self, key, principal, receipt)
-                if self.receipt_privacy.get(key) != self._privacy_watermark():
+                if before != self._privacy_watermark():
                     return self.envelope(self._receipt(key, principal).model_dump(mode="json"), principal=principal)
         return self.envelope(receipt.model_dump(mode="json"), principal=principal)
 

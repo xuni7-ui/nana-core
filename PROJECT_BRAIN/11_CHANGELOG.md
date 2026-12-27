@@ -5485,3 +5485,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 596b24b 离线安装验证分句、纠错和回访问答，安装内批量处理两份实际日志并完成退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分句与回访问答及批量工具合批安装)
 
 - 2026-12-27｜A 隔离工具按完整用例名配对两份实际日志，适配多个指定字段并验证重启、独立复用和退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-保留完整用例名配对两份安装报告)
+
+- 2026-12-27｜A Space 网关丢失易失结果后可从原主体只读核实单次更正阶段，保持撤回和角色隔离。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-重启后只回查更正阶段)

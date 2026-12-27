@@ -192,7 +192,7 @@ def _read(service, principal, mid, *, proof=None, project_only=False):
         return note
 
 
-def _committed_note(service, key, principal, saved, *, feedback_for=None):
+def _committed_note(service, key, principal, saved, *, feedback_receipt=None):
     """Read a bound original-Core commit proof; never dispatch the note again."""
     import sqlite3
     from ...storage import digest
@@ -231,8 +231,9 @@ def _committed_note(service, key, principal, saved, *, feedback_for=None):
             service.binding.scope,
         ):
             return None
-        if feedback_for is not None:
-            if (body["memory_id"] != feedback_for or note["privacy_class"] != "PROJECT"
+        if feedback_receipt is not None:
+            warm = feedback_receipt.result
+            if ((warm and body["memory_id"] != warm.get("memory_id")) or note["privacy_class"] != "PROJECT"
                     or not body.get("recall_question_id") or body["recall_question_id"] not in records.support(row[0])):
                 return None
             stage = _question_stage(records, service.binding, body)
@@ -269,12 +270,12 @@ def _question_stage(records, binding, body):
 
 
 def current_feedback(service, key, principal, receipt):
-    """Decorate only a visible, verified correction. Never modify the ledger."""
+    """Recheck the stage only. Never rehydrate a cold result or modify the ledger."""
     saved = service.ledger.entry(key)
     if not saved or saved["principal"] != principal.principal_id:
         return receipt
     try:
-        stage = _committed_note(service, key, principal, saved, feedback_for=receipt.result["memory_id"])
+        stage = _committed_note(service, key, principal, saved, feedback_receipt=receipt)
     except Exception:
         return receipt
     if not stage:
