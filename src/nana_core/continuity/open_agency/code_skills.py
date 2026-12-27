@@ -114,6 +114,27 @@ class InputField(DTO):
         return CodeCandidate(source=updated)
 
 
+class InputFields(DTO):
+    """Supply an existing object transform with only the named scalar leaves."""
+    parent: str
+    paths: tuple[str, ...] = Field(min_length=2, max_length=8)
+
+    def apply(self, source):
+        keys, values = [], []
+        for path in self.paths:
+            root, dot, _ = path.partition(".")
+            if not dot or not InputField.valid_path(path) or root in keys:
+                raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+            keys.append(root)
+            value = ast.Name(id="data", ctx=ast.Load())
+            for field in path.split("."):
+                value = ast.Subscript(value=value, slice=ast.Constant(value=field), ctx=ast.Load())
+            values.append(value)
+        projection = ast.Dict(keys=[ast.Constant(value=k) for k in keys], values=values)
+        before = "def transform(data): return " + ast.unparse(projection)
+        return InputPipeline.compose(before, source)
+
+
 class InputPipeline(DTO):
     """Use a reviewed transform to supply the input of another one."""
     preprocess: str
@@ -124,6 +145,10 @@ class InputPipeline(DTO):
         if self.field:
             before = InputField(parent=self.preprocess, field=self.field).apply(before).source
 
+        return self.compose(before, after)
+
+    @staticmethod
+    def compose(before, after):
         def expression(source):
             statements = ast.parse(source).body[0].body
             if len(statements) != 1 or not isinstance(statements[0], ast.Return) or not statements[0].value:
@@ -165,13 +190,15 @@ def adapted_parents(body):
         return (batch["parent"],)
     if chain := body.get("input_pipeline"):
         return chain["preprocess"], chain["parent"]
-    parent = (body.get("input_field") or body.get("input_rename") or {}).get("parent")
+    parent = (body.get("input_fields") or body.get("input_field") or body.get("input_rename") or {}).get("parent")
     return (parent,) if parent else ()
 
 
 def reviewed_source_digest(source, lineage):
     """Older hosts must not enable a pipeline as a standalone program."""
     sha = static_check(source)
+    if "input_fields" in lineage:
+        return digest(["INPUT_FIELDS_V1", sha, lineage["input_fields"]])
     if "input_batch" in lineage:
         return digest(["INPUT_BATCH_V1", sha, lineage["input_batch"]])
     if "input_pipeline" in lineage:
@@ -474,7 +501,7 @@ class CodeSkillService:
         lineage = {}
         parents = ()
         adapters = {InputRename: "input_rename", InputField: "input_field", InputPipeline: "input_pipeline",
-                    InputBatch: "input_batch"}
+                    InputBatch: "input_batch", InputFields: "input_fields"}
         if type(proposer) in adapters:
             key = adapters[type(proposer)]
             parents = adapted_parents({key: proposer.model_dump()})
@@ -845,7 +872,7 @@ class CodeSkillService:
             or not self.records.current_support(rid)
         ):
             raise CoreError("SKILL_PACKAGE_REJECTED")
-        lineage = {key: b[key] for key in ("input_batch", "input_pipeline") if key in b}
+        lineage = {key: b[key] for key in ("input_batch", "input_pipeline", "input_fields") if key in b}
         if lineage:
             self.require_parents(b)
         path = Path(destination)

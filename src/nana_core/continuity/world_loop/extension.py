@@ -5,7 +5,7 @@ import re
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
 from ..records import RecordService
-from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,RowMatch,InputPipeline,InputBatch,adapted_parents
+from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,InputFields,RowMatch,InputPipeline,InputBatch,adapted_parents
 from ..open_agency.learning import LearningCase
 
 class TransformCodeProposer:
@@ -261,6 +261,27 @@ class SelfExtensionWork:
             projected = {digest(v) for v in values}
             return len(projected) == len(cases) and not any(digest(c.data) in projected for c in previous)
 
+        # Several named paths can jointly supply a flat object. Bind by
+        # the original top-level names, never by value order or test answers.
+        nested = sorted(n for n in names if '.' in n and type(first) is dict
+                        and any(n.split('.')[0] in c.data for c in cases))
+        projected = None
+        if len(nested) > 1:
+            roots = [n.split('.')[0] for n in nested]
+            if (where or len(set(roots)) != len(roots) or len(roots) > 8
+                    or not all(InputField.valid_path(n) for n in nested)):
+                return None
+
+            def flatten(examples):
+                columns = [values_at(examples, n) for n in nested]
+                if not all(values and scalar_kind(values) for values in columns):
+                    return None
+                return [dict(zip(roots, row)) for row in zip(*columns)]
+
+            projected = flatten(cases)
+            if not projected or len({digest(v) for v in projected}) != len(cases):
+                return None
+
         # Keyed reports have different row IDs on every run. Match the
         # requested path inside the rows, never copy their IDs into code.
         keyed = type(first) is dict and all(
@@ -327,7 +348,7 @@ class SelfExtensionWork:
                 continue
             _, previous = self.specs[job['task']]
             old = shape(previous[0].data)
-            if not batch and any(digest(c.data) in inputs for c in previous):
+            if not batch and not projected and any(digest(c.data) in inputs for c in previous):
                 continue
             try:
                 original = self.codes.require_current(rid)
@@ -335,6 +356,24 @@ class SelfExtensionWork:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
+            fields = original.get('input_fields')
+            if fields or projected:
+                if not projected:
+                    continue
+                if fields:
+                    if fields['paths'] != nested:
+                        continue
+                    prior = flatten(previous)
+                    if not prior or {digest(v) for v in prior} & {digest(v) for v in projected}:
+                        return None
+                    if rid not in excluded:
+                        readers.append(((rid, job['problem_source']),))
+                elif not adapted_parents(original) and all(shape(c.data) == shape(projected[0]) for c in previous):
+                    if not independent(projected, previous):
+                        return None
+                    if rid not in excluded:
+                        readers.append(((InputFields(parent=rid, paths=tuple(nested)), job['problem_source']),))
+                continue
             if batch:
                 # A batch cannot requalify against any of the same reports
                 # by going back to the single-reader adapter or raw parser.
@@ -503,7 +542,7 @@ class SelfExtensionWork:
                 return False
             if rejected:
                 work['rejected_transfers'] = rejected
-            if isinstance(rid, (InputRename, InputField, InputPipeline, InputBatch)):
+            if isinstance(rid, (InputRename, InputField, InputFields, InputPipeline, InputBatch)):
                 try:
                     adapted = self.codes.propose(cycle, spec, rid)
                 except CoreError as exc:

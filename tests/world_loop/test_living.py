@@ -1090,3 +1090,117 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False, 
         if durations:
             assert skills.codes.invoke(modules, later) == loaded(later)
         return first, second
+
+
+def test_pair_measurements_from_two_reports(tmp_path):
+    left = '1.20s call tests/a[x]\n0.50s call tests/b\n1.10s setup tests/c'
+    right = '2.30s call tests/b\n0.60s call tests/a[y]\n0.40s call tests/a[x]'
+    assert pair_reports(tmp_path, left, right) == [['tests/a[x]', 1200, 400], ['tests/b', 500, 2300]]
+
+
+def pair_reports(tmp_path, left, right):
+    import re
+    from nana_core.continuity.open_agency.learning import LearningCase
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    def report(left, right):
+        return {k: {'result': {'stdout': log, 'stderr': '9.99s call unrelated'}, 'status': 'done'}
+                for k, log in (('left', left), ('right', right))}
+
+    def oracle(data):
+        def times(source):
+            text = source if isinstance(source, str) else source['result']['stdout']
+            return {name: round(float(t)*1000) for t, name in
+                    re.findall(r'^(\d+\.\d+)s +call +(.+)$', text, re.M)}
+        earlier, later = times(data['left']), times(data['right'])
+        return [[key, earlier[key], later[key]] for key in earlier if key in later]
+
+    calls = []
+
+    def propose(req):
+        if req.cognitive_role != 'SKILL':
+            return propose_from_context(req)
+        assert 'held-out' not in req.model_dump_json()
+        calls.append(req)
+        assert len(calls) <= 2
+        # A basename-only match conflates parametrizations.
+        key = "x[2].split('[')[0] == y[2].split('[')[0]"
+        if len(calls) == 2:
+            assert req.role_input['diagnostic']
+            key = "x[2] == y[2]"
+        expr = ("[[x[2], int(float(x[0][:-1])*1000+0.5), int(float(y[0][:-1])*1000+0.5)] "
+                "for a in data['left'].split('\\n') for x in [a.split(None, 2)] if len(x)==3 and x[1]=='call' "
+                "for b in data['right'].split('\\n') for y in [b.split(None, 2)] if len(y)==3 and y[1]=='call' "
+                "and " + key + "]")
+        return StructuredProposal(interpretation='Compare the same named calls only.',
+            source_refs=req.source_context_refs, skill_source='def transform(data): return ' + expr)
+
+    active, contracts = {}, {}
+
+    def develop(topic, problem, examples):
+        source = capture(r, topic, {'problem':problem,
+            'opportunities':[{'topic':topic,'value':'HIGH','skill_task':'COMMAND_TIMING'}]})
+        cases = tuple(LearningCase(case_id=f'held-out-{i}', context=topic, data=value, expected=oracle(value))
+                      for i, value in enumerate(examples))
+        task = skills.bind_problem(source, cases, authority=r.authority)
+        contracts[source] = cases
+        r.work.world.observe(source)
+        for _ in range(40):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if task in dict(skills.active()):
+                break
+        active[task] = dict(skills.active())[task]
+        return active[task]
+
+    resource = 'synthetic://skill/data'
+    path = tmp_path/'s'/'self.db'
+    need = ('Pair unique pytest call durations by entire case name, preserving left order. '
+            'Return common names only with both times in rounded milliseconds. Read ')
+    with fresh(path) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,))
+        skills = r.work.world.skills
+        base = develop('compare', need+'left and right.', [
+            dict(left='1.00s call X[a]', right='0.10s call X[b]'),
+            dict(left='0.30s setup P\n0.34s call Y', right='0.18s call Y\n0.15s call P')])
+        original = [report('0.19s call A\n0.50s call B','2.51s call B\n1.60s call A'),
+                    report('0.82s call C[one two]', '0.10s call C[one two]\n0.90s call C[three]')]
+        wrapped = need+'left.result.stdout and right.result.stdout only.'
+        tool = develop('compare-results', wrapped, original)
+        assert skills.codes.require_current(tool)['input_fields']['parent'] == base
+        pair = report(left, right)
+        answer = oracle(pair)
+        assert answer and skills.codes.invoke(tool, pair) == answer
+        new = report('0.07s call D', '0.16s call D')
+        transfer = capture(r, 'compare-next', {'problem':wrapped})
+        checks = tuple(LearningCase(case_id=f'next-{i}', context='transfer', data=v, expected=oracle(v))
+                       for i, v in enumerate((pair, new)))
+        assert skills._reuse_candidate(transfer, checks, []) == tool
+        for old in (original[0], report('1.00s call X[a]', '0.10s call X[b]')):
+            duplicate = checks[1].model_copy(update={'data':dict(old, run='changed')})
+            assert skills._reuse_candidate(transfer, (checks[0], duplicate), []) is None
+        partial = capture(r, 'compare-partial', {'problem':need+'left.result.stdout only.'})
+        assert skills._reuse_candidate(partial, checks, []) is None
+        use = capture(r, 'paired', {'opportunities':[{'topic':'paired','value':'HIGH',
+            'resource':resource,'skill_record_id':tool,'data':pair,'expected':answer}]})
+        r.work.world.observe(use)
+        for _ in range(36):
+            r.clock.source.advance(SECOND)
+            r.step()
+            if any(g['state']=='COMPLETED' for g in r.store.all('goals')):
+                break
+        assert [(a['capability'],a['state']) for a in r.store.all('actions')] == [('world.skill','SUCCEEDED')]
+        assert any(g['state']=='COMPLETED' for g in r.store.all('goals'))
+        clock = r.clock.source
+    with fresh(path, clock) as r, provider_harness(proposer=propose) as (transport, _):
+        configure(r, tmp_path, transport, (resource,), grant=False)
+        skills = r.work.world.skills
+        assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
+        other = report(right, left)
+        assert skills.codes.invoke(tool, other) == oracle(other) and len(calls) == 2
+        skills.codes.retire(tool, authority=r.authority)
+        with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
+            skills.codes.invoke(tool, pair)
+        assert skills.codes.invoke(base, dict(left=left, right=right)) == answer
+    return answer
