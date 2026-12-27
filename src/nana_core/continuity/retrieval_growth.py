@@ -1203,6 +1203,38 @@ def _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             yield lesson, method, profile, rule["trial_record_id"]
 
 
+def qualified_correction_stage(runtime, scope, receipt, statement):
+    """Report participation in G's current trials, never credit for live use."""
+    store = runtime.store
+    records = RecordService(store)
+    start, end = receipt["recall_span"]
+    cue = statement if receipt.get("role_question") else statement[start:end]
+    for lesson, method, profile, trial in _qualified_methods(
+            store, runtime.authority, runtime.config.entity_id, scope, ("PROJECT",)):
+        if profile not in CUE_EVALUATORS.values():
+            continue
+        # A note can support many trials. The particular question must
+        # itself be a parent of this lesson's observed retrieval failure.
+        if not store.db.execute(
+                "SELECT 1 FROM lessons l JOIN experiences e USING(experience_id) "
+                "JOIN memory_dependencies p ON p.memory_id=e.result_memory_id AND p.parent_kind='MEMORY' "
+                "JOIN memories m ON m.memory_id=p.parent_id "
+                "JOIN continuity_evidence v ON v.evidence_id=m.source_evidence_id "
+                "JOIN memory_dependencies d ON d.memory_id=m.memory_id "
+                "WHERE l.record_id=? AND d.parent_kind='MEMORY' AND d.parent_id=? "
+                "AND v.source_namespace='recorded.project.note-retrieval' AND v.source_reference GLOB 'gap.*'",
+                (lesson, receipt["recall_question_id"])).fetchone():
+            continue
+        spec = qualification_spec(records, trial)
+        if not spec or spec.domain != DOMAIN or method not in spec.hypotheses:
+            continue
+        for stage, cases in (("QUALIFIED_PRACTICE", spec.practice), ("QUALIFIED_EVALUATION", spec.evaluation),
+                             ("QUALIFIED_TRANSFER", spec.transfer)):
+            if any(case.data["terms"] == [cue] and case.expected == [receipt["memory_id"]] for case in cases):
+                return stage
+    return "SAVED_NOT_QUALIFIED"
+
+
 def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     """Restore G's practice pair. Later feedback can veto, never fit this rule."""
     spec = qualification_spec(RecordService(store), trial_id)

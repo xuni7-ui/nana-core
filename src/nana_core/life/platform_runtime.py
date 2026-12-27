@@ -219,7 +219,9 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id)
                 if (saved.get('kind') == 'USER_MEMORY_NOTE_RECEIPT'
                         and saved.get('recall_question_id') == data['user_memory_id']
                         and saved.get('recall_span') == data['recall_span']):
-                    return {'recall_feedback': 'SAVED_NOT_QUALIFIED'}
+                    from ..continuity.retrieval_growth import qualified_correction_stage
+                    stage = qualified_correction_stage(app.runtime, binding.scope, saved, data['user_statement'])
+                    return {'recall_feedback': stage}
             return {}
         if data.get('judgment') == 'ASK':
             return {'recall_exchange_id': rid}

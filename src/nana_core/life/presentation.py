@@ -116,8 +116,12 @@ def private_qq_receipt(result):
              'CONFIRMED_LINK': '查到经更正确认的笔记。'}
     if result.get('recall_basis') in basis:
         rows.append(basis[result['recall_basis']])
-    if result.get('recall_feedback') == 'SAVED_NOT_QUALIFIED':
+    feedback = result.get('recall_feedback')
+    stages = {'QUALIFIED_PRACTICE': '练习', 'QUALIFIED_EVALUATION': '独立评价', 'QUALIFIED_TRANSFER': '迁移验证'}
+    if feedback == 'SAVED_NOT_QUALIFIED':
         rows.append('已记录本次查找的更正。学习效果需另行验证。')
+    elif feedback in stages:
+        rows.append(f'本次更正用于{stages[feedback]}。相关方法已通过独立评价与迁移验证。实际使用情况请查看后续查找回执。')
     if result.get('recall_exchange_id'):
         rows.append('可直接指定已有项目笔记，也可以明确保存新笔记。')
     if result.get('recall_exchange_id') or result.get('recall_review') == 'LINK_DIFFERENT_EXISTING_NOTE':
