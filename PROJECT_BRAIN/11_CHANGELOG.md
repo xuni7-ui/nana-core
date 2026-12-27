@@ -5459,3 +5459,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 省略问号的 QQ 查找更正可参与原 S8 独立评价和跨端迁移。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-省略问号的-qq-更正也能选学)
 
 - 2026-12-27｜A 受控安装 be23c6e 已核对同源回执和换问法的实际查找。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正回执及跨端迁移合批安装)
+
+- 2026-12-27｜A QQ 群内晚到的旧更正被引用时仍能识别同一作者较新版本及撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊引用较早更正时保留同源更新)

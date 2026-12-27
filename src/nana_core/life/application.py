@@ -489,6 +489,7 @@ class LifeApplication:
                 # Keep an ordinary reply's direct parent. For a correction,
                 # make room for the earlier same-author chain in the same window.
                 child_index,child=quoted_index,quoted
+                ancestors = {}
                 while len(quote_path)+len(related_turn_ids)<_OPTIONAL_DIALOGUE_WINDOW:
                     parent_ref=child.group_message.quote_candidate_ref
                     if not parent_ref:break
@@ -501,7 +502,28 @@ class LifeApplication:
                     if (not child.group_message.is_correction
                             or turn.group_message.author_ref!=child.group_message.author_ref):
                         break
+                    ancestors[parent_ref] = turn
                     child_index,child=index,turn
+                if ancestors:
+                    # The speaker may correct the original twice, not
+                    # quote their last edit. Keep the real common parent
+                    # visible rather than linking the two edits to each other.
+                    latest = times.get(quote_path[-1].message_memory_id, 0)
+                    branch = {ref: (parent,) for ref, parent in ancestors.items()}
+                    newest = ()
+                    for index, turn in candidates:
+                        message = turn.group_message
+                        if (index <= quoted_index or not message.is_correction
+                                or message.author_ref != quoted.group_message.author_ref):
+                            continue
+                        ref = message.quote_candidate_ref
+                        if ref not in branch or not current_turn(turn):
+                            continue
+                        newest = branch[message.message_ref] = (*branch[ref], turn)
+                    if (newest and times.get(newest[-1].message_memory_id, 0) > latest
+                            and len(quote_path) + len(related_turn_ids) + len(newest) - 1 <= _OPTIONAL_DIALOGUE_WINDOW):
+                        related_turn_ids.discard(newest[0].message_memory_id)
+                        quote_path = (*quote_path, *newest)
         unrelated = set()
         remaining = _OPTIONAL_DIALOGUE_WINDOW - len(quote_path)
         if (group_message is not None and (not group_message.has_quote or quote_path)

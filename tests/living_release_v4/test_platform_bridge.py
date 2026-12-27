@@ -612,8 +612,10 @@ def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
         assert not platform["sent"] and not app.runtime.store.all("actions")
 
 
-@pytest.mark.parametrize('same_second', [False, True])
+@pytest.mark.parametrize('same_second', [False, True, 'quote-older'])
 def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(tmp_path, same_second):
+    quote_older = same_second == 'quote-older'
+    same_second = same_second is True
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path/'life'
@@ -634,6 +636,8 @@ def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(t
         quoted = frame['group_message']['quoted_recent_message_ref']
         original, = (turn for turn in frame['recent_turns'] if turn['group_message']['message_ref'] == quoted)
         chain = {quoted}
+        if quote_older:
+            chain.add(original['group_message'].get('quoted_recent_message_ref', 'absent'))
         current_text = 'SYNTHETIC no current correction'
         for turn in frame['recent_turns']:
             message = turn['group_message']
@@ -664,19 +668,30 @@ def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(t
         for mid in range(4, 11):
             assert incoming(mid, mid, 44, '收到。')['render_state'] == 'C_CHOSE_SILENCE'
 
-        answer = incoming(11, 11, 44, question, quote=1)
+        answer = incoming(11, 11, 44, question, quote=3 if quote_older else 1)
         assert answer['text'] == current
         assert [call['cognitive_role'] for call in calls[-2:]] == ['INTERPRET', 'SOCIAL']
         for call in calls[-2:]:
             frame = call['role_input']['dialogue']
             turns = {turn['message_memory_id']: turn for turn in frame['recent_turns']}
-            assert frame['group_message']['quoted_recent_message_ref'] == turns[root['message_memory_id']]['group_message']['message_ref']
+            target = stale if quote_older else root
+            assert frame['group_message']['quoted_recent_message_ref'] == turns[target['message_memory_id']]['group_message']['message_ref']
             assert newest['message_memory_id'] in turns
-            if same_second:
+            if quote_older:
+                for revision in (stale, newest):
+                    group = turns[revision['message_memory_id']]['group_message']
+                    assert group['quoted_recent_message_ref'] == turns[root['message_memory_id']]['group_message']['message_ref']
+            elif same_second:
                 parent = turns[stale['message_memory_id']]['group_message']
                 assert turns[newest['message_memory_id']]['group_message']['quoted_recent_message_ref'] == parent['message_ref']
             else:
                 assert stale['message_memory_id'] not in turns
+        if quote_older:
+            app.forget(newest['message_memory_id'])
+            assert current not in incoming(12, 12, 44, question, quote=3)['text']
+            for call in calls[-2:]:
+                assert newest['message_memory_id'] not in call['source_context_refs']
+                assert current not in json.dumps(call)
         assert not platform['sent'] and not app.runtime.store.all('actions')
 
 
