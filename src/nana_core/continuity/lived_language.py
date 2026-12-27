@@ -301,6 +301,14 @@ def _video_key(store, scope, entity_id, topic):
     return 'video-sharing.' + digest([store.identity['identity_id'], scope, entity_id, topic])
 
 
+def current_video_review(store, scope, entity_id, topic, review_id):
+    """Report only this review's standing, never the contents of a later review."""
+    current = _latest_method_review(store, scope, _video_key(store, scope, entity_id, topic), ('PROJECT',))
+    if current and current[1] == review_id:
+        return {'video_topic_sharing': current[2]['video_topic_sharing']}
+    return {'video_feedback': 'NO_LONGER_CURRENT'}
+
+
 def video_sharing_preference(store, scope, entity_id, topic, *, recipient_context=None):
     """An explicit topic choice, never inferred from reply or wording quality."""
     current = _latest_method_review(store, scope, _video_key(store, scope, entity_id, topic), ('PROJECT',))

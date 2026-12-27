@@ -675,44 +675,61 @@ class GatewayService:
                 receipt.model_dump(mode="json"), principal=principal
             )
 
-    def reconcile_language_feedback(self, key, principal, receipt):
-        """Only a matching original commit can settle UNKNOWN; never resend."""
+    def _committed_language_feedback(self, key, principal, *, video=False):
+        """Verify the original review and its live source in one read snapshot."""
         import sqlite3
         from ...continuity.records import RecordService
         from ...storage import digest
         from ..inspector import _ReadView
 
         if Role.MANAGER not in principal.roles:
-            return receipt
+            return None
+        saved=self.ledger.entry(key)
+        if not saved or saved['principal']!=principal.principal_id:
+            return None
+        sample_id='web-review.'+digest([principal.principal_id,key])
+        path=self.supervisor.home / 'subject/self.db'
+        try:
+            with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:
+                db.row_factory=sqlite3.Row
+                db.execute('PRAGMA query_only=ON');db.execute('BEGIN')
+                view=_ReadView(db,path,self.binding.scope,self.privacy_for(principal))
+                records=RecordService(view)
+                event=db.execute("SELECT data_json FROM events WHERE source_namespace='language.review' AND source_key=?",(sample_id,)).fetchone()
+                if not event:return None
+                rid=json.loads(event[0])['data']['record_id']
+                row=records.read(rid);payload=row['payload']
+                sample=payload.get('sample',{})
+                if (payload.get('person_kind')!='LIVED_LANGUAGE_SAMPLE'
+                        or payload.get('request_digest')!=saved['digest']
+                        or sample.get('sample_id')!=sample_id
+                        or sample.get('provenance')!='USER_PROVIDED_REVIEW'
+                        or sample.get('body_storage')!='DEPENDENT_RECORD'
+                        or not records.current_support(rid)):
+                    return None
+                exchange=records.read(sample['review_target'])
+                if exchange['payload'].get('entity_id')!=self.binding.entity_id:
+                    return None
+                if video:
+                    from ...continuity.lived_language import current_video_review
+                    turn = exchange['payload']
+                    if (exchange['privacy_class'] != 'PROJECT' or not turn.get('shared_candidate_id')
+                            or not payload.get('video_topic_sharing')
+                            or (turn.get('recipient_context') or {}).get('binding_id') != self.binding.surface_binding_id
+                            or not records.current_support(sample['review_target'])):
+                        return None
+                    result = current_video_review(view, self.binding.scope, self.binding.entity_id,
+                                                  turn['topic'], rid)
+                view.ensure_privacy_current()
+                return result if video else rid
+        except Exception:
+            return None
+
+    def reconcile_language_feedback(self, key, principal, receipt):
+        """Only a matching original commit can settle UNKNOWN; never resend."""
         with self.write_lock:
-            saved=self.ledger.entry(key)
-            if not saved or saved['principal']!=principal.principal_id:
-                return receipt
-            sample_id='web-review.'+digest([principal.principal_id,key])
-            path=self.supervisor.home / 'subject/self.db'
-            try:
-                with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:
-                    db.row_factory=sqlite3.Row
-                    db.execute('PRAGMA query_only=ON');db.execute('BEGIN')
-                    view=_ReadView(db,path,self.binding.scope,self.privacy_for(principal))
-                    records=RecordService(view)
-                    event=db.execute("SELECT data_json FROM events WHERE source_namespace='language.review' AND source_key=?",(sample_id,)).fetchone()
-                    if not event:return receipt
-                    rid=json.loads(event[0])['data']['record_id']
-                    row=records.read(rid);payload=row['payload']
-                    sample=payload.get('sample',{})
-                    if (payload.get('person_kind')!='LIVED_LANGUAGE_SAMPLE'
-                            or payload.get('request_digest')!=saved['digest']
-                            or sample.get('sample_id')!=sample_id
-                            or sample.get('provenance')!='USER_PROVIDED_REVIEW'
-                            or sample.get('body_storage')!='DEPENDENT_RECORD'
-                            or not records.current_support(rid)):
-                        return receipt
-                    exchange=records.read(sample['review_target'])
-                    if exchange['payload'].get('entity_id')!=self.binding.entity_id:
-                        return receipt
-                    view.ensure_privacy_current()
-            except Exception:
+            rid = self._committed_language_feedback(key, principal)
+            if not rid:
                 return receipt
             current=self.ledger.read(key,principal.principal_id)
             if current.state!=Completion.UNKNOWN:return current
@@ -1140,7 +1157,9 @@ class GatewayService:
             note = (receipt.operation == "MEMORY_NOTE"
                     and (not receipt.result or receipt.result.get("recall_feedback") == "SAVED_NOT_QUALIFIED"))
             message = (receipt.operation == "MESSAGE" and not receipt.result and Role.CONVERSATION in principal.roles)
-        if ((note or message) and receipt.state == Completion.VERIFIED
+        video = (client_message_id is None and receipt.operation == 'LANGUAGE_FEEDBACK'
+                 and receipt.result.get('state') != 'BODY_WITHHELD_SOURCE_CHANGED')
+        if ((note or message or video) and receipt.state == Completion.VERIFIED
                 and Role.MANAGER in principal.roles and "PROJECT" in self.privacy_for(principal)):
             # GET only. Preserve the original write result on idempotent POST.
             from .memory_notes import current_feedback, current_review_handle
@@ -1150,7 +1169,13 @@ class GatewayService:
                 # Cold terminal receipts have no body or cached watermark.
                 # Fence body-free projections against concurrent erasure.
                 before = self.receipt_privacy.get(key) if receipt.result else self._privacy_watermark()
-                if message:
+                if video:
+                    status = self._committed_language_feedback(key, principal, video=True)
+                    current = receipt
+                    if status:
+                        current = receipt.model_copy(update={"result": {
+                            **receipt.result, **status, "delivery_proven":False}})
+                elif message:
                     current = current_review_handle(self, key, principal, receipt, client_message_id=client_message_id)
                 else:
                     current = current_feedback(self, key, principal, receipt)

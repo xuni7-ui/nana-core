@@ -699,9 +699,21 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert http(server, path, headers=headers)[1]['data']['result'] == {
                     'shared_video_reply':'RETAINED_REPLY', 'exchange_record_id':exchange}
                 assert http(server, 'receipts/transient', headers=headers)[1]['data']['result'] == {}
+                review_path = 'receipts/review-pause'
+                def choice():
+                    return http(server, review_path, headers=headers)[1]['data']['result']
+                assert choice() == {'video_topic_sharing':'PAUSE', 'delivery_proven':False}
+                assert http(server, review_path, headers=limited)[1]['data']['result'] == {}
+                changed = {**feedback, **base(service, 'review-welcome'),
+                           'sample':dict(sample, video_topic_sharing='WELCOME')}
+                assert http(server, 'conversation/feedback', 'POST', changed, headers)[0] == 200
+                assert choice() == {'video_feedback':'NO_LONGER_CURRENT', 'delivery_proven':False}
+                assert http(server, 'receipts/review-welcome', headers=headers)[1]['data']['result'][
+                    'video_topic_sharing'] == 'WELCOME'
+                ledger.volatile.clear()
                 assert request(home, {'operation':'forget', 'memory_id':reply['message_memory_id']})['ok']
                 assert http(server, path, headers=headers)[1]['data']['result'] == {}
-                assert not ledger.volatile
+                assert choice() == {} and not ledger.volatile
             assert http(server, path, headers=headers)[1]['data']['result'] == {
                 'state':'BODY_WITHHELD_SOURCE_CHANGED'}
             assert ask('after-withdrawal')['text'] == '这是先前字幕片段的解读。'
