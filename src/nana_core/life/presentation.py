@@ -83,7 +83,7 @@ def _platform_status(runtime):
                'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED' else '原文留存不可用')
         rows.append(f'  成功读取后的留存条件  默认仅临时上下文，{summary}，{raw}')
         if channel.get('qq_retained_correction') == 'CURRENT_RECEIPT_REQUIRED':
-            rows.append('  可用 qq-private-project-receipt --json 查询已留存的查找。')
+            rows.append('  可用 qq-private-project-receipt --json 查询已留存的查找或共同观影回复。')
             rows.append('  凭当前配置版本的有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
     if not runtime['channels']:
         rows.append('未配置平台通道。')
@@ -96,7 +96,7 @@ def private_qq_receipt(result):
         return '原消息处理结果待核对，留存与送达均未确认。不会自动重试。'
     rows = []
     if result.get('receipt') == 'UNAVAILABLE':
-        return '未查到当前可用的更正回执。本次未读取或发送 QQ 消息。'
+        return '未查到当前可用的本地回执。本次未读取或发送 QQ 消息。'
     if result.get('receipt') == 'CURRENT':
         rows.append('已查到本地回执，未重读 QQ 消息。')
     elif result.get('retention') == 'ALREADY_REVIEWED_NO_REPLAY':
@@ -110,6 +110,8 @@ def private_qq_receipt(result):
                     else '本次仅用临时上下文，未保存摘要或原文。')
     else:
         rows.append('留存情况待核对。')
+    if result.get('shared_video_reply') == 'RETAINED_REPLY':
+        rows.append('已在本地保留共同观影回复。此记录不能证明对方收到回复或愿意继续聊。')
     if result.get('judgment') == 'ASK':
         rows.append('需要进一步确认。')
     basis = {'LEARNED_METHOD': '按已学方法查到笔记。', 'SAVED_NOTE': '查到已存笔记。',

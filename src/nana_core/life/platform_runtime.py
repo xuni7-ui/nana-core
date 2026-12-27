@@ -192,7 +192,7 @@ def _prior_qq_cycle(store, binding, transport, message_id):
 
 
 def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id):
-    """Return current correction status or a handle, never the retained exchange."""
+    """Return current local status or a correction handle, never retained speech."""
     from ..continuity.records import RecordService
     from .memory_notes import _note_receipt, qq_correction_receipts
 
@@ -209,8 +209,18 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id)
         if not records.current_support(rid):
             continue
         data = records.read(rid)['payload']
-        if (data.get('person_kind') != 'CONVERSATION_EXCHANGE' or data.get('qq_recall_ref') != ref
-                or data.get('entity_id') != binding.entity_id):
+        if data.get('person_kind') != 'CONVERSATION_EXCHANGE' or data.get('entity_id') != binding.entity_id:
+            continue
+        # The exact platform message selected this cycle. Video discussions
+        # carry a private audience proof, not a note correction handle.
+        if data.get('shared_candidate_id') and data.get('qq_discussion_ref'):
+            from .config import load_config
+            if (app.config.shared_presence and data.get('topic') == channel.shared_summary_topic
+                    and data['qq_discussion_ref'] == channel.discussion_audience(app.config, binding)
+                    and app.config == load_config(app.home)):
+                return {'shared_video_reply': 'RETAINED_REPLY'}
+            continue
+        if data.get('qq_recall_ref') != ref:
             continue
         if link := data.get('qq_confirmed_link'):
             if data.get('judgment') == 'WATCH' and records.current_support(link):

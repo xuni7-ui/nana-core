@@ -1074,7 +1074,9 @@ class LifeApplication:
                 recall_terms=feedback_terms if wording_generated else (),predicted_note_id=predicted_note,
                 recall_lesson_id=recall_lesson,qq_recall_ref=_qq_recall_ref,confirmed_link=confirmed_link,
                 qq_discussion_ref=_qq_discussion_ref if _qq_shared_summary and _qq_shared_notes else None)
-            if feedback_terms and wording_generated:
+            if candidate_id and _qq_discussion_ref and _qq_recall_ref and _qq_shared_summary and _qq_shared_notes:
+                recall_feedback={'shared_video_reply':'RETAINED_REPLY'}
+            elif feedback_terms and wording_generated:
                 retained=RecordService(r.store).read(exchange_id)['payload']
                 if retained.get('recall_prediction_id'):
                     recall_feedback={'recall_review':'LINK_DIFFERENT_EXISTING_NOTE',

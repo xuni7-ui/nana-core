@@ -315,7 +315,7 @@ def _platform_request(home, name):
         if result.get("receipt") not in ("CURRENT", "UNAVAILABLE") or result.get("external_delivery") is not False:
             raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
         return {k: result[k] for k in ("receipt", "external_delivery", "recall_basis", "recall_exchange_id",
-                "recall_review", "exchange_record_id", "recall_feedback") if k in result}
+                "recall_review", "exchange_record_id", "recall_feedback", "shared_video_reply") if k in result}
     if name == _CORRECT_QQ:
         if result.get("state") != "USER_NOTE_SAVED" or result.get("recall_feedback") != "SAVED_NOT_QUALIFIED":
             raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
@@ -324,7 +324,7 @@ def _platform_request(home, name):
     # the model wording, conversation, approved summary or provider payload.
     keys = ("raw_body_persisted", "summary_memory_ids", "retention", "judgment",
             "recall_basis", "recall_exchange_id", "recall_review", "exchange_record_id", "recall_feedback",
-            "message_memory_id", "delivery", "external_delivery")
+            "message_memory_id", "delivery", "external_delivery", "shared_video_reply")
     return {k: result[k] for k in keys if k in result}
 
 
@@ -585,7 +585,7 @@ def main(root=None):
                               "答错时给出 exchange_record_id、existing_note_id（另一条已有项目笔记的编号）")
                 s.description = ("仅限关闭发送的已授权项目私聊。标准输入 JSON 须含 operation（同命令名）、"
                                  "channel_id、message_id、configuration_revision（见 platform-status）"
-                                 + ("。只查本地更正回执，不读取消息。" if name == _RECEIPT_QQ else "和 " + fields))
+                                 + ("。只查本地查找或共同观影回执，不读取消息。" if name == _RECEIPT_QQ else "和 " + fields))
         if name == "recover-interrupted":
             s.add_argument("--expected-epoch", type=int, required=True)
             s.add_argument("--expected-subject", required=True)

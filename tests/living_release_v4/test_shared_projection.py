@@ -647,6 +647,24 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 'surface_bindings': (space,qq), 'qq_channels': (private,group)}), expected_revision=cfg.revision)
             if qq_history:
                 from tests.living_release_v4.test_platform_runtime import equip
+                from nana_core.life.control import dispatch
+                from nana_core.life.presentation import private_qq_receipt
+
+                def receipt(number, retained):
+                    counts = len(calls), len(platform['calls']), app.runtime.store.db.total_changes
+                    with pytest.MonkeyPatch.context() as patch:
+                        patch.setattr('nana_core.life.platform_runtime.OneBotHTTPTransport',
+                                      lambda endpoint, account, **kw: transport(endpoint))
+                        status = dispatch(app, dict(operation='qq-private-project-receipt',
+                            channel_id=app.config.qq_channels[0].channel_id, message_id=str(number),
+                            configuration_revision=app.config.revision))
+                    assert counts == (len(calls), len(platform['calls']), app.runtime.store.db.total_changes)
+                    if retained:
+                        assert status == dict(receipt='CURRENT', shared_video_reply='RETAINED_REPLY',
+                                              external_delivery=False)
+                        assert '共同观影' in private_qq_receipt(status)
+                    else:
+                        assert status == dict(receipt='UNAVAILABLE', external_delivery=False)
 
                 def private_turn(app, n, text, retain):
                     platform['messages'][n] = {'message_id':n, 'time':n, 'sender':{'user_id':'43'},
@@ -661,6 +679,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         if n == 41:
                             equip(app, private, url, with_grant=False)
                         result = private_turn(app, n, '之前那道光划过，你怎么看？', n == 41 or qq_history != 'qq-temporary')
+                        if n == 42:
+                            receipt(41, qq_history != 'qq-switched')
+                        kept = n == 41 or qq_history != 'qq-temporary'
+                        receipt(n, kept)
+                        assert result.get('shared_video_reply') == ('RETAINED_REPLY' if kept else None)
                         continuing = n == 42 and qq_history in ('qq-return', 'qq-rebound')
                         assert result['text'] == ('接着上次的字幕聊，这次可以看看那道光的轨迹。'
                                                   if continuing else '这是先前字幕片段的解读。')
@@ -673,6 +696,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         current, = app.shared.inbox(privacy=('PROJECT',))['items']
                         assert current['delivery'] == 'NONE' and current['video_topic_sharing'] == 'DEFAULT'
                         assert current['shared_video_reply'] == 'RETAINED_REPLY'
+                        if n == 41:
+                            first_question = result['message_memory_id']
+                        elif qq_history == 'qq-temporary':
+                            app.forget(first_question)
+                            receipt(41, False)
                     if n == 41:
                         clock.advance(86401 * SECOND)
                     if (n == 41 and qq_history == 'qq-switched') or (n == 42 and qq_history == 'qq-rebound'):
