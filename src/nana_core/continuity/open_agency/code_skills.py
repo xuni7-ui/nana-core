@@ -4,7 +4,7 @@ Only the exact bwrap-isolated pure-data transform realm is available. CPython
 private names or AST inspection are not represented as a general sandbox.
 """
 
-import ast, json, os, shutil, subprocess, tempfile, time
+import ast, json, os, re, shutil, subprocess, tempfile, time
 from pathlib import Path
 from typing import Literal, Any, Protocol
 from pydantic import Field
@@ -68,6 +68,10 @@ class InputField(DTO):
     field: str = Field(pattern=_PATH)
     where: RowMatch | None = None
 
+    @staticmethod
+    def valid_path(name):
+        return bool(re.fullmatch(_PATH, name))
+
     def apply(self, source):
         tree = ast.parse(source)
         names = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "data"]
@@ -114,8 +118,12 @@ class InputPipeline(DTO):
     """Use a reviewed transform to supply the input of another one."""
     preprocess: str
     parent: str
+    field: str | None = Field(default=None, pattern=_PATH)
 
     def apply(self, before, after):
+        if self.field:
+            before = InputField(parent=self.preprocess, field=self.field).apply(before).source
+
         def expression(source):
             statements = ast.parse(source).body[0].body
             if len(statements) != 1 or not isinstance(statements[0], ast.Return) or not statements[0].value:

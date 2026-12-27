@@ -1054,6 +1054,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] QQ 群内同一作者两次分别引用原话，较早的一次晚到，七句插话后用户直接引用较早更正。原理解与表达给出 KESTREL。LifeApplication._model 现从仍有效的共同原话核对同作者、显式引用及事件时间，在原六轮窗口内保留真实引用与较新的 WREN。原问题仍指向旧更正，两次更正各自指向原文。撤回新更正后两阶段不再提供其编号与内容。受控 OneBot HTTP、固定模拟解释与表达，quote-older 整例 1.64 秒。无新留存、无外发、无新增费用，未验真群。
 
+## 当前 A 结构化安装结果的组合工具
+
+[实测] 原 subprocess 与 pytest 已有 stdout，仓库已有读取单字段最大值及纯文本中位数工具。结构化命令结果中的中位数仍会请求第六次代码生成。现在 SelfExtensionWork 从获准问题识别唯一文本路径，InputPipeline 复用 InputField，先读 result.stdout 再组合已审解析器和统计程序。仍用原 bwrap、三次试用预算、两个独立父项和带来源校验的复验路径。已审投影不能自动转向 stderr，变动退出码不能重复充当新样本。test_report_timing_prefers_matching_reviewed_parser[True] 整例 2.59 秒，在模拟提案中含一次纠错、独立评价、world.skill 使用、重启与退役。无付费或新增权限。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

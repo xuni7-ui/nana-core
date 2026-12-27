@@ -885,13 +885,14 @@ def test_reviewed_log_extraction_composes_with_statistics(tmp_path):
     assert review_log_pipeline(tmp_path, log, log + '\nqq-private-project-receipt 772 ms json') == (982, 914.5)
 
 
-def test_report_timing_prefers_matching_reviewed_parser(tmp_path):
+@pytest.mark.parametrize('wrapped', [False, True])
+def test_report_timing_prefers_matching_reviewed_parser(tmp_path, wrapped):
     raw = '0.03s setup test.py\n0.84s call test.py\n1.35s call other.py\n0.21s call last.py\n98 installed modules 4.02 s'
     later = 'ordinary output\n0.37s call a.py\n0.15s call b.py\n123 installed modules 1.20 s'
-    assert review_log_pipeline(tmp_path, raw, later, durations=True) == (840, 260)
+    assert review_log_pipeline(tmp_path, raw, later, durations=True, wrapped=wrapped) == (840, 260)
 
 
-def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
+def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False, wrapped=False):
     import re
     import statistics
     from nana_core.continuity.open_agency.learning import LearningCase
@@ -910,8 +911,12 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
     readings = elapsed if durations else receipts
     proposals = 5 if durations else 3
 
+    def report(text):
+        return {'result': {'stdout': text, 'stderr': '9.99s call unrelated'}, 'exit_code': 0} if wrapped else text
+
     def summary(text):
-        return float(statistics.median(readings(text)))
+        raw = text['result']['stdout'] if wrapped else text
+        return float(statistics.median(readings(raw)))
 
     calls = []
 
@@ -985,15 +990,29 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
         if durations:
             survivors.add(parser)
             parser = report_parser
-            combined = develop('report-time', 'Median call duration in milliseconds from pytest durations.',
-                ['0.42s call a\n0.80s teardown a', '1.22s call a\n0.44s call b'], summary)
+            need = 'Median call duration in milliseconds from pytest durations.'
+            if wrapped:
+                need += ' Read result.stdout only.'
+            combined = develop('report-time', need,
+                [report('0.42s call a\n0.80s teardown a'), report('1.22s call a\n0.44s call b')], summary)
         else:
             combined = develop('receipt-time', problem + ' Return their median for nonempty results.',
                                ['qq-private-project-receipt 6 ms json\nother 18 ms json',
                                 'qq-private-project-receipt 11 ms json\nqq-private-project-receipt 4 ms json'], summary)
         assert skills.codes.invoke(parser, log) == readings(log)
         chain = skills.codes.require_current(combined)
-        assert chain['input_pipeline'] == dict(preprocess=parser, parent=median)
+        projection = {'field': 'result.stdout'} if wrapped else {}
+        assert chain['input_pipeline'] == dict(preprocess=parser, parent=median, **projection)
+        if wrapped:
+            # A changed exit code does not make a held-out report new.
+            again = capture(r, 'recheck-report', {'problem': need})
+            checks = tuple(LearningCase(case_id=f'later-{i}', context='reports',
+                data=report(raw), expected=summary(report(raw))) for i, raw in enumerate((log, later)))
+            assert skills._reuse_candidate(again, checks, []) == combined
+            duplicate = checks[0].model_copy(update={'data': dict(report('1.22s call a\n0.44s call b'), exit_code=1)})
+            assert skills._reuse_candidate(again, (duplicate, checks[1]), []) != combined
+            other = capture(r, 'recheck-errors', {'problem': 'Read result.stderr only.'})
+            assert skills._reuse_candidate(other, checks, []) != combined
         # A previous reader only understands a standalone source digest.
         bundle = tmp_path/'pipeline'
         export = skills.codes.package(combined, bundle)
@@ -1001,9 +1020,9 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
         assert manifest['review_digest'] == chain['source_digest'] != export['source_digest']
         assert export['source_digest'] == digest((bundle/'skill.py').read_bytes())
         assert not export['installation_authority']
-        first = summary(log)
+        first = summary(report(log))
         use = capture(r, 'check-log', {'opportunities':[{'topic':'check-log','value':'HIGH',
-            'resource':resource,'skill_record_id':combined,'data':log,'expected':first}]})
+            'resource':resource,'skill_record_id':combined,'data':report(log),'expected':first}]})
         r.work.world.observe(use)
         for _ in range(36):
             r.clock.source.advance(SECOND)
@@ -1012,7 +1031,7 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
                 break
         assert [(a['capability'],a['state']) for a in r.store.all('actions')] == [('world.skill','SUCCEEDED')]
         assert any(g['state']=='COMPLETED' for g in r.store.all('goals')) and len(calls) == proposals
-        assert skills.codes.invoke(combined, log) == first
+        assert skills.codes.invoke(combined, report(log)) == first
         clock, identity = r.clock.source, r.identity_id
 
     if stopped:
@@ -1024,8 +1043,8 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False):
         with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED'):
             skills.restore_problems(dict(list(contracts.items())[1:]), authority=r.authority)
         assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
-        second = skills.codes.invoke(combined, later)
-        assert second == summary(later) and len(calls) == proposals
+        second = skills.codes.invoke(combined, report(later))
+        assert second == summary(report(later)) and len(calls) == proposals
         skills.codes.retire(parser, authority=r.authority)
         with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE|SKILL_PACKAGE_REJECTED'):
             skills.codes.package(combined, tmp_path/'retired')

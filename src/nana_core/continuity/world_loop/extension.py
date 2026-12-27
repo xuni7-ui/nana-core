@@ -235,22 +235,21 @@ class SelfExtensionWork:
         # top-level leaf. Do not infer paths from hidden input examples.
         names = set(re.findall(r'[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*', problem)) if isinstance(problem, str) else set()
 
-        def projections(parent, expected_shape):
+        def values_at(examples, name):
+            values = [case.data for case in examples]
+            for key in name.split('.'):
+                if not all(type(v) is dict and key in v for v in values):
+                    return None
+                values = [v[key] for v in values]
+            return values
+
+        def projections(expected_shape):
             for name in names:
-                if name.split('.', 1)[0] not in first:
+                if not InputField.valid_path(name):
                     continue
-                try:
-                    projection = InputField(parent=parent, field=name)
-                except ValueError:
-                    continue
-                values = [case.data for case in cases]
-                for key in name.split('.'):
-                    if not all(type(v) is dict and key in v for v in values):
-                        break
-                    values = [v[key] for v in values]
-                else:
-                    if all(shape(v) == expected_shape for v in values):
-                        yield projection, values
+                values = values_at(cases, name)
+                if values and all(shape(v) == expected_shape for v in values):
+                    yield name, values
 
         def scalar_kind(values):
             kinds = {float if type(v) in (int, float) else type(v) for v in values}
@@ -307,6 +306,8 @@ class SelfExtensionWork:
         # new need also calls for analysis. A parser must have failed a
         # direct trial before it can compete as part of a pair.
         parsers, consumers, readers = {}, {}, []
+        paths = list(projections(str)) if type(first) is dict and not where else []
+        text_path, texts = paths[0] if len(paths) == 1 else (None, None)
         for job, rid in self._reviewed():
             if not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
@@ -323,7 +324,15 @@ class SelfExtensionWork:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
-            if uniform and first is str and not where and not adapted_parents(original):
+            # A report may supply a single named text field. Project it
+            # before the parser, keeping the same two original parents.
+            if (text_path or (uniform and first is str)) and not where and not adapted_parents(original):
+                if text_path and old is str:
+                    if not all(type(c.data) is str for c in previous) or not independent(texts, previous):
+                        continue
+                    if rid not in excluded:
+                        readers.append(((InputField(parent=rid, field=text_path), job['problem_source']),))
+                        continue
                 if rid in excluded and all(type(c.data) is str and type(c.expected) is list
                                            and c.expected for c in previous):
                     kind = scalar_kind(v for c in previous for v in c.expected)
@@ -362,6 +371,20 @@ class SelfExtensionWork:
                 return rid
             if where:
                 continue
+            # Changing wrapper metadata cannot make the same projected
+            # report independent or retarget a reader to a sibling field.
+            fixed = (projection or original.get('input_pipeline', {})).get('field')
+            if fixed:
+                old_values = values_at(previous, fixed)
+                if not old_values:
+                    continue
+                selected = list(projections(shape(old_values[0])))
+                if len(selected) != 1 or selected[0][0] != fixed:
+                    continue
+                values = selected[0][1]
+                if (len({digest(v) for v in values}) != len(cases)
+                        or {digest(v) for v in old_values} & {digest(v) for v in values}):
+                    continue
             if uniform and old == first:
                 if first is str:
                     readers.append(((rid, job['problem_source']),))
@@ -372,11 +395,11 @@ class SelfExtensionWork:
                 continue
             # Prefer exact reuse. For a wrapped input, project only a single
             # unambiguous field named by the request, never an oracle-only key.
-            fields = list(projections(rid, old))
+            fields = list(projections(old))
             if len(fields) == 1:
                 projection, values = fields[0]
                 if independent(values, previous):
-                    adapter = projection
+                    adapter = InputField(parent=rid, field=projection)
                     continue
             # Only projection discards optional wrapper metadata. A rename
             # still passes the rest of the object to the parent unchanged.
@@ -429,7 +452,7 @@ class SelfExtensionWork:
         if len(best) == 1:
             return best[0][0]
         parser, consumer = best
-        return InputPipeline(preprocess=parser[0], parent=consumer[0])
+        return InputPipeline(preprocess=parser[0], parent=consumer[0], field=text_path)
 
     def _try_reuse(self, work, source, cases, cycle, spec):
         if work.get('adapter_rejected'):
