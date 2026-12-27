@@ -1149,14 +1149,14 @@ def pair_reports(tmp_path, left, right):
 
 
 def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wrapped, original, key,
-                         pair, new, other, fallback, duplicates, partial_request):
+                         pair, new, other, fallback, duplicates, partial_request, *, reader=None):
     from nana_core.continuity.open_agency.learning import LearningCase
     active, contracts = {}, {}
 
-    def develop(topic, problem, examples):
+    def develop(topic, problem, examples, evaluate=oracle):
         source = capture(r, topic, {'problem':problem,
             'opportunities':[{'topic':topic,'value':'HIGH','skill_task':'COMMAND_TIMING'}]})
-        cases = tuple(LearningCase(case_id=f'held-out-{i}', context=topic, data=value, expected=oracle(value))
+        cases = tuple(LearningCase(case_id=f'held-out-{i}', context=topic, data=value, expected=evaluate(value))
                       for i, value in enumerate(examples))
         task = skills.bind_problem(source, cases, authority=r.authority)
         contracts[source] = cases
@@ -1175,7 +1175,11 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         configure(r, tmp_path, transport, (resource,))
         skills = r.work.world.skills
         base = develop('compare', problem, training)
+        if reader:
+            parser = develop('read-times', *reader)
         tool = develop('compare-results', wrapped, original)
+        if reader:
+            assert skills.codes.require_current(tool)[key]['preprocess'] == parser
         assert skills.codes.require_current(tool)[key]['parent'] == base
         if key == 'input_field':
             with pytest.raises(CoreError, match='SKILL_TRANSFORM_DATA_ERROR'):
@@ -1188,9 +1192,20 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         assert skills._reuse_candidate(transfer, checks, []) == tool
         for old in duplicates:
             duplicate = checks[1].model_copy(update={'data':old})
-            assert skills._reuse_candidate(transfer, (checks[0], duplicate), []) is None
+            candidate = skills._reuse_candidate(transfer, (checks[0], duplicate), [])
+            if reader:
+                # A different direct reader may still qualify. Rejecting
+                # it must not recreate this same pair on old input.
+                assert candidate != tool
+                assert skills._reuse_candidate(transfer, (checks[0], duplicate), [parser]) is None
+            else:
+                assert candidate is None
         partial = capture(r, 'compare-partial', {'problem':partial_request})
-        assert skills._reuse_candidate(partial, checks, []) is None
+        choice = skills._reuse_candidate(partial, checks, [])
+        if reader:
+            assert choice != tool
+        else:
+            assert choice is None
         use = capture(r, 'paired', {'opportunities':[{'topic':'paired','value':'HIGH',
             'resource':resource,'skill_record_id':tool,'data':pair,'expected':answer}]})
         r.work.world.observe(use)
@@ -1206,8 +1221,8 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         configure(r, tmp_path, transport, (resource,), grant=False)
         skills = r.work.world.skills
         assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
-        assert skills.codes.invoke(tool, other) == oracle(other) and len(calls) == 2
-        skills.codes.retire(tool, authority=r.authority)
+        assert skills.codes.invoke(tool, other) == oracle(other) and len(calls) == (3 if reader else 2)
+        skills.codes.retire(parser if reader else tool, authority=r.authority)
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
             skills.codes.invoke(tool, pair)
         assert skills.codes.invoke(base, fallback) == answer
@@ -1223,6 +1238,12 @@ def _jobs(*pairs):
     return [dict(name='test', startedAt=a, completedAt=b) for a, b in pairs]
 
 
+def test_overlap_from_selected_ci_log_rows(tmp_path):
+    log = ('original-core-feedback\t1\t9\nclient-feedback\t1\t20\n'
+           'original-core-feedback\t4\t10\noriginal-core-feedback\t7\t9')
+    assert concurrent_seconds(tmp_path, log) == 5
+
+
 def concurrent_seconds(tmp_path, reports):
     from collections import Counter
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -1231,7 +1252,15 @@ def concurrent_seconds(tmp_path, reports):
     def flatten(data):
         return [job for row in data for job in row['jobs']]
 
+    def read_jobs(log):
+        import csv
+        return [dict(name=name, startedAt=int(start), completedAt=int(end))
+                for name, start, end in csv.reader(log.splitlines(), delimiter='\t')
+                if name == 'original-core-feedback']
+
     def oracle(data):
+        if isinstance(data, dict):
+            data = read_jobs(data['stdout'])
         jobs = flatten(data) if 'jobs' in data[0] else data
         ticks = Counter(t for job in jobs for t in range(job['startedAt'], job['completedAt']))
         return sum(count >= 2 for count in ticks.values())
@@ -1243,6 +1272,12 @@ def concurrent_seconds(tmp_path, reports):
             return propose_from_context(req)
         assert 'held-out' not in req.model_dump_json()
         calls.append(req)
+        if isinstance(reports, str) and len(calls) == 3:
+            expr = ("[{'startedAt':int(x[1]),'completedAt':int(x[2]),'name':x[0]} "
+                    "for line in data.split('\\n') for x in [line.split('\\t')] "
+                    "if len(x)==3 and x[0]=='original-core-feedback']")
+            return StructuredProposal(interpretation='Read named job intervals.',
+                source_refs=req.source_context_refs, skill_source='def transform(data): return ' + expr)
         assert len(calls) <= 2
         # Pairwise overlaps overcount intervals with three or more running jobs.
         expr = ("sum(max(0,min(a['completedAt'],b['completedAt'])-max(a['startedAt'],b['startedAt'])) "
@@ -1258,6 +1293,19 @@ def concurrent_seconds(tmp_path, reports):
     need = ('Count integer seconds with two or more simultaneous jobs using startedAt inclusive '
             'and completedAt exclusive. ')
     base = [_jobs((1, 8), (3, 10), (4, 6)), _jobs((2, 5), (5, 8))]
+
+    if isinstance(reports, str):
+        extract = 'Read original-core-feedback only from TSV columns name, startedAt and completedAt as job records.'
+        def report(raw):
+            return dict(stdout=raw, stderr='original-core-feedback\t1\t8')
+        reader = (extract, ['client-feedback\t2\t6\noriginal-core-feedback\t3\t7',
+                            'original-core-feedback\t2\t9\noriginal-core-feedback\t1\t4'], read_jobs)
+        samples = [report('original-core-feedback\t1\t5\nclient-feedback\t2\t5'),
+                   report('original-core-feedback\t2\t8\noriginal-core-feedback\t4\t7')]
+        return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
+            need + extract + ' Read stdout.', samples, 'input_pipeline', report(reports),
+            report('original-core-feedback\t0\t7'), report('\n'.join(reversed(reports.splitlines()))),
+            read_jobs(reports), [dict(samples[0], code=1)], 'Read stderr only.', reader=reader)
 
     def wrap(jobs):
         return [{'jobs': jobs[:1], 'ignored': jobs}, {'jobs': jobs[1:]}]

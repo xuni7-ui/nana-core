@@ -5509,3 +5509,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A S8 长聊隔开的四次纠正可在重启后空闲选学，不动原维护游标。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-长聊间隔后的第四次纠正)
 
 - 2026-12-27｜A QQ 本地回执可区分明确保留的共同观影回复和临时消息，撤回或改绑后失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-共同观影私聊回执)
+
+- 2026-12-27｜A S9/S10 按受审字段组合日志解析与分析程序，真实 CI 中仅 Core 并行 354 秒，退役后回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-从作业日志单独测量-core-并行时长)

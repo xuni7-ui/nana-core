@@ -257,6 +257,19 @@ class SelfExtensionWork:
             kinds = {float if type(v) in (int, float) else type(v) for v in values}
             return next(iter(kinds)) if len(kinds) == 1 and kinds <= {float, str, bool} else None
 
+        def pipeline_kind(groups):
+            # Match a homogeneous list of scalars or flat records. Neither
+            # field order nor numeric representation changes a record's
+            # shape, but a missing, nested or differently typed field does.
+            values = [value for group in groups for value in group]
+            if not values or type(values[0]) is not dict:
+                return scalar_kind(values)
+            fields = shape(values[0])
+            if (not fields or any(kind not in (float, str, bool) for kind in fields.values())
+                    or any(shape(row) != fields for row in values[1:])):
+                return None
+            return tuple(sorted(fields.items()))
+
         def independent(values, previous):
             projected = {digest(v) for v in values}
             return len(projected) == len(cases) and not any(digest(c.data) in projected for c in previous)
@@ -370,6 +383,8 @@ class SelfExtensionWork:
         parsers, consumers, readers = {}, {}, []
         paths = list(projections(str)) if type(first) is dict and not where else []
         text_path, texts = paths[0] if len(paths) == 1 else (None, None)
+        text_inputs = {digest(t) for t in texts} if text_path else inputs if first is str else set()
+        seen_pairs = set()
         for job, rid in self._reviewed():
             if not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
                 continue
@@ -378,14 +393,23 @@ class SelfExtensionWork:
                 continue
             _, previous = self.specs[job['task']]
             old = shape(previous[0].data)
-            if not batch and not projected and not flatten_path and any(digest(c.data) in inputs for c in previous):
-                continue
             try:
                 original = self.codes.require_current(rid)
             except CoreError as exc:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
+            # A changed wrapper cannot make an old trial independent by
+            # reconstructing the same two parents after a direct rejection.
+            chain = original.get('input_pipeline')
+            if chain and text_inputs:
+                prior = (values_at(previous, chain['field']) if chain.get('field')
+                         else [c.data for c in previous])
+                if prior and any(digest(t) in text_inputs for t in prior):
+                    seen_pairs.add((chain['preprocess'], chain['parent']))
+                    continue
+            if not batch and not projected and not flatten_path and any(digest(c.data) in inputs for c in previous):
+                continue
             projection = original.get('input_field', {})
             if flatten_path:
                 if projection.get('each') == 'flatten' and projection['field'] == flatten_path:
@@ -454,11 +478,11 @@ class SelfExtensionWork:
                         continue
                 if rid in excluded and all(type(c.data) is str and type(c.expected) is list
                                            and c.expected for c in previous):
-                    kind = scalar_kind(v for c in previous for v in c.expected)
+                    kind = pipeline_kind(c.expected for c in previous)
                     if kind:
                         parsers.setdefault(kind, []).append((rid, job['problem_source']))
                 if rid not in excluded and all(type(c.data) is list and c.data for c in previous):
-                    kind = scalar_kind(v for c in previous for v in c.data)
+                    kind = pipeline_kind(c.data for c in previous)
                     if kind:
                         consumers.setdefault(kind, []).append((rid, job['problem_source']))
             if rid in excluded:
@@ -545,7 +569,8 @@ class SelfExtensionWork:
         if adapter:
             return adapter
         pairs = [(parser, consumer) for kind, choices in parsers.items()
-                 for parser in choices for consumer in consumers.get(kind, ())]
+                 for parser in choices for consumer in consumers.get(kind, ())
+                 if (parser[0], consumer[0]) not in seen_pairs]
         # An unrelated text reader must not crowd out an applicable pair.
         # Prefer direct reuse on ties, then review order. Neither outputs
         # nor test diagnostics enter ranking. Keep the three-trial bound.
