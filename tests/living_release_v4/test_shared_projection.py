@@ -406,7 +406,7 @@ def test_new_unreadable_presence_cannot_reuse_older_availability_for_a_hint(tmp_
         assert not store.all('actions') and not store.all('grants')
 
 
-def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
+def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_miss=None):
     from nana_core.life.memory_notes import save
     from nana_core.life.surfaces import SurfaceObservation
     from nana_core.storage import digest
@@ -420,9 +420,11 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
     def ask(key, topic, text, retain=False):
         # Compare equally active topics by keeping the topic fixed. Only
         # the thread associated with the corrected miss differs.
+        if qq_miss and retain and topic == 'night-sky':
+            return qq_miss(app, text)
         another = history == 'study-other' or (history in ('clips', 'withdrawn-clip') and topic == 'travel')
         return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=key,
-            topic='night-sky' if history in ('clips', 'withdrawn-clip') else topic, text=text, thread_id='elsewhere' if another else 'daily',
+            topic='night-sky' if qq_miss or history in ('clips', 'withdrawn-clip') else topic, text=text, thread_id='elsewhere' if another else 'daily',
             retain_shared_life=retain))
 
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
@@ -437,7 +439,8 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
                         feedback = dict(recall_exchange_id=reply['recall_exchange_id'])
                     else:
                         feedback = dict(recall_cue=cue)
-                    save(app, text=note, privacy='PROJECT', surface_binding_id=surface_id,
+                    binding_id = 'qq.primary' if qq_miss and topic == 'night-sky' and i == 0 else surface_id
+                    save(app, text=note, privacy='PROJECT', surface_binding_id=binding_id,
                          request_id=f'{topic}.{i}', request_digest=digest(cue), **feedback)
             app.pause(False)
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
@@ -449,7 +452,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
             app.pause()
             for topic, cue, answer in (('night-sky','看云海时聊的镜头','窗边'), ('travel','秋分组几点出发','傍晚')):
                 reply = ask('later.'+topic, topic, cue)
-                learned = (history in ('study', 'clips')) == (topic == 'night-sky')
+                learned = (history in ('study', 'clips', 'qq-return')) == (topic == 'night-sky')
                 assert (answer in reply['text']) == learned, reply
                 assert (reply['judgment'] == 'ASK') != learned and not reply['delivered']
             assert 'first-review' not in str(calls)
@@ -457,7 +460,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli'):
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'qq-return', 'qq-rebound', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
@@ -485,7 +488,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     reopen = recovery == 'reopen'
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
-    mixed_qq = recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq')
+    qq_history = recovery if recovery in ('qq-return', 'qq-rebound', 'qq-temporary') else None
+    mixed_qq = qq_history or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq')
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -634,10 +638,42 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             common = dict(binding_id=qq.binding_id, endpoint=url, account_id='42', sender_id='43',
                           enabled=True, read_authorized=True, send_authorized=False)
             private = QQChannelBinding(**common, channel_id='direct', target_id='43',
-                shared_summary_read_authorized=True, shared_summary_topic=topic)
+                shared_summary_read_authorized=True, shared_summary_topic=topic,
+                shared_project_notes_read_authorized=bool(qq_history))
             group = QQChannelBinding(**common, channel_id='group', target_id='77', target_kind='group')
             update_config(home, cfg.model_copy(update={'revision': cfg.revision+1,
                 'surface_bindings': (space,qq), 'qq_channels': (private,group)}), expected_revision=cfg.revision)
+            if qq_history:
+                from tests.living_release_v4.test_platform_runtime import equip
+
+                def private_turn(app, n, text, retain):
+                    platform['messages'][n] = {'message_id':n, 'time':n, 'sender':{'user_id':'43'},
+                        'message_type':'private', 'message':text}
+                    flow = QQReplyWorkflow(app, app.config.qq_channels[0], transport(url))
+                    return flow.ingress.receive(n, retain_shared_life=retain)
+
+                for n in (41, 42):
+                    with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                          LifeApplication(home, clock=clock, router=router) as app):
+                        app.pause()
+                        if n == 41:
+                            equip(app, private, url, with_grant=False)
+                        result = private_turn(app, n, '之前那道光划过，你怎么看？', n == 41 or qq_history != 'qq-temporary')
+                        assert result['text'] == '这是先前字幕片段的解读。'
+                        current, = app.shared.inbox(privacy=('PROJECT',))['items']
+                        assert current['delivery'] == 'NONE' and current['video_topic_sharing'] == 'DEFAULT'
+                        assert current['shared_video_reply'] == 'RETAINED_REPLY'
+                    if n == 41:
+                        clock.advance(86401 * SECOND)
+                if qq_history == 'qq-rebound':
+                    cfg = load_config(home)
+                    other = private.model_copy(update={'channel_id':'replacement'})
+                    update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+                        'qq_channels':(other,group)}), expected_revision=cfg.revision)
+                _study_after_discussion(home, clock, qq_history,
+                                        qq_miss=lambda app, text: private_turn(app, 43, text, True))
+                assert not platform['sent']
+                return
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
                   LifeApplication(home, clock=clock, router=router) as app):
                 app.pause()

@@ -141,7 +141,8 @@ def _question_context(store, records, scope, questions, titles, bodies):
         if exchange.get("person_kind") == "CONVERSATION_EXCHANGE" and exchange.get("topic"):
             recipient = exchange.get("recipient_context") or {}
             discussions[question] = (exchange["topic"], recipient.get("binding_id"),
-                                     recipient.get("platform"), recipient.get("conversation_id"))
+                                     recipient.get("platform"), recipient.get("conversation_id"),
+                                     exchange.get("qq_discussion_ref"))
         mid = exchange.get("recall_prediction_id")
         if mid in bodies:
             hits[sources[question]] = (mid, titles[mid], exchange["user_statement"])

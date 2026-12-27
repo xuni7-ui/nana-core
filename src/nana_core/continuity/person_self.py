@@ -376,7 +376,7 @@ def _current_note_links(store, scope, questions, *, role_only=False):
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
                     recipient_context=None, render_memory_refs=None, recall_terms=(), shared_candidate_id=None,
-                    predicted_note_id=None, recall_lesson_id=None, qq_recall_ref=None, confirmed_link=None):
+                    predicted_note_id=None, recall_lesson_id=None, qq_recall_ref=None, confirmed_link=None, qq_discussion_ref=None):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
     statement = records.memory.read(user_memory_id)['text']
@@ -401,6 +401,8 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
                 gap['recall_prediction_id'] = predicted_note_id
                 if recall_lesson_id and recall_lesson_id in cycle.context_fit.source_record_ids:
                     gap['recall_lesson_record_id'] = recall_lesson_id
+    if qq_discussion_ref and qq_recall_ref and (shared_candidate_id or 'recall_span' in gap):
+        gap['qq_discussion_ref'] = qq_discussion_ref
     with store.transaction('subject.conversation_retained') as tx:
         return records.create(tx, kind='RELATIONSHIP_EVENT', scope=scope, target_id=topic,
             payload={'person_kind':'CONVERSATION_EXCHANGE','entity_id': entity_id, 'topic': topic, 'user_memory_id': user_memory_id,

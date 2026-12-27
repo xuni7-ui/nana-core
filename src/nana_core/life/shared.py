@@ -249,6 +249,28 @@ class SharedPresence:
                     if b.enabled and b.scope == scope and b.entity_id == entity
                     and b.mode != 'PLATFORM_ADAPTER_NO_SEND' and b.surface == 'chat.direct'
                     and 'PROJECT' in b.retention_classes() and not self._group_binding(b)}
+        # A QQ thread name alone is not an audience. Require the same
+        # explicitly retained private channel, grants, revision and topic on
+        # both returns and the corrected miss. Never infer it for older rows.
+        private = {}
+        if self.app.config.qq_channels:
+            from .config import load_config
+
+            try:
+                current = load_config(self.app.home)
+            except CoreError:
+                current = None
+            if current == self.app.config:
+                for channel in current.qq_channels:
+                    if not channel.enabled or channel.shared_summary_topic not in topics:
+                        continue
+                    binding = self.app.surfaces._binding(channel.binding_id)
+                    if binding.scope != scope or binding.entity_id != entity:
+                        continue
+                    ref = channel.discussion_audience(self.app.config, binding)
+                    if ref:
+                        bindings[binding.binding_id] = binding.platform
+                        private[ref] = [binding.binding_id, channel.shared_summary_topic]
         if not bindings:
             return set()
         # Select only linked reply metadata, before applying the local window.
@@ -256,7 +278,8 @@ class SharedPresence:
         records = RecordService(r.store)
         replies = r.store.db.execute("""
             SELECT h.record_id,h.target_id,h.created_at_us,d.parent_id,b.key,b.value,
-                   json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id')
+                   json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id'),
+                   json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref') AS audience_ref
               FROM continuity_records h JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
               JOIN record_dependencies d ON d.record_id=h.record_id
               JOIN json_each(?) b ON b.key=json_extract(CAST(a.payload AS TEXT),'$.recipient_context.binding_id')
@@ -268,12 +291,15 @@ class SharedPresence:
                AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
                AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
                AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id
+               AND (b.value NOT IN ('qq.onebot','qq.official') OR EXISTS (
+                   SELECT 1 FROM json_each(?) p WHERE p.key=audience_ref
+                     AND json_extract(p.value,'$[0]')=b.key AND json_extract(p.value,'$[1]')=h.target_id))
              ORDER BY h.created_at_us DESC,h.rowid DESC LIMIT 16""",
-            (canonical(bindings), scope, now-3*DAY, now, canonical(sorted(topics)), entity))
+            (canonical(bindings), scope, now-3*DAY, now, canonical(sorted(topics)), entity, canonical(private)))
         latest = {}
         revisited = set()
-        for rid, topic, at, candidate, binding_id, platform, thread in replies:
-            audience = (topic, binding_id, platform, thread)
+        for rid, topic, at, candidate, binding_id, platform, thread, ref in replies:
+            audience = (topic, binding_id, platform, thread, ref)
             if not thread or audience in revisited or not records.current_support(rid, read_payload=False):
                 continue
             # Each video occurrence can produce just one social candidate.

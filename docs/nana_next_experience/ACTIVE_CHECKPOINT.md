@@ -1066,6 +1066,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] Space 在 POST 更正后原来只可见保存时的 SAVED_NOT_QUALIFIED。现在 GET receipts/{key} 复用原提交证明，在原主体数据库只读视图核对当前权限、请求摘要、来源问句、表面绑定、G 课程及独立评价与迁移。只投影当前有效的练习、评价或迁移阶段，不改写入重放，网关冷启动没有正文时不恢复正文。test_project_correction_receipts_follow_current_learning_without_replaying_writes 实际本机 HTTP → UDS → 暂停的原主体，四条明示保留及更正后恢复，查询依次为练习、练习、评价、迁移，降权未显示阶段，撤回后隐藏，2.27 秒。test_one_private_qq_miss_teaches_a_segmented_space_question[receipts] 四次回环 QQ 更正，重启后 Space 换说法只取南门，四条阶段相同，撤回迁移题后该题不可用、首题回到已存未限定，1.82 秒。只提取人名的稀疏线索仍不能自行扩为整句教学。原丢包恢复及 QQ 练习回归通过。查询未新增模型或 QQ 调用，固定模拟理解与表达，新增费用 0，未验真实平台、模型及客户端界面。
 
+## 当前 A QQ 回访共同观影改变选学
+
+[实测] 原来共同观影回访只对本地表面选学有效。QQIngress 现在仅对逐条明确保留、禁止发送、私聊唯一绑定且同时获准项目笔记和指定话题摘要的对话，把频道、账号和配置版本的摘要标识随原有观影回应或纠错问题记录。SharedPresence 只查当前有支持的回应元数据，回访与失败问题同一受众才在并列时影响 G 的练习顺序。旧记录不补推，不新增正文或授权。test_video_discussion_needs_matching_shared_context_without_claiming_delivery 的 qq-return 在两次讨论后优先学习片段，重启新题答“窗边”，行程题追问，3.23 秒。qq-temporary 第二次仅临时讨论和 qq-rebound 换绑频道均优先学行程，新题答“傍晚”，片段题追问，3.21 和 3.15 秒。原 Space 同线程和异线程对照通过。意愿仍由原 C 决定，送达 NONE、偏好 DEFAULT，未外发，模拟理解和字幕摘录，虚拟时钟跨日，费用 0，真实设备与自然跨日未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

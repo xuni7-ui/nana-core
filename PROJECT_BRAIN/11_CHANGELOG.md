@@ -5467,3 +5467,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 96c686c 受控安装核验群聊同源更正及两个批次的实际计时报告。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊同源更正和结构化计时合批安装)
 
 - 2026-12-27｜A Space 只读回执区分参与练习、独立评价和迁移，QQ 四次更正后冷启动跨端复用和撤回实测。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-与-qq-逐题查学习阶段)
+
+- 2026-12-27｜A 共同观影 QQ 回访只在原私聊同授权内改变选学，临时对话及换绑对照未继承。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-回访共同观影改变选学)

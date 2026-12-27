@@ -614,6 +614,10 @@ class QQIngress:
             origin=self.transport.realm, retain_shared_life=retain_shared_life, topic=topic, **approved),
             reply_target=reply_target, _group_message=group_message,
             _qq_shared_summary=shared, _qq_shared_notes=notes,
+            _qq_discussion_ref=(matches[0].discussion_audience(
+                self.app.config, self.app.surfaces._binding(self.binding_id))
+                if shared and notes and bound_topic == topic and retain_shared_life and not reply_target
+                and self.app.config.shared_presence else None),
             _qq_recall_ref=(self.recall_receipt_ref(matches[0], message_id)
                             if notes and retain_shared_life and not reply_target else None),
             _qq_private_observations=kind == "private" and self.privacy == "PERSONAL")
