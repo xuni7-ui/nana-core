@@ -1078,6 +1078,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 06c305506a7bd0fb830bd625a635e10fb51ccaae，临时 /tmp/nra.WWx68d/build/nana-first-life-portable-v1.tar.gz，SHA256 c8636458e902054d56eb934cca4904933a81bf9a73fecffe69656935e3ad917e。313 文件离线安装成功，预检 BWRAP_ISOLATION_VERIFIED。169 个 Core 模块从安装目录加载，probe.log 记录 person-and-title 1.83 秒、QQ 四阶段回执 2.13 秒、Space HTTP 2.26 秒，观影回访、临时和换绑对照各 3.14 至 3.20 秒。整组耗时 16.569 秒，含夹具创建及退出。虚拟跨日，固定模拟理解和表达，本机回环，无真实账号、外发、付费模型或真机。
 
+## 当前 A 分别读取多份安装报告并连带退役
+
+[实测] 实际需要在一次受控调用中逐份核对安装日志，避免混合不同测试集。查本机 jq、gh 和原 G 已审字段投影、文本解析及统计，复用现有单份工具，SelfExtensionWork 对明确逐项和唯一字段的请求生成一层隔离映射，未新增 Python 权限或写入能力。原先解析器退役后再启动会尝试恢复其下游批处理并中断，现按依赖顺序独立复核，任一上游退役均拒用，单独统计仍可用。test_report_timing_prefers_matching_reviewed_parser[batch] 5.75 秒，同一内容换包装、换顺序或复用旧样本不算独立迁移。06:51 UTC 云环境恢复，原三批 CI 通过，未另启执行者。源码 review_log_pipeline 用 /tmp/nra.WWx68d 和 /tmp/nra.f3Nn4p 的实际 probe.log 加受控结构化外层，world.skill 一次分开得 2700 和 1650 毫秒，与独立统计相同，重启逆序和退役回退共 5.357 秒。两份分别有六项和一项，不作性能比较。模型提议为模拟，未增加费用，未验通用开发或旧版读取。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

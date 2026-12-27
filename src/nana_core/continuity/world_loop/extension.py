@@ -5,7 +5,7 @@ import re
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
 from ..records import RecordService
-from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,RowMatch,InputPipeline,adapted_parents
+from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,RowMatch,InputPipeline,InputBatch,adapted_parents
 from ..open_agency.learning import LearningCase
 
 class TransformCodeProposer:
@@ -83,8 +83,8 @@ class SelfExtensionWork:
     def restore_problems(self, contracts, *, authority):
         """Recheck completed source tools in this realm, independent of host input order.
 
-        Only reviewed original programs can be adaptation parents. A direct
-        transfer can reuse either, but its cases cannot enable the program.
+        Restore original programs before their adapters and a reviewed
+        pipeline before its batch. Transfer cases cannot enable a program.
         """
         if authority is not self.runtime.authority:
             raise CoreError('UNAUTHENTICATED_OPERATOR')
@@ -97,8 +97,10 @@ class SelfExtensionWork:
             for body, rid in self._reviewed(task):
                 if body.get('problem_source') != source_id:
                     raise CoreError('SKILL_POLICY_CHANGED')
-                parent = adapted_parents(self.records.read(rid)['payload'])
-                priority = 2 if body.get('reused_skill') else int(bool(parent))
+                program = self.records.read(rid)['payload']
+                priority = 2 if 'input_batch' in program else int(bool(adapted_parents(program)))
+                if body.get('reused_skill'):
+                    priority = 3
                 ordered.append((priority, source_id, cases))
                 break
         for _, source_id, cases in sorted(ordered, key=lambda item: item[0]):
@@ -302,6 +304,15 @@ class SelfExtensionWork:
             if not all(type(label) is str for label in labels) or all(label == where.equals for label in labels):
                 return None
 
+        batch = (table and first is list and not where and column_kind is str
+                 and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
+        if batch:
+            # Distinct wrapper metadata, regrouping and reordering cannot
+            # turn a previously reviewed text into an independent example.
+            samples = {digest(v) for vector in vectors for v in vector}
+            if len(samples) != sum(map(len, vectors)) or not any(len(vector) > 1 for vector in vectors):
+                return None
+
         # A reviewed text parser can fail a direct transfer because the
         # new need also calls for analysis. A parser must have failed a
         # direct trial before it can compete as part of a pair.
@@ -316,7 +327,7 @@ class SelfExtensionWork:
                 continue
             _, previous = self.specs[job['task']]
             old = shape(previous[0].data)
-            if any(digest(c.data) in inputs for c in previous):
+            if not batch and any(digest(c.data) in inputs for c in previous):
                 continue
             try:
                 original = self.codes.require_current(rid)
@@ -324,6 +335,26 @@ class SelfExtensionWork:
                 if exc.code in {'CURRENT_REALM_REVIEW_REQUIRED', 'SKILL_NOT_ACTIVE'}:
                     continue
                 raise
+            if batch:
+                # A batch cannot requalify against any of the same reports
+                # by going back to the single-reader adapter or raw parser.
+                if old is str:
+                    if not samples.isdisjoint(digest(c.data) for c in previous):
+                        return None
+                elif original.get('input_batch', {}).get('field') == column:
+                    if not samples.isdisjoint(digest(v) for c in previous for v in project_rows(c.data)):
+                        return None
+                    if rid not in excluded:
+                        readers.append(((rid, job['problem_source']),))
+                elif original.get('input_pipeline', {}).get('field') == column:
+                    prior = values_at(previous, column)
+                    if not prior or not samples.isdisjoint(map(digest, prior)):
+                        return None
+                    if rid not in excluded:
+                        readers.append(((InputBatch(parent=rid, field=column), job['problem_source']),))
+                continue
+            if 'input_batch' in original:
+                continue
             # A report may supply a single named text field. Project it
             # before the parser, keeping the same two original parents.
             if (text_path or (uniform and first is str)) and not where and not adapted_parents(original):
@@ -472,7 +503,7 @@ class SelfExtensionWork:
                 return False
             if rejected:
                 work['rejected_transfers'] = rejected
-            if isinstance(rid, (InputRename, InputField, InputPipeline)):
+            if isinstance(rid, (InputRename, InputField, InputPipeline, InputBatch)):
                 try:
                     adapted = self.codes.propose(cycle, spec, rid)
                 except CoreError as exc:

@@ -142,7 +142,27 @@ class InputPipeline(DTO):
         return CodeCandidate(source=updated)
 
 
+class InputBatch(DTO):
+    """Apply one reviewed field-specific pipeline independently to each report."""
+    parent: str
+    field: str = Field(pattern=_PATH)
+
+    def apply(self, source):
+        statements = ast.parse(source).body[0].body
+        if len(statements) != 1 or not isinstance(statements[0], ast.Return) or not statements[0].value:
+            raise CoreError("SKILL_INPUT_PIPELINE_UNAVAILABLE")
+        # Bind one row at a time. The inner pipeline retains its own
+        # comprehension scope and never receives the other rows.
+        tree = ast.parse("def transform(data): return [result for data in data]")
+        tree.body[0].body[0].value.elt = statements[0].value
+        updated = ast.unparse(tree)
+        static_check(updated)
+        return CodeCandidate(source=updated)
+
+
 def adapted_parents(body):
+    if batch := body.get("input_batch"):
+        return (batch["parent"],)
     if chain := body.get("input_pipeline"):
         return chain["preprocess"], chain["parent"]
     parent = (body.get("input_field") or body.get("input_rename") or {}).get("parent")
@@ -152,6 +172,8 @@ def adapted_parents(body):
 def reviewed_source_digest(source, lineage):
     """Older hosts must not enable a pipeline as a standalone program."""
     sha = static_check(source)
+    if "input_batch" in lineage:
+        return digest(["INPUT_BATCH_V1", sha, lineage["input_batch"]])
     if "input_pipeline" in lineage:
         return digest(["INPUT_PIPELINE_V1", sha, lineage["input_pipeline"]])
     return sha
@@ -451,7 +473,8 @@ class CodeSkillService:
             raise CoreError("SKILL_SOURCE_RETIRED")
         lineage = {}
         parents = ()
-        adapters = {InputRename: "input_rename", InputField: "input_field", InputPipeline: "input_pipeline"}
+        adapters = {InputRename: "input_rename", InputField: "input_field", InputPipeline: "input_pipeline",
+                    InputBatch: "input_batch"}
         if type(proposer) in adapters:
             key = adapters[type(proposer)]
             parents = adapted_parents({key: proposer.model_dump()})
@@ -459,7 +482,13 @@ class CodeSkillService:
             scope = self.records.read(cycle.record_id)["scope"]
             for parent in parents:
                 base = self.require_current(parent)
-                if (adapted_parents(base) or base["spec"]["skill_kind"] != spec.skill_kind
+                if type(proposer) is InputBatch:
+                    if (base.get("input_pipeline", {}).get("field") != proposer.field
+                            or self.records.read(parent)["privacy_class"] != self.records.read(cycle.record_id)["privacy_class"]):
+                        raise CoreError("SKILL_INPUT_PIPELINE_UNAVAILABLE")
+                elif adapted_parents(base):
+                    raise CoreError("SKILL_INPUT_RENAME_UNAVAILABLE")
+                if (base["spec"]["skill_kind"] != spec.skill_kind
                         or not base["spec"]["task"].startswith("SOURCE_") or not spec.task.startswith("SOURCE_")
                         or self.records.read(parent)["scope"] != scope):
                     raise CoreError("SKILL_INPUT_RENAME_UNAVAILABLE")
@@ -761,17 +790,19 @@ class CodeSkillService:
         for parent in adapted_parents(body):
             self.require_parent(parent)
 
-    def active_parent(self, parent_id):
-        """Find the live revision without enabling it in this realm."""
+    def active_parent(self, parent_id, *, remaining=1):
+        """Check the live revision and, for batches, both pipeline inputs."""
         original = self.store.one("continuity_records", parent_id)
         if not original or original["record_kind"] != "CODE_SKILL":
             return None
         current = self.store.db.execute(
             "SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' "
             "AND target_id=? AND lifecycle='ACTIVE'", (original["target_id"],)).fetchone()
-        if (current and self.records.current_support(current[0])
-                and self.records.read(current[0])["payload"]["state"] == "ACTIVE"):
-            return current[0]
+        if current and self.records.current_support(current[0]):
+            body = self.records.read(current[0])["payload"]
+            if body["state"] == "ACTIVE" and all(
+                    remaining and self.active_parent(p, remaining=remaining-1) for p in adapted_parents(body)):
+                return current[0]
 
     def require_parent(self, parent_id):
         if not parent_id:
@@ -814,7 +845,8 @@ class CodeSkillService:
             or not self.records.current_support(rid)
         ):
             raise CoreError("SKILL_PACKAGE_REJECTED")
-        if "input_pipeline" in b:
+        lineage = {key: b[key] for key in ("input_batch", "input_pipeline") if key in b}
+        if lineage:
             self.require_parents(b)
         path = Path(destination)
         if path.exists():
@@ -825,8 +857,7 @@ class CodeSkillService:
             "format": "LOCAL_SKILL_CANDIDATE_V1",
             "spec": b["spec"],
             "source_digest": static_check(b["source"]),
-            **({"review_digest": b["source_digest"], "input_pipeline": b["input_pipeline"]}
-               if "input_pipeline" in b else {}),
+            **({"review_digest": b["source_digest"], **lineage} if lineage else {}),
             "tests": b["tests"],
             "record_id": rid,
             "installation_authority": False,

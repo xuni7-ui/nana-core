@@ -885,7 +885,7 @@ def test_reviewed_log_extraction_composes_with_statistics(tmp_path):
     assert review_log_pipeline(tmp_path, log, log + '\nqq-private-project-receipt 772 ms json') == (982, 914.5)
 
 
-@pytest.mark.parametrize('wrapped', [False, True])
+@pytest.mark.parametrize('wrapped', [False, True, 'batch'])
 def test_report_timing_prefers_matching_reviewed_parser(tmp_path, wrapped):
     raw = '0.03s setup test.py\n0.84s call test.py\n1.35s call other.py\n0.21s call last.py\n98 installed modules 4.02 s'
     later = 'ordinary output\n0.37s call a.py\n0.15s call b.py\n123 installed modules 1.20 s'
@@ -1013,6 +1013,28 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False, 
             assert skills._reuse_candidate(again, (duplicate, checks[1]), []) != combined
             other = capture(r, 'recheck-errors', {'problem': 'Read result.stderr only.'})
             assert skills._reuse_candidate(other, checks, []) != combined
+        batch = wrapped == 'batch'
+        if batch:
+            rows = [report(log), report(later)]
+            need = 'For each report, compute the median call duration in milliseconds from result.stdout only.'
+            samples = [[report('0.47s call p'), report('2.51s call a\n0.65s call b')], [report('0.31s call x')]]
+            grouped = develop('batch-time', need, samples, lambda data: list(map(summary, data)))
+            batch_body = skills.codes.require_current(grouped)
+            assert batch_body['input_batch'] == dict(parent=combined, field='result.stdout')
+            assert skills.codes.invoke(grouped, rows) == list(map(summary, rows))
+            follow = capture(r, 'batch-again', {'problem':need})
+            fresh_cases = tuple(LearningCase(case_id=f'new-{i}', context='batch',
+                data=data, expected=list(map(summary, data))) for i, data in enumerate(
+                    (rows, [report('0.39s call q')])))
+            assert skills._reuse_candidate(follow, fresh_cases, []) == grouped
+            for reused in (samples[0][1], report('0.42s call a\n0.80s teardown a'), report('0.20s call b\n0.52s call c')):
+                old = fresh_cases[1].model_copy(update={'data': [dict(reused, exit_code=1)]})
+                assert skills._reuse_candidate(follow, (fresh_cases[0], old), []) is None
+            bundle = tmp_path/'batch'
+            skills.codes.package(grouped, bundle)
+            manifest = json.loads((bundle/'manifest.json').read_text())
+            assert manifest['input_batch'] == batch_body['input_batch']
+            assert manifest['review_digest'] != manifest['source_digest']
         # A previous reader only understands a standalone source digest.
         bundle = tmp_path/'pipeline'
         export = skills.codes.package(combined, bundle)
@@ -1022,7 +1044,8 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False, 
         assert not export['installation_authority']
         first = summary(report(log))
         use = capture(r, 'check-log', {'opportunities':[{'topic':'check-log','value':'HIGH',
-            'resource':resource,'skill_record_id':combined,'data':report(log),'expected':first}]})
+            'resource':resource,'skill_record_id':grouped if batch else combined,
+            'data':rows if batch else report(log),'expected':list(map(summary, rows)) if batch else first}]})
         r.work.world.observe(use)
         for _ in range(36):
             r.clock.source.advance(SECOND)
@@ -1045,7 +1068,12 @@ def review_log_pipeline(tmp_path, log, later, *, stopped=None, durations=False, 
         assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
         second = skills.codes.invoke(combined, report(later))
         assert second == summary(report(later)) and len(calls) == proposals
+        if batch:
+            assert skills.codes.invoke(grouped, rows[::-1]) == [second, first]
         skills.codes.retire(parser, authority=r.authority)
+        if batch:
+            with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
+                skills.codes.invoke(grouped, rows)
         with pytest.raises(CoreError, match='SKILL_NOT_ACTIVE|SKILL_PACKAGE_REJECTED'):
             skills.codes.package(combined, tmp_path/'retired')
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
