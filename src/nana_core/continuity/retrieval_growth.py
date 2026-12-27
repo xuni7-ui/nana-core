@@ -178,16 +178,30 @@ _FIELD_WORDS = re.compile(r"[^\W_]{2,}(?: [^\W_]{2,})*")
 _NAMED_FIELD = re.compile(rf"({_FIELD_WORDS.pattern})[^\w\s]+ *({_FIELD_WORDS.pattern})")
 
 
+def named_role_hint(hint, statement, notes):
+    """A named body field alone cannot identify a work in another clause."""
+    if statement.count(hint) != 1 or len(re.split(r"[,，]", statement)) != 2:
+        return False
+    for note in notes:
+        title, _, body = note["text"].partition("\n")
+        if _NAMED_FIELD.fullmatch(title.strip()) and any(
+                (field := _NAMED_FIELD.fullmatch(line.strip())) and field[2] == hint
+                for line in body.splitlines()):
+            return True
+    return False
+
+
 def corrected_role_question(statement, hint, note):
-    """Does the correction itself ground both the title hint and a named role?"""
+    """Does the correction itself ground a title, a named role and the retained hint?"""
     title, _, body = note.partition("\n")
     heading = _NAMED_FIELD.fullmatch(title.strip())
-    if not heading or heading[2] != hint:
+    if not heading:
         return False
+    work = heading[2]
     # Only the confirmed heading may carry a pair of work-title marks.
     # Validate the prose separately and retain both marks in the actual frame.
     marked = statement.endswith(("?", "？"))
-    prose = (statement[:-1] if marked else statement).replace(f"《{hint}》", hint, 1)
+    prose = (statement[:-1] if marked else statement).replace(f"《{work}》", work, 1)
     clauses = re.split(r"[,，] ?", prose)
     if not all(word.isalnum() for part in clauses for word in part.split(" ")):
         return False
@@ -197,6 +211,12 @@ def corrected_role_question(statement, hint, note):
     # Keep the original punctuation. A separate aside cannot become
     # part of the learned wording merely by preceding a real question.
     form, values = bound
+    if hint != work:
+        # A person alone cannot label the rest of an utterance. Require
+        # a separate title clause and the complete value of a named field.
+        if (hint not in values.values() or len(clauses) != 2
+                or not any(work in part and hint not in part for part in clauses)):
+            return False
     # The retained ASK and explicit correction establish the intent. In
     # plain chat without a question mark, require words between the fields
     # and after the last one. A list of names is not a reusable wording.
@@ -1401,6 +1421,10 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
         # already checked each message break against the learned anchors.
         if movable and len(fields) == 3:
             return terms[0] in fields and all(question.count(value) == 1 for value in fields)
+        if not fragments and len(fields) == 2 and terms[0] in fields:
+            parts = re.split(r"[,，]", question)
+            return len(parts) == 2 and all(value in part and question.count(value) == 1
+                                           for value, part in zip(fields, parts))
         return (len(fragments) == len(fields) == 2 and fields[-1] == terms[0]
                 and all(value in part and question.count(value) == 1
                         for value, part in zip(fields, fragments)))

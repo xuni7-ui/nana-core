@@ -902,10 +902,12 @@ class LifeApplication:
             # The question itself may arrive separately from all three
             # qualifications. Punctuation here only identifies a possible
             # question. The learned frame must check the actual breaks.
+            from ..continuity.retrieval_growth import named_role_hint
             field_hint=(len(note_terms)==1 and notes and window is None and not title_only
                         and not _group_message and privacy=='PROJECT' and tuple(earlier)==_respond_to
-                        and field_question_cue(note_terms[0], '，'.join(
-                            [t for t,_ in earlier.values()] + [text])) is not None)
+                        and (field_question_cue(note_terms[0], '，'.join(
+                            [t for t,_ in earlier.values()] + [text])) is not None
+                            or (not earlier and named_role_hint(note_terms[0],text,notes))))
             if ((prefer_joint_terms or title_only or tail_hint or field_hint) and notes and not lesson_refs and not gap
                     and privacy=='PROJECT' and not _group_message
                     and all(n['privacy_class']=='PROJECT' for n in notes)
@@ -928,7 +930,7 @@ class LifeApplication:
                 link=None if window is not None or _respond_to or bare else confirmed_note_link(
                     r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,
                     question_text=text,exact_question=exact,question_allowed=question_allowed,
-                    role_hint=note_terms[0] if title_only else None,
+                    role_hint=note_terms[0] if title_only or field_hint else None,
                     sole_note=notes[0] if title_only and len(notes)==1 else None)
                 if link is not None:
                     if (link[0] in role_candidates or (len(notes)==4 and link[0]

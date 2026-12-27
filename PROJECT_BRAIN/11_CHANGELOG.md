@@ -5547,3 +5547,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A Space 连发私聊可按消息只读查回当前更正入口，撤回关闭。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-连发后按消息找回更正入口)
 
 - 2026-12-27｜A QQ 群同秒冲突更正保留不确定性，后续明确更正恢复回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊同秒更正缺少先后证据时追问)
+
+- 2026-12-27｜A S8 首问人名与分句标题分别核实，同名换片追问，跨端学习可撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-首问只提取人名时分句核对片名)

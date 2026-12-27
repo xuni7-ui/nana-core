@@ -1069,6 +1069,12 @@ def test_title_hint_alone_cannot_label_a_role_from_an_unstructured_answer():
     note = '剧目·海棠\n场记：林青\n后台'
     assert corrected_role_question('《海棠》散场后，林青走哪里？', '海棠', note)
     assert corrected_role_question('海棠散场后，林青走哪里', '海棠', note)
+    split = '海棠散场后，林青走哪里？'
+    assert corrected_role_question(split, '林青', note)
+    for hint in ('林', '走哪里', '散场后'):
+        assert not corrected_role_question(split, hint, note)
+    assert not corrected_role_question('初雪散场后，林青走哪里？', '林青', note)
+    assert not corrected_role_question(split, '林青', '剧目·海棠\n林青\n后台')
     for fragment in ('海棠，林青', '海棠散场后林青', '海棠，林青走哪里', '海棠散场后，另记，林青走哪里'):
         assert not corrected_role_question(fragment, '海棠', note)
     for invalid in ('《海棠散场后，林青走哪里？', '海棠散场后，《林青》走哪里？',

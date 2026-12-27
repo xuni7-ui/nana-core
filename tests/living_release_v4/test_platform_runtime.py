@@ -276,7 +276,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "clauses", "leading-question", "three-parts", "paired-labels", "unverified-labels"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "person-first", "clauses", "leading-question", "three-parts", "paired-labels", "unverified-labels"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -295,12 +295,13 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     unmarked = crossed == 'unmarked'
     receipts = crossed == 'receipts'
     clauses = crossed == 'clauses'
-    if quoted or changed_marks or unmarked or receipts or clauses:
+    first_person = crossed == 'person-first'
+    if quoted or changed_marks or unmarked or receipts or clauses or first_person:
         crossed = 'spoken'
 
     def interpret(request):
         query = request['role_input']['dialogue']['text']
-        if person_hint:
+        if person_hint or (first_person and ('林青' in query or query == '银河散场后，山川走哪里？')):
             return {'recall_saved_note':True, 'recall_query_terms':['林青' if '林青' in query else '山川']}
         if receipts:
             return {'recall_saved_note':True, 'recall_query_terms':[query.split('跟')[-1][:2]]}
@@ -415,6 +416,16 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     else:
                         assert dispatch(app, correction)['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
                     assert len(app.runtime.store.all('memories')) == notes_before
+                if first_person:
+                    for n, work in enumerate(('海棠', '初雪'), 22):
+                        platform['messages'][n] = dict(platform['messages'][21], message_id=n, time=n,
+                                                        message=f'{work}散场后，林青走哪里？')
+                        reply = dispatch(app, dict(operation='qq-message', channel_id='other', message_id=str(n)))
+                        assert not reply['raw_body_persisted']
+                        if n == 22:
+                            assert '后台' in reply['text'] and len(supplied_notes(calls[-1])) == 1, reply
+                        else:
+                            assert reply['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if crossed == "both":
                     checks = ('我想知道立春散场后白芷走哪边', '请问云松跟星夜走哪里？')
                 elif crossed == "prefix":
@@ -557,7 +568,11 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 assert '南门' in answer['text'] and answer.get('recall_basis') == 'LEARNED_METHOD'
                 assert len(supplied_notes(calls[-1])) == 1
                 assert '海棠散场后林青走哪里' not in str(calls[-2:])
-                if person_hint:
+                if first_person:
+                    single = ask('rebuttal', '银河散场后，山川走哪里？')
+                    assert single.get('recall_basis') == 'LEARNED_METHOD' and '南门' in single['text']
+                    assert len(supplied_notes(calls[-1])) == 1
+                if person_hint or first_person:
                     assert '后街' not in str(calls[-1]) and '北门' not in str(calls[-1])
                     app.forget(miss['message_memory_id'])
                     assert ask('withdrawn')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
