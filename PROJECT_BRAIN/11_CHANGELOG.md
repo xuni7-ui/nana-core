@@ -5471,3 +5471,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 共同观影 QQ 回访只在原私聊同授权内改变选学，临时对话及换绑对照未继承。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-回访共同观影改变选学)
 
 - 2026-12-27｜A QQ 与 Space 单句只提取人名时用明示作品约束检索，经原 G 迁移后不再混入同名司机和较长片名。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单句点名和明示片名共同检索)
+
+- 2026-12-27｜A 06c3055 受控安装核对 QQ 与 Space 更正、逐题回执、撤回、共同观影选学差异。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-学习阶段及-qq-回访合批安装)
