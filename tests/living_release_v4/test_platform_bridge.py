@@ -612,8 +612,9 @@ def test_group_quote_preserves_the_same_authors_second_correction(tmp_path):
         assert not platform["sent"] and not app.runtime.store.all("actions")
 
 
-@pytest.mark.parametrize('same_second', [False, True, 'quote-older'])
+@pytest.mark.parametrize('same_second', [False, True, 'quote-older', 'concurrent'])
 def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(tmp_path, same_second):
+    concurrent = same_second == 'concurrent'
     quote_older = same_second == 'quote-older'
     same_second = same_second is True
     from tests.independent_life.test_dialogue import relay
@@ -624,16 +625,21 @@ def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(t
     current = 'Correction: the MIRROR handoff is with WREN.'
     delayed = 'Correction: the MIRROR handoff is with KESTREL.'
     question = 'Who is handling MIRROR now?'
+    unclear = '这两次更正以哪次为准？'
 
     def meaning(call):
         text = call['role_input']['dialogue']['text']
+        if text == question and call['role_input']['dialogue']['group_message'].get('correction_order_unresolved'):
+            return {'kind': 'UNCLEAR'}
         return {'kind': 'CORRECTION' if text.startswith('Correction:') else 'CHAT'}
 
     def render(call):
         frame = call['role_input']['dialogue']
         if frame['text'] != question:
             return 'SYNTHETIC'
-        quoted = frame['group_message']['quoted_recent_message_ref']
+        quoted = frame['group_message'].get('quoted_recent_message_ref')
+        if not quoted and frame['group_message'].get('correction_order_unresolved'):
+            return unclear
         original, = (turn for turn in frame['recent_turns'] if turn['group_message']['message_ref'] == quoted)
         chain = {quoted}
         if quote_older:
@@ -662,13 +668,22 @@ def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(t
             return (author if user_id == 43 else reader).receive(mid)
 
         root = incoming(1, 1, 43, initial)
-        newest = incoming(2, 2 if same_second else 3, 43, current, quote=3 if same_second else 1)
+        newest = incoming(2, 2 if same_second or concurrent else 3, 43, current, quote=3 if same_second else 1)
         stale = incoming(3, 2, 43, delayed, quote=1)
         assert newest['mode'] == stale['mode'] == 'CORRECTION'
-        for mid in range(4, 11):
+        for mid in range(4, 10 if concurrent else 11):
             assert incoming(mid, mid, 44, '收到。')['render_state'] == 'C_CHOSE_SILENCE'
 
         answer = incoming(11, 11, 44, question, quote=3 if quote_older else 1)
+        if concurrent:
+            assert (answer['judgment'], answer['text']) == ('ASK', unclear)
+            for call in calls[-2:]:
+                assert not any(turn['message_memory_id'] in call['source_context_refs']
+                               for turn in (root, stale, newest))
+            incoming(12, 12, 43, current, quote=1)
+            assert incoming(13, 13, 44, question, quote=1)['text'] == current
+            assert not platform['sent']
+            return
         assert answer['text'] == current
         assert [call['cognitive_role'] for call in calls[-2:]] == ['INTERPRET', 'SOCIAL']
         for call in calls[-2:]:

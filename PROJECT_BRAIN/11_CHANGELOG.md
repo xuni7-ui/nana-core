@@ -5545,3 +5545,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 修正 QQ 仅摘要回归后合批受控安装，复核 Space 更正及原分支计时。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影分权与跨端检索合批安装)
 
 - 2026-12-27｜A Space 连发私聊可按消息只读查回当前更正入口，撤回关闭。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-连发后按消息找回更正入口)
+
+- 2026-12-27｜A QQ 群同秒冲突更正保留不确定性，后续明确更正恢复回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊同秒更正缺少先后证据时追问)

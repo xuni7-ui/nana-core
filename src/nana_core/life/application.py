@@ -58,7 +58,8 @@ def _group_revision_exclusions(candidates, times, current_turn):
             continue
         roots[key] = root
         branches.setdefault(root, {})[key] = (parent, turn)
-    for edits in branches.values():
+    ambiguous = set()
+    for root, edits in branches.items():
         if len(edits) < 2:
             continue
         live = {key: times.get(turn.message_memory_id, 0)
@@ -67,6 +68,14 @@ def _group_revision_exclusions(candidates, times, current_turn):
             continue
         # Equal platform timestamps alone cannot settle competing edits.
         latest = max(live.values())
+        tips = {key for key, when in live.items() if when == latest}
+        tips.difference_update(edits[key][0] for key in live)
+        if len(tips) > 1:
+            # Two edits of one statement have no verified order. A
+            # bounded window could otherwise make either appear definitive.
+            ambiguous.add(root[1])
+            ambiguous.update(key[1] for key in edits)
+            continue
         keep = set()
         for key, when in live.items():
             if when == latest:
@@ -74,7 +83,7 @@ def _group_revision_exclusions(candidates, times, current_turn):
                     keep.add(key)
                     key = edits[key][0]
         excluded.update(edits[key][1].message_memory_id for key in live.keys() - keep)
-    return excluded
+    return excluded, ambiguous
 
 
 def _mentioned_turns(candidates, wanted, text, current_turn):
@@ -571,7 +580,14 @@ class LifeApplication:
         unrelated = set()
         if candidates and group_message is not None and (quote_path or group_message.mentioned_refs):
             # Explicitly quoted history is pinned below, including old edits.
-            unrelated = _group_revision_exclusions(candidates, times, current_turn)
+            unrelated, ambiguous = _group_revision_exclusions(candidates, times, current_turn)
+            if ambiguous:
+                candidates = [(i, turn) for i, turn in candidates
+                              if turn.group_message.message_ref not in ambiguous]
+                if group_message.quote_candidate_ref in ambiguous:
+                    group_message = group_message.model_copy(update={'correction_order_unresolved': True})
+                    quote_path = ()
+                    related_turn_ids.clear()
         remaining = _OPTIONAL_DIALOGUE_WINDOW - len(quote_path)
         if (group_message is not None and (not group_message.has_quote or quote_path)
                 and group_message.mentioned_refs and not group_message.mentions_everyone

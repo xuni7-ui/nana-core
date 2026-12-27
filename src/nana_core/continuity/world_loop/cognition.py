@@ -322,6 +322,9 @@ class OpenAIJSONTransport:
                 inner_hint += (' Interpret the marked unanswered user turns in order together with dialogue.text.'
                     ' They are parts of the current request. A later correction takes precedence; other turns are history.')
             if body['role_input']['dialogue'].get('group_message'):
+                if body['role_input']['dialogue']['group_message'].get('correction_order_unresolved'):
+                    inner_hint += (' The quoted author made competing corrections with no verified order.'
+                                   ' When the answer depends on them, propose UNCLEAR and ask which version applies.')
                 inner_hint += (' Group message aliases distinguish the verified author, quoted recent message, and platform mentions.'
                     ' A mention does not establish the intended addressee or a personal relationship.'
                     ' Do not guess an unresolved quotation or repeat internal aliases aloud.'

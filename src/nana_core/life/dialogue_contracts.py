@@ -93,6 +93,7 @@ class GroupMessage(DTO):
     mentions_self: bool = False
     mentions_everyone: bool = False
     has_quote: bool = False
+    correction_order_unresolved: bool = False
     quoted_recent_message_ref: GroupAlias | None = None
     plain_text_only: bool = Field(default=False, exclude=True)
     scope_ref: GroupAlias | None = Field(default=None, exclude=True)
@@ -104,6 +105,8 @@ class GroupMessage(DTO):
         value = handler(self)
         if self.quoted_recent_message_ref is None:
             value.pop('quoted_recent_message_ref', None)
+        if not self.correction_order_unresolved:
+            value.pop('correction_order_unresolved', None)
         return value
 
 
