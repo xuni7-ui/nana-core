@@ -5517,3 +5517,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A Space 自然追问可识别可反馈的观影回复，实走本地 HTTP 明示暂停及撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-自然追问后的共同观影反馈)
 
 - 2026-12-27｜A S8 私聊纠正迁移到只提取末条人名的 Space 三条分工描述，撤回失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-三条口语只提示末条人名)
+
+- 2026-12-27｜A QQ群聊点名不再把同一原话的过时更正补回，撤回原话后不借悬空更正回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊点名排除过时更正)

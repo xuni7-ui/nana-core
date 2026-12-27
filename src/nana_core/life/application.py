@@ -36,6 +36,47 @@ _RECENT_DIALOGUE_BYTES = 48 * 1024
 _OPTIONAL_DIALOGUE_WINDOW = 6
 
 
+def _group_revision_exclusions(candidates, times, current_turn):
+    """Keep the latest attributable branch for each speaker's original remark."""
+    roots = {}
+    authors = {}
+    branches = {}
+    excluded = set()
+    for _, turn in candidates:
+        message = turn.group_message
+        key = message.author_ref, message.message_ref
+        authors[message.message_ref] = message.author_ref
+        if (not message.is_correction or not message.has_quote
+                or authors.get(message.quote_candidate_ref, message.author_ref) != message.author_ref):
+            roots[key] = key
+            continue
+        parent = message.author_ref, message.quote_candidate_ref
+        root = roots.get(parent)
+        if root is None:
+            # A dangling edit cannot supply a topic for an @ mention.
+            excluded.add(turn.message_memory_id)
+            continue
+        roots[key] = root
+        branches.setdefault(root, {})[key] = (parent, turn)
+    for edits in branches.values():
+        if len(edits) < 2:
+            continue
+        live = {key: times.get(turn.message_memory_id, 0)
+                for key, (_, turn) in edits.items() if current_turn(turn)}
+        if not live:
+            continue
+        # Equal platform timestamps alone cannot settle competing edits.
+        latest = max(live.values())
+        keep = set()
+        for key, when in live.items():
+            if when == latest:
+                while key in live and key not in keep:
+                    keep.add(key)
+                    key = edits[key][0]
+        excluded.update(edits[key][1].message_memory_id for key in live.keys() - keep)
+    return excluded
+
+
 def _mentioned_turns(candidates, wanted, text, current_turn):
     """Rank live remarks by topic within the mentioned speakers' scoped window."""
     focus = dialogue_fragments(text)
@@ -528,6 +569,9 @@ class LifeApplication:
                         related_turn_ids.discard(newest[0].message_memory_id)
                         quote_path = (*quote_path, *newest)
         unrelated = set()
+        if candidates and group_message is not None and (quote_path or group_message.mentioned_refs):
+            # Explicitly quoted history is pinned below, including old edits.
+            unrelated = _group_revision_exclusions(candidates, times, current_turn)
         remaining = _OPTIONAL_DIALOGUE_WINDOW - len(quote_path)
         if (group_message is not None and (not group_message.has_quote or quote_path)
                 and group_message.mentioned_refs and not group_message.mentions_everyone
@@ -539,7 +583,9 @@ class LifeApplication:
             # can still supply their own correction in the remaining slots.
             wanted = set(group_message.mentioned_refs) - {t.group_message.author_ref for t in quote_path}
             corrections = []
-            mentioned, unrelated = _mentioned_turns(candidates, wanted, text, current_turn)
+            eligible = ((i, t) for i, t in candidates if t.message_memory_id not in unrelated)
+            mentioned, off_topic = _mentioned_turns(eligible, wanted, text, current_turn)
+            unrelated.update(off_topic)
             for index, turn in mentioned:
                 related_turn_ids.add(turn.message_memory_id)
                 if turn.group_message.is_correction:

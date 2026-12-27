@@ -944,13 +944,13 @@ def test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without
         assert not platform["sent"]
 
 
-@pytest.mark.parametrize("corrected", [False, True, 'mixed', 'two-topics', 'immediate'])
+@pytest.mark.parametrize("corrected", [False, True, 'mixed', 'two-topics', 'immediate', 'revised'])
 def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path, corrected):
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / 'life'
     initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),),
-               provider_calls_per_day=16 if corrected in ('two-topics','immediate') else 12)
+               provider_calls_per_day=18 if corrected == 'revised' else 16 if corrected in ('two-topics','immediate') else 12)
 
     def render(request):
         dialogue = request['role_input']['dialogue']
@@ -987,15 +987,15 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
         app.pause()
         link = transport(url, request_limit=64)
 
-        def say(mid, sender, text, *, group=77, mentions=(), quote=None):
+        def say(mid, sender, text, *, group=77, mentions=(), quote=None, when=None):
             parts = [dict(type='at', data={'qq':str(peer)}) for peer in mentions]
             if quote:
                 parts.insert(0, dict(type='reply', data={'id':str(quote)}))
-            platform['messages'][mid] = dict(message_id=mid, message_type='group', group_id=group, time=mid,
+            platform['messages'][mid] = dict(message_id=mid, message_type='group', group_id=group, time=when or mid,
                 sender={'user_id':sender}, message=[*parts, {'type':'text','data':{'text':text}}])
             return QQIngress(app, link, 'qq.platform', str(sender), target_kind='group', target_id=str(group)).receive(mid)
 
-        focus = '短片组' if corrected in ('two-topics','immediate') else ''
+        focus = '短片组' if corrected in ('two-topics','immediate','revised') else ''
         a = say(1, 43, focus + '我负责剪辑。')
         b = say(2, 44, focus + '我负责收音。')
         say(3, 43, '别组的字幕。', group=78)
@@ -1003,10 +1003,13 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
             assert say(4, 43, '更正，改成配音。', quote=1)['mode'] == 'CORRECTION'
         else:
             say(4, 43, '收到。')
+        if corrected == 'revised':
+            # A delayed older edit repeats the question more closely than the latest.
+            assert say(14, 43, '更正，刚才这两位各自负责什么，我改成字幕。', quote=1, when=3)['mode'] == 'CORRECTION'
         if focus:
             say(5, 43, '晚会我负责灯光。')
             say(6, 44, '晚会我负责主持。')
-        for mid in range(7 if focus else 5, 7 if corrected == 'immediate' else 12):
+        for mid in range(7 if focus else 5, 7 if corrected in ('immediate', 'revised') else 12):
             say(mid, 45, '收到。')
         def ask(mid):
             return say(mid, 46, focus + '刚才这两位各自负责什么？', mentions=(42, 43, 44),
@@ -1026,11 +1029,14 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
                 assert 'quoted_recent_message_ref' not in dialogue['group_message']
             assert {a['message_memory_id'], b['message_memory_id']} <= set(request['source_context_refs'])
             assert '别组' not in str(request)
+            assert '我改成字幕' not in str(request)
             if focus:
                 assert '晚会' not in str(request)
         app.forget(a['message_memory_id'])
         assert ask(13)['text'] == focus + '我负责收音。'
         assert '剪辑' not in str(calls[-2:]) and not platform['sent']
+        if corrected == 'revised':
+            assert '改成字幕' not in str(calls[-2:]) and '改成配音' not in str(calls[-2:])
 
 
 def test_exact_group_quote_survives_unrelated_live_turns_without_broadcasting_their_context(tmp_path):
