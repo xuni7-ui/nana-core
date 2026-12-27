@@ -5477,3 +5477,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A 原主体把单份报告工具适配为逐份处理，复用两份实际日志并修复跨层退役后重启恢复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分别读取多份安装报告并连带退役)
 
 - 2026-12-27｜A QQ 与 Space 可区分纠正已学方法实际选错的笔记和一般保存，验证同端改答与跨端追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-纠正已学方法实际选错的笔记)
+
+- 2026-12-27｜A S8 从私聊纠错学习整段换位，经独立验证后在 Space 重启分句复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-倒序分句的跨端理解)

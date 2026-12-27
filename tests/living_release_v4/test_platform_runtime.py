@@ -261,7 +261,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "clauses"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -275,7 +275,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     changed_marks = crossed == 'changed-marks' or person_hint
     unmarked = crossed == 'unmarked'
     receipts = crossed == 'receipts'
-    if quoted or changed_marks or unmarked or receipts:
+    clauses = crossed == 'clauses'
+    if quoted or changed_marks or unmarked or receipts or clauses:
         crossed = 'spoken'
 
     def interpret(request):
@@ -317,6 +318,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 question = '山川跟《银河》走哪边'
             film = '《海棠》' if quoted or changed_marks else '海棠'
             platform['messages'][21]['message'] = film + '散场后，林青走哪里' + ('' if unmarked else '？')
+            if clauses:
+                second_cue = '林夏去哪儿，海风放映完'
+                question = '山川走哪里，银河散场后？'
             if unmarked:
                 second_cue += '？'
         if crossed in ("prefix", "both"):
@@ -383,6 +387,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     checks = ('我想知道立春散场后白芷走哪边', '请问云松跟星夜走哪里？')
                 elif crossed == "prefix":
                     checks = ('我想知道立春散场后白芷走哪里？', '请问云松跟星夜走哪边')
+                elif clauses:
+                    checks = ('白芷走哪里，立春散场后？', '星夜放映完，云松去哪儿')
                 elif unmarked:
                     checks = ('立春散场后，白芷走哪里？', '云松跟星夜走哪边')
                 elif changed_marks:
@@ -478,6 +484,16 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     hit = ask('now-supported', '远山跟初雪走哪边')
                     assert '东门' in hit['text'] and hit['recall_basis'] == 'LEARNED_METHOD'
                     assert '西门' not in str(calls[-1])
+                    return
+                if clauses:
+                    assert '南门' in answer['text'] and '北门' not in str(calls[-1]) and '后街' not in str(calls[-1])
+                    assert len(supplied_notes(calls[-1])) == 1
+                    assert not answer.get('exchange_record_id')
+                    assert ask('mixed', '山川去哪儿，银河散场后？')['judgment'] == 'ASK'
+                    assert not supplied_notes(calls[-1])
+                    app.forget(miss['message_memory_id'])
+                    assert ask('forgot')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    assert not platform['sent']
                     return
                 assert '南门' in answer['text'] and answer.get('recall_basis') == 'LEARNED_METHOD'
                 assert len(supplied_notes(calls[-1])) == 1

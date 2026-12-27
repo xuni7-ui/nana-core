@@ -327,6 +327,33 @@ def _question_variants(rule, *, edge):
     return {"forms": (first, second, a, b), marker: True}
 
 
+def _reversed_clauses(first, second):
+    """Move each whole clause with its binding. Keep the final question mark."""
+    def reverse(form):
+        if len(form["labels"]) != 1:
+            return None
+        start, middle, end = form["anchors"]
+        split = re.fullmatch(r"([^,，?？]*)([,，] ?)([^,，?？]*)", middle)
+        mark = end[-1:] if end.endswith(("?", "？")) else ""
+        tail = end.removesuffix(mark)
+        if not split or re.search(r"[,，?？]", start + tail):
+            return None
+        left, separator, right = split.groups()
+        if not all(any(c.isalnum() for c in phrase) for phrase in (start + left, right + tail)):
+            return None
+        heading = form["heading"]
+        label, = form["labels"]
+        moved = {"anchors": [right, tail + separator + start, left + mark],
+                 "heading": (1 - heading[0], *heading[1:]), "labels": [(1 - label[0], *label[1:])]}
+        if "word_counts" in form:
+            moved["word_counts"] = form["word_counts"][::-1]
+        return moved
+
+    a, b = reverse(first), reverse(second)
+    if a and b and len({tuple(f["anchors"]) for f in (first, second, a, b)}) == 4:
+        return {"forms": (first, second, a, b), "reversed_clauses": True}
+
+
 def _title_style_variant(first, second):
     """Move an observed pair of delimiters with the title across field orders."""
     def style(form):
@@ -521,6 +548,9 @@ def _role_candidates(rule):
         marked = _title_style_variant(*rule["forms"])
         if marked:
             yield marked
+        reversed_pair = _reversed_clauses(*rule["forms"])
+        if reversed_pair:
+            yield reversed_pair
 
 
 def _paired_rules(snapshot):
@@ -2201,7 +2231,7 @@ class NoteRetrievalGrowth:
             if isinstance(rule, dict) and "forms" in rule:
                 # Require both unseen combinations for every exchanged feature.
                 exchanged = any(rule.get(k) for k in (
-                    "swapped_endings", "swapped_prefixes", "swapped_widths", "swapped_title_marks"))
+                    "swapped_endings", "swapped_prefixes", "swapped_widths", "swapped_title_marks", "reversed_clauses"))
                 required = rule["forms"][2:] if exchanged else rule["forms"]
                 if rule.get("movable_fields"):
                     if split is None:
