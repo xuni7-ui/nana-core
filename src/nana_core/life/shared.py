@@ -23,9 +23,10 @@ from ..presence.contracts import RuntimeEvent,Cause,DAY
 _VIDEO_REFERENCE = re.compile(r'(?<![A-Za-z0-9])BV[A-Za-z0-9]{10}(?![A-Za-z0-9])')
 
 
-def _paired_video_clues(rows, hints):
+def _paired_video_clues(rows, hints, *, work_title=None):
     """Index all distinct clues by a single explicit clip ID, in recall order."""
     from ..continuity.open_agency.world import nfkc_casefold
+    from .surfaces import single_work_title
     clips = {}
     for mid, summary in rows:
         ids = set(_VIDEO_REFERENCE.findall(summary))
@@ -36,7 +37,12 @@ def _paired_video_clues(rows, hints):
         for hint in hints:
             if hint in wording:
                 clips.setdefault(vid, {}).setdefault(hint, []).append(mid)
-    return {vid: clues for vid, clues in clips.items() if len(clues) == len(hints)}
+        # A title is a separate requirement. A substring of a longer
+        # title or an unmarked recap cannot establish the requested work.
+        if work_title and single_work_title((summary,)) == work_title:
+            clips.setdefault(vid, {}).setdefault(None, []).append(mid)
+    required = len(hints) + bool(work_title)
+    return {vid: clues for vid, clues in clips.items() if len(clues) == required}
 
 
 class SharedPresence:
@@ -512,22 +518,29 @@ class SharedPresence:
             if len(matches) > limit:
                 return (), 'MULTIPLE_MATCHES_CLARIFY'
         clues = None
-        if (privacy == 'PROJECT' and 2 <= len(hints) <= 8
-                and not any(a in b for i, a in enumerate(hints) for j, b in enumerate(hints) if i != j)
+        distinct = not any(a in b for i, a in enumerate(hints) for j, b in enumerate(hints) if i != j)
+        if (privacy == 'PROJECT' and len(hints) <= 8 and (work_title or (len(hints) >= 2 and distinct))
                 and any(_VIDEO_REFERENCE.search(s) for _, s in summaries)):
             rows = summaries
             if len(rows) == SUMMARY_WINDOW:
                 rows = recent_summaries(self.app, topic, privacy, 33, related_terms=terms, work_title=work_title)
-            pairs = _paired_video_clues(rows, hints)
+            pairs = _paired_video_clues(rows, hints, work_title=work_title)
             # A topic can contain many unrelated recaps. The wider
             # query orders every hit ahead of all unrelated summaries.
-            overflow = len(rows) > 32 and any(h in nfkc_casefold(rows[-1][1]) for h in hints)
+            overflow = len(rows) > 32 and (bool(work_title) or any(h in nfkc_casefold(rows[-1][1]) for h in hints))
+            if work_title and not pairs and any(_VIDEO_REFERENCE.search(s) for _, s in matches):
+                return clarify()
             if pairs and overflow:
                 return (), 'MULTIPLE_MATCHES_CLARIFY'
             if len(pairs) > 1:
                 return clarify()
-            if pairs and not matches:
+            if pairs and (work_title or not matches):
                 (video, clues), = pairs.items()
+                if work_title:
+                    # Preserve a complete, single-summary match if present.
+                    matches = [(mid, text) for mid, text in matches if mid in clues[None]]
+                    if matches:
+                        clues = None
         if not clues:
             videos = {vid for _, summary in matches for vid in _VIDEO_REFERENCE.findall(summary)}
             if len(videos) != 1 or any(not _VIDEO_REFERENCE.search(summary) for _, summary in matches):
@@ -537,6 +550,12 @@ class SharedPresence:
                                                     qq_shared_summary=qq_shared_summary)
         if not sources:
             return (), None
+        if work_title:
+            from .surfaces import single_work_title
+            original = RecordService(self.app.runtime.store).memory.read(sources[1])
+            summary = json.loads(original['text'])['summary']
+            if ('《' in summary or '》' in summary) and single_work_title((summary,)) != work_title:
+                return (), 'MULTIPLE_MATCHES_CLARIFY'
         if clues:
             # The discussion must supply at least one clue. Prefer a single
             # later summary that corroborates all remaining clues.

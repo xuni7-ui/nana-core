@@ -460,13 +460,14 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-title', 'qq-title', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
     if same_day:
         recovery = 'ordinary'
     space_http = recovery == 'space-http'
+    titled = recovery in ('space-title', 'qq-title')
     spaced = recovery == 'space-clue'
     busy = spaced or recovery == 'busy'
     split = recovery in ('split-space', 'split-qq')
@@ -493,7 +494,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     natural = recovery == 'natural' or opinion is not None
     qq_history = recovery if recovery in ('qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
     disable_qq = recovery == 'qq-disabled'
-    mixed_qq = qq_history or disable_qq or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq')
+    mixed_qq = qq_history or disable_qq or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -508,7 +509,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
     # Portable installations register the local CLI ahead of Space.
     bindings = (space,)
-    if study or space_http or spaced or (split and not mixed_qq):
+    if study or space_http or spaced or ((split or titled) and not mixed_qq):
         bindings = (space.model_copy(update={'platform':'cloud.cli'}),
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
@@ -597,6 +598,13 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             alias, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='nickname',
                 topic=topic, text='后来我们换了个叫法', approved_summary=f'把 {bvid} 那段叫作光尾。' + ('属于夜航系列。' if multi else ''),
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
+        if titled:
+            for key, summary in (('other', 'BV1t55v6DE2x 也有流星轨迹。'), ('title', f'《银河》指的是 {bvid}。')):
+                title_id, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
+                    topic=topic, text='补充片名', approved_summary=summary, summary_owner_ref='1'*64,
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
+                if key == 'other':
+                    competing = title_id
         if busy:
             def mention(i, clip):
                 clock.advance(SECOND)
@@ -724,6 +732,21 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert len(calls) == 8
         return
 
+    def check_title(app, calls, turn):
+        result = turn(51, True)
+        assert result['text'] == '这是先前字幕片段的解读。' and not result.get('delivered')
+        assert {shared, interpreted, title_id} <= set(calls[-1]['source_context_refs'])
+        assert 'BV1t55v6DE2x' not in str(calls[-1])
+        assert app.shared.inbox(privacy=('PROJECT',))['items'][0]['shared_video_reply'] == 'RETAINED_REPLY'
+        if not mixed_qq:
+            app.forget(competing)  # One unmarked video still cannot prove a title.
+        app.forget(title_id)
+        assert turn(52, False)['text'] == '你指哪一部？'
+        assert interpreted not in calls[-1]['source_context_refs']
+        item, = app.shared.inbox(privacy=('PROJECT',))['items']
+        assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
+        assert item['delivery'] == 'NONE' and item['video_topic_sharing'] == 'DEFAULT'
+
     if mixed_qq:
         from nana_core.life.config import load_config, update_config
         from nana_core.life.platform_runtime import QQChannelBinding, QQReplyWorkflow
@@ -829,6 +852,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 from tests.living_release_v4.test_platform_runtime import equip
                 direct = equip(app, private, url, with_grant=False)
                 public = QQReplyWorkflow(app, group, transport(url))
+                if titled:
+                    def turn(n, retain):
+                        platform['messages'][n] = dict(message_id=n, time=n, sender={'user_id':'43'},
+                            message_type='private', message='《银河》里那道光划过时呢？')
+                        return direct.ingress.receive(n, retain_shared_life=retain)
+                    return check_title(app, calls, turn)
                 for n, flow in enumerate((direct, public, direct, direct), 41):
                     platform['messages'][n] = {'message_id':n, 'time':n, 'sender':{'user_id':'43'},
                         'message_type':flow.channel.target_kind, 'group_id':77,
@@ -888,6 +917,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=key,
                 topic='night-sky', retain_shared_life=retain, text='之前说那道光划过天际的片段，你怎么看？'))
 
+        if titled:
+            def turn(n, retain):
+                return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=f'title-{n}',
+                    topic=topic, text='《银河》里那道光划过时呢？', retain_shared_life=retain))
+            return check_title(app, calls, turn)
         if spaced:
             def sequence(key, clue):
                 seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(binding_id=surface_id,
