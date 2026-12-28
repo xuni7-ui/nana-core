@@ -2202,11 +2202,14 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             platform['messages'][n] = {'message_id': n, 'message_type': 'private', 'time': n,
                                        'sender': {'user_id': '43'}, 'message': '一段私聊'}
         platform['messages'][33] = dict(platform['messages'][32], message_id=33, time=33, message='夜游在哪里？')
+        platform['messages'][34] = dict(platform['messages'][32], message_id=34, time=34, message='一段私聊闲谈')
         with LifeApplication(home) as app:
             app.pause()
             equip(app, channel, url, with_grant=False)
             old = save(app, text='夜游\n西门', privacy='PROJECT', request_id='old')
         def interpret(req):
+            if req['role_input']['dialogue']['text'].endswith('闲谈'):
+                return {'kind':'CHAT'}
             term = '夜游' if '夜游' in str(req) else '一段私聊'
             return {'recall_saved_note': True, 'recall_query_terms': [term]}
         with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls), \
@@ -2292,6 +2295,8 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             assert '原笔记未改动' in invoke(correction, redirect)
             check_completed(dict(retained, message_id='33'))
             assert counts == (len(calls), len(platform['calls']))
+            assert invoke(retain, dict(retained, message_id='34'), machine=True)['raw_body_persisted']
+            plain = dict(locate, message_id='34')
         assert not platform['sent'] and owner['actions'] == 0
 
         from nana_core.life.live_api.contracts import Binding
@@ -2303,6 +2308,14 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
                        meaning_builder=interpret) as (server, service, calls):
             headers = login(server, service)
             counts = len(calls), len(platform['calls'])
+            raw = invoke(lookup, plain, machine=True)
+            assert raw['receipt'] == 'CURRENT' and set(raw) == {'receipt','external_delivery','message_memory_id'}
+            assert invoke(lookup, dict(query, message_id='34'), machine=True)['receipt'] == 'UNAVAILABLE'
+            removed = http(server, 'commands', 'POST', {
+                **base(service, 'withdraw-qq-chat'), 'operation': 'WITHDRAW',
+                'target_id': raw['message_memory_id']}, headers)
+            assert removed[1]['data']['state'] == 'VERIFIED'
+            assert invoke(lookup, plain, machine=True)['receipt'] == 'UNAVAILABLE'
             assert invoke(lookup, locate, machine=True) == target
             assert target['message_memory_id'] not in (saved['memory_id'], old['memory_id'])
             withdrawn = http(server, 'commands', 'POST', {

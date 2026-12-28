@@ -89,6 +89,7 @@ def _platform_status(runtime):
             scope = '笔记查找或共同观影回复' if video == 'INBOX_AND_MESSAGE_RECEIPT' else '笔记查找'
             rows.append(f'  可用 qq-private-project-receipt --json 查询已留存的{scope}。')
             rows.append('  笔记查找凭当前配置版本的有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
+            rows.append('  逐条确认保留的私聊可用 purpose=LOCATE_FOR_WITHDRAWAL 定位原消息，撤回由管理员另行执行。')
         if video == 'OWNER_RESTART_REQUIRED':
             rows.append('  共享陪伴配置待运行端重启，当前无法查询共同观影回复回执。')
         elif video == 'SHARED_PRESENCE_DISABLED':

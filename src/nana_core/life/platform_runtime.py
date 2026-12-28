@@ -218,7 +218,7 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id,
             from .config import load_config
             if app.config != load_config(app.home):
                 return {}
-            if data.get('qq_recall_ref') != ref and not (
+            if ref not in (data.get('qq_recall_ref'), data.get('qq_withdrawal_ref')) and not (
                     app.config.shared_presence and data.get('shared_candidate_id')
                     and data.get('topic') == channel.shared_summary_topic and data.get('qq_discussion_ref')
                     and data['qq_discussion_ref'] == channel.discussion_audience(app.config, binding)):

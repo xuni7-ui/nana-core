@@ -410,6 +410,10 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
                 gap['recall_prediction_id'] = predicted_note_id
                 if recall_lesson_id and recall_lesson_id in cycle.context_fit.source_record_ids:
                     gap['recall_lesson_record_id'] = recall_lesson_id
+    if qq_recall_ref and not shared_candidate_id and 'qq_recall_ref' not in gap:
+        # A retained ordinary turn needs a withdrawal locator, never a
+        # question span or the authority to submit a note correction.
+        gap['qq_withdrawal_ref'] = qq_recall_ref
     if space_receipt_ref and (shared_candidate_id or 'recall_span' in gap):
         gap['space_receipt_ref'] = space_receipt_ref
     if qq_discussion_ref and (shared_candidate_id or (qq_recall_ref and 'recall_span' in gap)):

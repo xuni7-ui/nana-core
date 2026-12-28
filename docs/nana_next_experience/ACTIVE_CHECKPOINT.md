@@ -1410,6 +1410,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] ff14d0e 原分支合批，/tmp/nra.XkJpPd/build/nana-first-life-portable-v1.tar.gz 的 SHA256 为 7b404a25496bfe38f1cef78d05b9e646f63dd43d5a3a209f4d71d9c74d6a41bc，adapter 下同提交 wheel 为 f463050680640544cc3605fcdfcb0b693308fa9234206ceca1476d1773860c65。无索引安装，预检与 BWRAP 通过。dual.py 用安装版唯一 Core 进程 40320 连独立适配器 40322，群撤回后群追问而私聊保留答案，同端口适配器换到 40357，私聊撤回后只保留新线索。HTTP 和 WS 合成回环 10 次，单轮 103–321 毫秒。Core 便携包不含适配器模块，分环境验证，ownerprobe.py 三角色迁移和反证 4.19 秒，wheelprobe.py 缩窗撤回 1.76 秒。无真实账号、付费调用、真实模型、生产部署、设备及自然跨日。
 
+## 当前 A QQ 普通私聊留存定位
+
+[实测] 云环境 21:20 UTC 恢复，05c6021 与远端一致，ff14d0e 等四次 CI 已通过。复现普通私聊逐条确认保留原文后，换进程按消息号查撤回目标仍报 UNAVAILABLE。现在仅对原本获准查项目笔记、已确认原文且不发送的私聊，保存绑定当前版本与原事件的撤回引用。retain_exchange 到 qq-private-project-receipt 指定 LOCATE_FOR_WITHDRAWAL 只返回本条编号，普通查询无纠正入口。独立 owner 重开后经 HTTP 管理员 WITHDRAW 验证成功，原编号失效，另一条仍可定位。5.14 秒含准备，无平台重读和额外模型费。未回填历史及扩大权限，真实模型平台待验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
