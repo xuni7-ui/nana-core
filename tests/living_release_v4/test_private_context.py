@@ -142,3 +142,46 @@ def test_space_summary_only_uses_live_retention_and_can_be_withdrawn_after_resta
                      {**base(service, 'forget-summary'), 'operation': 'WITHDRAW', 'target_id': replacement}, headers)[1]
     assert withdrawn['data']['state'] == 'VERIFIED', withdrawn
     assert http(server, 'receipts/summary-only', headers=headers)[1]['data']['result'] == {'state': 'BODY_WITHHELD_SOURCE_CHANGED'}
+
+
+def test_project_summary_cold_receipt_is_bound_to_original_operation(running, monkeypatch):
+    from nana_core.life.live_api.ledger import OperationLedger
+
+    server, service = running
+    headers = login(server, service)
+
+    def send(key, **extra):
+        body = {**base(service, key), 'text':'先不聊这个话题', 'privacy_class':'PROJECT',
+                'approved_summary':'周末约在南门。', 'summary_authorization':'EXPLICIT_PROJECT_SUMMARY', **extra}
+        response = http(server, 'messages', 'POST', body, headers)[1]['data']
+        assert response['state'] == 'VERIFIED', response
+        return response['result']
+
+    def cold():
+        service.supervisor.restart()
+        ledger = OperationLedger(service.ledger.document.path)
+        monkeypatch.setattr(service, 'ledger', ledger)
+        monkeypatch.setattr(service, 'receipt_privacy', {})
+        monkeypatch.setattr(service, 'receipt_scopes', {})
+
+    def receipt(key):
+        return http(server, 'receipts/' + key, headers=headers)[1]['data']['result']
+
+    result = send('summary-project')
+    assert not result['raw_body_persisted']
+    original, = result['summary_memory_ids']
+    send('summary-duplicate', client_request_id='summary-project')
+    cold()
+    assert receipt('summary-project') == {'summary_memory_ids':[original]}
+    assert receipt('summary-duplicate') == {}
+    assert not service.ledger.volatile
+    revised, = send('summary-revised', summary_correction_of=original,
+                    approved_summary='改到北门。', retain_shared_life=True)['summary_memory_ids']
+    cold()
+    assert receipt('summary-project') == {}
+    assert receipt('summary-revised') == {'summary_memory_ids':[revised]}
+    withdrawn = http(server, 'privacy/withdrawal', 'POST',
+                     {**base(service, 'forget-revised'), 'operation':'WITHDRAW', 'target_id':revised}, headers)[1]
+    assert withdrawn['data']['state'] == 'VERIFIED', withdrawn
+    cold()
+    assert receipt('summary-revised') == {} and receipt('summary-project') == {}

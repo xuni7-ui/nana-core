@@ -925,6 +925,11 @@ class GatewayService:
             # A repeated client event ID alone does not identify a receipt.
             observation["space_receipt_ref"] = fingerprint(
                 [principal.principal_id, body.idempotency_key, fingerprint(self._operation_payload(body, "MESSAGE"))])
+        elif (body.approved_summary is not None and body.privacy_class == "PROJECT"
+              and observation["binding_id"] == self.binding.surface_binding_id):
+            # No hash of unretained chat text in the subject event.
+            observation["space_receipt_ref"] = fingerprint(
+                ["PROJECT_SUMMARY", principal.principal_id, body.idempotency_key, event_id])
         if body.shared_video_candidate_id:
             observation["shared_video_candidate_id"] = body.shared_video_candidate_id
         if body.approved_summary is not None:

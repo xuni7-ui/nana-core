@@ -218,14 +218,18 @@ class SurfaceSession:
 
     def current_project_summary(self, b, owner, thread, topic, mid):
         """Check local ownership before an authorized platform read spends its reservation."""
+        return self._current_summary(self._app.runtime.store, b, owner, thread, topic, mid)
+
+    @classmethod
+    def _current_summary(cls, store, b, owner, thread, topic, mid):
         try:
-            target = MemoryService(self._app.runtime.store).metadata(mid)
+            target = MemoryService(store).metadata(mid)
         except CoreError:
             raise CoreError('SURFACE_SUMMARY_TARGET_DENIED') from None
         if target['assessment'] != 'CURRENT':
             raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
-        prefix = self._summary_prefix(b, owner, thread, topic, 'PROJECT')
-        self._require_summary_owner(target, b, prefix, 'PROJECT')
+        prefix = cls._summary_prefix(b, owner, thread, topic, 'PROJECT')
+        cls._require_summary_owner(target, b, prefix, 'PROJECT')
         return target
 
     def project_summary_receipt(self, b, owner, thread, event_id, summary):
@@ -234,7 +238,10 @@ class SurfaceSession:
 
     def locate_project_summary(self, b, owner, thread, event_id, topic, *, expected=None):
         """Resolve the exact input under its current owner, never follow a replacement."""
-        store = self._app.runtime.store
+        return self.project_summary_id(self._app.runtime.store, b, owner, thread, event_id, topic, expected=expected)
+
+    @classmethod
+    def project_summary_id(cls, store, b, owner, thread, event_id, topic, *, expected=None):
         reference = 'summary:' + digest([b.binding_id, event_id])
         row = store.db.execute(
             "SELECT m.memory_id FROM continuity_evidence e JOIN memories m ON m.source_evidence_id=e.evidence_id "
@@ -244,7 +251,7 @@ class SurfaceSession:
         if not row:
             return None
         try:
-            target = self.current_project_summary(b, owner, thread, topic, row[0])
+            target = cls._current_summary(store, b, owner, thread, topic, row[0])
             if expected and target['correction_of'] != expected.summary_correction_of:
                 return None
             body = json.loads(MemoryService(store).read(row[0])['text'])
@@ -291,11 +298,15 @@ class SurfaceSession:
         if observed_at_us is not None and (type(observed_at_us) is not int or not 0<=observed_at_us<=current):
             raise CoreError('SURFACE_OBSERVATION_TIME_INVALID')
         now=current if observed_at_us is None else observed_at_us
+        reference=('local:shadow:' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'local:platform:')+key[:40]
+        if (o.approved_summary is not None and o.space_receipt_ref and b.platform=='nana.space'
+                and b.surface=='chat.direct' and b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.privacy_class=='PROJECT'):
+            reference+='.'+o.space_receipt_ref
         envelope=SurfaceEnvelope(domain='LOCAL_INTERACTION',subject_id=r.identity_id,
             platform=b.platform,surface=b.surface,adapter=b.adapter,entity_id=b.entity_id,
             conversation_id=o.thread_id,session_id=b.binding_id,event_kind='conversation.message',
             occurred_at_us=o.occurred_at_us,observed_at_us=now,correlation_id=o.event_id,privacy_class=o.privacy_class,
-            source_reference=('local:shadow:' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'local:platform:')+key[:40],source_event_key=key)
+            source_reference=reference,source_event_key=key)
         canonical_key=source_key(envelope)
         prior=r.store.db.execute('SELECT * FROM subject_events WHERE source_key=?',(canonical_key,)).fetchone()
         if prior:

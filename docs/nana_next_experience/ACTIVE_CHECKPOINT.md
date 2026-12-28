@@ -1350,6 +1350,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 原先重启后要再次提交相同的摘要才能取得编号。现在本机管理员用 qq-private-project-receipt --json，在原通道、消息号、配置版本上指定 purpose=LOCATE_SUMMARY。UDS → retained_qq_receipt → locate_project_summary 复查当前私聊、话题、授权者及原事件，只返回当前 summary_memory_id 供更正或撤回，不执行写入。只授权摘要也可用，临时消息、已替换的原号、撤回后均 UNAVAILABLE。凭据不可用仍可只查本地，Space 平台状态在配置待重启时不宣称可用。源码受控冷开及跨端问答 1.70 秒，运行中所有者 CLI 2.95 秒，查询的模型、QQ 请求、Store 改动增量全零。未验真实平台。
 
+## 当前 A Space 冷启动找回项目摘要编号
+
+[实测] 原 Core 的 Space messages 仅保存 PROJECT 摘要时，重启并重载 OperationLedger 后 GET receipts 原来只有空结果。现在原管理者兼对话者可取回 summary_memory_ids，按此编号更正或撤回。SurfaceSession 在原事件来源绑定操作，单独授权摘要时只用主体、请求键和事件号，不加入对话正文或其摘要值。只读查询复用 QQ 的当前归属校验，重用客户端消息号的另一操作拿不到编号。另授权原文后更正，旧回执为空，新回执只给新编号，撤回后均空。旧库无操作凭据的记录不推断。源码 HTTP 三次重启与 QQ 本地查询合计 8.25 秒，无外发、真实模型或新增费用，未验安装和客户端。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

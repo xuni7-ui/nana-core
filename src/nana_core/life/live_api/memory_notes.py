@@ -269,6 +269,32 @@ def _question_stage(records, binding, body):
     return None
 
 
+def _summary_handle(records, surface, source_key, event_id, principal_id, key, proof):
+    import hashlib
+    from ...storage import digest
+    from ..surfaces import SurfaceSession
+    from .ledger import fingerprint
+
+    event_key = digest([surface.binding_id, event_id])
+    row = records.store.db.execute(
+        "SELECT record_id FROM subject_events WHERE source_key=? AND entity_id=? "
+        "AND EXISTS (SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.surface-summary' "
+        "AND source_reference=? AND state='AVAILABLE')",
+        (source_key, surface.entity_id, "summary:" + event_key)).fetchone()
+    if not row or not row[0] or not records.current_support(row[0]):
+        return None
+    event = records.read(row[0])["payload"]["input"]
+    origin = event.get("surface") or {}
+    prefix = "local:shadow:" + event_key[:40] + "."
+    if (origin.get("session_id") != surface.binding_id or event.get("privacy_class") != "PROJECT"
+            or origin.get("source_reference") not in (
+                prefix + proof, prefix + fingerprint(["PROJECT_SUMMARY", principal_id, key, event_id]))):
+        return None
+    return SurfaceSession.project_summary_id(
+        records.store, surface, hashlib.sha256(principal_id.encode()).hexdigest(),
+        origin["conversation_id"], event_id, event["interaction_signal"]["topic_key"])
+
+
 def current_review_handle(service, key, principal, receipt, *, client_message_id=None):
     """Recover only a supported manager action. Never replay retained wording."""
     import sqlite3
@@ -304,6 +330,11 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
             event_id = service.message_event_id(principal, client_message_id or receipt.client_request_id)
             source_key = "local.surface." + digest([surface.platform, surface.adapter, surface.surface,
                                                     digest([surface.binding_id, event_id])])
+            if client_message_id is None:
+                mid = _summary_handle(records, surface, source_key, event_id, principal.principal_id, key, proof)
+                if mid:
+                    view.ensure_privacy_current()
+                    receipt = receipt.model_copy(update={"result":{"summary_memory_ids":[mid]}})
             row = db.execute(
                 "SELECT r.record_id FROM subject_events e JOIN subject_cycles c USING(subject_event_id) "
                 "JOIN record_dependencies d ON d.parent_id=c.record_id "
@@ -329,7 +360,7 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
                 elif data.get("judgment") == "WATCH" and data.get("recall_prediction_id"):
                     result = {"exchange_record_id":rid, "recall_review":"LINK_DIFFERENT_EXISTING_NOTE"}
             view.ensure_privacy_current()
-            return receipt.model_copy(update={"result":result})
+            return receipt.model_copy(update={"result":{**receipt.result, **result}})
     except (CoreError, OSError, sqlite3.Error, ValueError):
         return receipt
 
