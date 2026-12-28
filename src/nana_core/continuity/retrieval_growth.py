@@ -2283,6 +2283,23 @@ class NoteRetrievalGrowth:
                     # Old CHECKED receipts never evaluated these partitions.
                     key_parts.extend([cue_method, split])
         key = digest(key_parts)
+        if is_cue and questions:
+            # Keep the original key for retries, including pre-upgrade
+            # checkpoints. A replacement turn can have the exact same cue
+            # and note as a withdrawn holdout. Require a new source before
+            # allowing a fresh comparison. Never reopen the old lesson.
+            retired = r.store.db.execute(
+                "SELECT record_id FROM continuity_records WHERE target_id=? AND scope=? "
+                "AND record_kind='RUNTIME_WORK' AND privacy_class='PROJECT' AND lifecycle='DELETED'",
+                ("learn.note-retrieval." + key[:24], scope),
+            ).fetchone()
+            if retired and r.store.db.execute(
+                "SELECT 1 FROM json_each(?) q WHERE NOT EXISTS ("
+                "SELECT 1 FROM record_dependencies d JOIN memory_dependencies m ON m.memory_id=d.parent_id "
+                "WHERE d.record_id=? AND d.parent_kind='MEMORY' AND m.parent_kind='MEMORY' "
+                "AND m.parent_id=q.value) LIMIT 1", (canonical(questions), retired[0]),
+            ).fetchone():
+                key = digest([key, questions])
         if r.store.db.execute(
             "SELECT 1 FROM events WHERE source_namespace='living.note-retrieval' AND source_key=?", (key,)
         ).fetchone():

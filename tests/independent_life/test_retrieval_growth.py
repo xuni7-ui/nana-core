@@ -1050,6 +1050,63 @@ def test_retained_recall_misses_can_be_corrected_by_reference_and_forgotten(tmp_
             assert selected(app) is None
 
 
+def test_new_retained_correction_can_replace_withdrawn_transfer_proof(tmp_path):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def interpret(request):
+        text = request['role_input']['dialogue']['text']
+        return {'recall_saved_note': True, 'recall_query_terms': [text.removesuffix('在哪？')]}
+
+    def correct(name, mid, key):
+        question = name + '小组彩排在哪？'
+        miss = app.chat(question, privacy='PROJECT', retain_shared_life=True)
+        assert miss['judgment'] == 'ASK'
+        save(app, text=f'剧场·{name}\n二楼', privacy='PROJECT', request_id=key, target_id=mid,
+             request_digest=digest(key), recall_exchange_id=miss['recall_exchange_id'])
+        return miss['message_memory_id']
+
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for i, name in enumerate(('木棉', '白杨', '云杉', '银杏')):
+                mid = save(app, text=f'剧场·{name}\n二楼', privacy='PROJECT', request_id=f'note.{i}')['memory_id']
+                original = correct(name, mid, f'correction.{i}')
+            save(app, text='剧场·海棠\n南楼后台', privacy='PROJECT', request_id='later')
+            app.pause(False)
+            assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+            first, method = selected(app)
+            assert method.startswith('NOTE_MAP_')
+            app.forget(original)
+            assert selected(app) is None
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            assert app.chat('海棠小组彩排在哪？', privacy='PROJECT')['judgment'] == 'ASK'
+            replacement = correct('银杏', mid, 'replacement')
+            assert replacement != original and selected(app) is None
+            app.pause(False)
+            review = app.runtime.work.note_retrieval_growth.slice('project-work', feedback_only=True)
+            assert review and review['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+            second, learned = selected(app)
+            assert first != second and learned == method
+            assert app.runtime.work.note_retrieval_growth.slice('project-work', feedback_only=True) is None
+            job, = app.runtime.store.db.execute(
+                "SELECT record_id FROM jobs WHERE work_kind='LEARNING' ORDER BY rowid DESC LIMIT 1")
+            results = RecordService(app.runtime.store).read(job[0])['payload']['results']
+            assert results['BASELINE']['passed'] == 0
+            assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+        clock.advance(25 * 3600 * SECOND)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            hit = app.chat('海棠小组彩排在哪？', privacy='PROJECT')
+            assert '南楼后台' in hit['text'] and '南楼后台' in str(supplied_notes(calls[-1]))
+            app.forget(replacement)
+            assert selected(app) is None
+
+
 def test_pending_fields_only_expand_intact_unambiguous_hints():
     from nana_core.life.memory_notes import explicit_note_terms
 
