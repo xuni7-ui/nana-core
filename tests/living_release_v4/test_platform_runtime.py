@@ -1125,13 +1125,16 @@ def test_source_read_uses_original_budget_and_cannot_dispatch_when_exhausted(tmp
     with counterpart() as (url, platform):
         home = tmp_path / "home"
         channel = initialize_channel(home, url)
+        cfg = load_config(home)
+        update_config(home, cfg.model_copy(update={"revision": cfg.revision + 1, "qq_channels": (channel,)}),
+                      expected_revision=cfg.revision)
         with LifeApplication(home, clock=VirtualClock()) as app:
             app.pause()
             flow = equip(app, channel, url)
             flow.realization.kernel.set_budgets(
                 {"external_requests": 1, "cost_micro_units": 1, "write_attempts": 4}, app.runtime.authority
             )
-            assert app.platforms._qq_read_status(channel, False, True, True)["qq_read_capacity"] == "BUDGET_EXHAUSTED"
+            assert app.platforms.view()["channels"][0]["qq_read_capacity"] == "BUDGET_EXHAUSTED"
             with pytest.raises(CoreError, match="BUDGET_EXHAUSTED"):
                 flow.receive("1")
             assert platform["calls"] == [] and not platform["sent"]
