@@ -82,6 +82,8 @@ def _platform_status(runtime):
         raw = ('须逐条确认保留原文' if channel['host_single_message_retention'] ==
                'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED' else '原文留存不可用')
         rows.append(f'  成功读取后的留存条件  默认仅临时上下文，{summary}，{raw}')
+        if channel.get('qq_summary_receipt') == 'LOCAL_LOOKUP':
+            rows.append('  用 qq-private-project-receipt --json 指定 purpose=LOCATE_SUMMARY 可找回本条获准摘要编号。')
         video = channel.get('qq_video_reply_status')
         if channel.get('qq_retained_correction') == 'CURRENT_RECEIPT_REQUIRED':
             scope = '笔记查找或共同观影回复' if video == 'INBOX_AND_MESSAGE_RECEIPT' else '笔记查找'
@@ -110,6 +112,8 @@ def private_qq_receipt(result):
         return '未查到当前可用的本地回执。本次未读取或发送 QQ 消息。'
     if result.get('receipt') == 'CURRENT':
         rows.append('已查到本地回执，未重读 QQ 消息。')
+        if result.get('summary_memory_id'):
+            rows.append('已定位当前摘要。可用 --json 的 summary_memory_id 更正或撤回摘要。本次未修改记录。')
         if result.get('message_memory_id'):
             rows.append('已定位原消息，尚未撤回。管理员可用 --json 返回的 message_memory_id 作为 WITHDRAW 的 target_id。')
     elif result.get('retention') == 'ALREADY_REVIEWED_NO_REPLAY':

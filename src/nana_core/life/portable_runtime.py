@@ -314,12 +314,13 @@ def _platform_request(home, name):
     if name == _RECEIPT_QQ:
         if result.get("receipt") not in ("CURRENT", "UNAVAILABLE") or result.get("external_delivery") is not False:
             raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
-        if data.get("purpose") == "LOCATE_FOR_WITHDRAWAL":
+        if data.get("purpose") in ("LOCATE_FOR_WITHDRAWAL", "LOCATE_SUMMARY"):
+            key = "summary_memory_id" if data["purpose"] == "LOCATE_SUMMARY" else "message_memory_id"
             if result["receipt"] == "UNAVAILABLE":
                 return {"receipt": "UNAVAILABLE", "external_delivery": False}
-            if not isinstance(result.get("message_memory_id"), str) or not result["message_memory_id"]:
+            if not isinstance(result.get(key), str) or not result[key]:
                 raise CoreError("CLOUD_RESPONSE_UNKNOWN_NO_RETRY")
-            return {k: result[k] for k in ("receipt", "external_delivery", "message_memory_id") if k in result}
+            return {k: result[k] for k in ("receipt", "external_delivery", key)}
         return {k: result[k] for k in ("receipt", "external_delivery", "recall_basis", "recall_exchange_id",
                 "recall_review", "exchange_record_id", "recall_feedback", "shared_video_reply") if k in result}
     if name == _CORRECT_QQ:
@@ -591,7 +592,7 @@ def main(root=None):
                               "答错时给出 exchange_record_id、existing_note_id（另一条已有项目笔记的编号）")
                 s.description = ("仅限关闭发送的已授权项目私聊。标准输入 JSON 须含 operation（同命令名）、"
                                  "channel_id、message_id、configuration_revision（见 platform-status）"
-                                 + ("。只查本地查找或共同观影回执。可选 purpose=LOCATE_FOR_WITHDRAWAL，仅定位原消息，不执行撤回。" if name == _RECEIPT_QQ else "和 " + fields))
+                                 + ("。默认查本地笔记或共同观影回执。purpose=LOCATE_SUMMARY 查当前摘要编号，purpose=LOCATE_FOR_WITHDRAWAL 定位原消息。均不执行撤回。" if name == _RECEIPT_QQ else "和 " + fields))
         if name == "recover-interrupted":
             s.add_argument("--expected-epoch", type=int, required=True)
             s.add_argument("--expected-subject", required=True)

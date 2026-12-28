@@ -51,7 +51,7 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
                 fields.add('summary_correction_of')
         if correct_qq or receipt_qq:
             fields.add('configuration_revision')
-        if receipt_qq and request.get('purpose') == 'LOCATE_FOR_WITHDRAWAL':
+        if receipt_qq and request.get('purpose') in ('LOCATE_FOR_WITHDRAWAL', 'LOCATE_SUMMARY'):
             fields.add('purpose')
         if correct_qq:
             if 'recall_exchange_id' in request:
@@ -76,7 +76,7 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
             if receipt_qq:
                 from .platform_runtime import retained_qq_receipt
                 return retained_qq_receipt(app, channels[0], request['message_id'],
-                                           locate='purpose' in request)
+                                           purpose=request.get('purpose'))
             if correct_qq:
                 from .platform_runtime import correct_qq_recall
                 return correct_qq_recall(app, channels[0], request)

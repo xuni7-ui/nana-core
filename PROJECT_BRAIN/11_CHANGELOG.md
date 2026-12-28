@@ -5607,3 +5607,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 53d8046 离线安装核实两端片名、S8 和已完成报告内的并行时长。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影片名与迁移合批安装)
 
 - 2026-12-28｜A S8 无检索词的 QQ 追问可更正，Space 多条换序需通过已学方法检验，反证后停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-已识别查笔记但未提取词时的更正与复用)
+
+- 2026-12-28｜A QQ 只授权摘要也能按原消息找回当前摘要编号，无需重交正文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单条获准摘要的本地定位)

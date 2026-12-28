@@ -230,6 +230,10 @@ class SurfaceSession:
 
     def project_summary_receipt(self, b, owner, thread, event_id, summary):
         """Recover only the ID of an identical, still-current approved summary."""
+        return self.locate_project_summary(b, owner, thread, event_id, summary.topic, expected=summary)
+
+    def locate_project_summary(self, b, owner, thread, event_id, topic, *, expected=None):
+        """Resolve the exact input under its current owner, never follow a replacement."""
         store = self._app.runtime.store
         reference = 'summary:' + digest([b.binding_id, event_id])
         row = store.db.execute(
@@ -240,14 +244,14 @@ class SurfaceSession:
         if not row:
             return None
         try:
-            target = self.current_project_summary(b, owner, thread, summary.topic, row[0])
-            if target['correction_of'] != summary.summary_correction_of:
+            target = self.current_project_summary(b, owner, thread, topic, row[0])
+            if expected and target['correction_of'] != expected.summary_correction_of:
                 return None
             body = json.loads(MemoryService(store).read(row[0])['text'])
         except (CoreError, ValueError):
             return None
         if (body.get('event_id') == event_id and body.get('binding_id') == b.binding_id
-                and body.get('topic') == summary.topic and body.get('summary') == summary.approved_summary):
+                and body.get('topic') == topic and (not expected or body.get('summary') == expected.approved_summary)):
             return row[0]
         return None
 

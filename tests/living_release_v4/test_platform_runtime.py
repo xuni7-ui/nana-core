@@ -795,10 +795,21 @@ def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path
                 assert recovered['summary_memory_ids'] == [current] and not recovered['external_delivery']
                 assert recovered['retention'] == 'ALREADY_REVIEWED_NO_REPLAY'
                 assert '南坪' not in str(recovered) and not calls and len(platform['calls']) == 6
+                lookup = dict(operation='qq-private-project-receipt', purpose='LOCATE_SUMMARY',
+                              channel_id='primary', message_id='33', configuration_revision=app.config.revision)
+                writes = app.runtime.store.db.total_changes
+                assert not channel.shared_project_notes_read_authorized
+                assert dispatch(app, lookup) == dict(receipt='CURRENT', external_delivery=False, summary_memory_id=current)
+                for number in ('31', '32', '34'):
+                    assert dispatch(app, dict(lookup, message_id=number)) == dict(receipt='UNAVAILABLE', external_delivery=False)
+                with pytest.raises(CoreError, match='CONFIRMATION_REQUIRED'):
+                    dispatch(app, dict(lookup, purpose='LOCATE_FOR_WITHDRAWAL'))
+                assert writes == app.runtime.store.db.total_changes and not calls and len(platform['calls']) == 6
                 assert ask('outside', 'daily') == '请补充线索'
                 assert ask('inside') == '南坪' and current in calls[-1]['source_context_refs']
                 assert all(t not in str(calls) for t in ('北坡','FORGED','TRANSIENT-QQ-'))
                 app.forget(current)
+                assert dispatch(app, lookup)['receipt'] == 'UNAVAILABLE'
                 assert 'summary_memory_ids' not in dispatch(app, correction)
                 assert len(platform['calls']) == 6
                 assert ask('after') == '请补充线索'
@@ -1040,6 +1051,7 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
             assert state["qq_next_read_check"] == "QQ_CREDENTIAL_UNAVAILABLE"
             assert state["host_single_message_retention"] == "UNAVAILABLE"
             assert state["qq_retained_correction"] == "CURRENT_RECEIPT_REQUIRED"
+            assert state["qq_summary_receipt"] == "LOCAL_LOOKUP"
             local = display(command(app, "/platforms"))
             assert "凭据不可用" in local and "当前配置版本的有效回执" in local
             with pytest.raises(CoreError, match="QQ_CREDENTIAL_UNAVAILABLE"):
@@ -1061,7 +1073,8 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
                 view = command(app, "/platforms")
                 assert view['platform_runtime']['channels'][0]['qq_video_reply_status'] == status
                 shown = display(view)
-                assert ('qq-private-project-receipt' in shown) == (channel == authorized)
+                assert 'qq-private-project-receipt' in shown and 'purpose=LOCATE_SUMMARY' in shown
+                assert ('查找或共同观影回复' in shown) == (channel == authorized)
                 assert '共同观影回复' in shown and '不证明送达' in shown and 'night-sky' not in shown
             update_config(home, cfg.model_copy(update={"revision":cfg.revision+8, "shared_presence":False,
                           "qq_channels":(authorized,)}), expected_revision=cfg.revision+7)
@@ -2223,6 +2236,11 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             assert 'QQ_TYPED_MESSAGE' in invoke(lookup, dict(query, retain_shared_life=True), blocked=True)
             assert 'CONFIRMATION_REQUIRED' in invoke(lookup, dict(query, configuration_revision=rev-1), blocked=True)
             assert '未重读 QQ 消息' in invoke(lookup, query)
+            summary_lookup = dict(query, purpose='LOCATE_SUMMARY', message_id='31')
+            assert '已定位当前摘要' in invoke(lookup, summary_lookup)
+            assert invoke(lookup, summary_lookup, machine=True) == dict(receipt='CURRENT', external_delivery=False,
+                summary_memory_id=receipt['summary_memory_ids'][0])
+            assert invoke(lookup, dict(summary_lookup, message_id='32'), machine=True)['receipt'] == 'UNAVAILABLE'
             locate = dict(query, purpose='LOCATE_FOR_WITHDRAWAL')
             target = invoke(lookup, locate, machine=True)
             assert set(target) == {'receipt', 'external_delivery', 'message_memory_id'}
