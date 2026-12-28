@@ -5623,3 +5623,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A Space 状态按原运行端及当前配置核验，防止切换 QQ 开关恢复已撤销的留存范围。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-留存生效和开关写回)
 
 - 2026-12-28｜A 0b5e9b2 合批安装复核留存开关、S8 日期分条及隔离工具。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-日期回读与权限收窄合批安装)
+
+- 2026-12-28｜A S8 可将纠正后的两种问法迁移到完整中英文片名，缺任一方向对照时不采用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-中英文完整片名迁移)

@@ -174,11 +174,14 @@ def _paired_wording(practice, snapshot):
         return None
     rule = {"forms": (first, second)}
     if first[4:] != second[4:]:
-        # Only exchange complete observed multiword lengths. An unbounded
-        # match could silently absorb a speaker or a second subject.
-        if (len(first) != 5 or len(second) != 5 or min(first[4], second[4]) < 2
-                or first[:2] == second[:2]):
+        # Exchange only observed lengths of complete headings. The legacy
+        # four-part encoding can also describe a substring of a heading.
+        if (first[:2] == second[:2] or a.count(" ") == b.count(" ")
+                or any(_role_heading(title) != value
+                       for (_, _, title), (_, value) in zip(practice, parts))):
             return None
+        first = (*first[:4], a.count(" ") + 1)
+        second = (*second[:4], b.count(" ") + 1)
         rule = {"forms": (first, second, (*first[:4], second[4]), (*second[:4], first[4])),
                 "crossed_headings": True}
     if all(_mapped_title(rule, cue) == title for _, cue, title in practice):
@@ -634,6 +637,9 @@ def _paired_rules(snapshot):
             shapes.append(part[0][2:])
             if len(part[0]) == 5 and part[0][4] >= 2:
                 shapes.append(("multiword", *part[0][2:4]))
+            # Preserve existing same-width and multiword practice pairs.
+            if _role_heading(example[2]) == part[1]:
+                shapes.append((None, *part[0][2:4]))
         for shape in shapes:
             # Keep the first prior annotation per shape. It can seed practice
             # only with a real correction. Other matching labels remain checks.
@@ -649,6 +655,9 @@ def _paired_rules(snapshot):
                 # correction-first family reproducible for existing lessons.
                 pair = [annotations[shape], example]
             if len(pair) == 2:
+                if (isinstance(shape, tuple) and shape[0] is None
+                        and sum(" " in _role_heading(item[2]) for item in pair) != 1):
+                    continue
                 rule = (_paired_roles(_role_form(pair[0], snapshot), role)
                         if isinstance(shape, frozenset) else _paired_wording(pair, snapshot))
                 variants = _role_candidates(rule) if isinstance(shape, frozenset) else (rule,)

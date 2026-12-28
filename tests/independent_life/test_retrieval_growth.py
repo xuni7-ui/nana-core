@@ -1191,12 +1191,13 @@ def test_split_correction_needs_one_unbroken_source_span():
 
 
 @pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence', 'plain', 'plain-sequence',
-                                   'crossed', 'one-direction', 'short-unhinted'])
+                                   'crossed', 'one-direction', 'short-unhinted', 'mixed-width', 'one-width', 'named-width'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
-    crossed = split in ('crossed', 'one-direction')
+    mixed_width = split in ('mixed-width', 'one-width', 'named-width')
+    crossed = split in ('crossed', 'one-direction', 'mixed-width', 'one-width')
     prefix = '' if split in ('plain', 'plain-sequence') or crossed else '散场安排·'
-    unhinted = split == 'short-unhinted'
+    unhinted = split == 'short-unhinted' or mixed_width
     sequence = unhinted or crossed or split in ('parts', 'title-sequence', 'plain-sequence')
     cfg = initialize(home, active=0)
     clock = VirtualClock()
@@ -1216,11 +1217,13 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
         assert all(not turn.get('exchange_record_id') for turn in seq['results'])
         return seq['results'][-1]
 
-    multi = (sequence and not unhinted) or split == 'multiword'
+    multi = mixed_width or (sequence and not unhinted) or split == 'multiword'
     one_miss = unhinted or multi or split in ('mixed', 'prior-label', 'plain')
     subject = 'Blue Moon' if multi else '星河'
     names = ('Red Dawn', 'Last Summer', 'Grey Fog', 'White Night') if multi else ('海棠', '白露', '立夏', '清明')
-    if crossed:
+    if mixed_width:
+        names = ('海棠', 'Last Summer', 'Grey Fog', 'White Night' if split == 'one-width' else '白露')
+    elif crossed:
         names = ('Red Dawn Rising', 'Last Summer', 'Grey Fog',
                  'White Night Sky' if split == 'crossed' else 'White Night')
 
@@ -1265,7 +1268,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                      request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
             app.pause(False)
             outcome = app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval']
-            if split == 'one-direction':
+            if split in ('one-direction', 'one-width'):
                 assert outcome != 'OFFERED_TO_C' and selected(app) is None
                 return
             assert outcome == 'OFFERED_TO_C'
@@ -1279,6 +1282,10 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
         clock.advance(25 * 3600 * SECOND)
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
+            if mixed_width:
+                save(app, text=f'{prefix}流萤\n五号厅', privacy='PROJECT', request_id='new-title')
+                short = app.chat('看完流萤去哪儿等', privacy='PROJECT')
+                assert '五号厅' in short['text'] and '南侧小厅' not in str(calls[-1])
             for text in (query, f'{subject}落幕后碰头'):
                 if sequence and text == query:
                     hit = joined('after', f'看完{subject}', '去哪儿等')
@@ -1294,7 +1301,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                  target_id=target['memory_id'], recall_exchange_id=hit['exchange_record_id'])
             if sequence:
                 assert joined('rebutted', f'看完{subject}', '去哪儿等')['judgment'] == 'ASK'
-                assert len(calls) == 15
+                assert len(calls) == (17 if mixed_width else 15)
             else:
                 assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
                 assert len(calls) == (12 if one_miss else 18)
