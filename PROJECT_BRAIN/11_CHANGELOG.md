@@ -5605,3 +5605,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S9/S10 复用隔离工具先筛报告再逐份分析，五份实际 CI 快照核对。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-s10-在已完成报告内逐份测并行)
 
 - 2026-12-28｜A 53d8046 离线安装核实两端片名、S8 和已完成报告内的并行时长。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影片名与迁移合批安装)
+
+- 2026-12-28｜A S8 无检索词的 QQ 追问可更正，Space 多条换序需通过已学方法检验，反证后停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-已识别查笔记但未提取词时的更正与复用)

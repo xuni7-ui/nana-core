@@ -240,7 +240,7 @@ def self_frame(store, authority, *, entity_id, scopes, privacy_classes, capabili
 
 
 def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, event_window_us=None,
-                       prefer_joint_terms=False):
+                       prefer_joint_terms=False, unhinted=()):
     if not terms and event_window_us is None:
         return [], (), None
     if event_window_us == (0, 0):
@@ -250,11 +250,16 @@ def search_saved_notes(store, authority, entity_id, scopes, privacy, terms, *, e
         lookup = dict(entity_ids=(entity_id,), scopes=scopes, privacy_classes=privacy,
                       terms=terms, event_window_us=event_window_us)
         notes = memory.literal_notes(**lookup, require_all_terms=prefer_joint_terms)
+        if unhinted and notes:
+            # No keyword was provided. A coincidental substring (even a
+            # quoted question) cannot grant a match or be overridden by G.
+            return [], (), None
         if not notes and terms and 'PROJECT' in privacy:
             from .retrieval_growth import recall_with_qualified_method
             notes, lesson_refs = recall_with_qualified_method(
                 store, authority, entity_id, scopes, privacy, terms, event_window_us=event_window_us,
-                require_all_terms=prefer_joint_terms)
+                require_all_terms=prefer_joint_terms, whole_question=bool(unhinted),
+                role_fragments=unhinted if len(unhinted)>1 else ())
             return notes, lesson_refs, None
         return notes, (), None
     except CoreError as exc:

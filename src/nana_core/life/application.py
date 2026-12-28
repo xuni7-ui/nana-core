@@ -870,13 +870,24 @@ class LifeApplication:
             if (privacy=='PROJECT' and privacy in allowed and not _group_message
                     and tuple(earlier)==_respond_to and window is None):
                 note_terms=explicit_note_terms(note_terms,text,earlier=tuple(t for t,_ in earlier.values()))
+            # A verified note request can arrive without search words.
+            # Use only the complete current question, never the last topic
+            # or an inferred keyword. Pending fragments stay read-only.
+            unhinted=()
+            if (not recall_query_terms and not note_terms and not _group_message and window is None
+                    and privacy=='PROJECT' and privacy in allowed and tuple(earlier)==_respond_to):
+                parts=(*(part for part,_ in earlier.values()),text)
+                joined=''.join(parts)
+                if general_recall_cue((joined,),joined):
+                    unhinted=parts
+                    note_terms=(joined,)
             literal_terms={term.casefold() for term in note_terms}
             input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier.values()))
             grounded_terms={term for term in literal_terms if any(term in part for part in input_fragments)}
             prefer_joint_terms=len(literal_terms)>1 and grounded_terms==literal_terms
             # Unrelated hints cannot fetch an old correction for a
             # different conversation. A recording date has its own scope.
-            unsupported_join=bool(_respond_to and privacy=='PROJECT' and window is None
+            unsupported_join=bool(_respond_to and not unhinted and privacy=='PROJECT' and window is None
                                   and literal_terms and not grounded_terms)
             if unsupported_join:
                 note_terms=recall_query_terms=()
@@ -893,7 +904,7 @@ class LifeApplication:
                         recipient_context,cue,question_text=text,work_hint=named[0],question_allowed=question_allowed)
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
                 (r.config.scopes[0],),allowed,note_terms,event_window_us=window,
-                prefer_joint_terms=prefer_joint_terms or named_link is not None)
+                prefer_joint_terms=prefer_joint_terms or named_link is not None, unhinted=unhinted)
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
             if named_link is not None and gap is None:
                 note_id,proof=named_link
@@ -1084,7 +1095,7 @@ class LifeApplication:
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
                     if selected != note_ids:
                         feedback_terms=()  # Sources changed while C was deciding.
-                    if role_candidates or window is not None or unsupported_join:
+                    if role_candidates or window is not None or unsupported_join or unhinted:
                         # A competing role or a reply from another recording
                         # day cannot supply an answer, even on an empty day.
                         if cycle.judgment.stance=='ASK':

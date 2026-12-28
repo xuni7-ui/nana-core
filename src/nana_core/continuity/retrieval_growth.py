@@ -1523,7 +1523,8 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
 
 def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_classes, terms, *,
                                  event_window_us=None, require_all_terms=False, literal=(), question=None,
-                                 role_terms=(), joint_literal=(), role_fragments=(), needs_frame=False):
+                                 role_terms=(), joint_literal=(), role_fragments=(), needs_frame=False,
+                                 whole_question=False):
     """The owner has already tested literal recall at this safe point."""
     role_applies = False
     evaluator = NoteRetrievalEvaluator(store, entity_id, scopes, privacy_classes)
@@ -1535,7 +1536,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
         cue_result = None
         for lesson, method, profile, trial_id in _qualified_methods(store, authority, entity_id, scope, privacy_classes):
             is_cue = profile in CUE_EVALUATORS.values()
-            if (role_terms or literal or normalized_checked or cue_result) and not is_cue:
+            if (whole_question or role_terms or literal or normalized_checked or cue_result) and not is_cue:
                 continue
             capacity = QUALIFICATION_SCOPES[profile]['max_notes']
             if (not is_cue and capacity <= exceeded) or not query_allowed(profile, terms):
@@ -1573,7 +1574,12 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                 rule = _current_cue_rule(store, trial_id, method, snapshot, question=question, cue_term=terms[0])
                 if not rule:
                     continue
-                if role_terms:
+                if whole_question and role_fragments:
+                    framed = _framed_question(rule, terms[0], role_fragments, require_boundaries=True)
+                    if not framed:
+                        continue
+                    lookup_terms = (framed,)
+                elif role_terms:
                     sparse = len(role_terms) == 1 or (len(role_terms) == 2 and isinstance(rule, dict)
                                                        and rule.get('movable_fields'))
                     framed = _framed_question(rule, terms[0], role_fragments,

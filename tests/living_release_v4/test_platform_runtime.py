@@ -1792,8 +1792,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("是", "是是是", "both"), ("是", "是是是", "partial"), ("是", "是是是", "intact"),
     ("口语", "是是是", None), ("部分口语", "是是是", None), ("末条人名", "是是是", None),
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
-    ("双人提示", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people"])
+    ("双人提示", "是是是", None), ("无检索词", "是是是", "single"),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1802,6 +1802,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
+    no_terms = separator == '无检索词'
+    if no_terms:
+        separator = '是'
     partial = separator == '部分口语'
     two_people = separator == '双人提示'
     person_only = separator in ('单人提示', '双人提示')
@@ -1817,6 +1820,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
 
     def interpret(request):
         dialogue = request['role_input']['dialogue']
+        if no_terms:
+            return {'recall_saved_note': True}
         pending = dialogue.get('unanswered_memory_ids', ())
         parts = [t['text'] for t in dialogue.get('recent_turns', ()) if t['message_memory_id'] in pending]
         parts.append(dialogue['text'])
@@ -1948,6 +1953,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     results = records.read(rule['trial_record_id'])['payload']['results']
                     assert results['BASELINE']['passed'] == 0
                     assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+                    if no_terms:
+                        assert ask('broken')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     if aliases == 'intact':
                         mixed = ask('mixed', '司机是飞鸟，记录员是山川，剧目是银河，哪里集合？')
                         assert mixed['judgment'] == 'ASK' and not supplied_notes(calls[-1])

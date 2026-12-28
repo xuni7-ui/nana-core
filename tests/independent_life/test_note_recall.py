@@ -426,7 +426,7 @@ def test_explicit_date_can_supply_recall_scope_without_inventing_keywords(tmp_pa
         inside = save(app, text="SYNTHETIC plan with no keyword in the question.", privacy="PROJECT",
                       request_id="date-only.inside")["memory_id"]
         clock.advance(2_000_000)
-        outside = save(app, text="SYNTHETIC next date other plan.", privacy="PROJECT",
+        outside = save(app, text="SYNTHETIC next date other plan. What did I save?", privacy="PROJECT",
                        request_id="date-only.outside")["memory_id"]
         records = RecordService(app.runtime.store)
 
