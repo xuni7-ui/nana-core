@@ -1184,6 +1184,12 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         if key == 'input_field':
             with pytest.raises(CoreError, match='SKILL_TRANSFORM_DATA_ERROR'):
                 skills.codes.invoke(tool, [{'jobs': ''}])
+            if skills.codes.require_current(tool)[key]['each'] == 'map':
+                bundle = tmp_path/'per-report'
+                skills.codes.package(tool, bundle)
+                manifest = json.loads((bundle/'manifest.json').read_text())
+                assert manifest[key] == dict(parent=base, each='map', field='jobs')
+                assert manifest['review_digest'] != manifest['source_digest']
         answer = oracle(pair)
         assert answer and skills.codes.invoke(tool, pair) == answer
         transfer = capture(r, 'compare-next', {'problem':wrapped})
@@ -1225,8 +1231,13 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         skills.codes.retire(parser if reader else tool, authority=r.authority)
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
             skills.codes.invoke(tool, pair)
-        assert skills.codes.invoke(base, fallback) == answer
+        assert skills.codes.invoke(base, fallback) == oracle(fallback)
     return answer
+
+
+def test_job_overlap_separately_for_each_report(tmp_path):
+    runs = [{'jobs': _jobs((3, 9), (5, 9))}, {'jobs': _jobs((6, 10), (11, 12))}]
+    assert concurrent_seconds(tmp_path, runs, separate=True) == [4, 0]
 
 
 def test_job_overlap_across_reports(tmp_path):
@@ -1266,7 +1277,7 @@ def test_select_jobs_only_within_successful_runs(tmp_path):
     assert concurrent_seconds(tmp_path, runs, selected_jobs=True, successful=True) == 5
 
 
-def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=False):
+def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=False, separate=False):
     from collections import Counter
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -1286,6 +1297,8 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
     def oracle(data):
         if isinstance(data, dict):
             data = read_jobs(data['stdout'])
+        if separate and 'jobs' in data[0]:
+            return [oracle(row['jobs']) for row in data]
         jobs = flatten(data) if 'jobs' in data[0] or 'steps' in data[0] else data
         ticks = Counter(t for job in jobs for t in range(job['startedAt'], job['completedAt']))
         return sum(count >= 2 for count in ticks.values())
@@ -1331,6 +1344,17 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
             need + extract + ' Read stdout.', samples, 'input_pipeline', report(reports),
             report('original-core-feedback\t0\t7'), report('\n'.join(reversed(reports.splitlines()))),
             read_jobs(reports), [dict(samples[0], code=1)], 'Read stderr only.', reader=reader)
+
+    if separate:
+        def grouped(*series):
+            return [{'jobs': jobs, 'other': _jobs((1, 5))} for jobs in series]
+
+        samples = [grouped(_jobs((2, 9), (0, 7)), _jobs((4, 12), (8, 11), (9, 14))),
+                   grouped(_jobs((0, 4), (4, 9)))]
+        return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
+            need + 'Use jobs for each report.', samples, 'input_field', reports,
+            grouped(_jobs((6, 15), (11, 14))), reports[::-1], reports[0]['jobs'],
+            [grouped(base[0]), [dict(samples[0][1], run='unrelated')]], need + 'Use other for each report.')
 
     if 'steps' in reports[0]:
         def bundle(steps):

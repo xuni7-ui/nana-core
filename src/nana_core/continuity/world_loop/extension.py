@@ -401,11 +401,24 @@ class SelfExtensionWork:
             if any(shape(item) != item_shape for items in joined for item in items):
                 return None
 
-        batch = (table and first is list and not where and column_kind is str
-                 and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
+        per_row = (table and first is list and not where and not flatten_path
+                   and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
+        arrays = None
+        if per_row and not column_kind:
+            # A missing or mixed path must not silently pass the entire
+            # list of reports to a transform for a single list of items.
+            if not column or not InputField.valid_path(column):
+                return None
+            groups = [v for vector in vectors for v in vector]
+            if not all(type(v) is list for v in groups):
+                return None
+            arrays = pipeline_kind(groups)
+            if not arrays:
+                return None
+        batch = per_row and (column_kind is str or arrays is not None)
         if batch:
             # Distinct wrapper metadata, regrouping and reordering cannot
-            # turn a previously reviewed text into an independent example.
+            # turn a previously reviewed field into an independent example.
             samples = {digest(v) for vector in vectors for v in vector}
             if len(samples) != sum(map(len, vectors)) or not any(len(vector) > 1 for vector in vectors):
                 return None
@@ -464,7 +477,27 @@ class SelfExtensionWork:
                 if rid not in excluded:
                     readers.append(((candidate, job['problem_source']),))
                 continue
-            if projection.get('each') == 'flatten':
+            if arrays:
+                if projection.get('each') == 'map' and projection['field'] == column:
+                    if not all(type(c.data) is list for c in previous):
+                        continue
+                    prior = [v for c in previous for v in project_rows(c.data)]
+                    if not all(type(v) is list for v in prior) or pipeline_kind(prior) != arrays:
+                        continue
+                    if not samples.isdisjoint(map(digest, prior)):
+                        return None
+                    candidate = rid
+                elif (not adapted_parents(original) and all(type(c.data) is list for c in previous)
+                      and pipeline_kind([c.data for c in previous]) == arrays):
+                    if not samples.isdisjoint(digest(c.data) for c in previous):
+                        return None
+                    candidate = InputField(parent=rid, field=column, each='map')
+                else:
+                    continue
+                if rid not in excluded:
+                    readers.append(((candidate, job['problem_source']),))
+                continue
+            if projection.get('each') in ('flatten', 'map'):
                 continue
             fields = original.get('input_fields')
             if fields or projected:

@@ -69,7 +69,7 @@ class RowMatch(DTO):
 class InputField(DTO):
     """Project one explicitly named path from a JSON object or each row."""
     parent: str
-    each: bool | Literal["values", "flatten"] = False
+    each: bool | Literal["values", "flatten", "map"] = False
     field: str = Field(pattern=_PATH)
     where: RowMatch | None = None
     outer_where: RowMatch | None = None
@@ -92,14 +92,20 @@ class InputField(DTO):
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if where and not each:
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
-        if each == "flatten":
-            # Feed the reviewed expression a single list, in source order.
+        if each in ("flatten", "map"):
+            # Feed the reviewed expression arrays in source order.
             # No wrapper or other column is visible to the parent transform.
             value = ast.Name(id="row", ctx=ast.Load())
             for key in path:
                 value = ast.Subscript(value=value, slice=ast.Constant(key), ctx=ast.Load())
             # List concatenation also rejects a string or mapping on a
             # later call, instead of silently iterating characters or keys.
+            if each == "map":
+                if where:
+                    raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+                before = f"def transform(data): return [{ast.unparse(value)} + [] for row in data]"
+                batch = InputBatch(parent=self.parent, field=self.field).apply(source)
+                return InputPipeline.compose(before, batch.source)
             outer = inner = ""
             for match in (self.outer_where, where):
                 if not match:
@@ -230,6 +236,8 @@ def adapted_parents(body):
 def reviewed_source_digest(source, lineage):
     """Older hosts must not enable a pipeline as a standalone program."""
     sha = static_check(source)
+    if lineage.get("input_field", {}).get("each") == "map":
+        return digest(["INPUT_MAP_V1", sha, lineage["input_field"]])
     if lineage.get("input_field", {}).get("each") == "flatten":
         return digest(["INPUT_FLATTEN_V1", sha, lineage["input_field"]])
     if "input_fields" in lineage:
@@ -908,7 +916,7 @@ class CodeSkillService:
         ):
             raise CoreError("SKILL_PACKAGE_REJECTED")
         lineage = {key: b[key] for key in ("input_batch", "input_pipeline", "input_fields") if key in b}
-        if b.get("input_field", {}).get("each") == "flatten":
+        if b.get("input_field", {}).get("each") in ("flatten", "map"):
             lineage["input_field"] = b["input_field"]
         if lineage:
             self.require_parents(b)
