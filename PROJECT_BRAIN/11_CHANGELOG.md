@@ -5571,3 +5571,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A Space 连发的字幕线索可区分两部同名影片，原讨论撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-连发短线索区分两部同名片段)
 
 - 2026-12-28｜A S9/S10 逐份复用已审区间程序，真实四次运行与 jq 对齐，缺字段不传整表。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-逐份计算运行内并行耗时)
+
+- 2026-12-28｜A b8db001 合批安装复验，真实分支运行时间输入与隔离源码结果相同。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-误解选学与逐份工具合批安装)
