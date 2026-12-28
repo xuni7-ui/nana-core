@@ -66,6 +66,19 @@ class RowMatch(DTO):
         return self.field[len(prefix):] if self.field.startswith(prefix) else None
 
 
+def _reads_outer_data(node):
+    """Find a load of the transform argument in an approved expression."""
+    if isinstance(node, ast.Name):
+        return node.id == "data" and isinstance(node.ctx, ast.Load)
+    if isinstance(node, (ast.ListComp, ast.GeneratorExp)):
+        # A comprehension binding data shadows it throughout its scope.
+        # Only the first iterable is evaluated in the enclosing scope.
+        if any(isinstance(name, ast.Name) and name.id == "data"
+               for clause in node.generators for name in ast.walk(clause.target)):
+            return _reads_outer_data(node.generators[0].iter)
+    return any(_reads_outer_data(child) for child in ast.iter_child_nodes(node))
+
+
 class InputField(DTO):
     """Project one explicitly named path from a JSON object or each row."""
     parent: str
@@ -81,8 +94,13 @@ class InputField(DTO):
     def apply(self, source):
         tree = ast.parse(source)
         names = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "data"]
-        if not names or any(not isinstance(node.ctx, ast.Load) for node in names):
+        if not names:
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+        if any(not isinstance(node.ctx, ast.Load) for node in names):
+            # Only these adapters compose whole expressions. A direct
+            # name rewrite would also modify the parent's local bindings.
+            if self.each not in ("flatten", "map") or not _reads_outer_data(tree):
+                raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
 
         path = self.field.split(".")
         each = self.each

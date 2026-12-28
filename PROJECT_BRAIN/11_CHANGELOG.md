@@ -5625,3 +5625,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 0b5e9b2 合批安装复核留存开关、S8 日期分条及隔离工具。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-日期回读与权限收窄合批安装)
 
 - 2026-12-28｜A S8 可将纠正后的两种问法迁移到完整中英文片名，缺任一方向对照时不采用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-中英文完整片名迁移)
+
+- 2026-12-28｜A S9/S10 能复用局部重绑定输入的隔离时间工具，真实作业快照与独立计算一致。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-隔离工具复用局部变量)

@@ -1260,6 +1260,14 @@ def test_per_report_overlap_ignores_partial_runs_and_failed_jobs(tmp_path):
     assert concurrent_seconds(tmp_path, runs, separate=True, successful=True, completed=True) == [7, 0]
 
 
+@pytest.mark.parametrize('each', ['flatten', 'map'])
+def test_projection_requires_outer_input_even_when_parent_shadows_it(each):
+    from nana_core.continuity.open_agency.code_skills import InputField
+    field = InputField(parent='parent', field='jobs', each=each)
+    with pytest.raises(CoreError, match='SKILL_INPUT_FIELD_UNAVAILABLE'):
+        field.apply('def transform(data): return sum(data for data in [1,2])')
+
+
 def test_report_overlap_with_unconverted_timestamps(tmp_path):
     # Two intervals overlap across midnight, with different explicit offsets.
     jobs = [dict(startedAt='2026-12-27T23:59:56Z', completedAt='2026-12-28T00:00:04Z', conclusion='success'),
@@ -1363,8 +1371,8 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
                     "[j['startedAt'],j['completedAt']])] for i,t in enumerate(times[:-1]) "
                     "if sum(j['startedAt'] <= t < j['completedAt'] for j in data) >= 2)")
         if iso:
-            expr = ("sum(value for intervals in [[{'startedAt': utc_seconds(j['startedAt']), "
-                    "'completedAt': utc_seconds(j['completedAt'])} for j in data]] for value in [" + expr.replace('data', 'intervals') + "])")
+            expr = ("sum(value for data in [[{'startedAt': utc_seconds(j['startedAt']), "
+                    "'completedAt': utc_seconds(j['completedAt'])} for j in data]] for value in [" + expr + "])")
         return StructuredProposal(interpretation='Measure elapsed time once per segment.',
             source_refs=req.source_context_refs, skill_source='def transform(data): return ' + expr)
 
