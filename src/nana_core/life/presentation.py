@@ -54,6 +54,9 @@ def _platform_status(runtime):
             continue
         gate = channel['qq_next_read_check']
         rows.append('  读取检查  ' + checks.get(gate, gate))
+        if gate in {'QQ_BINDING_REFRESH_REQUIRED', 'QQ_BINDING_UNVERIFIED'}:
+            rows.append('  当前无法确认此通道的读取和留存权限，请刷新后再核对。')
+            continue
         if channel['qq_private_memory_binding'] == 'QQ_PRIVATE_MEMORY_BINDING_AMBIGUOUS':
             rows.append('  私聊绑定重复，无法确认记忆归属。')
         summary = '已授权' if channel['shared_summary_read_authorized'] else '未授权'

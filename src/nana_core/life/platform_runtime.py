@@ -764,12 +764,19 @@ class PlatformRuntime:
             return "QQ_BINDING_UNVERIFIED"
         return "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
 
-    def _qq_read_status(self, channel, pending, surface_ready, present):
+    def _qq_read_status(self, channel, pending, surface_ready, present, saved):
+        from .platform_bridge import qq_route_snapshot
         # A correction rechecks the binding and the retained exchange but
         # never resolves a platform secret or reserves an inbound read.
-        binding = self._qq_binding_check(channel, pending, surface_ready)
+        if not pending and saved is None:
+            binding = "QQ_BINDING_UNVERIFIED"
+        elif not pending and qq_route_snapshot(self.app.config, channel) != qq_route_snapshot(saved, channel):
+            binding = "QQ_BINDING_REFRESH_REQUIRED"
+        else:
+            binding = self._qq_binding_check(channel, pending, surface_ready)
         read_gate = binding
-        if not present and not pending and surface_ready and channel.enabled and channel.read_authorized:
+        if (not present and not pending and surface_ready and channel.enabled and channel.read_authorized
+                and binding not in {"QQ_BINDING_REFRESH_REQUIRED", "QQ_BINDING_UNVERIFIED"}):
             read_gate = "QQ_CREDENTIAL_UNAVAILABLE"
         store = self.app.runtime.store
         limited, release = _qq_hourly_limit(store, channel)
@@ -784,6 +791,11 @@ class PlatformRuntime:
                                        or capacity == "LOCAL_CAPACITY_AVAILABLE" else capacity)}
 
     def view(self):
+        from .config import load_config
+        try:
+            saved = load_config(self.app.home) if self.app.config.qq_channels else None
+        except (CoreError, OSError, ValueError):
+            saved = None
         channels = []
         bindings = {b.binding_id: b for b in self.app.config.surface_bindings}
         for platform, items in (("qq", self.app.config.qq_channels), ("bilibili", self.app.config.bilibili_channels)):
@@ -798,8 +810,9 @@ class PlatformRuntime:
                 )
                 if platform == "qq":
                     memory_binding = c.private_memory_binding(self.app.config)
-                    host_ready = present and surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
-                    checks = self._qq_read_status(c, pending, surface_ready, present)
+                    checks = self._qq_read_status(c, pending, surface_ready, present, saved)
+                    host_ready = (present and surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
+                                  and checks["qq_binding_check"] not in {"QQ_BINDING_REFRESH_REQUIRED", "QQ_BINDING_UNVERIFIED"})
                     local_receipt = (surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
                                      and checks["qq_binding_check"] == "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
                                      and c.allows_host_retention(binding))

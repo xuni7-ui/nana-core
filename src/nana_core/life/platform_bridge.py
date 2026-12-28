@@ -516,6 +516,14 @@ def private_correction_guard(store, owner, binding_id, revision):
     return allowed
 
 
+def qq_route_snapshot(config, peer):
+    """Only changes affecting this binding and peer invalidate its read path."""
+    return (tuple(b for b in config.surface_bindings if b.binding_id == peer.binding_id),
+            tuple(c for c in config.qq_channels if c.binding_id == peer.binding_id
+                  and c.sender_id == peer.sender_id and c.target_kind == peer.target_kind
+                  and c.target_id == peer.target_id))
+
+
 class QQIngress:
     """Fetch from an authenticated fixed account, then original SurfaceSession/C."""
 
@@ -559,13 +567,7 @@ class QQIngress:
         # Don't adopt new permissions from disk before the owner applies them.
         from .config import load_config
 
-        def binding(config):
-            return (tuple(b for b in config.surface_bindings if b.binding_id == self.binding_id),
-                    tuple(c for c in config.qq_channels if c.binding_id == self.binding_id
-                          and c.sender_id == self.sender_id and c.target_kind == self.target_kind
-                          and c.target_id == self.target_id))
-
-        if binding(self.app.config) != binding(load_config(self.app.home)):
+        if qq_route_snapshot(self.app.config, self) != qq_route_snapshot(load_config(self.app.home), self):
             raise CoreError("QQ_BINDING_REFRESH_REQUIRED")
 
     def thread_id(self):

@@ -1013,7 +1013,8 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
             assert "共享摘要未授权" in before and "已配置发送" in before
             update_config(home, cfg.model_copy(update={"revision": cfg.revision + 2,
                           "qq_channels": (readonly,)}), expected_revision=cfg.revision + 1)
-            assert display(command(app, "/platforms")) == before
+            pending = display(command(app, "/platforms"))
+            assert '通道配置已变化' in pending and '共享摘要已授权' not in pending
             app.platforms.refresh()
             after = display(command(app, "/platforms"))
             assert "外部发送关闭" in display(command(app, "/status"))
@@ -1080,6 +1081,12 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
                           "qq_channels":(authorized,)}), expected_revision=cfg.revision+7)
             assert app.platforms.refresh()["channels"][0]["qq_video_reply_status"] == "SHARED_PRESENCE_DISABLED"
             assert not app.config.shared_presence
+            stale = readonly.model_copy(update={'shared_summary_topic':None, 'shared_summary_read_authorized':False})
+            update_config(home, cfg.model_copy(update={"revision": cfg.revision + 9, "qq_channels": (stale,)}),
+                          expected_revision=cfg.revision + 8)
+            pending = display(command(app, "/platforms"))
+            assert '通道配置已变化' in pending and '须逐条确认' not in pending
+            assert '已授权' not in pending and 'qq-private-project-receipt' not in pending
             assert not platform["calls"] and not platform["sent"] and not app.runtime.store.all("grants")
 
 
