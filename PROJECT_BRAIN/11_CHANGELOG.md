@@ -5557,3 +5557,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-27｜A bd5b01c 合批安装验证分句检索、观影与操作回执以及实际 CI 统计。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分句检索与反馈合批安装)
 
 - 2026-12-28｜A S8 多词片名按整句或分词提示换问复用，可反证暂停。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-无人名提示的多词片名迁移)
+
+- 2026-12-28｜A S8 片名和追问分两条发也可迁移，反证后立即停止引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-space-临时连发的完整片名)

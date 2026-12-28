@@ -915,10 +915,11 @@ def _order_holdout_split(rule, candidates):
 def _framed_question(rule, cue, fragments, *, require_boundaries=False):
     """A message break can stand for the learned separator between whole fields."""
     fallback = "" if require_boundaries else cue
-    if (not fragments or not isinstance(rule, dict)
-            or not 2 <= len(fragments) <= 4 or ''.join(fragments) != cue
+    if (not fragments or not 2 <= len(fragments) <= 4 or ''.join(fragments) != cue
             or (not require_boundaries and _mapped_title(rule, cue))):
         return fallback
+    if not isinstance(rule, dict):
+        return cue if _intact_role_fields(rule, cue, fragments) else fallback
     if not rule.get('movable_fields'):
         if _mapped_title(rule, cue):
             return cue if _intact_role_fields(rule, cue, fragments) else fallback
@@ -959,9 +960,16 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
 
 def _intact_role_fields(rule, cue, fragments):
     """Preserve literal wording and allow breaks only beside a whole learned value."""
+    if ''.join(fragments) != cue or not all(fragments):
+        return False
     matches = []
-    for form in rule.get("forms", (rule,)):
-        if isinstance(form, dict) and form.get("labels"):
+    forms = rule.get("forms", (rule,)) if isinstance(rule, dict) else (rule,)
+    for form in forms:
+        if isinstance(form, tuple) and len(form) == 5:
+            fields = _cue_fields(form[:2], cue, (form[-1],))
+            if fields:
+                matches.append((form[:2], fields))
+        elif isinstance(form, dict) and form.get("labels"):
             fields = _cue_fields(form["anchors"], cue, form.get("word_counts"))
             if fields:
                 matches.append((form["anchors"], fields))
@@ -1423,8 +1431,11 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
         # their ranking, supplies the title and the exact word boundaries.
         left, right, _, _, width = rule
         fields = _cue_fields((left, right), question, (width,))
-        return bool(fields and not fragments and (tuple(terms) == tuple(fields)
-                    or sorted(terms) == sorted(fields[0].split(' '))))
+        if not fields or question.count(fields[0]) != 1:
+            return False
+        if fragments and not _intact_role_fields(rule, question, fragments):
+            return False
+        return tuple(terms) == tuple(fields) or sorted(terms) == sorted(fields[0].split(' '))
     if not isinstance(rule, dict) or 'instead_of' in rule:
         return False
     if 'forms' in rule:

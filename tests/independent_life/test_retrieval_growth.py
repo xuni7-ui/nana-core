@@ -1098,13 +1098,29 @@ def test_split_correction_needs_one_unbroken_source_span():
         assert not general_recall_cue(split, statement)
 
 
-@pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts'])
+@pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
-    initialize(home, active=0)
+    sequence = split in ('parts', 'title-sequence')
+    cfg = initialize(home, active=0)
     clock = VirtualClock()
+    if sequence:
+        from nana_core.life.config import update_config
+        from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
+        space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'surface_bindings':(space,)}),
+                      expected_revision=cfg.revision)
 
-    multi = split in ('multiword', 'parts')
+    def joined(key, *parts):
+        seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
+            binding_id=space.binding_id, event_id=f'{key}.{i}', text=part)
+            for i, part in enumerate(parts)))
+        assert seq['coalesced'] and not seq['delivered']
+        assert all(not turn.get('exchange_record_id') for turn in seq['results'])
+        return seq['results'][-1]
+
+    multi = sequence or split == 'multiword'
     one_miss = multi or split in ('mixed', 'prior-label')
     subject = 'Blue Moon' if multi else '星河'
     names = ('Red Dawn', 'Last Summer', 'Grey Fog', 'White Night') if multi else ('海棠', '白露', '立夏', '清明')
@@ -1112,9 +1128,16 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
     def interpret(request):
         # Same interpreter before and after. No alias expansion or answer key.
         text = request['role_input']['dialogue']['text']
-        if split == 'parts':
+        if sequence:
             import re
-            return {'recall_saved_note': True, 'recall_query_terms': re.findall('[A-Za-z]+', text)[::-1]}
+            dialogue = request['role_input']['dialogue']
+            if dialogue.get('unanswered_memory_ids'):
+                text = ''.join(t['text'] for t in dialogue['recent_turns']
+                               if t['message_memory_id'] in dialogue['unanswered_memory_ids']) + text
+            words = re.findall('[A-Za-z]+', text)
+            if split == 'title-sequence' and dialogue.get('unanswered_memory_ids'):
+                return {'recall_saved_note': True, 'recall_query_terms': [' '.join(words)]}
+            return {'recall_saved_note': True, 'recall_query_terms': words[::-1]}
         return {'recall_saved_note': True, 'recall_query_terms': [text[:2], text[2:]] if split and not multi else [text]}
 
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
@@ -1124,7 +1147,11 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 save(app, text='散场安排·Blue Moon Rising\n北门', privacy='PROJECT', request_id='longer')
             save(app, text=f'散场安排·{subject}\n南侧小厅', privacy='PROJECT', request_id='later')
             query = f'看完{subject}去哪儿等'
-            assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
+            if sequence:
+                assert joined('before', f'看完{subject}', '去哪儿等')['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1])
+            else:
+                assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
             for i, name in enumerate(names):
                 cue = f'看完{name}去哪儿等' if i % 2 else f'{name}落幕后碰头'
                 if ((split == 'mixed' or multi) and i) or (split == 'prior-label' and i != 1):
@@ -1139,7 +1166,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
             advance(app)
             lesson, method = selected(app)
-            assert method.startswith('NOTE_MAP_') and len(calls) == (4 if one_miss else 10)
+            assert method.startswith('NOTE_MAP_') and len(calls) == (5 if sequence else 4 if one_miss else 10)
             job, = app.runtime.store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
             results = RecordService(app.runtime.store).read(job[0])['payload']['results']
             assert results['BASELINE']['passed'] == 0
@@ -1148,7 +1175,10 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             for text in (query, f'{subject}落幕后碰头'):
-                hit = app.chat(text, privacy='PROJECT', retain_shared_life=True)
+                if sequence and text == query:
+                    hit = joined('after', f'看完{subject}', '去哪儿等')
+                else:
+                    hit = app.chat(text, privacy='PROJECT', retain_shared_life=True)
                 assert '南侧小厅' in hit['text'] and '北门' not in str(calls[-1])
                 proof = RecordService(app.runtime.store).read(hit['cycle_record_id'])['payload']['context_fit']
                 assert lesson in proof['source_record_ids']
@@ -1157,8 +1187,13 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             target = save(app, text=alternative, privacy='PROJECT', request_id='notice')
             save(app, text=alternative, privacy='PROJECT', request_id='redirect', request_digest=digest('redirect'),
                  target_id=target['memory_id'], recall_exchange_id=hit['exchange_record_id'])
-            assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
-            assert not supplied_notes(calls[-1]) and len(calls) == (12 if one_miss else 18)
+            if sequence:
+                assert joined('rebutted', f'看完{subject}', '去哪儿等')['judgment'] == 'ASK'
+                assert len(calls) == 15
+            else:
+                assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
+                assert len(calls) == (12 if one_miss else 18)
+            assert not supplied_notes(calls[-1])
             app.pause(False)
             app.runtime.work.note_retrieval_growth.slice('project-work')
             assert selected(app) is None
