@@ -426,10 +426,21 @@ class LifeApplication:
             continuity=tuple(source for source, _ in summaries)
             if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
                     and not project_status_query and not cycle.context_fit.saved_note_recall
-                    and 'bv' not in text.casefold() and recall_query_terms):
-                discussion,video_reference=self.shared.related_discussion(summaries,recall_query_terms,topic,privacy,
-                    recipient_context,qq_shared_summary=qq_shared_summary,work_title=work_title,
-                    pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
+                    and 'bv' not in text.casefold()):
+                # An explicit work title can identify a previous discussion
+                # without model keywords. Do not turn it into a general search.
+                video_terms=recall_query_terms
+                if (not video_terms and work_title and privacy=='PROJECT' and text.rstrip().endswith(('？','?'))
+                        and self.config.shared_presence and ('《' in text or
+                            (len(fragments)==2 and fragments[1].strip().startswith('《')
+                             and fragments[1].strip().endswith('》')))):
+                    video_terms=(work_title,)
+                    continuity=tuple(source for source,summary in summaries
+                                     if single_work_title((summary,))==work_title)
+                if video_terms:
+                    discussion,video_reference=self.shared.related_discussion(summaries,video_terms,topic,privacy,
+                        recipient_context,qq_shared_summary=qq_shared_summary,work_title=work_title,
+                        pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
         clarify_video = video_reference == 'MULTIPLE_MATCHES_CLARIFY'
         if clarify_video:
             # Keep all pending questions, but don't answer the ambiguity by

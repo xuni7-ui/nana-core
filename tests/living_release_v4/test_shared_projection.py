@@ -473,14 +473,18 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-title', 'qq-title', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
     if same_day:
         recovery = 'ordinary'
     space_http = recovery == 'space-http'
+    title_alone = recovery in ('space-title-alone', 'qq-title-alone')
+    if title_alone:
+        recovery = recovery.removesuffix('-alone')
     titled = recovery in ('space-title', 'qq-title')
+    title_question = '《银河》那段还记得吗？' if title_alone else '《银河》里那道光划过时呢？'
     spaced = recovery == 'space-clue'
     busy = spaced or recovery == 'busy'
     split = recovery in ('split-space', 'split-qq')
@@ -755,8 +759,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         if not mixed_qq:
             app.forget(competing)  # One unmarked video still cannot prove a title.
         app.forget(title_id)
-        assert turn(52, False)['text'] == '你指哪一部？'
-        assert interpreted not in calls[-1]['source_context_refs']
+        after = turn(52, False)
+        assert after['text'] == ('还需要一些线索。' if title_alone else '你指哪一部？')
+        assert not {interpreted, title_id}.intersection(calls[-1]['source_context_refs'])
         item, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
         assert item['delivery'] == 'NONE' and item['video_topic_sharing'] == 'DEFAULT'
@@ -869,7 +874,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 if titled:
                     def turn(n, retain):
                         platform['messages'][n] = dict(message_id=n, time=n, sender={'user_id':'43'},
-                            message_type='private', message='《银河》里那道光划过时呢？')
+                            message_type='private', message=title_question)
                         return direct.ingress.receive(n, retain_shared_life=retain)
                     return check_title(app, calls, turn)
                 for n, flow in enumerate((direct, public, direct, direct), 41):
@@ -934,7 +939,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         if titled:
             def turn(n, retain):
                 return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=f'title-{n}',
-                    topic=topic, text='《银河》里那道光划过时呢？', retain_shared_life=retain))
+                    topic=topic, text=title_question, retain_shared_life=retain))
             return check_title(app, calls, turn)
         if spaced:
             def sequence(key, clue):
