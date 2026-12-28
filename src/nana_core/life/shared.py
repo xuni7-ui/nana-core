@@ -828,4 +828,6 @@ class LifeOpportunities:
     def __init__(self,work,shared):self.work,self.shared=work,shared
     def opportunity(self):
         result=self.work.opportunity()
-        return result if result is not None else self.shared.opportunity()
+        if result is not None or not self.shared.app.config.shared_presence:
+            return result
+        return self.shared.opportunity()

@@ -460,7 +460,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
@@ -491,7 +491,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     qq_history = recovery if recovery in ('qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
-    mixed_qq = qq_history or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq')
+    disable_qq = recovery == 'qq-disabled'
+    mixed_qq = qq_history or disable_qq or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq')
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -826,7 +827,15 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
                         current, = app.shared.inbox(privacy=('PROJECT',))['items']
                         assert current['delivery'] == 'NONE' and current['shared_video_reply'] == 'RETAINED_REPLY'
-                        app.forget(alias if later_name else shared)
+                        if disable_qq:
+                            cfg = load_config(home)
+                            update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'shared_presence':False}),
+                                          expected_revision=cfg.revision)
+                            app.platforms.refresh()
+                            item, = app.shared.inbox(privacy=('PROJECT',))['items']
+                            assert 'shared_video_reply' not in item and 'video_topic_sharing' not in item
+                        else:
+                            app.forget(alias if later_name else shared)
                         continue
                     result = flow.ingress.receive(n, topic=topic) if flow is public else flow.receive(n)
                     if n == 41:
@@ -840,7 +849,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     else:
                         if later_name:
                             assert all(alias not in c['source_context_refs'] for c in calls[-2:])
-                        if later_name and flow is direct:
+                        if (later_name or disable_qq) and flow is direct:
                             # Withdrawing the later name leaves the earlier
                             # summary available, but no longer locates the clip.
                             assert result['text'] == '还需要一些线索。'

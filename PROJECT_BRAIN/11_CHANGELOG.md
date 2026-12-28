@@ -5561,3 +5561,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S8 片名和追问分两条发也可迁移，反证后立即停止引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-space-临时连发的完整片名)
 
 - 2026-12-28｜A 观影和普通沟通共用反馈先后检查，撤回后迟到旧选择不再覆盖当前回应。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-撤回后迟到的旧反馈不再改变回应)
+
+- 2026-12-28｜A QQ 共同观影按生效权限显示回执范围，刷新停用后不再从近期回答带入影片解读。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-观影回执按实际权限提示并在刷新时停用)

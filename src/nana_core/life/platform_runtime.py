@@ -512,6 +512,7 @@ class PlatformRuntime:
         self.app, self.resolver = app, resolver
         self.health = {}
         self._pending_surfaces = set()
+        self._pending_presence = False
         self._qq_media_caches = {}
         self._owned_qq_media_caches = {}
         self._nanalink_bili_sources = {}
@@ -765,9 +766,20 @@ class PlatformRuntime:
                     memory_binding = c.private_memory_binding(self.app.config)
                     host_ready = present and surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
                     checks = self._qq_read_status(c, pending, surface_ready, present)
-                    can_correct = (surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
-                                   and checks["qq_binding_check"] == "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
-                                   and c.shared_project_notes_read_authorized and c.allows_host_retention(binding))
+                    local_receipt = (surface_ready and memory_binding == "UNIQUE_PRIVATE_BINDING"
+                                     and checks["qq_binding_check"] == "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED"
+                                     and c.allows_host_retention(binding))
+                    can_correct = local_receipt and c.shared_project_notes_read_authorized
+                    video_status = "UNAVAILABLE"
+                    if local_receipt:
+                        if self._pending_presence:
+                            video_status = "OWNER_RESTART_REQUIRED"
+                        elif not self.app.config.shared_presence:
+                            video_status = "SHARED_PRESENCE_DISABLED"
+                        elif not c.allows_host_summary(binding):
+                            video_status = "TOPIC_SUMMARY_REQUIRED"
+                        else:
+                            video_status = "INBOX_AND_MESSAGE_RECEIPT" if can_correct else "INBOX_ONLY"
                     # Local eligibility for a new inbound message. A configured
                     # grant alone says nothing about account reachability.
                     eligible = []
@@ -791,6 +803,7 @@ class PlatformRuntime:
                         "send_configured": c.send_authorized,
                         **({**checks, "qq_next_message_memory": eligible,
                             "qq_retained_correction": ("CURRENT_RECEIPT_REQUIRED" if can_correct else "UNAVAILABLE"),
+                            "qq_video_reply_status": video_status,
                             "shared_summary_read_authorized": c.shared_summary_read_authorized,
                             "shared_summary_topic_configured": c.shared_summary_topic is not None,
                             "shared_project_notes_read_authorized": c.shared_project_notes_read_authorized,
@@ -821,7 +834,10 @@ class PlatformRuntime:
         from ..nanalink.private_source import reconcile_revoked_sources
         reconcile_revoked_sources(self.app,current)
         self._nanalink_bili_sources.clear()
-        # Refresh only switches channels. The current SurfaceSession and its
+        # The opportunity source is composed at owner startup. Honor
+        # revocation now, but never enable sharing on a channel refresh.
+        self._pending_presence = current.shared_presence and not self.app.config.shared_presence
+        # The current SurfaceSession and its
         # privacy bindings belong to the owner that started this process.
         active = {b.binding_id: b for b in self.app.config.surface_bindings}
         self._pending_surfaces = {b.binding_id for b in current.surface_bindings if active.get(b.binding_id) != b}
@@ -843,6 +859,7 @@ class PlatformRuntime:
         self.app.config = self.app.config.model_copy(
             update={
                 "revision": current.revision,
+                "shared_presence": self.app.config.shared_presence and current.shared_presence,
                 "qq_channels": refreshed("qq"),
                 "bilibili_channels": refreshed("bilibili"),
             }

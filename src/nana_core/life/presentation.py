@@ -82,9 +82,20 @@ def _platform_status(runtime):
         raw = ('须逐条确认保留原文' if channel['host_single_message_retention'] ==
                'EXPLICIT_PROJECT_CONFIRMATION_REQUIRED' else '原文留存不可用')
         rows.append(f'  成功读取后的留存条件  默认仅临时上下文，{summary}，{raw}')
+        video = channel.get('qq_video_reply_status')
         if channel.get('qq_retained_correction') == 'CURRENT_RECEIPT_REQUIRED':
-            rows.append('  可用 qq-private-project-receipt --json 查询已留存的查找或共同观影回复。')
-            rows.append('  凭当前配置版本的有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
+            scope = '笔记查找或共同观影回复' if video == 'INBOX_AND_MESSAGE_RECEIPT' else '笔记查找'
+            rows.append(f'  可用 qq-private-project-receipt --json 查询已留存的{scope}。')
+            rows.append('  笔记查找凭当前配置版本的有效回执用 qq-private-project-correction 更正，无需重读 QQ。')
+        if video == 'OWNER_RESTART_REQUIRED':
+            rows.append('  共享陪伴配置待运行端重启，当前无法查询共同观影回复回执。')
+        elif video == 'SHARED_PRESENCE_DISABLED':
+            rows.append('  共同观影回复回执未启用，共享陪伴已关闭。')
+        elif video == 'TOPIC_SUMMARY_REQUIRED':
+            rows.append('  共同观影回复回执未启用，缺少指定话题的摘要读取授权。')
+        elif video in {'INBOX_ONLY', 'INBOX_AND_MESSAGE_RECEIPT'}:
+            where = '仅可在共享收件箱查看' if video == 'INBOX_ONLY' else '也可在共享收件箱查看'
+            rows.append(f'  共同观影回复的留存状态{where}，不证明送达或用户同意继续分享。')
     if not runtime['channels']:
         rows.append('未配置平台通道。')
     return '\n'.join(rows)

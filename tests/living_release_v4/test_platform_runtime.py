@@ -1018,6 +1018,7 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
             app.platforms.refresh()
             local = display(command(app, "/platforms"))
             assert '读取预算不足' in local and 'qq-private-project-correction' in local and '无需重读 QQ' in local
+            assert '查找或共同观影回复' not in local and '共同观影回复回执未启用' in local
             offline = authorized.model_copy(update={"credential_ref": "fixture.unavailable"})
             update_config(home, cfg.model_copy(update={"revision": cfg.revision + 4, "qq_channels": (offline,)}),
                           expected_revision=cfg.revision + 3)
@@ -1031,6 +1032,28 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
             with pytest.raises(CoreError, match="QQ_CREDENTIAL_UNAVAILABLE"):
                 app.platforms.qq(offline.channel_id, "11")
             assert not app.platforms.view()["channels"][0]["qq_next_message_memory"]
+            update_config(home, cfg.model_copy(update={"revision":cfg.revision+5, "shared_presence":True,
+                          "qq_channels":(readonly,)}), expected_revision=cfg.revision+4)
+            assert app.platforms.refresh()["channels"][0]["qq_video_reply_status"] == "OWNER_RESTART_REQUIRED"
+            assert not app.config.shared_presence and '共享陪伴配置待运行端重启' in display(command(app, "/platforms"))
+        with LifeApplication(home) as app:
+            app.pause()
+            monkeypatch.setattr(app.platforms, "_qq_binding_check",
+                                lambda *_: "LOCAL_BINDING_VERIFIED_ACCOUNT_NOT_PROBED")
+            for i, (channel, status) in enumerate(((readonly, 'INBOX_ONLY'),
+                                                    (authorized, 'INBOX_AND_MESSAGE_RECEIPT')), 6):
+                update_config(home, cfg.model_copy(update={"revision":cfg.revision+i, "shared_presence":True,
+                    "qq_channels":(channel,)}), expected_revision=cfg.revision+i-1)
+                app.platforms.refresh()
+                view = command(app, "/platforms")
+                assert view['platform_runtime']['channels'][0]['qq_video_reply_status'] == status
+                shown = display(view)
+                assert ('qq-private-project-receipt' in shown) == (channel == authorized)
+                assert '共同观影回复' in shown and '不证明送达' in shown and 'night-sky' not in shown
+            update_config(home, cfg.model_copy(update={"revision":cfg.revision+8, "shared_presence":False,
+                          "qq_channels":(authorized,)}), expected_revision=cfg.revision+7)
+            assert app.platforms.refresh()["channels"][0]["qq_video_reply_status"] == "SHARED_PRESENCE_DISABLED"
+            assert not app.config.shared_presence
             assert not platform["calls"] and not platform["sent"] and not app.runtime.store.all("grants")
 
 

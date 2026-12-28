@@ -500,6 +500,11 @@ class LifeApplication:
                              or (allow_notes and (role_note_ids is None or source in role_note_ids)))
                         and (provenance.get('coverage') != 'SUMMARY'
                              or (allow_summaries and (not discussion or source in discussion))))
+                    # A prior answer may carry the clip interpretation even
+                    # when no sharing preference has ever been recorded.
+                    if (not self.config.shared_presence and provenance.get('source_namespace')=='recorded.project.material'
+                            and provenance.get('source_reference','').startswith('open-life:bilibili-model:')):
+                        checked[source]=False
                     if (video_reviews and checked[source] and m['privacy_class']=='PROJECT'
                             and provenance.get('source_namespace')=='recorded.conversation.feedback'):
                         checked[source]=current_video_feedback(self.runtime.store, m, topic,
