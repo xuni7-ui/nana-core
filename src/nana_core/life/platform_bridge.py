@@ -115,6 +115,13 @@ class OneBotHTTPTransport:
                         or not all(type(tag) is str and re.fullmatch(r"[a-f0-9]{32}", tag)
                                    for tag in [notice["tag"], *notice["expired"]])):
                     raise CoreError("ONEBOT_MALFORMED_RESPONSE_NO_RETRY")
+                if "nana_recent_live" in value:
+                    tags = value["nana_recent_live"]
+                    if (type(tags) is not list or not 1 <= len(tags) <= 512 or notice["tag"] not in tags
+                            or not all(type(t) is str and re.fullmatch(r"[a-f0-9]{32}", t) for t in tags)
+                            or not set(tags).isdisjoint(notice["expired"])):
+                        raise CoreError("ONEBOT_MALFORMED_RESPONSE_NO_RETRY")
+                    notice["live"] = frozenset(tags)
                 self.recent_notice = notice
         return value["data"]
 
@@ -657,7 +664,7 @@ class QQIngress:
         notice = getattr(self.transport, "recent_notice", None) if qq_platform(self.transport) == "qq.onebot" else None
         if notice:
             audience = digest([self.transport.endpoint, self.transport.account_id, self.binding_id, kind, peer])
-            self.app._expire_qq_turns(audience, notice["expired"])
+            self.app._expire_qq_turns(audience, notice["expired"], live_tags=notice.get("live"))
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
             thread_id=self.thread_id(),

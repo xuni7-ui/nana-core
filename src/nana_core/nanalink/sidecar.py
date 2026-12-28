@@ -220,12 +220,16 @@ class OneBotSidecar:
                     # Only the local authenticated envelope carries these
                     # opaque tags. Never accept them from the message body.
                     reads = self._recent_reads[config.bound_account]
+                    thread = digest([kind, peer])
                     if key not in reads:
-                        reads[key] = secrets.token_hex(16)
+                        reads[key] = (thread, secrets.token_hex(16))
                         if len(reads) > self.transport.dedupe:
                             del reads[next(iter(reads))]
-                    thread = digest([kind, peer])
-                    reply['nana_recent'] = {'tag': reads[key], 'expired': [
+                    # A new sidecar cannot validate tags issued before a
+                    # restart. Include only this conversation's bounded set,
+                    # beside the original envelope for older Core readers.
+                    reply['nana_recent_live'] = [tag for owner, tag in reads.values() if owner == thread]
+                    reply['nana_recent'] = {'tag': reads[key][1], 'expired': [
                         tag for owner, tag in self._recalled[config.bound_account].values()
                         if owner == thread and tag]}
             return web.json_response(reply)
@@ -291,7 +295,8 @@ class OneBotSidecar:
                 'adapter_id': adapter.manifest.adapter_id, 'account_key': adapter.account.key, 'version': adapter.manifest.version,
                 'health': adapter.health().model_dump(), 'capabilities': [c.model_dump() for c in adapter.capabilities()],
                 'pending_events': adapter.events.qsize(), 'metrics': dict(adapter.metrics),
-                **({'recent_recall_policy': 'BOUND_ROUTE_NEXT_READ'}
+                **({'recent_recall_policy': 'BOUND_ROUTE_NEXT_READ',
+                    'recent_window': 'BOUND_CONVERSATION_LIVE_TAGS'}
                    if config.backend == 'onebot' and config.routes and self.management.enabled(config.alias) else {}),
                 'last_forward': self.last.get(config.alias), 'raw_body_persisted': False,
                 'external_delivery': False})
@@ -423,7 +428,7 @@ class OneBotSidecar:
                         and re.fullmatch(r'-?[0-9]{1,20}', event.message_id or '')):
                     recent = self._recalled[expected_account]
                     key = digest([event.conversation_kind, event.conversation_id, event.sender_id, event.message_id])
-                    tag = self._recent_reads[expected_account].pop(key, None)
+                    _, tag = self._recent_reads[expected_account].pop(key, (None, None))
                     recent.setdefault(key, (digest([event.conversation_kind, event.conversation_id]), tag))
                     if len(recent) > self.transport.dedupe:
                         del recent[next(iter(recent))]

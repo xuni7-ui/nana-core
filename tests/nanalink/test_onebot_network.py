@@ -22,7 +22,7 @@ def message(mid=1,text='hello',sender=43,target=43):
 
 
 @contextmanager
-def network(*,mode='websocket', routes=()):
+def network(*,mode='websocket', routes=(), facade_port=0):
     """Independent loop thread keeps original synchronous Core on its owner."""
     loop=asyncio.new_event_loop()
     ready=threading.Event()
@@ -84,7 +84,7 @@ def network(*,mode='websocket', routes=()):
         adapter=sidecar.adapters['primary'];adapter.timeout=0.5
         await adapter.connect()
         facade=web.AppRunner(sidecar.app(cfg),access_log=None);await facade.setup()
-        front=web.TCPSite(facade,'127.0.0.1',0);await front.start()
+        front=web.TCPSite(facade,'127.0.0.1',facade_port);await front.start()
         fp=front._server.sockets[0].getsockname()[1]
         if routes:
             sidecar.tasks.append(asyncio.create_task(sidecar._receive(cfg)))
@@ -718,10 +718,58 @@ def test_recalled_turn_leaves_live_qq_context_before_next_interpretation(tmp_pat
                                    endpoint=net['endpoint'], credential_ref='core.test')
         session, = NanaLinkObserver((watch,), resolver).view()['sessions']
         assert session['recent_recall_policy'] == 'BOUND_ROUTE_NEXT_READ'
+        assert session['recent_window'] == 'BOUND_CONVERSATION_LIVE_TAGS'
         assert session['retained_recall_policy'] == 'OWNER_WITHDRAWAL_REQUIRED'
         assert session['health']['error'] == 'RECALL_NOT_WITHDRAWN'
         assert 'ORCHID' not in str(session) and 'nana_recent' not in str(session)
         assert not state['sent'] and state['reads'] == (5 if rollover else 4)
+
+
+def test_restart_of_sidecar_drops_only_unverifiable_qq_context(tmp_path):
+    from nana_core.nanalink.sidecar import ForwardRoute
+    from nana_core.life.application import LifeApplication
+    from nana_core.life.platform_bridge import QQIngress
+    from tests.living_release_v4.test_platform_bridge import binding, initialize
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path/'life'
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    routes = (ForwardRoute(channel_id='primary', sender_id='43', conversation_kind='private',
+                           conversation_id='43'),)
+
+    def render(req):
+        history = str(req['role_input']['dialogue']['recent_turns'])
+        return 'ORCHID' if 'ORCHID' in history else '请再确认一下。'
+
+    def read(mid, text):
+        state['messages'][str(mid)] = message(mid, text)
+        link = OneBotHTTPTransport(net['endpoint'], '42', credential=SecretReference(resolver,'core.test'),
+                                   authorized=True, realm='SYNTHETIC_LOOPBACK')
+        return QQIngress(app, link, 'qq.platform', '43').receive(mid)['text']
+
+    with (relay(home,'CHAT',renderer=render,meaning_builder=lambda _: {'kind':'CHAT'}) as (router,calls),
+          LifeApplication(home,router=router) as app):
+        app.pause()
+        question = 'Who handles the handoff?'
+        with network(routes=routes) as (net,state,resolver,loop):
+            read(1,'The handoff is with ORCHID.')
+            assert read(2, question) == 'ORCHID'
+            port = int(net['endpoint'].rsplit(':', 1)[1])
+        # Only the adapter restarts. The Core retains its original live window.
+        with network(routes=routes, facade_port=port) as (net,state,resolver,loop):
+            async def recall():
+                await state['ws'].send_json(dict(self_id=42,time=4,post_type='notice',
+                    notice_type='friend_recall',user_id=43,message_id=1))
+                async with asyncio.timeout(2):
+                    while not net['adapter'].metrics.get('unhandled_recalls'):
+                        await asyncio.sleep(.01)
+            asyncio.run_coroutine_threadsafe(recall(),loop).result(4)
+            read(3, 'The lobby opens at eight.')
+            assert read(4, question) == '请再确认一下。'
+            for req in calls[-2:]:
+                assert 'ORCHID' not in str(req) and 'lobby' in str(req)
+                assert 'nana_recent' not in str(req)
+            assert not state['sent']
 
 
 @pytest.mark.parametrize('notice_first', [False, True])

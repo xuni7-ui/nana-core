@@ -5635,3 +5635,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S8 从 QQ 只提取人名的三段口语纠正迁移到 Space，经 QQ 反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单人提示与三句角色纠正)
 
 - 2026-12-28｜A QQ 原话离开长聊窗口后，其派生回答仍能随平台撤回退出临时上下文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-长聊撤回旧回答)
+
+- 2026-12-28｜A OneBot 重启后只让仍可核实的临时上下文进入原主体，保留原 owner 撤回权限。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-仅重启-onebot-后的临时撤回)

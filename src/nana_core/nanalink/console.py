@@ -80,6 +80,8 @@ class NanaLinkObserver:
         if binding.backend == 'onebot' and value.get('recent_recall_policy') == 'BOUND_ROUTE_NEXT_READ':
             recall = {'recent_recall_policy': 'BOUND_ROUTE_NEXT_READ',
                       'retained_recall_policy': 'OWNER_WITHDRAWAL_REQUIRED'}
+            if value.get('recent_window') == 'BOUND_CONVERSATION_LIVE_TAGS':
+                recall['recent_window'] = 'BOUND_CONVERSATION_LIVE_TAGS'
         return {'platform': binding.platform, 'channel_id': binding.channel_id, 'management':management, **recall,
                 'health': health.model_dump(), 'capabilities': [Capability.model_validate(c).model_dump() for c in caps]}
 

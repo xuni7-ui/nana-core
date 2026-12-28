@@ -744,11 +744,12 @@ class LifeApplication:
         if result['state']!='PROPOSED':raise CoreError(result.get('error_code','DIALOGUE_NOT_PROPOSED'))
         return session,result['record_id'],discussion
 
-    def _expire_qq_turns(self, audience, tags):
+    def _expire_qq_turns(self, audience, tags, *, live_tags=None):
         # A recall suppresses volatile context only. Erasing an approved
         # record still requires the original owner's withdrawal operation.
-        expired = {(audience, tag) for tag in tags}
-        removed = {mid for mid, token in self._qq_recent_tags.items() if token in expired}
+        expired = set(tags)
+        removed = {mid for mid, (owner, tag) in self._qq_recent_tags.items()
+                   if owner == audience and (tag in expired or (live_tags is not None and tag not in live_tags))}
         if removed:
             self._recent = [turn for turn in self._recent if turn.message_memory_id not in removed
                             and removed.isdisjoint(turn.support_memory_ids)]
