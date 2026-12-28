@@ -87,7 +87,7 @@ class InputField(DTO):
         path = self.field.split(".")
         each = self.each
         where = self.where
-        if self.outer_where and (each != "flatten" or not where or not where.item_field(self.field)
+        if self.outer_where and (each not in ("flatten", "map") or not where or not where.item_field(self.field)
                                  or self.outer_where.item_field(self.field)):
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if where and not each:
@@ -114,13 +114,13 @@ class InputField(DTO):
                 else:
                     outer = condition
             if each == "map":
-                if outer:
+                if outer and not self.outer_where:
                     raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
-                # Keep one result per report, including empty selections.
+                # Keep one result per selected report, including empty selections.
                 items = ast.unparse(value) + " + []"
                 if inner:
                     items = f"[item for item in {items}{inner}]"
-                before = f"def transform(data): return [{items} for row in data]"
+                before = f"def transform(data): return [{items} for row in data{outer}]"
                 batch = InputBatch(parent=self.parent, field=self.field).apply(source)
                 return InputPipeline.compose(before, batch.source)
             before = (f"def transform(data): return [item for row in data{outer} "
@@ -241,7 +241,8 @@ def reviewed_source_digest(source, lineage):
     """Older hosts must not enable a pipeline as a standalone program."""
     sha = static_check(source)
     if lineage.get("input_field", {}).get("each") == "map":
-        return digest(["INPUT_MAP_V1", sha, lineage["input_field"]])
+        version = "INPUT_MAP_V2" if lineage["input_field"].get("outer_where") else "INPUT_MAP_V1"
+        return digest([version, sha, lineage["input_field"]])
     if lineage.get("input_field", {}).get("each") == "flatten":
         return digest(["INPUT_FLATTEN_V1", sha, lineage["input_field"]])
     if "input_fields" in lineage:

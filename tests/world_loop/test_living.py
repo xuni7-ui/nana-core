@@ -1191,6 +1191,8 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                 expected = dict(parent=base, each='map', field='jobs')
                 if 'jobs.conclusion' in wrapped:
                     expected['where'] = dict(field='jobs.conclusion', equals='success')
+                if 'status ==' in wrapped:
+                    expected['outer_where'] = dict(field='status', equals='completed')
                 assert manifest[key] == expected
                 assert manifest['review_digest'] != manifest['source_digest']
         answer = oracle(pair)
@@ -1250,6 +1252,14 @@ def test_overlap_per_report_only_counts_successful_jobs(tmp_path):
     assert concurrent_seconds(tmp_path, runs, separate=True, successful=True) == [5, 0, 0]
 
 
+def test_per_report_overlap_ignores_partial_runs_and_failed_jobs(tmp_path):
+    jobs = [dict(job, conclusion=status) for job, status in zip(
+        _jobs((1, 12), (3, 8), (4, 11)), ('success', 'failure', 'success'))]
+    runs = [dict(status='in_progress', jobs=jobs), dict(status='completed', jobs=jobs),
+            dict(status='completed', jobs=jobs[:2])]
+    assert concurrent_seconds(tmp_path, runs, separate=True, successful=True, completed=True) == [7, 0]
+
+
 def test_job_overlap_across_reports(tmp_path):
     assert concurrent_seconds(tmp_path, [
         {'jobs': _jobs((3, 9), (5, 9))}, {'jobs': _jobs((6, 10), (11, 12))}]) == 4
@@ -1287,7 +1297,7 @@ def test_select_jobs_only_within_successful_runs(tmp_path):
     assert concurrent_seconds(tmp_path, runs, selected_jobs=True, successful=True) == 5
 
 
-def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=False, separate=False):
+def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=False, separate=False, completed=False):
     from collections import Counter
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -1309,7 +1319,7 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
             data = read_jobs(data['stdout'])
         if separate and data and 'jobs' in data[0]:
             return [oracle([j for j in row['jobs'] if j['conclusion'] == 'success'] if successful else row['jobs'])
-                    for row in data]
+                    for row in data if not completed or row['status'] == 'completed']
         if not data:
             return 0
         jobs = flatten(data) if 'jobs' in data[0] or 'steps' in data[0] else data
@@ -1350,11 +1360,15 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
         base = [passed(jobs) for jobs in base]
 
         def group(jobs, end=30):
-            return {'jobs': [*passed(jobs), dict(_jobs((0, end))[0], conclusion='failure')]}
+            row = {'jobs': [*passed(jobs), dict(_jobs((0, end))[0], conclusion='failure')]}
+            return dict(row, status='completed') if completed else row
 
         samples = [[group(_jobs((1, 5), (3, 6))), group(_jobs((2, 4), (5, 7)))],
                    [group(_jobs((3, 10), (7, 12), (8, 9)))]]
         request = need + 'Use jobs for each report where jobs.conclusion == "success".'
+        if completed:
+            request = request[:-1] + ' and status == "completed".'
+            samples[0].insert(1, dict(status='in_progress', jobs=passed(_jobs((0, 80), (0, 70)))))
         return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
             request, samples, 'input_field', reports, [group(_jobs((6, 15), (11, 14)))],
             reports[::-1], base[0], [[group(base[0])], [group(samples[0][0]['jobs'][:-1], 51)]],

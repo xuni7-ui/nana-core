@@ -313,10 +313,10 @@ class SelfExtensionWork:
                  and all(case.data and all(type(row) is dict for row in rows(case.data)) for case in cases))
         each = 'values' if keyed else True
         flatten_requested = isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I)
-        if outer_where and not flatten_requested:
-            return None
         per_row = (table and first is list and not flatten_requested
                    and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
+        if outer_where and not (flatten_requested or per_row):
+            return None
         column = column_kind = item_field = row_filter = None
         if table:
             # Use only a path explicitly named in the problem. Missing
@@ -356,7 +356,7 @@ class SelfExtensionWork:
         if where and not column:
             return None
         if row_filter:
-            if (not column_kind and not flatten_requested) or not all(vectors):
+            if (not column_kind and not (flatten_requested or (per_row and item_field))) or not all(vectors):
                 return None
             # A trial without a negative row cannot distinguish filtering
             # from an unrestricted projection.
@@ -500,6 +500,7 @@ class SelfExtensionWork:
             if arrays:
                 if projection.get('each') == 'map' and projection['field'] == column:
                     if (projection.get('where') != (where.model_dump() if where else None)
+                            or projection.get('outer_where') != (outer_where.model_dump() if outer_where else None)
                             or not all(type(c.data) is list for c in previous)):
                         continue
                     prior = [v for c in previous for v in project_rows(c.data)]
@@ -514,7 +515,8 @@ class SelfExtensionWork:
                       and pipeline_kind([c.data for c in previous]) == arrays):
                     if not samples.isdisjoint(digest(c.data) for c in previous):
                         return None
-                    candidate = InputField(parent=rid, field=column, each='map', where=where)
+                    candidate = InputField(parent=rid, field=column, each='map', where=where,
+                                           outer_where=outer_where)
                 else:
                     continue
                 if rid not in excluded:
