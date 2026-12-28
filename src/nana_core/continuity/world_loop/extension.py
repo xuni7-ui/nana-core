@@ -342,8 +342,6 @@ class SelfExtensionWork:
                         return None
                 if where and (flatten_requested or per_row):
                     item_field = where.item_field(column)
-                    if per_row and not item_field:
-                        per_row = False
                 row_filter = outer_where if item_field else where
 
                 def project_rows(data):
@@ -352,11 +350,18 @@ class SelfExtensionWork:
 
                 vectors = [project_rows(case.data) for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
+                if per_row and row_filter and not item_field:
+                    if column_kind:
+                        per_row = False
+                    else:
+                        # Select reports before mapping their complete arrays.
+                        # No element predicate was requested.
+                        outer_where, where = row_filter, None
 
         if where and not column:
             return None
         if row_filter:
-            if (not column_kind and not (flatten_requested or (per_row and item_field))) or not all(vectors):
+            if (not column_kind and not (flatten_requested or per_row)) or not all(vectors):
                 return None
             # A trial without a negative row cannot distinguish filtering
             # from an unrestricted projection.

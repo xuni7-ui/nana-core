@@ -1278,6 +1278,14 @@ def test_report_overlap_with_unconverted_timestamps(tmp_path):
     assert concurrent_seconds(tmp_path, runs, separate=True, successful=True, completed=True, iso=True) == [6, 0]
 
 
+def test_overlap_includes_failed_jobs_within_completed_reports(tmp_path):
+    jobs = [dict(startedAt='2026-12-27T23:59:56Z', completedAt='2026-12-28T00:00:04Z', conclusion='success'),
+            dict(startedAt='2026-12-28T07:59:58+08:00', completedAt='2026-12-28T08:00:07+08:00', conclusion='failure')]
+    runs = [dict(status='in_progress', jobs=[{}]), dict(status='completed', jobs=jobs),
+            dict(status='completed', jobs=jobs[1:])]
+    assert concurrent_seconds(tmp_path, runs, separate=True, completed=True, iso=True) == [6, 0]
+
+
 def test_job_overlap_across_reports(tmp_path):
     assert concurrent_seconds(tmp_path, [
         {'jobs': _jobs((3, 9), (5, 9))}, {'jobs': _jobs((6, 10), (11, 12))}]) == 4
@@ -1379,7 +1387,7 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
     need = ('Count integer seconds with two or more simultaneous jobs using startedAt inclusive '
             'and completedAt exclusive. ')
     base = [_jobs((1, 8), (3, 10), (4, 6)), _jobs((2, 5), (5, 8))]
-    if separate and successful:
+    if separate and (successful or completed):
         if iso:
             need += 'Times have second precision and explicit UTC offsets. '
 
@@ -1395,19 +1403,28 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
         base = [passed(jobs) for jobs in base]
 
         def group(jobs, end=30):
-            row = {'jobs': [*passed(jobs), dict(_jobs((0, end))[0], conclusion='failure')]}
+            row = {'jobs': passed(jobs)}
+            if successful:
+                row['jobs'].append(dict(_jobs((0, end))[0], conclusion='failure'))
+            else:
+                row['jobs'][-1]['conclusion'] = 'failure'
             return dict(row, status='completed') if completed else row
 
         samples = [[group(_jobs((1, 5), (3, 6))), group(_jobs((2, 4), (5, 7)))],
                    [group(_jobs((3, 10), (7, 12), (8, 9)))]]
-        request = need + 'Use jobs for each report where jobs.conclusion == "success".'
+        predicates = ['jobs.conclusion == "success"'] if successful else []
         if completed:
-            request = request[:-1] + ' and status == "completed".'
+            predicates.append('status == "completed"')
             samples[0].insert(1, dict(status='in_progress', jobs=passed(_jobs((0, 80), (0, 70)))))
+        request = need + 'Use jobs for each report where ' + ' and '.join(predicates) + '.'
+        if successful:
+            duplicates = [[group(base[0])], [group(samples[0][0]['jobs'][:-1], 51)]]
+        else:
+            duplicates = [[dict(status='completed', jobs=base[0])], [dict(samples[0][0], run=51)]]
         return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
             request, samples, 'input_field', reports, [group(_jobs((6, 15), (11, 14)))],
-            reports[::-1], base[0], [[group(base[0])], [group(samples[0][0]['jobs'][:-1], 51)]],
-            request.replace('success', 'cancelled'))
+            reports[::-1], base[0], duplicates,
+            request.replace('success' if successful else 'completed', 'cancelled'))
 
     if isinstance(reports, str):
         extract = 'Read original-core-feedback only from TSV columns name, startedAt and completedAt as job records.'

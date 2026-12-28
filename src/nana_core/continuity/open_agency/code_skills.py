@@ -105,9 +105,10 @@ class InputField(DTO):
         path = self.field.split(".")
         each = self.each
         where = self.where
-        if self.outer_where and (each not in ("flatten", "map") or not where or not where.item_field(self.field)
-                                 or self.outer_where.item_field(self.field)):
-            raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+        if self.outer_where:
+            if (each not in ("flatten", "map") or self.outer_where.item_field(self.field)
+                    or (not where and each != "map") or (where and not where.item_field(self.field))):
+                raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if where and not each:
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if each in ("flatten", "map"):
