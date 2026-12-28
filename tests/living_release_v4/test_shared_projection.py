@@ -452,14 +452,14 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             app.pause()
             for topic, cue, answer in (('night-sky','看云海时聊的镜头','窗边'), ('travel','秋分组几点出发','傍晚')):
                 reply = ask('later.'+topic, topic, cue)
-                learned = (history in ('study', 'clips', 'qq-return')) == (topic == 'night-sky')
+                learned = (history in ('study', 'study-long', 'clips', 'qq-return')) == (topic == 'night-sky')
                 assert (answer in reply['text']) == learned, reply
                 assert (reply['judgment'] == 'ASK') != learned and not reply['delivered']
             assert 'first-review' not in str(calls)
 
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
-                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
+                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-title', 'qq-title', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
@@ -514,7 +514,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
     initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=bindings, provider_context_tokens=budget,
-               **({'provider_calls_per_day':24} if same_day or pair_name else {}),
+               **({'provider_calls_per_day':48, 'per_provider_calls_per_day':48, 'provider_calls_per_hour':48} if study == 'study-long'
+                  else {'provider_calls_per_day':24} if same_day or pair_name else {}),
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
@@ -1108,6 +1109,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert other['text'] == '这是先前字幕片段的解读。'
             assert 'video_discussion_history' not in calls[-1]['role_input']['dialogue']
             assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
+            if study == 'study-long':
+                for n in range(15):
+                    clock.advance(SECOND)
+                    repeated = follow(f'continued-{n}', retain=True)
+                    assert repeated.get('shared_video_reply') == 'RETAINED_REPLY' and not repeated['delivered'], repeated
+                assert app.shared.revisited_video_discussions({'night-sky'}, clock.utc_now_us())
             if revisit == 'forgotten-return':
                 app.forget(result['message_memory_id'])
             app.pause(False)

@@ -5611,3 +5611,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A QQ 只授权摘要也能按原消息找回当前摘要编号，无需重交正文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单条获准摘要的本地定位)
 
 - 2026-12-28｜A Space 冷回执按原操作取回当前 PROJECT 摘要编号，支持只授权摘要。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-冷启动找回项目摘要编号)
+
+- 2026-12-28｜A 共同观影长聊保留前次回访对原 C/G 下一次选学的影响。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影长聊后的选学)

@@ -296,9 +296,13 @@ class SharedPresence:
         # Select only linked reply metadata, before applying the local window.
         # No transcript, candidate wording or personal exchange enters ranking.
         records = RecordService(r.store)
-        replies = r.store.db.execute("""
-            SELECT h.record_id,h.target_id,h.created_at_us,d.parent_id,b.key,b.value,
-                   json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id'),
+        # Keep the 16 support checks for up to eight distinct conversations.
+        # A burst of questions on one clip cannot displace an earlier visit.
+        pairs = r.store.db.execute("""
+            WITH eligible AS (
+            SELECT h.record_id AS rid,h.target_id AS topic,h.created_at_us AS at,h.rowid AS ordinal,
+                   d.parent_id AS clip,b.key AS binding,b.value AS platform,
+                   json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id') AS thread,
                    json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref') AS audience_ref
               FROM continuity_records h JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
               JOIN record_dependencies d ON d.record_id=h.record_id
@@ -314,22 +318,24 @@ class SharedPresence:
                AND (b.value NOT IN ('qq.onebot','qq.official') OR EXISTS (
                    SELECT 1 FROM json_each(?) p WHERE p.key=audience_ref
                      AND json_extract(p.value,'$[0]')=b.key AND json_extract(p.value,'$[1]')=h.target_id))
-             ORDER BY h.created_at_us DESC,h.rowid DESC LIMIT 16""",
-            (canonical(bindings), scope, now-3*DAY, now, canonical(sorted(topics)), entity, canonical(private)))
-        latest = {}
-        revisited = set()
-        for rid, topic, at, candidate, binding_id, platform, thread, ref in replies:
-            audience = (topic, binding_id, platform, thread, ref)
-            if not thread or audience in revisited or not records.current_support(rid, read_payload=False):
-                continue
-            # Each video occurrence can produce just one social candidate.
-            # A reply about a different one is a second experience even
-            # within a day. Repeated questions on the same clip still need
-            # a later return. Neither case expresses a sharing preference.
-            last_at, last_candidate = latest.setdefault(audience, (at, candidate))
-            if last_candidate != candidate or last_at - at >= DAY:
-                revisited.add(audience)
-        return revisited
+            ), visits AS (
+                SELECT *,first_value(rid) OVER recent AS last_id,
+                       first_value(clip) OVER recent AS last_clip,
+                       first_value(at) OVER recent AS last_at
+                  FROM eligible WHERE thread IS NOT NULL AND thread!=''
+                WINDOW recent AS (PARTITION BY topic,binding,platform,thread,audience_ref
+                                  ORDER BY at DESC,ordinal DESC)
+            )
+            SELECT last_id,rid,topic,binding,platform,thread,audience_ref,max(ordinal)
+              FROM visits WHERE clip!=last_clip OR last_at-at>=?
+             GROUP BY last_id ORDER BY last_at DESC,max(ordinal) DESC LIMIT 8""",
+            (canonical(bindings), scope, now-3*DAY, now, canonical(sorted(topics)), entity, canonical(private), DAY))
+        # SQLite's single max selects the matching prior row (unique rowid).
+        # Both replies must still be supported. Neither implies willingness.
+        return {(topic, binding_id, platform, thread, ref)
+                for last, previous, topic, binding_id, platform, thread, ref, _ in pairs
+                if records.current_support(last, read_payload=False)
+                and records.current_support(previous, read_payload=False)}
 
     def _video_topics(self, now):
         """A current wish to discuss interpreted material, not a viewing or delivery claim."""
