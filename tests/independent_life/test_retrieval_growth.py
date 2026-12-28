@@ -1098,26 +1098,36 @@ def test_split_correction_needs_one_unbroken_source_span():
         assert not general_recall_cue(split, statement)
 
 
-@pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label'])
+@pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
     initialize(home, active=0)
     clock = VirtualClock()
 
+    multi = split in ('multiword', 'parts')
+    one_miss = multi or split in ('mixed', 'prior-label')
+    subject = 'Blue Moon' if multi else '星河'
+    names = ('Red Dawn', 'Last Summer', 'Grey Fog', 'White Night') if multi else ('海棠', '白露', '立夏', '清明')
+
     def interpret(request):
         # Same interpreter before and after. No alias expansion or answer key.
         text = request['role_input']['dialogue']['text']
-        return {'recall_saved_note': True, 'recall_query_terms': [text[:2], text[2:]] if split else [text]}
+        if split == 'parts':
+            import re
+            return {'recall_saved_note': True, 'recall_query_terms': re.findall('[A-Za-z]+', text)[::-1]}
+        return {'recall_saved_note': True, 'recall_query_terms': [text[:2], text[2:]] if split and not multi else [text]}
 
     with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
-            save(app, text='散场安排·星河\n南侧小厅', privacy='PROJECT', request_id='later')
-            query = '看完星河去哪儿等'
+            if multi:
+                save(app, text='散场安排·Blue Moon Rising\n北门', privacy='PROJECT', request_id='longer')
+            save(app, text=f'散场安排·{subject}\n南侧小厅', privacy='PROJECT', request_id='later')
+            query = f'看完{subject}去哪儿等'
             assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
-            for i, name in enumerate(('海棠', '白露', '立夏', '清明')):
+            for i, name in enumerate(names):
                 cue = f'看完{name}去哪儿等' if i % 2 else f'{name}落幕后碰头'
-                if (split == 'mixed' and i) or (split == 'prior-label' and i != 1):
+                if ((split == 'mixed' or multi) and i) or (split == 'prior-label' and i != 1):
                     save(app, text=f'散场安排·{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'cue.{i}',
                          request_digest=digest(cue), recall_cue=cue)
                     continue
@@ -1129,7 +1139,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
             advance(app)
             lesson, method = selected(app)
-            assert method.startswith('NOTE_MAP_') and len(calls) == (4 if split in ('mixed', 'prior-label') else 10)
+            assert method.startswith('NOTE_MAP_') and len(calls) == (4 if one_miss else 10)
             job, = app.runtime.store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
             results = RecordService(app.runtime.store).read(job[0])['payload']['results']
             assert results['BASELINE']['passed'] == 0
@@ -1137,18 +1147,18 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
         clock.advance(25 * 3600 * SECOND)
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
-            for text in (query, '星河落幕后碰头'):
+            for text in (query, f'{subject}落幕后碰头'):
                 hit = app.chat(text, privacy='PROJECT', retain_shared_life=True)
-                assert '南侧小厅' in hit['text']
+                assert '南侧小厅' in hit['text'] and '北门' not in str(calls[-1])
                 proof = RecordService(app.runtime.store).read(hit['cycle_record_id'])['payload']['context_fit']
                 assert lesson in proof['source_record_ids']
-            assert app.chat('星河开场前碰头', privacy='PROJECT')['judgment'] == 'ASK'
-            alternative = '新通知·星河\n西门'
+            assert app.chat(f'{subject}开场前碰头', privacy='PROJECT')['judgment'] == 'ASK'
+            alternative = f'新通知·{subject}\n西门'
             target = save(app, text=alternative, privacy='PROJECT', request_id='notice')
             save(app, text=alternative, privacy='PROJECT', request_id='redirect', request_digest=digest('redirect'),
                  target_id=target['memory_id'], recall_exchange_id=hit['exchange_record_id'])
             assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
-            assert not supplied_notes(calls[-1]) and len(calls) == (12 if split in ('mixed', 'prior-label') else 18)
+            assert not supplied_notes(calls[-1]) and len(calls) == (12 if one_miss else 18)
             app.pause(False)
             app.runtime.work.note_retrieval_growth.slice('project-work')
             assert selected(app) is None

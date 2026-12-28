@@ -766,6 +766,19 @@ def induce_title_map(practice, bodies=None):
 
 
 def _title_part(cue, title):
+    # A named multiword value is one field. A longest substring can
+    # otherwise capture a shared space or only the first word of a title.
+    heading = _NAMED_FIELD.fullmatch(title)
+    if heading and " " in heading[2]:
+        value = heading[2]
+        if cue.count(value) != 1 or title.count(value) != 1:
+            return None
+        left, right = _frame(cue, value)
+        before, after = _frame(title, value)
+        if (not (left or right) or (left, right) == (before, after)
+                or re.search(r"[a-zA-Z0-9]$", left) or re.match(r"[a-zA-Z0-9]", right)):
+            return None
+        return (left, right, before, after, value.count(" ") + 1), value
     match = SequenceMatcher(None, cue, title, autojunk=False).find_longest_match()
     variable = cue[match.a:match.a + match.size]
     if match.size < 2 or not variable.isalnum() or cue.count(variable) != 1 or title.count(variable) != 1:
@@ -848,6 +861,10 @@ def _mapped_title(rule, cue):
         if not fields:
             return None
         return output[0] + ''.join(fields[p] + suffix for p, suffix in zip(positions, output[1:]))
+    if len(rule) == 5:
+        left, right, before, after, width = rule
+        fields = _cue_fields((left, right), cue, (width,))
+        return before + fields[0] + after if fields else None
     left, right, before, after = rule
     if cue.startswith(left) and cue.endswith(right):
         variable = cue[len(left):len(cue)-len(right)]
@@ -1401,6 +1418,13 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
 
 def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
     """Only a learned complete question can disambiguate a joint literal hit."""
+    if isinstance(rule, tuple) and len(rule) == 5:
+        # Ranked terms may arrive out of order. The learned frame, never
+        # their ranking, supplies the title and the exact word boundaries.
+        left, right, _, _, width = rule
+        fields = _cue_fields((left, right), question, (width,))
+        return bool(fields and not fragments and (tuple(terms) == tuple(fields)
+                    or sorted(terms) == sorted(fields[0].split(' '))))
     if not isinstance(rule, dict) or 'instead_of' in rule:
         return False
     if 'forms' in rule:
