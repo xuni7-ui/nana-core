@@ -5617,3 +5617,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A f921cb3 合批受控安装已跑 QQ 与 Space 冷回执和长聊后选学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-冷回执与长聊选学合批安装)
 
 - 2026-12-28｜A S9/S10 在隔离执行中直接处理明确时区的 CI 时间，已独立复核分支快照。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-隔离工具直接读-ci-原时区)
+
+- 2026-12-28｜A S8 无关键词或提示倒序时仍能按更正后的录入日及完整字段跨条回读。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-日期与换端分条回读)

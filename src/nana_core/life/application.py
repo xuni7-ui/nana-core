@@ -844,7 +844,7 @@ class LifeApplication:
                 and RecordService(r.store).read(rid)['payload'].get('saved_note_recall') is True):
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
-            from .memory_notes import (note_recording_window, general_recall_cue,
+            from .memory_notes import (note_recording_window, general_recall_cue, unhinted_question,
                                        segmented_recall_question, role_lookup, explicit_note_terms, field_question_cue)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=self._pending_fragments(_respond_to,recipient_context,topic,privacy)
@@ -874,13 +874,11 @@ class LifeApplication:
             # Use only the complete current question, never the last topic
             # or an inferred keyword. Pending fragments stay read-only.
             unhinted=()
-            if (not recall_query_terms and not note_terms and not _group_message and window is None
+            if (not recall_query_terms and not note_terms and not _group_message
                     and privacy=='PROJECT' and privacy in allowed and tuple(earlier)==_respond_to):
-                parts=(*(part for part,_ in earlier.values()),text)
-                joined=''.join(parts)
-                if general_recall_cue((joined,),joined):
-                    unhinted=parts
-                    note_terms=(joined,)
+                unhinted=unhinted_question(text,tuple(part for part,_ in earlier.values()),dated=window is not None)
+                if unhinted:
+                    note_terms=(''.join(unhinted),)
             literal_terms={term.casefold() for term in note_terms}
             input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier.values()))
             grounded_terms={term for term in literal_terms if any(term in part for part in input_fragments)}

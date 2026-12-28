@@ -179,6 +179,18 @@ def _recording_question_parts(statement, earlier):
     return tuple(question) if len(question) > 1 else (question[0].strip(),)
 
 
+def unhinted_question(statement, earlier, *, dated):
+    """Keep only intact wording after the recording window has been resolved."""
+    if dated:
+        parts = _recording_question_parts(statement, earlier)
+        if not parts or (len(parts) == 1 and _continued_day(parts[0])):
+            return ()
+    else:
+        parts = (*earlier, statement)
+    joined = ''.join(parts)
+    return parts if general_recall_cue((joined,), joined) else ()
+
+
 def explicit_note_terms(terms, statement, *, earlier=()):
     """Use whole fields in this pending question, preserving every original hint."""
     if not 1 <= len(terms) <= 2 or len(earlier) > 3 or len(statement) + sum(map(len, earlier)) > 64:

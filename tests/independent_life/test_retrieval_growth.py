@@ -825,9 +825,16 @@ def test_explicit_cues_induce_a_new_title_mapping_and_original_g_retires_it(tmp_
 def test_learned_recall_recombines_two_roles_under_a_recording_date(tmp_path):
     from datetime import datetime, timezone
     from nana_core.life.control import dispatch
+    from nana_core.life.config import update_config
+    from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
 
     home = tmp_path / 'life'
-    initialize(home, active=0)
+    cfg = initialize(home, active=0)
+    space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                           surface='chat.direct', adapter='shadow.local')
+    update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'surface_bindings':(space,),
+                                               'provider_calls_per_day':13}),
+                  expected_revision=cfg.revision)
     clock = VirtualClock(int(datetime(2026, 11, 14, 12, tzinfo=timezone.utc).timestamp()) * SECOND)
     with LifeApplication(home, clock=clock) as app:
         notes(app, (f'log {i}' for i in range(18)), prefix='unrelated')
@@ -860,6 +867,31 @@ def test_learned_recall_recombines_two_roles_under_a_recording_date(tmp_path):
         assert [n['memory_id'] for n in supplied_notes(calls[-1])] == [expected]
         assert '东站' in reply['text'] and len(calls) == 2
         assert lesson in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+
+
+    with (relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=('山川', '南京'),
+                meaning_builder=lambda _: {'recall_saved_note':True}) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        reply = app.chat('今天记下的，南京和山川在哪里会合', privacy='PROJECT', message_id='roles')
+        assert '东站' in reply['text'] and [n['memory_id'] for n in supplied_notes(calls[-1])] == [expected]
+
+    with (relay(home, 'CHAT', renderer=render_from_supplied_sources,
+                meaning_builder=lambda _: {'recall_saved_note': True}) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+
+        def lookup(key, *parts):
+            sequence = app.surfaces.receive_sequence(tuple(SurfaceObservation(
+                binding_id=space.binding_id, event_id=f'{key}.{i}', text=text)
+                for i, text in enumerate(parts)))
+            return sequence['results'][-1]
+
+        reply = lookup('edited', '今天记下的', '不是今天，是昨天', '南京和山川', '在哪里会合')
+        assert '旧码头' in reply['text'] and '东站' not in str(calls[-1])
+        assert lesson in RecordService(app.runtime.store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+        broken = lookup('cut', '昨天记下的', '南京和山', '川在哪里会合')
+        assert broken['judgment'] == 'ASK' and not supplied_notes(calls[-1])
 
 
 def test_recall_learns_which_person_field_belongs_to_the_question(tmp_path):
@@ -1159,12 +1191,13 @@ def test_split_correction_needs_one_unbroken_source_span():
 
 
 @pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence', 'plain', 'plain-sequence',
-                                   'crossed', 'one-direction'])
+                                   'crossed', 'one-direction', 'short-unhinted'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
     crossed = split in ('crossed', 'one-direction')
     prefix = '' if split in ('plain', 'plain-sequence') or crossed else '散场安排·'
-    sequence = crossed or split in ('parts', 'title-sequence', 'plain-sequence')
+    unhinted = split == 'short-unhinted'
+    sequence = unhinted or crossed or split in ('parts', 'title-sequence', 'plain-sequence')
     cfg = initialize(home, active=0)
     clock = VirtualClock()
     if sequence:
@@ -1183,8 +1216,8 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
         assert all(not turn.get('exchange_record_id') for turn in seq['results'])
         return seq['results'][-1]
 
-    multi = sequence or split == 'multiword'
-    one_miss = multi or split in ('mixed', 'prior-label', 'plain')
+    multi = (sequence and not unhinted) or split == 'multiword'
+    one_miss = unhinted or multi or split in ('mixed', 'prior-label', 'plain')
     subject = 'Blue Moon' if multi else '星河'
     names = ('Red Dawn', 'Last Summer', 'Grey Fog', 'White Night') if multi else ('海棠', '白露', '立夏', '清明')
     if crossed:
@@ -1194,6 +1227,8 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
     def interpret(request):
         # Same interpreter before and after. No alias expansion or answer key.
         text = request['role_input']['dialogue']['text']
+        if unhinted:
+            return {'recall_saved_note': True}
         if sequence:
             import re
             dialogue = request['role_input']['dialogue']
@@ -1220,7 +1255,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
             for i, name in enumerate(names):
                 cue = f'看完{name}去哪儿等' if i % 2 else f'{name}落幕后碰头'
-                if ((split in ('mixed', 'plain') or multi) and i) or (split == 'prior-label' and i != 1):
+                if ((split in ('mixed', 'plain') or multi or unhinted) and i) or (split == 'prior-label' and i != 1):
                     save(app, text=f'{prefix}{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'cue.{i}',
                          request_digest=digest(cue), recall_cue=cue)
                     continue

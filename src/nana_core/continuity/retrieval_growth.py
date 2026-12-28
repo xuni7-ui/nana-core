@@ -993,6 +993,14 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
     return matches.pop() if len(matches) == 1 else fallback
 
 
+def _title_fields(form, cue):
+    # Recombined fields store their anchors together. A single title
+    # has two anchors and only multiword titles carry width.
+    anchors = form[0] if len(form) == 3 else form[:2]
+    fields = _cue_fields(anchors, cue, (form[-1],) if len(form) == 5 else None)
+    return anchors, fields
+
+
 def _intact_role_fields(rule, cue, fragments):
     """Preserve literal wording and allow breaks only beside a whole learned value."""
     if ''.join(fragments) != cue or not all(fragments):
@@ -1000,10 +1008,10 @@ def _intact_role_fields(rule, cue, fragments):
     matches = []
     forms = rule.get("forms", (rule,)) if isinstance(rule, dict) else (rule,)
     for form in forms:
-        if isinstance(form, tuple) and len(form) == 5:
-            fields = _cue_fields(form[:2], cue, (form[-1],))
+        if isinstance(form, tuple) and len(form) in (3, 4, 5):
+            anchors, fields = _title_fields(form, cue)
             if fields:
-                matches.append((form[:2], fields))
+                matches.append((anchors, fields))
         elif isinstance(form, dict) and form.get("labels"):
             fields = _cue_fields(form["anchors"], cue, form.get("word_counts"))
             if fields:
@@ -1461,16 +1469,16 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
 
 def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
     """Only a learned complete question can disambiguate a joint literal hit."""
-    if isinstance(rule, tuple) and len(rule) == 5:
+    if isinstance(rule, tuple) and len(rule) in (3, 4, 5):
         # Ranked terms may arrive out of order. The learned frame, never
         # their ranking, supplies the title and the exact word boundaries.
-        left, right, _, _, width = rule
-        fields = _cue_fields((left, right), question, (width,))
-        if not fields or question.count(fields[0]) != 1:
+        _, fields = _title_fields(rule, question)
+        if not fields or any(question.count(value) != 1 for value in fields):
             return False
         if fragments and not _intact_role_fields(rule, question, fragments):
             return False
-        return tuple(terms) == tuple(fields) or sorted(terms) == sorted(fields[0].split(' '))
+        return (sorted(terms) == sorted(fields)
+                or (len(rule) == 5 and sorted(terms) == sorted(fields[0].split(' '))))
     if not isinstance(rule, dict) or 'instead_of' in rule:
         return False
     if 'forms' in rule:
