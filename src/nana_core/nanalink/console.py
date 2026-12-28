@@ -74,7 +74,13 @@ class NanaLinkObserver:
             management = self._management(binding, self._probe(binding, '/nanalink/manage'))
         except Exception:
             management = None
-        return {'platform': binding.platform, 'channel_id': binding.channel_id, 'management':management,
+        # This is a capability of the observed sidecar. It cannot prove
+        # that a particular route was bound, read again or erased by Core.
+        recall = {}
+        if binding.backend == 'onebot' and value.get('recent_recall_policy') == 'BOUND_ROUTE_NEXT_READ':
+            recall = {'recent_recall_policy': 'BOUND_ROUTE_NEXT_READ',
+                      'retained_recall_policy': 'OWNER_WITHDRAWAL_REQUIRED'}
+        return {'platform': binding.platform, 'channel_id': binding.channel_id, 'management':management, **recall,
                 'health': health.model_dump(), 'capabilities': [Capability.model_validate(c).model_dump() for c in caps]}
 
     def _management(self, binding, value):

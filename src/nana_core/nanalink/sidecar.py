@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import hmac
 import re
+import secrets
 import time
 from typing import Literal
 from pydantic import Field, model_validator
@@ -111,6 +112,7 @@ class OneBotSidecar:
         # Volatile, account-local fingerprints only. No transcript or
         # owner-side erasure authority is granted by a platform notice.
         self._recalled = {c.bound_account: {} for c in config.sessions}
+        self._recent_reads = {c.bound_account: {} for c in config.sessions}
         self.stopped = asyncio.Event()
 
     def official_token(self, config):
@@ -203,6 +205,7 @@ class OneBotSidecar:
             if adapter.account != config.bound_account:
                 raise CoreError('NANALINK_ADAPTER_ACCOUNT_MISMATCH')
             result = await adapter.rpc(action, params)
+            reply = {'status': 'ok', 'retcode': 0, 'data': result}
             if action == 'get_msg' and config.backend == 'onebot' and isinstance(result, dict):
                 # Check after the await, including notices arriving during
                 # readback. Match the same identity fields as QQIngress.
@@ -212,7 +215,20 @@ class OneBotSidecar:
                 key = digest([kind, peer, sender, str(params['message_id'])])
                 if key in self._recalled[config.bound_account]:
                     raise CoreError('ONEBOT_RECALLED_SOURCE_UNAVAILABLE')
-            return web.json_response({'status': 'ok', 'retcode': 0, 'data': result})
+                if any((r.conversation_kind, r.conversation_id, r.sender_id) == (kind, peer, sender)
+                       for r in config.routes):
+                    # Only the local authenticated envelope carries these
+                    # opaque tags. Never accept them from the message body.
+                    reads = self._recent_reads[config.bound_account]
+                    if key not in reads:
+                        reads[key] = secrets.token_hex(16)
+                        if len(reads) > self.transport.dedupe:
+                            del reads[next(iter(reads))]
+                    thread = digest([kind, peer])
+                    reply['nana_recent'] = {'tag': reads[key], 'expired': [
+                        tag for owner, tag in self._recalled[config.bound_account].values()
+                        if owner == thread and tag]}
+            return web.json_response(reply)
 
         async def reverse(request):
             if not self.authenticated(request, config.upstream_secret_ref) or request.headers.get('X-Self-ID') != config.account_id:
@@ -275,6 +291,8 @@ class OneBotSidecar:
                 'adapter_id': adapter.manifest.adapter_id, 'account_key': adapter.account.key, 'version': adapter.manifest.version,
                 'health': adapter.health().model_dump(), 'capabilities': [c.model_dump() for c in adapter.capabilities()],
                 'pending_events': adapter.events.qsize(), 'metrics': dict(adapter.metrics),
+                **({'recent_recall_policy': 'BOUND_ROUTE_NEXT_READ'}
+                   if config.backend == 'onebot' and config.routes and self.management.enabled(config.alias) else {}),
                 'last_forward': self.last.get(config.alias), 'raw_body_persisted': False,
                 'external_delivery': False})
 
@@ -405,7 +423,8 @@ class OneBotSidecar:
                         and re.fullmatch(r'-?[0-9]{1,20}', event.message_id or '')):
                     recent = self._recalled[expected_account]
                     key = digest([event.conversation_kind, event.conversation_id, event.sender_id, event.message_id])
-                    recent[key] = None
+                    tag = self._recent_reads[expected_account].pop(key, None)
+                    recent.setdefault(key, (digest([event.conversation_kind, event.conversation_id]), tag))
                     if len(recent) > self.transport.dedupe:
                         del recent[next(iter(recent))]
                     cancelled = self.transport.cancel_recalled(event)

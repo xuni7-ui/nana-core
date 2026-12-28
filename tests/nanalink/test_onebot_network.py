@@ -22,7 +22,7 @@ def message(mid=1,text='hello',sender=43,target=43):
 
 
 @contextmanager
-def network(*,mode='websocket'):
+def network(*,mode='websocket', routes=()):
     """Independent loop thread keeps original synchronous Core on its owner."""
     loop=asyncio.new_event_loop()
     ready=threading.Event()
@@ -78,13 +78,16 @@ def network(*,mode='websocket'):
         port=site._server.sockets[0].getsockname()[1]
         endpoint=('ws' if mode=='websocket' else 'http')+'://127.0.0.1:'+str(port)+('/ws' if mode=='websocket' else '')
         cfg=SessionConfig(alias='primary',account_id='42',mode=mode,endpoint=endpoint,port=18790,
-              upstream_secret_ref='upstream.test',core_api_secret_ref='core.test',allow_send=True)
+              upstream_secret_ref='upstream.test',core_api_secret_ref='core.test',allow_send=True,
+              **(dict(routes=routes,forward_secret_ref='forward.test',core_origin='http://127.0.0.1:2') if routes else {}))
         sidecar=OneBotSidecar(SidecarConfig(sessions=(cfg,)),resolver)
         adapter=sidecar.adapters['primary'];adapter.timeout=0.5
         await adapter.connect()
         facade=web.AppRunner(sidecar.app(cfg),access_log=None);await facade.setup()
         front=web.TCPSite(facade,'127.0.0.1',0);await front.start()
         fp=front._server.sockets[0].getsockname()[1]
+        if routes:
+            sidecar.tasks.append(asyncio.create_task(sidecar._receive(cfg)))
         holders.update(sidecar=sidecar,facade=facade,runner=runner,endpoint='http://127.0.0.1:'+str(fp),adapter=adapter)
         ready.set()
     def serve():
@@ -220,6 +223,7 @@ def test_observer_binds_exact_account_and_redacts_configuration():
                     endpoint=net['endpoint'],credential_ref='core.test'),),resolver)
         result=observer.view()
         assert result['sessions'][0]['health']['connection']=='CONNECTED'
+        assert 'recent_recall_policy' not in result['sessions'][0]
         raw=json.dumps(result)
         assert 'FIXTURE_ONLY' not in raw and net['endpoint'] not in raw and 'core.test' not in raw
         wrong=ObservationBinding(platform='qq',account_id='43',channel_id='wrong',endpoint=net['endpoint'],credential_ref='core.test')
@@ -641,6 +645,73 @@ def test_transport_collision_does_not_stop_other_account_or_later_messages():
         finally:
             await sidecar.close();resolver.clear()
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('group', [False, True])
+def test_recalled_turn_leaves_live_qq_context_before_next_interpretation(tmp_path, group):
+    from nana_core.nanalink.sidecar import ForwardRoute
+    from nana_core.life.application import LifeApplication
+    from nana_core.life.platform_bridge import QQIngress
+    from tests.living_release_v4.test_platform_bridge import binding, initialize
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path/'life'
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    kind, peer = ('group', '77') if group else ('private', '43')
+    routes = tuple(ForwardRoute(channel_id='route'+sender, sender_id=sender, conversation_kind=kind,
+                                conversation_id=peer) for sender in (('43','44') if group else ('43',)))
+
+    def render(req):
+        history = str(req['role_input']['dialogue']['recent_turns'])
+        return 'ORCHID' if 'ORCHID' in history else '能再给我一点线索吗？'
+
+    with (network(routes=routes) as (net,state,resolver,loop),
+          relay(home,'CHAT',renderer=render,meaning_builder=lambda _: {'kind':'CHAT'}) as (router,calls),
+          LifeApplication(home,router=router) as app):
+        app.pause()
+
+        def read(n, text, sender=43, quote=False):
+            row = message(n,text,sender=sender)
+            if group:
+                row.update(message_type='group',group_id=77)
+                if quote:
+                    row['message'].insert(0, {'type':'reply','data':{'id':'1'}})
+            state['messages'][str(n)] = row
+            link = OneBotHTTPTransport(net['endpoint'],'42',credential=SecretReference(resolver,'core.test'),
+                                       authorized=True,realm='SYNTHETIC_LOOPBACK')
+            return QQIngress(app,link,'qq.platform',str(sender),target_kind=kind,target_id=peer).receive(n)
+
+        original = read(1,'The handoff is with ORCHID.')
+        other = 44 if group else 43
+        read(2,'The lobby opens at eight.',other)
+        question = 'Who handles the handoff?'
+        assert read(3,question,other,True)['text'] == 'ORCHID'
+
+        async def recall():
+            notice = dict(self_id=42,time=4,post_type='notice',notice_type=kind+'_recall' if group else 'friend_recall',
+                          user_id=43,message_id=1)
+            if group:
+                notice.update(group_id=77,operator_id=44)
+            await state['ws'].send_json(notice)
+            async with asyncio.timeout(2):
+                while not net['adapter'].metrics.get('unhandled_recalls'):
+                    await asyncio.sleep(.01)
+
+        asyncio.run_coroutine_threadsafe(recall(),loop).result(4)
+        assert read(4,question,other,True)['text'] == '能再给我一点线索吗？'
+        for req in calls[-2:]:
+            assert 'ORCHID' not in str(req) and 'lobby' in str(req)
+            assert original['message_memory_id'] not in req['source_context_refs']
+            assert 'nana_recent' not in str(req)
+        from nana_core.nanalink.console import NanaLinkObserver, ObservationBinding
+        watch = ObservationBinding(platform='qq', account_id='42', channel_id='route43',
+                                   endpoint=net['endpoint'], credential_ref='core.test')
+        session, = NanaLinkObserver((watch,), resolver).view()['sessions']
+        assert session['recent_recall_policy'] == 'BOUND_ROUTE_NEXT_READ'
+        assert session['retained_recall_policy'] == 'OWNER_WITHDRAWAL_REQUIRED'
+        assert session['health']['error'] == 'RECALL_NOT_WITHDRAWN'
+        assert 'ORCHID' not in str(session) and 'nana_recent' not in str(session)
+        assert not state['sent'] and state['reads'] == 4
 
 
 @pytest.mark.parametrize('notice_first', [False, True])

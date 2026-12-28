@@ -5587,3 +5587,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S9/S10 用原已审工具逐份筛选后计算并行时长，三份实际 CI 数据与独立扫描一致。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-逐份筛选成功作业再统计并行时长)
 
 - 2026-12-28｜A 29a3ae5 原 Core 和独立 OneBot 侧车分别离线安装，撤回与新证据复学实测。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊撤回和重新学习合批安装)
+
+- 2026-12-28｜A OneBot 绑定路由撤回在下次读取时排除临时引用，持久记录仍由管理员处理。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-onebot-撤回抑制原主体短期上下文)

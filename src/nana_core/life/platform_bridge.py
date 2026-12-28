@@ -61,6 +61,7 @@ class OneBotHTTPTransport:
         self.authorized = authorized is True
         self.limit = min(max(request_limit, 0), 128)
         self.calls = 0
+        self.recent_notice = None
         if realm not in {"ACCOUNT_API_UNATTESTED", "SYNTHETIC_LOOPBACK", "AUTHENTICATED_PLATFORM"}:
             raise CoreError("ONEBOT_REALM_INVALID")
         self.realm = realm
@@ -105,6 +106,16 @@ class OneBotHTTPTransport:
             raise CoreError("ONEBOT_REJECTED_NO_RETRY")
         if type(value.get("data")) is not dict:
             raise CoreError("ONEBOT_MALFORMED_RESPONSE_NO_RETRY")
+        if operation == "get_msg":
+            self.recent_notice = None
+            notice = value.get("nana_recent")
+            if notice is not None:
+                if (type(notice) is not dict or set(notice) != {"tag", "expired"}
+                        or type(notice["expired"]) is not list or len(notice["expired"]) > 512
+                        or not all(type(tag) is str and re.fullmatch(r"[a-f0-9]{32}", tag)
+                                   for tag in [notice["tag"], *notice["expired"]])):
+                    raise CoreError("ONEBOT_MALFORMED_RESPONSE_NO_RETRY")
+                self.recent_notice = notice
         return value["data"]
 
     def account(self):
@@ -643,6 +654,10 @@ class QQIngress:
             approved = summary.model_dump(exclude={"topic"})
             approved["summary_owner_ref"] = self.summary_owner(matches[0])
         notes = len(matches) == 1 and matches[0].shared_project_notes_read_authorized
+        notice = getattr(self.transport, "recent_notice", None) if qq_platform(self.transport) == "qq.onebot" else None
+        if notice:
+            audience = digest([self.transport.endpoint, self.transport.account_id, self.binding_id, kind, peer])
+            self.app._expire_qq_turns(audience, notice["expired"])
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
             thread_id=self.thread_id(),
@@ -658,6 +673,8 @@ class QQIngress:
             _qq_recall_ref=(self.recall_receipt_ref(matches[0], message_id)
                             if notes and retain_shared_life and not reply_target else None),
             _qq_private_observations=kind == "private" and self.privacy == "PERSONAL")
+        if notice and (mid := result.get("message_memory_id")):
+            self.app._qq_recent_tags[mid] = (audience, notice["tag"])
         source = result.get("source_key")
         if source:
             cycle = self.app.runtime.store.db.execute(

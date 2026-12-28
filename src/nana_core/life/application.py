@@ -185,6 +185,7 @@ class LifeApplication:
     def __init__(self,home,*,clock=None,router=None,bootstrap_grant=False,platform_resolver=None):
         self.home=home_path(home);self.config=load_config(home);self.router=router;self.session=None;self.response_sink=None;self._chat={};self._recent=[];self.closed=False
         self._group_alias_salt=uid()
+        self._qq_recent_tags = {}
         from ..continuity.current_state import ProjectStateSource
         self.current_project_state=ProjectStateSource(self.config.project_root,self.config.current_project_state) if self.config.current_project_state else None
         self.clock=clock or Clock()
@@ -741,6 +742,17 @@ class LifeApplication:
         if result['state']!='PROPOSED':raise CoreError(result.get('error_code','DIALOGUE_NOT_PROPOSED'))
         return session,result['record_id'],discussion
 
+    def _expire_qq_turns(self, audience, tags):
+        # A recall suppresses volatile context only. Erasing an approved
+        # record still requires the original owner's withdrawal operation.
+        expired = {(audience, tag) for tag in tags}
+        removed = {mid for mid, token in self._qq_recent_tags.items() if token in expired}
+        if removed:
+            self._recent = [turn for turn in self._recent if turn.message_memory_id not in removed
+                            and removed.isdisjoint(turn.support_memory_ids)]
+        live = {turn.message_memory_id for turn in self._recent}
+        self._qq_recent_tags = {mid: token for mid, token in self._qq_recent_tags.items() if mid in live}
+
     def _remember_recent(self,*turns):
         # More than one recipient may be active. Bound temporary storage by
         # bytes, then select a small scoped window before every model call.
@@ -1211,7 +1223,7 @@ class LifeApplication:
         return {'local_execution':'REVOKED_NO_REGRANT_ON_RESTART'}
     def close(self):
         if not self.closed:
-            self.closed=True;self._recent.clear();self.ingress.close()
+            self.closed=True;self._recent.clear();self._qq_recent_tags.clear();self.ingress.close()
             try:
                 self.platforms.close()
             finally:
