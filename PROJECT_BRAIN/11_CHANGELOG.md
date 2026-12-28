@@ -5567,3 +5567,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 9116b13 合批离线安装，修正受控探针的 Release 根后 HTTP 重启通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多词检索与停用观影合批安装)
 
 - 2026-12-28｜A S8 先标注后纠正按实际失败选学，D 中断后仍先学两次答错的影片检索。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先标注再指回原笔记的误解参与选学)
+
+- 2026-12-28｜A Space 连发的字幕线索可区分两部同名影片，原讨论撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-连发短线索区分两部同名片段)

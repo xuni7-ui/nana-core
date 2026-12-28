@@ -425,7 +425,8 @@ class LifeApplication:
                     and not project_status_query and not cycle.context_fit.saved_note_recall
                     and 'bv' not in text.casefold() and recall_query_terms):
                 discussion,video_reference=self.shared.related_discussion(summaries,recall_query_terms,topic,privacy,
-                    recipient_context,qq_shared_summary=qq_shared_summary)
+                    recipient_context,qq_shared_summary=qq_shared_summary,
+                    pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
         clarify_video = video_reference == 'MULTIPLE_MATCHES_CLARIFY'
         if clarify_video:
             # Keep all pending questions, but don't answer the ambiguity by

@@ -460,14 +460,15 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
     if same_day:
         recovery = 'ordinary'
     space_http = recovery == 'space-http'
-    busy = recovery == 'busy'
+    spaced = recovery == 'space-clue'
+    busy = spaced or recovery == 'busy'
     split = recovery in ('split-space', 'split-qq')
     multi = split or recovery in ('multi-name', 'multi-qq')
     pair_name = multi or recovery in ('pair-name', 'pair-qq')
@@ -507,7 +508,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
     # Portable installations register the local CLI ahead of Space.
     bindings = (space,)
-    if study or space_http or (split and not mixed_qq):
+    if study or space_http or spaced or (split and not mixed_qq):
         bindings = (space.model_copy(update={'platform':'cloud.cli'}),
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
@@ -875,6 +876,22 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=key,
                 topic='night-sky', retain_shared_life=retain, text='之前说那道光划过天际的片段，你怎么看？'))
 
+        if spaced:
+            def sequence(key, clue):
+                seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(binding_id=surface_id,
+                    event_id=f'{key}-{i}', topic=topic, text=fragment)
+                    for i, fragment in enumerate((clue, '那道光划过天际的片段呢？'))))
+                assert seq['coalesced'] and not seq['delivered']
+                return seq['results'][-1]['text']
+            assert paraphrase('alone')['text'] == '你指哪一部？'
+            assert sequence('together', '字幕') == '这是先前字幕片段的解读。'
+            assert {shared, interpreted} <= set(calls[-1]['source_context_refs'])
+            assert other_clip not in calls[-1]['source_context_refs']
+            assert sequence('unknown', '配乐') == '你指哪一部？'
+            app.forget(shared)
+            assert sequence('withdrawn', '字幕') == '你指哪一部？'
+            assert all(interpreted not in c['source_context_refs'] for c in calls[-2:])
+            return
         if busy:
             assert paraphrase('two-clips')['text'] == '你指哪一部？'
             assert not {shared, interpreted, other_clip}.intersection(calls[-1]['source_context_refs'])

@@ -463,7 +463,8 @@ class SharedPresence:
         yield from joint
         yield from other
 
-    def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False):
+    def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False,
+                           pending_clues=()):
         """Interpretation may locate a source, never manufacture a video reference."""
         if not self.app.config.shared_presence or not terms or not recipient:
             return (), None
@@ -484,8 +485,26 @@ class SharedPresence:
             return matches
 
         from .surfaces import SUMMARY_WINDOW, recent_summaries
+
+        def clarify():
+            # Only a complete, still unanswered same-thread clue can
+            # refine an ambiguity. Never mine words from ordinary history.
+            if privacy == 'PROJECT' and pending_clues:
+                extra = tuple(nfkc_casefold(s.strip()) for s in pending_clues)
+                combined = tuple(dict.fromkeys((*hints, *extra)))
+                if (len(hints) < len(combined) <= 8
+                        and all(2 <= len(s) <= 32 and s.isalnum() and 'bv' not in s for s in extra)
+                        and not any(a in b for a in combined for b in combined if a != b)):
+                    rows = recent_summaries(self.app, topic, privacy, 33, related_terms=combined)
+                    if len(rows) <= 32 or not any(h in nfkc_casefold(rows[-1][1]) for h in combined):
+                        sources, reference = self.related_discussion(rows, combined, topic, privacy, recipient,
+                                                                     qq_shared_summary=qq_shared_summary)
+                        if sources:
+                            return sources, reference
+            return (), 'MULTIPLE_MATCHES_CLARIFY'
+
         matches = matching(summaries)
-        if len(matches) >= SUMMARY_WINDOW and any(_VIDEO_REFERENCE.search(s) for _, s in matches):
+        if len(matches) == SUMMARY_WINDOW and any(_VIDEO_REFERENCE.search(s) for _, s in matches):
             # A full window of mentions can hide both the original joint
             # discussion and a competing clip. Keep this wider check local.
             limit = 32
@@ -497,20 +516,22 @@ class SharedPresence:
                 and not any(a in b for i, a in enumerate(hints) for j, b in enumerate(hints) if i != j)
                 and any(_VIDEO_REFERENCE.search(s) for _, s in summaries)):
             rows = summaries
-            if len(rows) >= SUMMARY_WINDOW:
+            if len(rows) == SUMMARY_WINDOW:
                 rows = recent_summaries(self.app, topic, privacy, 33, related_terms=terms)
             pairs = _paired_video_clues(rows, hints)
             # A topic can contain many unrelated recaps. The wider
             # query orders every hit ahead of all unrelated summaries.
             overflow = len(rows) > 32 and any(h in nfkc_casefold(rows[-1][1]) for h in hints)
-            if len(pairs) > 1 or (pairs and overflow):
+            if pairs and overflow:
                 return (), 'MULTIPLE_MATCHES_CLARIFY'
+            if len(pairs) > 1:
+                return clarify()
             if pairs and not matches:
                 (video, clues), = pairs.items()
         if not clues:
             videos = {vid for _, summary in matches for vid in _VIDEO_REFERENCE.findall(summary)}
             if len(videos) != 1 or any(not _VIDEO_REFERENCE.search(summary) for _, summary in matches):
-                return (), 'MULTIPLE_MATCHES_CLARIFY' if len(videos) > 1 else None
+                return clarify() if len(videos) > 1 else ((), None)
             video, = videos
         sources, reference = self.discussion_context(video, topic, privacy, recipient,
                                                     qq_shared_summary=qq_shared_summary)
