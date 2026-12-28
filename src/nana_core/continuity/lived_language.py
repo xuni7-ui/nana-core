@@ -287,8 +287,27 @@ def communication_for_exchange(records, exchange):
         'entity_id':data['entity_id'],'topic':data['topic'],'recipient_context':recipient}
 
 
+def _review_head(store, scope, key):
+    return store.db.execute("SELECT * FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? AND target_id=? ORDER BY created_at_us DESC,rowid DESC LIMIT 1",(scope,key)).fetchone()
+
+
+def _advances_review(store, scope, key, privacy, observed):
+    head = _review_head(store, scope, key)
+    if not head:
+        return True
+    current = _read_method_review(store, scope, head, privacy)
+    if current:
+        return observed >= current[2]['sample']['observed_at_us']
+    # Never recover an erased or out-of-scope observation. Its commit
+    # time bounds it because future-dated reviews are rejected at intake.
+    return observed > head['created_at_us']
+
+
 def _latest_method_review(store, scope, key, privacy):
-    head=store.db.execute("SELECT * FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? AND target_id=? ORDER BY created_at_us DESC,rowid DESC LIMIT 1",(scope,key)).fetchone()
+    return _read_method_review(store, scope, _review_head(store, scope, key), privacy)
+
+
+def _read_method_review(store, scope, head, privacy):
     if not head or head['lifecycle']!='ACTIVE' or head['privacy_class'] not in privacy:return None
     records=RecordService(store)
     if not records.current_support(head['record_id']):return None
@@ -537,17 +556,15 @@ class LanguageService:
                              'execution_authority':False,'changes_fact_credibility':False},records=(rid,))
             if sharing:
                 key = _video_key(self.store, scope, entity_id, exchange['payload']['topic'])
-                current = _latest_method_review(self.store, scope, key, (privacy,))
-                if not current or sample.observed_at_us >= current[2]['sample']['observed_at_us']:
+                if _advances_review(self.store, scope, key, (privacy,), sample.observed_at_us):
                     self.records.create(tx,kind='ASSERTION',scope=scope,target_id=key,
                         payload={'person_kind':'VIDEO_SHARING_FEEDBACK_REFERENCE','review_record_id':rid,
                                  'execution_authority':False},records=(rid,))
             if communication:
                 key = communication_feedback_key(self.store, scope, entity_id, communication['topic'], communication['recipient_context'])
-                current = _latest_method_review(self.store, scope, key, (privacy,))
                 # Delayed reviews remain history. Do not replace the current
                 # pointer or reopen an old position when the newer one is withdrawn.
-                if not current or sample.observed_at_us >= current[2]['sample']['observed_at_us']:
+                if _advances_review(self.store, scope, key, (privacy,), sample.observed_at_us):
                     self.records.create(tx,kind='ASSERTION',scope=scope,target_id=key,
                         payload={'person_kind':'COMMUNICATION_FEEDBACK_REFERENCE','review_record_id':rid,'execution_authority':False},records=(rid,))
             data['record_id'] = rid

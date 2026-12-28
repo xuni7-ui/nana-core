@@ -992,17 +992,20 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert noted['exchange_record_id'] and not noted['delivered'] and not hints()
         current, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert current['delivery'] == 'NONE' and current['shared_video_reply'] == 'RETAINED_REPLY'
-        def review(key, preference=None):
+        def review(key, preference=None, *, observed=None):
             from nana_core.life.control import dispatch
             exchange = noted['exchange_record_id']
             sample = dict(sample_id=key, review_target=exchange, mode='CASUAL', context='SYNTHETIC',
                           candidate_response=noted['text'], provenance='USER_PROVIDED_REVIEW',
-                          human_judgment='REJECTED', observed_at_us=clock.utc_now_us())
+                          human_judgment='REJECTED', observed_at_us=clock.utc_now_us() if observed is None else observed)
             if preference:
                 sample['video_topic_sharing'] = preference
             return dispatch(app, {'operation':'language-feedback', 'exchange_record_id':exchange, 'sample':sample})
 
         if opinion:
+            previous = clock.utc_now_us()
+            if opinion == 'pause':
+                clock.advance(SECOND)
             review('first-review', {'pause':'PAUSE', 'welcome':'WELCOME'}.get(opinion))
     clock.advance((3601 if same_day else 86401) * SECOND)
     if opinion:
@@ -1239,9 +1242,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert choice == 'PAUSE'
                 assert follow('pending')['text'] == expected['pause']
                 app.forget(evidence)
+                review('late-welcome', 'WELCOME', observed=previous)
                 assert follow('withdraw-review')['text'] == '这是先前字幕片段的解读。'
                 assert expected['pause'] not in str(calls[-2:])
                 assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
+                review('new-welcome', 'WELCOME')
+                assert follow('welcomed-again')['text'] == expected['welcome']
         return
     with (relay(home, 'CHAT', renderer=render, meaning_builder=terms, context_limit=budget) as (router, calls),
           LifeApplication(home, clock=clock, router=router) as app):

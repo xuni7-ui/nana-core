@@ -329,6 +329,9 @@ def test_unreviewed_does_not_update_method_and_withdrawn_latest_opinion_does_not
         source=next(mid for mid in service.records.support(latest) if service.records.memory.read(mid)['source_provenance']['source_reference']=='latest-method')
         app.forget(source)
         assert service.records.current_support(older) and communication_feedback(app.runtime.store,**projection) is None
+        delayed=service.record(sample.model_copy(update={'sample_id':'late-after-withdrawal','human_judgment':'ACCEPTED'}),**args)
+        assert service.records.current_support(delayed)
+        assert communication_feedback(app.runtime.store,**projection) is None
         assert len(requests)==2
 
 
