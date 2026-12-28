@@ -178,7 +178,24 @@ class SurfaceSession:
     def _binding(self,key):
         b=self._bindings.get(key)
         if not b or not b.enabled:raise CoreError('SURFACE_DISABLED_OR_UNBOUND')
+        if (b.platform == 'nana.space' and b.mode == 'DEVELOPMENT_SHADOW_NO_SEND' and b.surface == 'chat.direct'
+                and self.space_binding_states().get(b.binding_id) != 'CURRENT'):
+            raise CoreError('SURFACE_BINDING_NOT_CURRENT')
         return b
+    def space_binding_states(self):
+        """Compare the running session itself with the current local bindings."""
+        from .config import load_config
+        live = [b for b in self._bindings.values() if b.platform == 'nana.space'
+                and b.mode == 'DEVELOPMENT_SHADOW_NO_SEND' and b.surface == 'chat.direct']
+        if not live:
+            return {}
+        try:
+            saved = {b.binding_id:b for b in load_config(self._app.home).surface_bindings}
+        except (CoreError, OSError, ValueError):
+            return {b.binding_id:'CONFIG_UNAVAILABLE' for b in live}
+        return {b.binding_id:('OWNER_RESTART_REQUIRED' if saved.get(b.binding_id) != b
+                              else 'CURRENT' if b.enabled else 'DISABLED') for b in live}
+
     def validate_observation(self,observation,*,reply_target=None):
         if type(observation) is not SurfaceObservation:raise CoreError('SURFACE_TYPED_OBSERVATION_REQUIRED')
         o=SurfaceObservation.model_validate_json(observation.model_dump_json());b=self._binding(o.binding_id)

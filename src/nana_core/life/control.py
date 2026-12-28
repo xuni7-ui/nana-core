@@ -282,24 +282,34 @@ def dispatch(app, request, *, observed_at_us=None, respond_to=()):
     if op == "forget" and set(request) == {"operation", "memory_id"}:
         return app.forget(request["memory_id"])
     if op == "surface-enabled" and set(request) == {"operation", "binding_id", "enabled", "expected_revision"}:
-        from .config import update_config
+        from .config import load_config, update_config
         from .surfaces import SurfaceSession
 
-        if type(request["enabled"]) is not bool or type(request["expected_revision"]) is not int:
+        enable, expected, key = request["enabled"], request["expected_revision"], request["binding_id"]
+        if type(enable) is not bool or type(expected) is not int:
             raise CoreError("CLOUD_SETTING_TYPE_INVALID")
-        if request["binding_id"] not in {b.binding_id for b in app.config.surface_bindings}:
+        saved = load_config(app.home)
+        if expected != saved.revision:
+            raise CoreError("LIFE_CONFIG_REVISION_CONFLICT")
+        current = next((b for b in saved.surface_bindings if b.binding_id == key), None)
+        live = next((b for b in app.config.surface_bindings if b.binding_id == key), None)
+        if not current or not live:
             raise CoreError("SURFACE_DISABLED_OR_UNBOUND")
-        bindings = tuple(
-            b.model_copy(update={"enabled": request["enabled"]}) if b.binding_id == request["binding_id"] else b
-            for b in app.config.surface_bindings
-        )
-        app.config = update_config(
-            app.home,
-            app.config.model_copy(update={"surface_bindings": bindings, "revision": request["expected_revision"] + 1}),
-            expected_revision=request["expected_revision"],
-        )
+        if enable and current != live:
+            raise CoreError("SURFACE_BINDING_NOT_CURRENT")
+
+        # Channel refresh can advance the revision without adopting pending
+        # bindings. Patch each copy in place, never persist the runtime copy
+        # or activate unrelated host changes in this running session.
+        def switched(config):
+            bindings = tuple(b.model_copy(update={"enabled": enable}) if b.binding_id == key else b
+                             for b in config.surface_bindings)
+            return config.model_copy(update={"surface_bindings": bindings, "revision": expected + 1})
+
+        persisted = update_config(app.home, switched(saved), expected_revision=expected)
+        app.config = switched(app.config)
         app.surfaces = SurfaceSession(app, app.config.surface_bindings)
-        return {"host_config_revision": app.config.revision, "subject_state_changed": False}
+        return {"host_config_revision": persisted.revision, "subject_state_changed": False}
     if op == "backup" and set(request) == {"operation", "name"}:
         if type(request["name"]) is not str or not re.fullmatch("[a-z][a-z0-9_-]{0,63}", request["name"]):
             raise CoreError("CLOUD_BACKUP_NAME_INVALID")

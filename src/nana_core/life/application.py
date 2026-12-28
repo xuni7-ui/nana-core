@@ -281,8 +281,11 @@ class LifeApplication:
     def status(self):
         r=self.runtime
         configured = any(c.send_authorized for c in (*self.config.qq_channels, *self.config.bilibili_channels))
+        space = self.surfaces.space_binding_states()
         return {'identity_id':r.identity_id,'autonomy':'PAUSED' if r.work.paused else 'RUNNING','provider':'OFFLINE_NO_PROVIDER' if self.router is None else 'CONFIGURED_NOT_QUALITY_QUALIFIED',
-            'retention_classes':{b.binding_id:b.retention_classes() for b in self.config.surface_bindings
+            'space_binding_states':space,
+            'retention_classes':{b.binding_id:b.retention_classes() if space.get(b.binding_id,'CURRENT')=='CURRENT'
+                                 else () for b in self.config.surface_bindings
                                  if b.mode=='DEVELOPMENT_SHADOW_NO_SEND'},
             'conversation_sequence':{'schema_version':1,'max_inputs':4,'ipc_bytes':16384,'retained_coalescing':False},
             'conversation_continuation':{'schema_version':1,'max_pending':1,'retained_coalescing':False,

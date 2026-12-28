@@ -82,6 +82,7 @@ def save(service, principal, body):
     }
 
     def before():
+        service._check_surface_privacy(service.binding.surface_binding_id, body.privacy_class, retain=True)
         if command["target_id"]:
             try:
                 target = _read(service, principal, command["target_id"], project_only=bool(body.existing_note_id))
@@ -98,20 +99,6 @@ def save(service, principal, body):
                 command["text"] = target["text"]
             if PRIVACY_RANK[body.privacy_class] < PRIVACY_RANK[target["privacy_class"]]:
                 raise ApiError("MEMORY_NOTE_PRIVACY_DOWNGRADE_DENIED", 403)
-        if body.privacy_class == "PERSONAL":
-            from ..config import load_config
-
-            config = load_config(service.supervisor.home)
-            surface = next(
-                (s for s in config.surface_bindings if s.binding_id == service.binding.surface_binding_id), None
-            )
-            if (
-                surface is None
-                or not surface.allow_personal_retention
-                or not surface.personal_retention_consent_ref
-                or "PERSONAL" not in surface.permitted_privacy
-            ):
-                raise ApiError("SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED", 403)
 
     def call():
         result = core_request(service.supervisor.home, command, timeout=6)

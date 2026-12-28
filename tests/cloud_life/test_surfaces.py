@@ -243,3 +243,29 @@ def test_surface_event_metadata_collision_is_rejected(tmp_path):
  with LifeApplication(home) as app:
   app.pause();app.surfaces.receive(obs('qq.shadow','same',thread_id='one'))
   with pytest.raises(CoreError,match='COLLISION'):app.surfaces.receive(obs('qq.shadow','same',thread_id='two'))
+
+
+def test_switch_other_surface_cannot_restore_revoked_space_class(tmp_path):
+    from nana_core.life.config import load_config, update_config
+    from nana_core.life.control import dispatch
+
+    home = tmp_path/'life'
+    space = SurfaceBinding(binding_id='test.space', platform='nana.space', surface='chat.direct', adapter='shadow.local')
+    initialize(home, max_autonomous_materials=0, surface_bindings=(*bindings(), space))
+    with LifeApplication(home) as app:
+        cfg = load_config(home)
+        narrowed = space.model_copy(update={'permitted_privacy':('PUBLIC',)})
+        saved = update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+            'surface_bindings':(*bindings(), narrowed)}), expected_revision=cfg.revision)
+        app.platforms.refresh()
+        assert app.config.revision == saved.revision
+        change = {'operation':'surface-enabled', 'binding_id':'qq.shadow', 'enabled':False,
+                  'expected_revision':saved.revision}
+        result = dispatch(app, change)
+        assert result['host_config_revision'] == saved.revision + 1
+        assert load_config(home).surface_bindings[-1] == narrowed
+        assert app.surfaces.space_binding_states()[space.binding_id] == 'OWNER_RESTART_REQUIRED'
+        with pytest.raises(CoreError, match='SURFACE_BINDING_NOT_CURRENT'):
+            dispatch(app, dict(change, binding_id=space.binding_id, enabled=True,
+                               expected_revision=result['host_config_revision']))
+        assert not load_config(home).surface_bindings[0].enabled

@@ -407,7 +407,14 @@ class GatewayService:
                 if type(allowed) is list:
                     writable = [p for p in self.privacy_for(retention_for) if p in allowed
                                 and Role.CONVERSATION in retention_for.roles]
+                    states = result["result"].get("space_binding_states")
+                    state = states.get(self.binding.surface_binding_id) if type(states) is dict else None
+                    if state not in ("CURRENT", "DISABLED", "OWNER_RESTART_REQUIRED", "CONFIG_UNAVAILABLE"):
+                        state = "UNVERIFIED"
                     retention["conversation_retention"] = {
+                        "binding_state": state,
+                        "recoverable_summary_ids": ["PROJECT"] if (state == "CURRENT" and "PROJECT" in writable
+                                                                   and Role.MANAGER in retention_for.roles) else [],
                         "default": "TRANSIENT_TEXT",
                         "explicit_raw": writable,
                         "explicit_shared_topic_summary": [p for p in writable if p in ("PROJECT", "PERSONAL")
@@ -822,6 +829,19 @@ class GatewayService:
                 safe["recall_basis"] = row["recall_basis"]
         return safe
 
+    def _check_surface_privacy(self, binding_id, privacy, *, retain):
+        from ..config import load_config
+
+        try:
+            bindings = load_config(self.supervisor.home).surface_bindings
+        except (CoreError, OSError, ValueError):
+            raise ApiError("SURFACE_CONFIG_UNAVAILABLE", 503) from None
+        surface = next((b for b in bindings if b.binding_id == binding_id), None)
+        if not surface or not surface.enabled or privacy not in surface.permitted_privacy:
+            raise ApiError("SURFACE_PRIVACY_NOT_BOUND", 403)
+        if retain and privacy not in surface.retention_classes():
+            raise ApiError("SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED", 403)
+
     def send_sequence(self,principal,body):
         if body.privacy_class not in self.privacy_for(principal):raise ApiError('SCOPE_DENIED',403)
         observations=[]
@@ -845,13 +865,7 @@ class GatewayService:
             status=self.supervisor.status()
             if not status['process_ready'] or self.sequence_owner!=(status['owner_epoch'],status.get('source_commit')):
                 raise ApiError('CONVERSATION_SEQUENCE_UNAVAILABLE',409)
-            if body.privacy_class=='PERSONAL':
-                from ..config import load_config
-                surface=next((b for b in load_config(self.supervisor.home).surface_bindings
-                    if b.binding_id==self.binding.surface_binding_id),None)
-                if surface is None or 'PERSONAL' not in surface.permitted_privacy:raise ApiError('SURFACE_PRIVACY_NOT_BOUND',403)
-                if body.retain_shared_life and (not surface.allow_personal_retention or not surface.personal_retention_consent_ref):
-                    raise ApiError('SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED',403)
+            self._check_surface_privacy(self.binding.surface_binding_id, body.privacy_class, retain=body.retain_shared_life)
             if body.require_model:
                 from ...continuity.dialogue_shadow.bridge import LiteralSpanInterpreter
                 if any(LiteralSpanInterpreter().interpret(m.text).kind in {'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'} for m in body.messages):
@@ -1034,15 +1048,8 @@ class GatewayService:
 
         def before():
             self.supervisor.verify_binding()
-            if body.privacy_class == "PERSONAL":
-                from ..config import load_config
-
-                bindings = load_config(self.supervisor.home).surface_bindings
-                surface = next((b for b in bindings if b.binding_id == observation["binding_id"]), None)
-                if surface is None or "PERSONAL" not in surface.permitted_privacy:
-                    raise ApiError("SURFACE_PRIVACY_NOT_BOUND", 403)
-                if (body.retain_shared_life or body.approved_summary is not None) and "PERSONAL" not in surface.retention_classes():
-                    raise ApiError("SURFACE_PERSONAL_RETENTION_NOT_AUTHORIZED", 403)
+            self._check_surface_privacy(observation["binding_id"], body.privacy_class,
+                                        retain=body.retain_shared_life or body.approved_summary is not None)
             if not body.require_model:
                 return
             if continuation is not None:

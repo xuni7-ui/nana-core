@@ -185,3 +185,38 @@ def test_project_summary_cold_receipt_is_bound_to_original_operation(running, mo
     assert withdrawn['data']['state'] == 'VERIFIED', withdrawn
     cold()
     assert receipt('summary-revised') == {} and receipt('summary-project') == {}
+
+
+def test_space_stale_project_binding_stops_summary_and_raw_retention(running):
+    server, service = running
+    headers = login(server, service)
+    reader = paired(server, service, headers, ['READER', 'CONVERSATION'])
+
+    def policy(auth):
+        return http(server, 'bootstrap', headers=auth)[1]['data']['provider']['conversation_retention']
+
+    assert policy(headers)['recoverable_summary_ids'] == ['PROJECT']
+    assert not policy(reader)['recoverable_summary_ids']
+    cfg = load_config(service.supervisor.home)
+    bindings = tuple(b.model_copy(update={'permitted_privacy':('PUBLIC',)})
+                     if b.binding_id == service.binding.surface_binding_id else b for b in cfg.surface_bindings)
+    update_config(service.supervisor.home, cfg.model_copy(update={'revision':cfg.revision+1, 'surface_bindings':bindings}),
+                  expected_revision=cfg.revision)
+    stale = policy(headers)
+    assert 'PROJECT' not in stale['explicit_raw'] and not stale['explicit_shared_topic_summary'], stale
+    assert stale['binding_state'] == 'OWNER_RESTART_REQUIRED' and not stale['recoverable_summary_ids']
+    message = dict(text='先不聊这个话题', privacy_class='PROJECT')
+    for key, flags in (('raw', dict(retain_shared_life=True)),
+                       ('summary', dict(approved_summary='合成摘要', summary_authorization='EXPLICIT_PROJECT_SUMMARY'))):
+        result = http(server, 'messages', 'POST', {**base(service, 'stale-'+key), **message, **flags}, headers)[1]['data']
+        assert result['error'] == 'SURFACE_PRIVACY_NOT_BOUND' and not result['dispatch_happened'], result
+    note = http(server, 'memories/notes', 'POST', {**base(service, 'stale-note'), **message,
+                                                  'consent':True}, headers)[1]['data']
+    assert note['error'] == 'SURFACE_PRIVACY_NOT_BOUND' and not note['dispatch_happened']
+    from nana_core.life.control import request
+    direct = request(service.supervisor.home, {'operation':'surface', 'observation':{
+        **message, 'binding_id':service.binding.surface_binding_id, 'event_id':'direct', 'retain_shared_life':True}})
+    assert direct == {'ok':False, 'code':'SURFACE_BINDING_NOT_CURRENT'}
+    service.supervisor.restart()
+    assert policy(headers)['binding_state'] == 'CURRENT'
+    assert policy(reader)['explicit_raw'] == ['PUBLIC'] and not policy(reader)['recoverable_summary_ids']

@@ -5619,3 +5619,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S9/S10 在隔离执行中直接处理明确时区的 CI 时间，已独立复核分支快照。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-隔离工具直接读-ci-原时区)
 
 - 2026-12-28｜A S8 无关键词或提示倒序时仍能按更正后的录入日及完整字段跨条回读。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-日期与换端分条回读)
+
+- 2026-12-28｜A Space 状态按原运行端及当前配置核验，防止切换 QQ 开关恢复已撤销的留存范围。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-space-留存生效和开关写回)
