@@ -5645,3 +5645,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A QQ 前台在配置改动到生效之间提示刷新，隐藏过期留存条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-运行配置和留存提示)
 
 - 2026-12-28｜A S8 从三项角色证据归纳完整词长和换序，独立验证后迁移到新作品。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-三角色跨语言换序)
+
+- 2026-12-28｜A 9d9ffa6 合批安装核对普通 QQ 私聊撤回、配置刷新与三角色换序。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-普通私聊定位与跨语言选学安装)
