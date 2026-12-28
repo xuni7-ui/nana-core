@@ -227,10 +227,11 @@ class SelfExtensionWork:
         # Take the predicate only from the approved request. Never infer a
         # filter, field name or literal from a hidden oracle or its output.
         where = outer_where = None
-        if isinstance(problem, str) and re.search(r'\bwhere\b', problem, re.I):
+        condition = r'(?:\bwhere\b|筛选(?=\s))'
+        if isinstance(problem, str) and re.search(condition, problem, re.I):
             equality = r'([\w.]+)\s*==\s*"([\w-]+)"'
-            match = re.search(rf'\bwhere\s+{equality}(?:\s+and\s+{equality})?\s*\.?\s*$', problem, re.I)
-            if not match or re.search(r'\bwhere\b', problem[:match.start()], re.I):
+            match = re.search(rf'{condition}\s+{equality}(?:\s+(?:and|且)\s+{equality})?\s*[.。]?\s*$', problem, re.I)
+            if not match or re.search(condition, problem[:match.start()], re.I):
                 return None
             try:
                 where = RowMatch(field=match[1], equals=match[2])
@@ -238,7 +239,7 @@ class SelfExtensionWork:
                     outer_where = RowMatch(field=match[3], equals=match[4])
             except ValueError:
                 return None
-            problem = problem[:match.start()]
+            problem = problem[:match.start()].rstrip().removesuffix('，')
         # A named path never authorizes a similarly named sibling or its
         # top-level leaf. Do not infer paths from hidden input examples.
         names = set(re.findall(r'[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*', problem)) if isinstance(problem, str) else set()
@@ -312,7 +313,8 @@ class SelfExtensionWork:
         table = ((keyed or (first is list and uniform))
                  and all(case.data and all(type(row) is dict for row in rows(case.data)) for case in cases))
         each = 'values' if keyed else True
-        flatten_requested = isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I)
+        flatten_word = r'(?:\bflatten\b|跨(?:报告|记录|行)合并)'
+        flatten_requested = isinstance(problem, str) and re.search(flatten_word, problem, re.I)
         per_row = (table and first is list and not flatten_requested
                    and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
         if outer_where and not (flatten_requested or per_row):
@@ -373,12 +375,13 @@ class SelfExtensionWork:
         # list transform. Do not infer the path from a successful test output.
         flatten_path = None
         if flatten_requested:
-            directive = re.search(r'(?:^|[.?!]\s+)flatten ([\w.]+) across (?:reports|records|rows)\.?$', problem.rstrip(), re.I)
-            if (not directive or first is not list or column != directive[1]
-                    or len(re.findall(r'\bflatten\b', problem, re.I)) != 1
-                    or not InputField.valid_path(directive[1])):
+            directive = re.search(r'(?:^|[.?!]\s+|[。？！]\s*)(?:flatten ([\w.]+) across (?:reports|records|rows)'
+                                  r'|跨(?:报告|记录|行)合并\s+([\w.]+?))[.。]?$', problem.rstrip(), re.I)
+            if (not directive or first is not list or column != (directive[1] or directive[2])
+                    or len(re.findall(flatten_word, problem, re.I)) != 1
+                    or not InputField.valid_path(column)):
                 return None
-            flatten_path = directive[1]
+            flatten_path = column
 
             def combined(examples):
                 result = []

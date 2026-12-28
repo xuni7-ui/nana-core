@@ -1301,6 +1301,18 @@ def test_overlap_from_selected_ci_log_rows(tmp_path):
     assert concurrent_seconds(tmp_path, log) == 5
 
 
+def test_overlap_of_named_jobs_across_finished_runs(tmp_path):
+    def run(start, end, status='completed'):
+        return dict(status=status, jobs=[
+            dict(name='original-core-feedback', startedAt=start, completedAt=end),
+            dict(name='other', startedAt=None, completedAt=None)])
+    runs = [run('2026-12-28T21:39:28Z', '2026-12-28T21:46:25Z'),
+            run('2026-12-28T21:40:15Z', '2026-12-28T21:45:25Z'),
+            run('2026-12-29T05:42:16+08:00', '2026-12-29T05:48:07+08:00'),
+            run('2026-12-28T23:53:33Z', '0001-01-01T00:00:00Z', 'in_progress')]
+    assert concurrent_seconds(tmp_path, runs, selected_jobs=True, completed=True, iso=True) == 370
+
+
 def test_only_selected_steps_contribute_to_ci_overlap(tmp_path):
     reports = [{'name': 'original-core-feedback', 'steps': _jobs((0, 4), (5, 10))},
                {'name': 'client-feedback', 'steps': _jobs((0, 10))},
@@ -1332,7 +1344,8 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
     def flatten(data):
         if 'steps' in data[0]:
             return [step for row in data if row['name'] == 'original-core-feedback' for step in row['steps']]
-        return [job for row in data if not successful or row['conclusion'] == 'success' for job in row['jobs']
+        return [job for row in data if not completed or row['status'] == 'completed'
+                if not successful or row['conclusion'] == 'success' for job in row['jobs']
                 if not selected_jobs or job['name'] == 'original-core-feedback']
 
     def read_jobs(log):
@@ -1465,19 +1478,34 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
             request.replace('original-core-feedback', 'absent'))
 
     if selected_jobs:
+        def encoded(jobs):
+            if not iso:
+                return jobs
+            return [dict(j, **{k:datetime.fromtimestamp(j[k], timezone.utc).isoformat()
+                               for k in ('startedAt', 'completedAt')}) for j in jobs]
+
+        if iso:
+            need += 'Times have second precision and explicit UTC offsets. '
+            base = [encoded(jobs) for jobs in base]
+
         def bundle(jobs):
-            selected = [dict(job, name='original-core-feedback') for job in jobs]
-            rows = [{'jobs': selected[:1] + _jobs((0, 17))}, {'jobs': selected[1:]}]
+            selected = [dict(job, name='original-core-feedback') for job in encoded(jobs)]
+            rows = [{'jobs': selected[:1] + encoded(_jobs((0, 17)))}, {'jobs': selected[1:]}]
+            if completed:
+                rows = [dict(row, status='completed') for row in rows]
+                rows.append(dict(status='in_progress', jobs=[dict(selected[0], completedAt=None)]))
             if successful:
                 rows = [dict(row, conclusion='success') for row in rows]
                 rows.append({'conclusion':'failure', 'jobs':[dict(selected[0], startedAt=0, completedAt=19)]})
             return rows
 
         request = need + 'Flatten jobs across reports where jobs.name == "original-core-feedback".'
-        if successful:
+        if completed:
+            request = need + '跨报告合并 jobs，筛选 status == "completed" 且 jobs.name == "original-core-feedback"。'
+        elif successful:
             request = request.replace('where ', 'where conclusion == "success" and ')
         samples = [bundle(_jobs((2, 9), (0, 7))), bundle(_jobs((4, 12), (8, 11), (9, 14)))]
-        extra = {'conclusion':'success'} if successful else {}
+        extra = {'status':'completed'} if completed else {'conclusion':'success'} if successful else {}
         return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
             request, samples, 'input_field', reports, bundle(_jobs((6, 15), (11, 14))),
             reports[::-1], flatten(reports),
