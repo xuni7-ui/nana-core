@@ -525,7 +525,7 @@ def _movable_field_rules(first, second):
         # can vary independently. Leave changes of syntax to paired styles.
         alternatives = [tuple(dict.fromkeys(pair)) for pair in zip(names, aligned)]
         markers = [marker for pair in alternatives for marker in pair]
-        if (len(markers) >= size + (1 if size == 3 else 2) and all(len(m) >= 2 for m in markers)
+        if (len(markers) > size and all(len(m) >= 2 for m in markers)
                 and len({re.search(r"[^\w]*$", m).group() for m in markers}) == 1
                 and not any(a.startswith(b) for a, b in permutations(markers, 2))
                 and all(not commonprefix(pair) for pair in alternatives if len(pair) == 2)):
@@ -539,8 +539,12 @@ def _movable_field_rules(first, second):
             # mixtures in opposite orders, on different unseen inputs.
             others = [arrange(p, mix) for mix in mixes for p in orders
                       if size == 2 or p not in (orders[0], order)]
-            # With just one renamed field there are only the two intact
-            # vocabularies. Only three fields leave orders to test them on.
+            # With one renamed field and two slots, each vocabulary has
+            # exactly one unseen order. Both must occur in the holdouts.
+            if size == 2 and not mixes:
+                crossed = arrange(order, names), arrange(orders[0], aligned)
+                yield {"forms": (first, second, *crossed), "movable_fields": True}
+                return
             if mixes:
                 yield {"forms": (first, second, *others), "movable_fields": True, "role_mixes": len(mixes)}
 

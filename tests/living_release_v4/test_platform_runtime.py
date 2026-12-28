@@ -284,7 +284,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "person-first", "plain-heading", "clauses", "leading-question", "three-parts", "paired-labels", "unverified-labels"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "person-first", "plain-heading", "clauses", "leading-question", "three-parts", "paired-labels", "one-label", "missing-order", "unverified-labels"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -294,8 +294,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     from tests.independent_life.test_retrieval_growth import advance, selected
 
     quoted = crossed == 'quoted'
-    aliases = crossed in ('paired-labels', 'unverified-labels')
-    partial = crossed == 'unverified-labels'
+    one_label = crossed in ('one-label', 'missing-order')
+    aliases = one_label or crossed in ('paired-labels', 'unverified-labels')
+    partial = crossed in ('unverified-labels', 'missing-order')
     three_parts = crossed == 'three-parts' or aliases
     leading = three_parts or crossed == 'leading-question'
     person_hint = crossed == 'person-and-title' or leading
@@ -353,8 +354,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                 question = '场记是山川，走哪边，剧目是银河？'
             if aliases:
                 platform['messages'][21]['message'] = '剧目是海棠，场记是林青，走哪里？'
-                second_cue = '记录员是林夏，片名是海风，走哪里？'
-                question = '记录员是山川，剧目是银河，走哪里？'
+                second_cue = '记录员是林夏，剧目是海风，走哪里？' if one_label else '记录员是林夏，片名是海风，走哪里？'
+                question = ('场记' if one_label else '记录员') + '是山川，剧目是银河，走哪里？'
             if clauses:
                 second_cue = '林夏去哪儿，海风放映完'
                 question = '山川走哪里，银河散场后？'
@@ -439,6 +440,9 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     checks = ('我想知道立春散场后白芷走哪边', '请问云松跟星夜走哪里？')
                 elif crossed == "prefix":
                     checks = ('我想知道立春散场后白芷走哪里？', '请问云松跟星夜走哪边')
+                elif one_label:
+                    checks = ('剧目是立春，记录员是白芷，走哪里？',
+                              '剧目是星夜，记录员是云松，走哪里？' if partial else '场记是云松，剧目是星夜，走哪里？')
                 elif aliases:
                     checks = ('剧目是立春，记录员是白芷，走哪里？',
                               '记录员是云松，剧目是星夜，走哪里？' if partial else '场记是云松，片名是星夜，走哪里？')
