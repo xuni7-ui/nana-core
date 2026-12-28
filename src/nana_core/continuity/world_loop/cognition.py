@@ -310,7 +310,12 @@ class OpenAIJSONTransport:
                 inner_hint += (' video_reference records your earlier choice about discussing this clip.'
                     ' Use it only when relevant. It cannot establish delivery, user feedback or viewing beyond'
                     ' the supplied coverage. Do not infer reasons for silence or quote internal labels.')
-            if body['role_input']['dialogue'].get('video_discussion_history'):
+            history = body['role_input']['dialogue'].get('video_discussion_history')
+            if history == 'PRIOR_TOPIC_EXCHANGE':
+                inner_hint += (' This topic came up here in a previous discussion. Continue the theme if relevant,'
+                    ' grounding details only in the current material. Do not assume this clip came up before,'
+                    ' invent details of the past discussion or infer viewing, delivery or preferences.')
+            if history == 'PRIOR_EXCHANGE':
                 inner_hint += (' You have discussed this clip here before. Continue from the current question'
                     ' without repeating an introduction. The earlier exchange establishes no delivery, preference,'
                     ' or viewing. Do not invent its wording.')
@@ -624,10 +629,13 @@ class CognitionSession:
                 if video_scope in r.config.scopes and 'PROJECT' in allowed_for_role(self.transport, self.policy):
                     prior_video = prior_video_exchange(self.records, video_scope, r.config.entity_id, descriptor.topic,
                                                        recipient.model_dump(mode='json'), source_ids, now,
-                                                       qq_discussion_ref=qq_discussion_ref)
+                                                       qq_discussion_ref=qq_discussion_ref,
+                                                       allow_topic=bool(descriptor.retain_shared_life
+                                                                        and not descriptor.video_topic_sharing))
                 if prior_video:
-                    descriptor = descriptor.model_copy(update={'video_discussion_history':'PRIOR_EXCHANGE'})
-                    actual = actual.model_copy(update={'video_discussion_history':'PRIOR_EXCHANGE'})
+                    prior_video, history = prior_video
+                    descriptor = descriptor.model_copy(update={'video_discussion_history':history})
+                    actual = actual.model_copy(update={'video_discussion_history':history})
                     role_input = {'dialogue': descriptor.model_dump(mode='json')}
             # Each displayed message has its own ID. Inherited turn IDs
             # track withdrawal locally, without crowding out the latest reply.

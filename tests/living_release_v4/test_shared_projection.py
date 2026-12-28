@@ -460,10 +460,10 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study', 'study-other', 'study-forgotten', 'study-cli',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
-    same_day = recovery if recovery in ('two-clips', 'withdrawn-clip') else None
+    same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
     if same_day:
         recovery = 'ordinary'
     space_http = recovery == 'space-http'
@@ -621,6 +621,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 return '这次只聊你问的字幕。'
             if sharing == 'WELCOME':
                 return '记得你愿意再聊这个话题。'
+            if request['role_input']['dialogue'].get('video_discussion_history') == 'PRIOR_TOPIC_EXCHANGE':
+                return '接着聊夜空吧。这次我想说的是片尾那段字幕。'
             if (revisit or qq_history) and request['role_input']['dialogue'].get('video_discussion_history'):
                 return '接着上次的字幕聊，这次可以看看那道光的轨迹。'
             if '当时' in request['role_input']['dialogue']['text']:
@@ -1192,7 +1194,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 candidate_id = first_hint['event_id']
                 interpreted = second_interpretation
                 reply = respond('second-passage', retain=compare_pending == 'answered')
-                assert reply['text'] == (expected['welcome'] if welcomed else '这是先前字幕片段的解读。')
+                continued = not welcomed and compare_pending == 'answered'
+                assert reply['text'] == (expected['welcome'] if welcomed else
+                    '接着聊夜空吧。这次我想说的是片尾那段字幕。' if continued else '这是先前字幕片段的解读。')
+                assert calls[-1]['role_input']['dialogue'].get('video_discussion_history') == (
+                    'PRIOR_TOPIC_EXCHANGE' if continued else None)
                 assert not reply['delivered']
                 app.pause(False)
             with LifeApplication(home, clock=clock) as app:
@@ -1223,8 +1229,18 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert not list(app.shared._video_topics(clock.utc_now_us()))
                 if same_day:
                     assert not app.shared.revisited_video_discussions({'night-sky'}, clock.utc_now_us())
+                if same_day == 'forgotten-topic':
+                    app.forget(noted['message_memory_id'])
+                    reply = respond('follow-waiting', retain=True)
+                    assert reply['text'] == '这是先前字幕片段的解读。'
+                    assert 'video_discussion_history' not in calls[-1]['role_input']['dialogue']
+                    assert not reply['delivered'] and second_interpretation in calls[-1]['source_context_refs']
+                    return
                 reply = respond('follow-waiting', retain=True)
-                assert reply['text'] == '这是先前字幕片段的解读。'
+                assert reply['text'] == '接着聊夜空吧。这次我想说的是片尾那段字幕。'
+                assert 'video_discussion_history' not in calls[-2]['role_input']['dialogue']
+                assert noted['message_memory_id'] not in calls[-1]['primary_source_refs']
+                assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
                 assert second_interpretation in calls[-1]['source_context_refs']
                 assert reply['exchange_record_id'] and not reply['delivered']
                 next_hint, = hints()

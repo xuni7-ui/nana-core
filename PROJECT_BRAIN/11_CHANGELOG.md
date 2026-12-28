@@ -5581,3 +5581,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 管理员可从当前私聊回执找回原输入撤回目标，冷启后经原 HTTP 撤回已验证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-丢失首次回执后按原消息撤回)
 
 - 2026-12-28｜A S8 新获准提问可替代已撤回的迁移证据，重新独立评价后才允许复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-撤回后用新更正重做迁移评价)
+
+- 2026-12-28｜A 同一私聊换片后可接续话题，撤回首轮后仅据新字幕回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-换片后接续共同话题)

@@ -339,8 +339,9 @@ def video_sharing_preference(store, scope, entity_id, topic, *, recipient_contex
     return 'DEFAULT', None
 
 
-def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now, *, qq_discussion_ref=None):
-    """One supported private return to the same reading and approved discussion."""
+def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now, *,
+                         qq_discussion_ref=None, allow_topic=False):
+    """Distinguish returning to the same reading from continuing just the topic."""
     from ..presence.contracts import DAY
 
     store = records.store
@@ -362,7 +363,9 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
     # Filter on the rendered parents before the history window. Other
     # messages in a busy conversation cannot replace the clip discussion.
     prior = store.db.execute("""
-        SELECT h.record_id FROM continuity_records h
+        SELECT h.record_id,
+          ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')) AS same_reading
+        FROM continuity_records h
         JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
         JOIN record_dependencies d ON d.record_id=h.record_id
         WHERE h.scope=? AND h.target_id=? AND h.privacy_class='PROJECT' AND h.lifecycle='ACTIVE'
@@ -373,13 +376,22 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
           AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref') IS ?
-          AND ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs'))
-          AND EXISTS (SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')
-                      WHERE value IN (SELECT value FROM json_each(?)))
-        ORDER BY h.rowid DESC LIMIT 16""",
-        (scope, topic, now-3*DAY, now-DAY, entity_id, canonical(recipient), qq_discussion_ref, next(iter(readings)),
-         canonical(sorted(summaries))))
-    return next((rid for rid, in prior if records.current_support(rid, read_payload=False)), None)
+          AND ((same_reading AND h.created_at_us<=? AND EXISTS (
+                   SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')
+                   WHERE value IN (SELECT value FROM json_each(?))))
+               OR (? AND NOT same_reading AND EXISTS (
+                   SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs') r
+                   JOIN memories m ON m.memory_id=r.value
+                   JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
+                   WHERE m.entity_id=? AND m.scope=? AND e.source_namespace='recorded.project.material'
+                     AND e.source_reference LIKE 'open-life:bilibili-model:%')))
+        ORDER BY same_reading DESC,h.rowid DESC LIMIT 16""",
+        (next(iter(readings)), scope, topic, now-3*DAY, now, entity_id, canonical(recipient), qq_discussion_ref,
+         now-DAY, canonical(sorted(summaries)), allow_topic, entity_id, scope))
+    for rid, same in prior:
+        if records.current_support(rid, read_payload=False):
+            return rid, 'PRIOR_EXCHANGE' if same else 'PRIOR_TOPIC_EXCHANGE'
+    return None
 
 
 def has_video_feedback(store, scope, entity_id, topic):
