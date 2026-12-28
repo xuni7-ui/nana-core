@@ -1519,13 +1519,24 @@ def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separa
             assert ask(question)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
 
 
-@pytest.mark.parametrize('both', [True, False])
-def test_role_order_transfer_requires_both_observed_widths(tmp_path, both):
+@pytest.mark.parametrize('both,split', [(True,False), (False,False), (True,True)],
+                         ids=['both', 'one', 'split-title-and-person'])
+def test_role_order_transfer_requires_both_observed_widths(tmp_path, both, split):
+    from nana_core.life.config import update_config
+    from nana_core.life.surfaces import SurfaceBinding, SurfaceObservation
     home = tmp_path / 'life'
-    initialize(home, active=0)
+    cfg = initialize(home, active=0)
+    if split:
+        space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1, 'surface_bindings':(space,)}),
+                      expected_revision=cfg.revision)
     clock = VirtualClock()
 
-    def interpret(_):
+    def interpret(request):
+        text = request['role_input']['dialogue']['text']
+        if split and 'Hidden Lake' in text:
+            return {'recall_saved_note': True, 'recall_query_terms': ['Lake', '山川', 'Hidden']}
         return {'recall_saved_note': True}
 
     def ask(text):
@@ -1559,12 +1570,23 @@ def test_role_order_transfer_requires_both_observed_widths(tmp_path, both):
                 return
             assert outcome and outcome['note_retrieval'] == 'OFFERED_TO_C'
             advance(app)
+        clock.advance(86400 * 1_000_000)
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(question)
             assert hit.get('recall_basis') == 'LEARNED_METHOD' and '南门' in hit['text']
             assert '北门' not in str(calls[-1])
             assert '北门' in ask('场记是山川，剧目是Hidden Lake，司机是飞鸟，哪里集合？')['text']
+            if split:
+                parts = ('司机是山川', '场记是飞鸟', '剧目是Hidden Lake，哪里集合？')
+                seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
+                    binding_id=space.binding_id, event_id=f'role.{i}', text=part)
+                    for i, part in enumerate(parts)))
+                assert seq['coalesced'] and not seq['delivered']
+                assert '南门' in seq['results'][-1]['text'] and '北门' not in str(calls[-1])
+                changed = ask(question.replace('飞鸟', '流星'))
+                assert changed['judgment'] == 'ASK' and changed['render_state'] == 'UNVERIFIED_MODEL_WORDING'
+                assert not supplied_notes(calls[-1])
             app.forget(miss['message_memory_id'])
             assert ask(question)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
 

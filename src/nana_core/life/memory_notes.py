@@ -275,8 +275,10 @@ def role_lookup(terms, statement, *, earlier, dated):
             return segmented_recall_question(terms, statement), False, ()
     fragments = (*earlier, statement) if earlier else ()
     whole = role_recall_question(terms, statement, earlier=earlier)
-    if whole or not earlier or len(earlier) > 3 or len(terms) != 2:
+    if whole or not earlier or len(earlier) > 3 or len(terms) < 2:
         return whole, False, fragments
+    # The number of ranked words can exceed the number of fields.
+    # Require G to verify each break and each complete field below.
     if any(not any(t in part for part in fragments) for t in terms):
         return None, False, ()
     return segmented_recall_question(terms, ''.join(fragments)), True, fragments

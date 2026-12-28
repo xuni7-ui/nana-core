@@ -5653,3 +5653,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 修正 QQ 预算检查，验证实际前台和拒绝读取一致。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-读取预算回归)
 
 - 2026-12-28｜A 按运行状态复用隔离工具计入失败作业，5 份真实 CI 快照核对。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-s10-计入失败作业的并行时间)
+
+- 2026-12-28｜A S8 片名乱序分词和部分人名可跨入口复用完整角色方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-缺一项角色的片名分词)

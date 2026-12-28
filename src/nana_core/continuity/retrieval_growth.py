@@ -1534,11 +1534,19 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
         return (len(fragments) == len(fields) == 2 and fields[-1] == terms[0]
                 and all(value in part and question.count(value) == 1
                         for value, part in zip(fields, fragments)))
-    if movable and len(terms) == 2 and len(fields) == 3:
-        # Both hints may be people. The complete learned clauses must
-        # uniquely supply the title too if it was omitted by the interpreter.
-        return (len(set(fields)) == 3 and len(set(terms)) == 2 and set(terms) < set(fields)
-                and all(question.count(t) == 1 for t in fields))
+    if movable and len(fields) == 3 and len(set(fields)) == 3 and len(set(terms)) == len(terms):
+        # Hints may be ranked words from only some of the roles. Omit
+        # a field only as a whole, never part of a multiword value.
+        if (all(question.count(v) == 1 for v in (*fields, *terms))
+                and all(not fragments or any(v in part for part in fragments) for v in fields)):
+            covered = []
+            for value in fields:
+                if value in terms:
+                    covered.append(value)
+                elif rule.get('word_counts') and all(word in terms for word in value.split(' ')):
+                    covered.extend(value.split(' '))
+            if sorted(covered) == sorted(terms):
+                return True
     if sorted(fields) == sorted(terms):
         return True
     if not rule.get('word_counts'):
@@ -1616,8 +1624,7 @@ def recall_with_qualified_method(store, authority, entity_id, scopes, privacy_cl
                         continue
                     lookup_terms = (framed,)
                 elif role_terms:
-                    sparse = len(role_terms) == 1 or (len(role_terms) == 2 and isinstance(rule, dict)
-                                                       and rule.get('movable_fields'))
+                    sparse = len(role_terms) == 1 or (isinstance(rule, dict) and rule.get('movable_fields'))
                     framed = _framed_question(rule, terms[0], role_fragments,
                                               require_boundaries=needs_frame or bool(role_fragments and sparse))
                     if not framed or not _matches_role_terms(rule, framed, role_terms, fragments=role_fragments):
