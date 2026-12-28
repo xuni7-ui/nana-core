@@ -605,6 +605,58 @@ def _movable_field_rules(first, second):
         return
 
 
+def _bound_clauses(first, second):
+    """Induce the words on both sides of each role, preserving whole clauses."""
+    from itertools import permutations
+
+    if len(first['labels']) != 2:
+        return None
+    anchors = first['anchors']
+    # Infer a common clause boundary, including any following space.
+    # The final question must be separate from the last qualification.
+    marks = [re.findall(r'[,，;；、] ?', a) for a in anchors]
+    if marks[0] or len(marks[1]) != 1 or marks[1:] != [marks[1]] * 3:
+        return None
+    separator, = marks[1]
+    before = [anchors[0]]
+    after = []
+    for anchor in anchors[1:]:
+        end, _, start = anchor.partition(separator)
+        after.append(end)
+        before.append(start)
+    question = before.pop()
+    if not any(after) or not any(c.isalnum() for c in question):
+        return None
+    clauses = set(zip(before, after))
+    if len(clauses) != 3 or ('', '') in clauses:
+        return None
+
+    def arrange(order):
+        def move(field):
+            return (order.index(field[0]), *field[1:])
+
+        parts = [before[order[0]]]
+        parts.extend(after[i] + separator + before[j] for i, j in zip(order, order[1:]))
+        parts.append(after[order[-1]] + separator + question)
+        form = dict(anchors=parts, heading=move(first['heading']), labels=sorted(map(move, first['labels'])))
+        if 'word_counts' in first:
+            form['word_counts'] = tuple(first['word_counts'][i] for i in order)
+        return form
+
+    # A second independent example must move the exact same wording and
+    # note bindings together. Later examples cannot change the clauses.
+    alternatives = {p: arrange(p) for p in permutations(range(3)) if p != (0, 1, 2)}
+    observed = next((p for p, form in alternatives.items() if form == second), None)
+    if not observed:
+        return None
+    del alternatives[observed]
+    rule = dict(forms=(first, second, *alternatives.values()), movable_fields=True, clause_separator=separator)
+    for i, position in enumerate(observed):
+        if i == position:
+            rule['held_positions'] = tuple(p.index(i) for p in alternatives)
+    return rule
+
+
 def _role_candidates(rule):
     # Keep the older encodings first so already qualified trials replay
     # identically. Only the two practice examples contribute text.
@@ -630,6 +682,9 @@ def _role_candidates(rule):
         if widths:
             yield widths
         yield from _movable_field_rules(*rule["forms"])
+        clauses = _bound_clauses(*rule["forms"])
+        if clauses:
+            yield clauses
         marked = _title_style_variant(*rule["forms"])
         if marked:
             yield marked
@@ -1011,6 +1066,8 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
             if _mapped_title(rule, question):
                 return question
         return fallback
+    if separator := rule.get('clause_separator'):
+        return _join_clauses(rule['forms'], separator, fragments, bound=True) or fallback
     families = {}
     for form in rule["forms"]:
         joiner = re.match(r"[^\w]+", form["anchors"][1]).group()
@@ -1061,8 +1118,8 @@ def _intact_role_fields(rule, cue, fragments):
     return True
 
 
-def _join_clauses(forms, joiner, fragments):
-    # Record the end of each value before its separator. A copied
+def _join_clauses(forms, joiner, fragments, *, bound=False):
+    # Record the end of each complete clause before its separator. A copied
     # separator on either side of a break must remain exactly as typed.
     framed = fragments[0]
     breaks = set()
@@ -1079,12 +1136,12 @@ def _join_clauses(forms, joiner, fragments):
         if fields:
             ends = set()
             offset = 0
-            for anchor, field in zip(anchors, fields):
+            for anchor, field, following in zip(anchors, fields, anchors[1:]):
                 offset += len(anchor) + len(field)
-                ends.add(offset)
+                ends.add(offset + following.index(joiner) if bound else offset)
             # A question-only final message must account for the entire
             # learned suffix. Never use a break to add a new question.
-            if not anchors[-1].startswith(joiner):
+            if not bound and not anchors[-1].startswith(joiner):
                 ends.discard(offset)
             if breaks <= ends:
                 return framed
@@ -2347,7 +2404,7 @@ class NoteRetrievalGrowth:
             if isinstance(rule, dict) and (rule.get("movable_fields") or rule.get("crossed_headings")):
                 split = _order_holdout_split(rule, candidates)
                 if split and (split > 3 or rule.get("role_mixes") or rule.get("held_positions")
-                              or rule.get("paired_questions") or rule.get("crossed_headings")):
+                              or rule.get("paired_questions") or rule.get("crossed_headings") or rule.get("clause_separator")):
                     # Old CHECKED receipts never evaluated these partitions.
                     key_parts.extend([cue_method, split])
         key = digest(key_parts)

@@ -1816,7 +1816,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("口语", "是是是", None), ("部分口语", "是是是", None), ("末条人名", "是是是", None),
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
     ("双人提示", "是是是", None), ("无检索词", "是是是", "single"), ("三句人名", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses"])
+    ("职责后置", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1825,7 +1826,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
-    no_terms = separator == '无检索词'
+    suffixes = separator == '职责后置'
+    no_terms = suffixes or separator == '无检索词'
     if no_terms:
         separator = '是'
     partial = separator == '部分口语'
@@ -1838,6 +1840,11 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         separator = '是'
 
     def wording(text):
+        if suffixes:
+            import re
+            text = re.sub('剧目是([^，]+)', r'放映《\1》', text)
+            text = re.sub('司机是([^，]+)', r'\1开车', text)
+            return re.sub('场记是([^，]+)', r'\1记板', text)
         if three_clauses:
             text = text.replace('，哪里集合', '时哪里集合')
         if phrases:
@@ -1969,7 +1976,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert '西门' not in str(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
-                if aliases or three_clauses:
+                if aliases or three_clauses or suffixes:
                     from nana_core.continuity.records import RecordService
                     from nana_core.continuity.retrieval_growth import qualified_method, CUE_EVALUATORS
 
@@ -1993,7 +2000,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                                  else '驾驶员是飞鸟，场记是山川，片名是银河，哪里集合？'))
                     if aliases == 'single':
                         platform['messages'][23]['message'] = question.replace('场记', '记录员')
-                    if three_clauses:
+                    if three_clauses or suffixes:
                         platform['messages'][23]['message'] = wording(question)
                     reply = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                         message_id='23', retain_shared_life=True, configuration_revision=app.config.revision))

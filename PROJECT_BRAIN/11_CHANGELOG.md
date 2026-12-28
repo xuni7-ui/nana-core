@@ -5661,3 +5661,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 共同观影从获准片名找回原讨论，撤回后不再引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影仅片名追问)
 
 - 2026-12-28｜A 群里多人被提及时保留有依据的分工，单独追问同秒冲突的更正。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-多人提及与同秒更正)
+
+- 2026-12-28｜A S8 从更正归纳字段前后措辞，QQ 和 Space 重启换序、反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-归纳前后都有措辞的完整分句)
