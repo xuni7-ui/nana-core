@@ -409,24 +409,23 @@ class LifeApplication:
                 original=RecordService(self.runtime.store).read(event['record_id'])['payload']['input']
                 reply_sources=tuple(original['source_memory_ids'])
         session=self._session(privacy)
-        from .surfaces import recent_summaries
+        from .surfaces import recent_summaries, single_work_title
         continuity=()
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
-            fragments=()
-            if phase=='RENDER' and recall_query_terms:
-                pending=tuple(source for source in reply_sources if source!=mid)
-                earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
-                fragments=(text,*(fragment for fragment,_ in reversed(earlier.values())))
-            summaries=recent_summaries(self,topic,privacy,query_fragments=fragments,
+            pending=tuple(source for source in reply_sources if source!=mid)
+            earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
+            fragments=(text,*(fragment for fragment,_ in reversed(earlier.values())))
+            work_title=single_work_title(fragments) if len(earlier)==len(pending) else None
+            summaries=recent_summaries(self,topic,privacy,query_fragments=fragments,work_title=work_title,
                                         related_terms=recall_query_terms if phase=='RENDER' else ())
             continuity=tuple(source for source, _ in summaries)
             if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
                     and not project_status_query and not cycle.context_fit.saved_note_recall
                     and 'bv' not in text.casefold() and recall_query_terms):
                 discussion,video_reference=self.shared.related_discussion(summaries,recall_query_terms,topic,privacy,
-                    recipient_context,qq_shared_summary=qq_shared_summary,
+                    recipient_context,qq_shared_summary=qq_shared_summary,work_title=work_title,
                     pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
         clarify_video = video_reference == 'MULTIPLE_MATCHES_CLARIFY'
         if clarify_video:

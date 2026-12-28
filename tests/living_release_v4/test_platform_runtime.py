@@ -2041,6 +2041,57 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert not platform['sent']
 
 
+@pytest.mark.parametrize('via_qq', [True, False])
+def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
+    home = tmp_path/'home'
+    clock = VirtualClock()
+    with counterpart() as (url, platform):
+        channel = initialize_channel(home, url).model_copy(update={'shared_summary_read_authorized':True,
+            'shared_summary_topic':'films', 'send_authorized':False})
+        cfg = load_config(home)
+        space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,'qq_channels':(channel,),
+            'surface_bindings':(*cfg.surface_bindings,space)}), expected_revision=cfg.revision)
+
+        def part(event, text, **extra):
+            return SurfaceObservation(binding_id=space.binding_id, event_id=event, topic='films', text=text, **extra)
+
+        with LifeApplication(home, clock=clock) as app:
+            app.pause()
+            for i in range(11):
+                summary = '林青看《银河》在南厅集合。' if not i else f'林青看《银河漫游》在东厅，第{i}次。'
+                saved = app.surfaces.receive(part(f'summary-{i}', 'transient body', approved_summary=summary,
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+                if not i:
+                    source, = saved['summary_memory_ids']
+
+        def render(request):
+            context = request['context_json']
+            return '东厅' if '东厅' in context else '南厅' if '南厅' in context else '能再给点线索吗？'
+
+        with relay(home, 'CHAT', renderer=render, recall_query_terms=('林青',)) as (router, calls):
+            for i, expected in enumerate(('南厅', '能再给点线索吗？')):
+                with LifeApplication(home, clock=clock, router=router) as app:
+                    app.pause()
+                    if via_qq:
+                        platform['messages'][41+i] = dict(message_id=41+i, message_type='private',
+                            time=41+i, sender={'user_id':'43'}, message='《银河》散场以后林青去哪里等？')
+                        reply = equip(app, channel, url, with_grant=False).receive(41+i)
+                    else:
+                        seq = app.surfaces.receive_sequence((part(f'film-{i}', '《银河》散场以后'),
+                                                             part(f'person-{i}', '林青去哪里等？')))
+                        reply = seq['results'][-1]
+                    assert reply['text'] == expected
+                    assert '东厅' not in str(calls[-2:]) and 'transient body' not in str(calls)
+                    if not i:
+                        assert source in calls[-1]['source_context_refs']
+                        app.forget(source)
+                    else:
+                        assert '南厅' not in str(calls[-2:])
+            assert not platform['sent']
+
+
 def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path):
     home = tmp_path / "home"
     initialize(home)

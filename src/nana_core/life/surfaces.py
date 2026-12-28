@@ -5,6 +5,7 @@ Personal retention requires a trusted binding and a named consent reference.
 There is no transport, controller token, Grant, or second conversation database.
 """
 import json
+import re
 from typing import Literal
 from pydantic import Field
 from ..contracts import DTO,CoreError
@@ -63,7 +64,22 @@ def recent_sources(app,topic,privacy,limit=SUMMARY_WINDOW,*,literal_focus=None,r
         literal_focus=literal_focus, related_terms=related_terms))
 
 
-def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus=None, related_terms=(), after_ordinal=0, query_fragments=()):
+def single_work_title(fragments):
+    """Use a whole title in the current request. Never join partial names."""
+    from ..continuity.open_agency.world import nfkc_casefold
+    titles = set()
+    for fragment in fragments:
+        if '《' not in fragment and '》' not in fragment:
+            continue
+        match = re.fullmatch(r'[^《》]*《([^《》\n]{1,64})》[^《》]*', fragment)
+        if not match or not match[1].strip():
+            return None
+        titles.add(nfkc_casefold(match[1].strip()))
+    return next(iter(titles)) if len(titles) == 1 else None
+
+
+def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus=None, related_terms=(),
+                     after_ordinal=0, query_fragments=(), work_title=None):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()
@@ -75,6 +91,20 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
     # INTERPRET can suggest alternate wording, never a topic or an authorization.
     from ..continuity.open_agency.world import nfkc_casefold
     hints = {nfkc_casefold(t.strip()) for t in related_terms[:8] if 2 <= len(t.strip()) <= 64}
+    title_filter = ''
+    if work_title:
+        # A person's name can be common to several works. Remove explicit
+        # mismatches before LIMIT, keeping unmarked summaries as weaker clues.
+        def title_rank(summary):
+            if not isinstance(summary, str):
+                return -1
+            if '《' not in summary and '》' not in summary:
+                return 0
+            return 1 if single_work_title((summary,)) == work_title else -1
+
+        title_score = "nana_summary_title(json_extract(CAST(a.payload AS TEXT),'$.summary'))"
+        title_filter = f"AND {title_score}>=0"
+        focus_order += f"{title_score} DESC,"
     if hints:
         # Prefer literal terms in the newest fragment, then earlier pending
         # fragments, then inferred hints. Each term gets one vote, in its
@@ -113,14 +143,18 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
         SELECT m.memory_id FROM eligible m JOIN artifacts a ON a.artifact_id=m.payload_artifact_id
         WHERE CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN
             json_extract(CAST(a.payload AS TEXT),'$.topic')=?
-            AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' ELSE 0 END
+            AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' {title_filter} ELSE 0 END
         ORDER BY {focus_order} m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?"""
     args = (after_ordinal,app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,*focus_args,limit)
-    if hints:
-        store.db.create_function('nana_summary_hits', 1, hits, deterministic=True)
     try:
+        if work_title:
+            store.db.create_function('nana_summary_title', 1, title_rank, deterministic=True)
+        if hints:
+            store.db.create_function('nana_summary_hits', 1, hits, deterministic=True)
         rows = store.db.execute(sql, args).fetchall()
     finally:
+        if work_title:
+            store.db.create_function('nana_summary_title', 1, None)
         if hints:
             store.db.create_function('nana_summary_hits', 1, None)
     memory=MemoryService(store);out=[]
