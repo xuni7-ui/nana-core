@@ -100,7 +100,10 @@ def _cue_snapshot(store, snapshot):
                 cue = statement if body.get("role_question") is True else statement[start:end]
             else:
                 cue = body["recall_cue"]
-            cues.setdefault((mid, cue), question)
+            # An annotation fixes the association and its order, but cannot
+            # stand in for a subsequent, explicitly corrected conversation.
+            if not cues.get((mid, cue)):
+                cues[mid, cue] = question
             # Bound induction work. Never train on a truncated set of corrections.
             if len(cues) > 2 * EXPANDED_MAX_NOTES:
                 raise CoreError("NOTE_STRATEGY_SCOPE_BOUND")
@@ -2160,7 +2163,7 @@ class NoteRetrievalGrowth:
             )
         }
 
-    def _offer_study(self, scope, key, learning_key, result, verification):
+    def _offer_study(self, scope, key, learning_key, result, verification, *, misses=0):
         from .subject.opportunities import ConcernCue, LearningValue
         from .subject.contracts import SubjectInput
         from ..presence.contracts import RuntimeEvent, Cause
@@ -2172,7 +2175,11 @@ class NoteRetrievalGrowth:
             topic_key="note-retrieval",
             program_id=learning_key,
             possible_behaviors=("LEARN", "WATCH", "REST"),
-            learning_value=LearningValue(goal_value="RELEVANT", future_reuse="RELEVANT"),
+            learning_value=LearningValue(
+                goal_value="HIGH" if misses else "RELEVANT",
+                future_reuse="HIGH" if misses >= 2 else "RELEVANT",
+                relationship_relevance="RELEVANT" if misses else "LOW",
+            ),
         )
         source = self.capture(
             "cue." + key,
@@ -2224,7 +2231,8 @@ class NoteRetrievalGrowth:
         ).fetchone()
         if proof is None:
             return deferred
-        study = self._offer_study(snapshot["scope"], key, learning_key, *proof)
+        misses = records.read(checkpoint)["payload"].get("practice_misses", 0)
+        study = self._offer_study(snapshot["scope"], key, learning_key, *proof, misses=misses)
         return self._finish_review(snapshot, key, 3, study)
 
     def _review(self, snapshot, *, candidates=None, whole_tokens=False, cue_method=None):
@@ -2382,10 +2390,9 @@ class NoteRetrievalGrowth:
             return {"note_retrieval": "DEFER", "reason": "LEARNING_POLICY_BOUND"}
         # Preserve chronological practice but ground the need in the
         # corrected lookup when the annotation predates that failure.
-        proof = gaps[0]
-        if is_cue:
-            proof = next((row for row in gaps[:2] if (row[0], row[1][0]) in snapshot["questions"]), proof)
-        _, first_terms, expected, observed = proof
+        corrected = {snapshot["questions"][(row[0], row[1][0])]: row for row in gaps[:2]
+                     if is_cue and (row[0], row[1][0]) in snapshot["questions"]}
+        _, first_terms, expected, observed = next(iter(corrected.values()), gaps[0])
         spec = LearningSpec(
             learning_key=learning_key,
             domain=DOMAIN,
@@ -2401,11 +2408,15 @@ class NoteRetrievalGrowth:
         _, result, verification = self.experience(
             snapshot, first_terms, method, proof_key, observation=(expected, observed),
         )
+        # Freeze the value of the practice evidence for D replay. A
+        # holdout, however convincing, must not affect C's learning motive.
+        misses = len(corrected)
         with r.store.transaction("living.note_retrieval_spec") as tx:
             RecordService(r.store).create(
                 tx, kind="RUNTIME_WORK", scope=scope, target_id=learning_key,
-                payload={"kind": profile, "entity_id": r.config.entity_id, "spec": spec.model_dump(mode="json")},
+                payload={"kind": profile, "entity_id": r.config.entity_id, "spec": spec.model_dump(mode="json"),
+                         "practice_misses": misses},
                 memories=(result, verification),
             )
-        study = self._offer_study(scope, key, learning_key, result, verification)
+        study = self._offer_study(scope, key, learning_key, result, verification, misses=misses)
         return self._finish_review(snapshot, key, len(gaps), study)

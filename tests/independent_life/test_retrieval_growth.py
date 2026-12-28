@@ -1545,8 +1545,8 @@ def _encounter_clips(app, history):
             app.forget(mid)
 
 
-@pytest.mark.parametrize('missed', [False, True, 'once', 'repeated', 'withdrawn', 'two-failures'])
-def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path, missed):
+@pytest.mark.parametrize('missed', [False, True, 'once', 'repeated', 'withdrawn', 'two-failures', 'linked-later'])
+def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path, missed, monkeypatch):
     home = tmp_path / 'life'
     initialize(home, active=0)
     clock = VirtualClock()
@@ -1559,7 +1559,7 @@ def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path
             app.pause()
             both = isinstance(missed, str)
             if both:
-                _encounter_clips(app, 'once' if missed == 'two-failures' else missed)
+                _encounter_clips(app, 'once' if missed in ('two-failures', 'linked-later') else missed)
             for i, (team, film) in enumerate(zip(('春分','夏至','白露','大寒'), ('北海','西湖','东江','南山'))):
                 day = team+'组几点出发'
                 if both and i == 0:
@@ -1571,7 +1571,13 @@ def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path
                 save(app, text=f'日程·{team}\n上午', privacy='PROJECT', request_id=f'day.{i}',
                      request_digest=digest(team), **feedback)
                 cue = f'看{film}时聊的镜头'
-                if missed and i < (1 if both and missed != 'two-failures' else 2):
+                if missed == 'linked-later' and i < 2:
+                    note = save(app, text=f'{film}·片段\n河面', privacy='PROJECT', request_id=f'label.{i}',
+                                request_digest=digest(cue), recall_cue=cue)
+                    reply = app.chat(cue, topic='screening', privacy='PROJECT', retain_shared_life=True)
+                    assert reply['judgment'] == 'ASK'
+                    feedback = dict(recall_exchange_id=reply['recall_exchange_id'], target_id=note['memory_id'])
+                elif missed and i < (1 if both and missed != 'two-failures' else 2):
                     reply = app.chat(cue, topic='screening', privacy='PROJECT', retain_shared_life=True)
                     assert reply['judgment'] == 'ASK'
                     feedback = dict(recall_exchange_id=reply['recall_exchange_id'])
@@ -1580,15 +1586,30 @@ def test_corrected_video_questions_change_which_lookup_is_learned_first(tmp_path
                 save(app, text=f'{film}·片段\n河面', privacy='PROJECT', request_id=f'clip.{i}',
                      request_digest=digest(film), **feedback)
             app.pause(False)
-            assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            growth = app.runtime.work.note_retrieval_growth
+            if missed == 'linked-later':
+                def interrupt(owner, event):
+                    raise RuntimeError("cut before D")
+                with monkeypatch.context() as fixture:
+                    fixture.setattr(type(app.runtime), "submit", interrupt)
+                    with pytest.raises(RuntimeError, match='cut before D'):
+                        growth.slice('project-work', feedback_only=True)
+            offer = growth.slice('project-work', feedback_only=bool(missed))
+            assert offer['note_retrieval'] == 'OFFERED_TO_C'
+            queue = app.runtime.store.one('runtime_queue', offer['queue_id'])
+            cause = json.loads(queue['cause_json'])[0]['reference_id']
+            cue = json.loads(RecordService(app.runtime.store).memory.read(cause)['text'])
+            value = cue['learning_value']
+            assert (value['goal_value'] == 'HIGH') == bool(missed)
+            assert (value['future_reuse'] == 'HIGH') == (missed in (True, 'two-failures', 'linked-later'))
             advance(app)
             assert len(app.runtime.store.all('lessons')) == 1
-            assert len(calls) == (6 if missed == 'two-failures' else 4 if missed else 0)
+            assert len(calls) == (6 if missed in ('two-failures', 'linked-later') else 4 if missed else 0)
             save(app, text='日程·秋分\n傍晚', privacy='PROJECT', request_id='new.day')
             save(app, text='云海·片段\n窗边', privacy='PROJECT', request_id='new.clip')
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
-            video_first = missed is True or missed in ('repeated', 'two-failures')
+            video_first = missed is True or missed in ('repeated', 'two-failures', 'linked-later')
             for text, answer, learned in (('看云海时聊的镜头','窗边',video_first), ('秋分组几点出发','傍晚',not video_first)):
                 reply = app.chat(text, topic='screening', privacy='PROJECT')
                 assert reply['render_state'] == 'UNVERIFIED_MODEL_WORDING'
