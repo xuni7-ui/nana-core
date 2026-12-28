@@ -265,7 +265,15 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
                 app.pause()
                 hit = dispatch(app, dict(ordinary, message_id='13'))
                 assert '西侧小厅' in hit['text'] and not hit['raw_body_persisted']
-                app.forget(missed['message_memory_id'])
+                locate = dict(operation='qq-private-project-receipt', channel_id='other', message_id='12',
+                              configuration_revision=app.config.revision, purpose='LOCATE_FOR_WITHDRAWAL')
+                sources = dispatch(app, locate)
+                assert sources == dict(receipt='CURRENT', external_delivery=False,
+                                       message_memory_id=missed['message_memory_id'])
+                assert dispatch(app, dict(locate, message_id='11'))['receipt'] == 'UNAVAILABLE'
+                assert dispatch(app, dict(operation='forget', memory_id=sources['message_memory_id'])) == {
+                    'forgotten': missed['message_memory_id']}
+                assert dispatch(app, locate)['receipt'] == 'UNAVAILABLE'
                 assert 'recall_exchange_id' not in dispatch(app, retry)
                 assert dispatch(app, dict(operation='qq-private-project-receipt', channel_id='other',
                     message_id='12', configuration_revision=app.config.revision)) == {
@@ -2153,6 +2161,12 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             assert 'QQ_TYPED_MESSAGE' in invoke(lookup, dict(query, retain_shared_life=True), blocked=True)
             assert 'CONFIRMATION_REQUIRED' in invoke(lookup, dict(query, configuration_revision=rev-1), blocked=True)
             assert '未重读 QQ 消息' in invoke(lookup, query)
+            locate = dict(query, purpose='LOCATE_FOR_WITHDRAWAL')
+            target = invoke(lookup, locate, machine=True)
+            assert set(target) == {'receipt', 'external_delivery', 'message_memory_id'}
+            assert target['receipt'] == 'CURRENT' and target['message_memory_id']
+            assert '尚未撤回' in invoke(lookup, locate)
+            assert 'QQ_TYPED_MESSAGE' in invoke(lookup, dict(query, purpose='WITHDRAW'), blocked=True)
             miss = invoke(lookup, query, machine=True)
             assert set(miss) == {'receipt', 'external_delivery', 'recall_exchange_id'}
             assert miss['receipt'] == 'CURRENT' and not miss['external_delivery']
@@ -2190,6 +2204,26 @@ def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp
             check_completed(dict(retained, message_id='33'))
             assert counts == (len(calls), len(platform['calls']))
         assert not platform['sent'] and owner['actions'] == 0
+
+        from nana_core.life.live_api.contracts import Binding
+        from nana_core.life.live_api.supervisor import existing_identity
+        from tests.first_life_android_v2.test_message_sequence_http import bound_api, base, http, login
+        subject, lineage, _ = existing_identity(home)
+        binding = Binding(subject_id=subject, lineage_binding=lineage)
+        with bound_api(tmp_path, home, binding, renderer=render_from_supplied_sources,
+                       meaning_builder=interpret) as (server, service, calls):
+            headers = login(server, service)
+            counts = len(calls), len(platform['calls'])
+            assert invoke(lookup, locate, machine=True) == target
+            assert target['message_memory_id'] not in (saved['memory_id'], old['memory_id'])
+            withdrawn = http(server, 'commands', 'POST', {
+                **base(service, 'withdraw-qq-original'), 'operation': 'WITHDRAW',
+                'target_id': target['message_memory_id']}, headers)
+            assert withdrawn[1]['data']['state'] == 'VERIFIED', withdrawn
+            assert invoke(lookup, locate, machine=True) == dict(receipt='UNAVAILABLE', external_delivery=False)
+            assert invoke(lookup, query, machine=True) == dict(receipt='UNAVAILABLE', external_delivery=False)
+            assert counts == (len(calls), len(platform['calls']))
+            assert not platform['sent']
 
         def interrupted(*_):
             raise CoreError('CLOUD_COMPLETION_UNKNOWN_NO_RETRY')

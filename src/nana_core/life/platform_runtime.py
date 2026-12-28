@@ -192,7 +192,7 @@ def _prior_qq_cycle(store, binding, transport, message_id):
     ).fetchone()
 
 
-def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id):
+def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id, *, locate=False):
     """Return current local status or a correction handle, never retained speech."""
     from ..continuity.records import RecordService
     from .memory_notes import _note_receipt, correction_receipts
@@ -214,6 +214,27 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id)
             continue
         # The exact platform message selected this cycle. Video discussions
         # carry a private audience proof, not a note correction handle.
+        if locate:
+            from .config import load_config
+            if app.config != load_config(app.home):
+                return {}
+            if data.get('qq_recall_ref') != ref and not (
+                    app.config.shared_presence and data.get('shared_candidate_id')
+                    and data.get('topic') == channel.shared_summary_topic and data.get('qq_discussion_ref')
+                    and data['qq_discussion_ref'] == channel.discussion_audience(app.config, binding)):
+                continue
+            # A conversation may cite many notes. Only its own input,
+            # backed by the original event, can be this withdrawal target.
+            mid = data['user_memory_id']
+            if mid in records.support(rid) and app.runtime.store.db.execute(
+                    "SELECT 1 FROM memories m JOIN continuity_evidence v ON v.evidence_id=m.source_evidence_id "
+                    "JOIN subject_events e ON e.source_key=v.source_reference "
+                    "JOIN subject_cycles c ON c.subject_event_id=e.subject_event_id "
+                    "WHERE c.record_id=? AND m.memory_id=? AND m.scope=? AND m.entity_id=? "
+                    "AND m.privacy_class='PROJECT' AND v.source_namespace='recorded.conversation.input'",
+                    (cycle_record_id, mid, binding.scope, binding.entity_id)).fetchone():
+                return {'message_memory_id': mid}
+            return {}
         if data.get('shared_candidate_id') and data.get('qq_discussion_ref'):
             from .config import load_config
             if (app.config.shared_presence and data.get('topic') == channel.shared_summary_topic
@@ -268,11 +289,11 @@ def _retained_qq_binding(app, channel):
     return binding, ingress
 
 
-def retained_qq_receipt(app, channel, message_id):
+def retained_qq_receipt(app, channel, message_id, *, locate=False):
     """Lookup only. An absent or withdrawn turn must never start an ingress."""
     binding, ingress = _retained_qq_binding(app, channel)
     prior = _prior_qq_cycle(app.runtime.store, binding, ingress.transport, message_id)
-    info = _recall_receipt(app, channel, ingress, binding, prior["record_id"], message_id) if prior else {}
+    info = _recall_receipt(app, channel, ingress, binding, prior["record_id"], message_id, locate=locate) if prior else {}
     return {"receipt": "CURRENT" if info else "UNAVAILABLE", "external_delivery": False, **info}
 
 

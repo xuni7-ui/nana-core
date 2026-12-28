@@ -110,6 +110,8 @@ def private_qq_receipt(result):
         return '未查到当前可用的本地回执。本次未读取或发送 QQ 消息。'
     if result.get('receipt') == 'CURRENT':
         rows.append('已查到本地回执，未重读 QQ 消息。')
+        if result.get('message_memory_id'):
+            rows.append('已定位原消息，尚未撤回。管理员可用 --json 返回的 message_memory_id 作为 WITHDRAW 的 target_id。')
     elif result.get('retention') == 'ALREADY_REVIEWED_NO_REPLAY':
         rows.append('此前已处理，本次未重读或补存。')
         if result.get('summary_memory_ids'):

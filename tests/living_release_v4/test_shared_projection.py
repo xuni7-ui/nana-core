@@ -744,14 +744,23 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 from nana_core.life.control import dispatch
                 from nana_core.life.presentation import private_qq_receipt
 
+                message_ids = {}
+
                 def receipt(number, retained):
                     counts = len(calls), len(platform['calls']), app.runtime.store.db.total_changes
                     with pytest.MonkeyPatch.context() as patch:
                         patch.setattr('nana_core.life.platform_runtime.OneBotHTTPTransport',
                                       lambda endpoint, account, **kw: transport(endpoint))
-                        status = dispatch(app, dict(operation='qq-private-project-receipt',
+                        request = dict(operation='qq-private-project-receipt',
                             channel_id=app.config.qq_channels[0].channel_id, message_id=str(number),
-                            configuration_revision=app.config.revision))
+                            configuration_revision=app.config.revision)
+                        status = dispatch(app, request)
+                        target = dispatch(app, dict(request, purpose='LOCATE_FOR_WITHDRAWAL'))
+                        if retained:
+                            assert target == dict(receipt='CURRENT', external_delivery=False,
+                                                  message_memory_id=message_ids[number])
+                        else:
+                            assert target == status
                     assert counts == (len(calls), len(platform['calls']), app.runtime.store.db.total_changes)
                     if retained:
                         assert status == dict(receipt='CURRENT', shared_video_reply='RETAINED_REPLY',
@@ -778,6 +787,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                                 'NO_RETAINED_REPLY' if qq_history == 'qq-switched' else 'RETAINED_REPLY')
                             assert before['delivery'] == 'NONE' and before['video_topic_sharing'] == 'DEFAULT'
                         result = private_turn(app, n, '之前那道光划过，你怎么看？', n == 41 or qq_history != 'qq-temporary')
+                        message_ids[n] = result['message_memory_id']
                         if n == 42:
                             receipt(41, qq_history != 'qq-switched')
                         kept = n == 41 or qq_history != 'qq-temporary'

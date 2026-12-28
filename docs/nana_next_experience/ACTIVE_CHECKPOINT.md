@@ -1286,6 +1286,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 原绑定消息进 EventTransport 后收到撤回，待转仍有三条。现在已认证 OneBot 通知经 _receive 校验账号、群私、会话、作者和消息号，cancel_recalled 只取消未派发的精确一条。通知先到时拦迟到原话，HTTP get_msg 同来源旧正文拒绝返回，同号另一账号与群仍可用。仅进程内每账号至多 512 个摘要指纹，无正文落盘。状态 pending_cancelled 指本地队列，RECALL_NOT_WITHDRAWN 仍表示未证明 Core 撤回，不撤销已在途效果。受控 TCP/HTTP、合成消息及传输验证 3.99 秒，无真实账号和外发费用。Cloud 05:50 UTC 恢复后复核原改动，接原 owner 的已留存来源处理。
 
+## 当前 A QQ 丢失首次回执后按原消息撤回
+
+[实测] 本地模拟 OneBot，业主 UDS 的 qq-private-project-receipt 原先不接受用途参数。现在仅显式 purpose=LOCATE_FOR_WITHDRAWAL 且原频道、授权和事件仍匹配才给出原消息编号。默认回执仍不含编号。冷启后管理员经 Space HTTP commands WITHDRAW 得 VERIFIED，原回执与定位均不可用。两次同文观影可分别定位，临时、已忘和换绑均不可定位。CLI 与 HTTP、观影定向验证最终分组用时 11.98 秒与 8.08 秒，前组两处跨轮断言误用了新消息编号，按原事件核验后通过。查询无模型、平台调用或新增写入，零外部费用。平台撤回通知仍不直接删除主体记忆，未用真实账号。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

@@ -5577,3 +5577,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S8 支持笔记首行直接写片名，QQ 纠正可供重启后的 Space 按具名角色检索。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-片名直接作首行时按正文角色选笔记)
 
 - 2026-12-28｜A OneBot 撤回先后两种时序均拦待转和旧回读，保留原主体撤回权限。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-onebot-撤回阻断待转和旧回读)
+
+- 2026-12-28｜A 管理员可从当前私聊回执找回原输入撤回目标，冷启后经原 HTTP 撤回已验证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-丢失首次回执后按原消息撤回)
