@@ -202,7 +202,7 @@ def _role_heading(title):
 
 def named_role_hint(hint, statement, notes):
     """A named body field alone cannot identify a work in another clause."""
-    if statement.count(hint) != 1 or len(re.split(r"[,，]", statement)) != 2:
+    if statement.count(hint) != 1 or len(re.split(r"[,，]", statement)) not in (2, 3):
         return False
     for note in notes:
         title, _, body = note["text"].partition("\n")
@@ -235,9 +235,15 @@ def corrected_role_question(statement, hint, note):
     if hint != work:
         # A person alone cannot label the rest of an utterance. Require
         # a separate title clause and the complete value of a named field.
-        if (hint not in values.values() or len(clauses) != 2
+        if (hint not in values.values() or len(clauses) not in (2, 3)
                 or not any(work in part and hint not in part for part in clauses)):
             return False
+        if len(clauses) == 3:
+            # One retained name may ground three clauses only if the
+            # correction identifies a distinct whole field in each one.
+            if len(set(values.values())) != 3 or any(
+                    sum(value in part for value in values.values()) != 1 for part in clauses):
+                return False
     # The retained ASK and explicit correction establish the intent. In
     # plain chat without a question mark, require words between the fields
     # and after the last one. A list of names is not a reusable wording.

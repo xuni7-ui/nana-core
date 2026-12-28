@@ -1805,8 +1805,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("是", "是是是", "both"), ("是", "是是是", "partial"), ("是", "是是是", "intact"),
     ("口语", "是是是", None), ("部分口语", "是是是", None), ("末条人名", "是是是", None),
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
-    ("双人提示", "是是是", None), ("无检索词", "是是是", "single"),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms"])
+    ("双人提示", "是是是", None), ("无检索词", "是是是", "single"), ("三句人名", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1820,13 +1820,16 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         separator = '是'
     partial = separator == '部分口语'
     two_people = separator == '双人提示'
-    person_only = separator in ('单人提示', '双人提示')
+    three_clauses = separator == '三句人名'
+    person_only = three_clauses or separator in ('单人提示', '双人提示')
     final_person = separator == '末条人名' or person_only
     phrases = partial or final_person or separator == '口语'
     if phrases:
         separator = '是'
 
     def wording(text):
+        if three_clauses:
+            text = text.replace('，哪里集合', '时哪里集合')
         if phrases:
             return text.replace('场记是', '记板的叫').replace('司机是', '开车的叫').replace('剧目是', '放映')
         return text
@@ -1841,7 +1844,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         terms = ['银河','山川','飞鸟'] if any('银河' in p for p in parts) else ['霜叶','林青','海棠']
         if phrases:
             terms = ['银河'] if '银河' in terms else ['立春'] if '立春' in parts[-1] else ['海棠']
-            if two_people and terms != ['海棠']:
+            if three_clauses and terms == ['海棠']:
+                terms = ['林青']
+            elif two_people and terms != ['海棠']:
                 terms = ['山川', '飞鸟'] if terms == ['银河'] else ['白芷', '蓝天']
             elif person_only and terms != ['海棠']:
                 terms = ['山川'] if terms == ['银河'] else ['蓝天']
@@ -1954,7 +1959,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert '西门' not in str(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
-                if aliases:
+                if aliases or three_clauses:
                     from nana_core.continuity.records import RecordService
                     from nana_core.continuity.retrieval_growth import qualified_method, CUE_EVALUATORS
 
@@ -1968,7 +1973,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     results = records.read(rule['trial_record_id'])['payload']['results']
                     assert results['BASELINE']['passed'] == 0
                     assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
-                    if no_terms:
+                    if no_terms or three_clauses:
                         assert ask('broken')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     if aliases == 'intact':
                         mixed = ask('mixed', '司机是飞鸟，记录员是山川，剧目是银河，哪里集合？')
@@ -1978,6 +1983,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                                  else '驾驶员是飞鸟，场记是山川，片名是银河，哪里集合？'))
                     if aliases == 'single':
                         platform['messages'][23]['message'] = question.replace('场记', '记录员')
+                    if three_clauses:
+                        platform['messages'][23]['message'] = wording(question)
                     reply = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                         message_id='23', retain_shared_life=True, configuration_revision=app.config.revision))
                     assert '南门' in reply['text'] and reply['recall_basis'] == 'LEARNED_METHOD'
