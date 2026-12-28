@@ -1,6 +1,18 @@
 """Trusted isolated worker. Receives no Store, authority, network or host data."""
 
-import json, os, resource, sys
+import json, os, re, resource, sys
+from datetime import datetime, timezone
+
+
+def utc_seconds(value):
+    """A pure conversion inside the worker. No locale or host timezone defaults."""
+    if (type(value) is not str or len(value) not in (20, 25) or value.endswith("-00:00")
+            or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+                                r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", value)):
+        raise ValueError("Expected a timestamp with explicit offset and second precision")
+    when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    delta = when - datetime(1970, 1, 1, tzinfo=timezone.utc)
+    return delta.days * 86400 + delta.seconds
 
 
 def main():
@@ -49,6 +61,7 @@ def main():
             "list": list,
             "bool": bool,
             "enumerate": enumerate,
+            "utc_seconds": utc_seconds,
         }
     }
     exec(compile(code, "/work/skill.py", "exec"), namespace)

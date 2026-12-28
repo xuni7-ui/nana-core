@@ -247,7 +247,9 @@ class OpenAIJSONTransport:
                 'Membership comparisons (in, not in) and floor division (//) are unavailable. '
                 'No imports, assignments, I/O or side effects. Allowed functions are '
                 + ', '.join(sorted(TRANSFORM_BUILTINS)) + '. Allowed methods are '
-                + ', '.join(sorted(TRANSFORM_METHODS)) + '.')
+                + ', '.join(sorted(TRANSFORM_METHODS)) + '. '
+                'utc_seconds(text) returns integer Unix seconds for YYYY-MM-DDTHH:MM:SS with Z or a known '
+                'numeric offset like +08:00. Missing zones and fractional seconds are errors.')
             return [{'role':'system','content':instructions}, {'role':'user','content':request.model_dump_json()}]
         if request.cognitive_role=='SELF' and request.role_input.get('subject_cognition'):
             descriptor=request.role_input['subject_cognition']

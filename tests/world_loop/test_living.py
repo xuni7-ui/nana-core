@@ -1260,6 +1260,16 @@ def test_per_report_overlap_ignores_partial_runs_and_failed_jobs(tmp_path):
     assert concurrent_seconds(tmp_path, runs, separate=True, successful=True, completed=True) == [7, 0]
 
 
+def test_report_overlap_with_unconverted_timestamps(tmp_path):
+    # Two intervals overlap across midnight, with different explicit offsets.
+    jobs = [dict(startedAt='2026-12-27T23:59:56Z', completedAt='2026-12-28T00:00:04Z', conclusion='success'),
+            dict(startedAt='2026-12-28T07:59:58+08:00', completedAt='2026-12-28T08:00:07+08:00', conclusion='success'),
+            dict(startedAt=None, completedAt=None, conclusion='failure')]
+    runs = [dict(status='completed', jobs=jobs), dict(status='in_progress', jobs=[{}]),
+            dict(status='completed', jobs=jobs[2:])]
+    assert concurrent_seconds(tmp_path, runs, separate=True, successful=True, completed=True, iso=True) == [6, 0]
+
+
 def test_job_overlap_across_reports(tmp_path):
     assert concurrent_seconds(tmp_path, [
         {'jobs': _jobs((3, 9), (5, 9))}, {'jobs': _jobs((6, 10), (11, 12))}]) == 4
@@ -1297,8 +1307,9 @@ def test_select_jobs_only_within_successful_runs(tmp_path):
     assert concurrent_seconds(tmp_path, runs, selected_jobs=True, successful=True) == 5
 
 
-def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=False, separate=False, completed=False):
+def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=False, separate=False, completed=False, iso=False):
     from collections import Counter
+    from datetime import datetime, timezone
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
 
@@ -1323,7 +1334,10 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
         if not data:
             return 0
         jobs = flatten(data) if 'jobs' in data[0] or 'steps' in data[0] else data
-        ticks = Counter(t for job in jobs for t in range(job['startedAt'], job['completedAt']))
+        def seconds(value):
+            return int(datetime.strptime(value, '%Y-%m-%dT%H:%M:%S%z').timestamp()) if iso else value
+
+        ticks = Counter(t for job in jobs for t in range(seconds(job['startedAt']), seconds(job['completedAt'])))
         return sum(count >= 2 for count in ticks.values())
 
     calls = []
@@ -1348,6 +1362,9 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
             expr = ("sum(times[i+1]-t for times in [sorted(v for j in data for v in "
                     "[j['startedAt'],j['completedAt']])] for i,t in enumerate(times[:-1]) "
                     "if sum(j['startedAt'] <= t < j['completedAt'] for j in data) >= 2)")
+        if iso:
+            expr = ("sum(value for intervals in [[{'startedAt': utc_seconds(j['startedAt']), "
+                    "'completedAt': utc_seconds(j['completedAt'])} for j in data]] for value in [" + expr.replace('data', 'intervals') + "])")
         return StructuredProposal(interpretation='Measure elapsed time once per segment.',
             source_refs=req.source_context_refs, skill_source='def transform(data): return ' + expr)
 
@@ -1355,8 +1372,18 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
             'and completedAt exclusive. ')
     base = [_jobs((1, 8), (3, 10), (4, 6)), _jobs((2, 5), (5, 8))]
     if separate and successful:
+        if iso:
+            need += 'Times have second precision and explicit UTC offsets. '
+
         def passed(jobs):
-            return [dict(j, conclusion='success') for j in jobs]
+            result = [dict(j, conclusion='success') for j in jobs]
+            if iso:
+                for j in result:
+                    j.pop('name', None)
+                    for name in ('startedAt', 'completedAt'):
+                        if type(j[name]) is int:
+                            j[name] = datetime.fromtimestamp(j[name], timezone.utc).isoformat()
+            return result
         base = [passed(jobs) for jobs in base]
 
         def group(jobs, end=30):

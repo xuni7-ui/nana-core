@@ -273,7 +273,7 @@ class FixtureCodeProposer:
         return CodeCandidate(source=source)
 
 
-TRANSFORM_BUILTINS = frozenset({"sum", "len", "sorted", "min", "max", "isinstance", "int", "float", "str", "list", "bool", "enumerate"})
+TRANSFORM_BUILTINS = frozenset({"sum", "len", "sorted", "min", "max", "isinstance", "int", "float", "str", "list", "bool", "enumerate", "utc_seconds"})
 TRANSFORM_METHODS = frozenset({"split", "casefold", "lower", "strip", "lstrip", "startswith"})
 
 
