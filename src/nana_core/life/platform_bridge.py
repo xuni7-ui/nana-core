@@ -484,8 +484,8 @@ def _recall_receipt_ref(owner, binding_id, revision, event_id):
     return digest([owner, binding_id, revision, event_id])
 
 
-def private_correction_guard(store, owner, binding_id, revision):
-    """Check this turn's private audience against retained question receipts."""
+def private_correction_guard(store, owner, binding_id, revision, *, discussion_ref=None):
+    """Check this turn's private audience against retained exchange receipts."""
     from functools import lru_cache
 
     @lru_cache(maxsize=128)
@@ -493,8 +493,10 @@ def private_correction_guard(store, owner, binding_id, revision):
         # A retained turn's evidence names the original subject event. Use
         # its correlation ID, never a platform fetch or a replay of the body.
         row = store.db.execute("""
-            SELECT json_extract(CAST(a.payload AS TEXT),'$.qq_recall_ref'),
-                   json_extract(CAST(b.payload AS TEXT),'$.input.surface.correlation_id')
+            SELECT coalesce(json_extract(CAST(a.payload AS TEXT),'$.qq_recall_ref'),
+                            json_extract(CAST(a.payload AS TEXT),'$.qq_withdrawal_ref')),
+                   json_extract(CAST(b.payload AS TEXT),'$.input.surface.correlation_id'),
+                   json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref')
               FROM record_dependencies d JOIN continuity_records h ON h.record_id=d.record_id
               JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
               JOIN memories m ON m.memory_id=d.parent_id
@@ -506,11 +508,14 @@ def private_correction_guard(store, owner, binding_id, revision):
                AND h.record_kind='RELATIONSHIP_EVENT' AND h.lifecycle='ACTIVE' AND h.privacy_class='PROJECT'
                AND json_extract(CAST(a.payload AS TEXT),'$.user_memory_id')=m.memory_id
                AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
-               AND json_type(CAST(a.payload AS TEXT),'$.qq_recall_ref')='text'
              LIMIT 1""", (memory_id,)).fetchone()
         if not row:
             return True  # Ordinary dialogue keeps its own source checks.
-        ref, event_id = row
+        ref, event_id, audience = row
+        if audience and audience != discussion_ref:
+            return False
+        if not ref:
+            return True
         return bool(owner and event_id and ref == _recall_receipt_ref(owner, binding_id, revision, event_id))
 
     return allowed

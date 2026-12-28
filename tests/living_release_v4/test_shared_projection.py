@@ -471,7 +471,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -494,7 +494,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     forget_ocean = recovery == 'forgotten-ocean'
     study = recovery if str(recovery).startswith('study') else None
     revisit = recovery if recovery in ('return', 'withdrawn-history', 'forgotten-return', 'other-thread') else None
-    welcomed = recovery in ('welcome-pending', 'welcome-answered')
+    revoke_welcome = recovery == 'welcome-revoked'
+    welcomed = revoke_welcome or recovery in ('welcome-pending', 'welcome-answered')
     if welcomed:
         recovery = recovery.removeprefix('welcome-')
     compare_pending = recovery if recovery in ('pending', 'answered') else None
@@ -526,7 +527,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
     # Portable installations register the local CLI ahead of Space.
     bindings = (space,)
-    if study or space_http or spaced or ((split or titled) and not mixed_qq):
+    if study or space_http or spaced or revoke_welcome or ((split or titled) and not mixed_qq):
         bindings = (space.model_copy(update={'platform':'cloud.cli'}),
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
@@ -846,11 +847,22 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         assert 'video_discussion_history' not in calls[0]['role_input']['dialogue']
                         assert all('video_reference' not in c['role_input']['dialogue'] for c in calls)
                         assert '这是先前字幕片段的解读。' not in str(calls)
+                        if n == 42 and qq_history == 'qq-switched':
+                            assert 'qq-feedback' not in str(calls)
                         current, = app.shared.inbox(privacy=('PROJECT',))['items']
                         assert current['delivery'] == 'NONE' and current['video_topic_sharing'] == 'DEFAULT'
                         assert current['shared_video_reply'] == 'RETAINED_REPLY'
                         if n == 41:
                             first_question = result['message_memory_id']
+                            if qq_history == 'qq-switched':
+                                exchange = result['exchange_record_id']
+                                sample = dict(sample_id='qq-feedback', review_target=exchange, mode='CASUAL',
+                                    context='SYNTHETIC', candidate_response=result['text'],
+                                    provenance='USER_PROVIDED_REVIEW', human_judgment='ACCEPTED',
+                                    observed_at_us=clock.utc_now_us(), video_topic_sharing='WELCOME')
+                                dispatch(app, dict(operation='language-feedback', exchange_record_id=exchange, sample=sample))
+                                invited, = app.shared.inbox(privacy=('PROJECT',))['items']
+                                assert invited['video_topic_sharing'] == 'WELCOME' and invited['delivery'] == 'NONE'
                         elif qq_history == 'qq-temporary':
                             app.forget(first_question)
                             receipt(41, False)
@@ -1133,6 +1145,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     repeated = follow(f'continued-{n}', retain=True)
                     assert repeated.get('shared_video_reply') == 'RETAINED_REPLY' and not repeated['delivered'], repeated
                 assert app.shared.revisited_video_discussions({'night-sky'}, clock.utc_now_us())
+            if revoke_welcome:
+                from nana_core.life.config import update_config
+                cfg = app.config
+                cli, space = cfg.surface_bindings
+                narrowed = space.model_copy(update={'permitted_privacy': ('PUBLIC',)})
+                update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+                    'surface_bindings':(cli, narrowed)}), expected_revision=cfg.revision)
+                item, = app.shared.inbox(privacy=('PROJECT',))['items']
+                assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
+                assert item['video_topic_sharing'] == 'DEFAULT' and item['delivery'] == 'NONE'
             if revisit == 'forgotten-return':
                 app.forget(result['message_memory_id'])
             app.pause(False)
@@ -1168,7 +1190,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     app.forget(ocean)
             app.presence('AVAILABLE', privacy_classes=('PUBLIC','PROJECT'))
             offer = app.shared.opportunity()
-            chosen = 'ocean' if opinion == 'neutral' and not forget_ocean and revisit != 'return' else 'night-sky'
+            chosen = 'ocean' if (revoke_welcome or (opinion == 'neutral' and not forget_ocean and revisit != 'return')) else 'night-sky'
             assert offer['video_discussion_opportunity'] == chosen
             for _ in range(8):
                 r.step()
@@ -1183,6 +1205,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 latest = app.shared.inbox(privacy=('PROJECT',))['items'][0]
                 assert latest['topic'] == chosen
                 assert latest['delivery'] == 'NONE' and latest['shared_video_reply'] == 'NO_RETAINED_REPLY'
+                if revoke_welcome:
+                    assert latest['video_topic_sharing'] == 'DEFAULT' and not app.runtime.store.all('actions')
+                    return
                 assert latest['video_topic_sharing'] == ('WELCOME' if opinion == 'welcome' else 'DEFAULT')
             if opinion == 'ordinary' or compare_pending:
                 # Two different clips, one topic still waiting for a reply.

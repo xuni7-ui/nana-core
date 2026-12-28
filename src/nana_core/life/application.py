@@ -840,7 +840,7 @@ class LifeApplication:
                 and _group_message is None and privacy == 'PROJECT'):
             from .platform_bridge import private_correction_guard
             question_allowed = private_correction_guard(r.store, _qq_note_owner, recipient_context.binding_id,
-                                                        self.config.revision)
+                                                        self.config.revision, discussion_ref=_qq_discussion_ref)
         literal=LiteralSpanInterpreter().interpret(text);kind=literal.kind if literal.basis=='LITERAL_SPAN' else 'UNCLEAR';basis='EXPLICIT' if literal.basis=='LITERAL_SPAN' else 'INTERPRETED';rid=None;provider_state='LIVE_PROVIDER_NOT_RUN'
         project_status_query=literal.kind=='PROJECT_STATUS'
         explicit_boundary=kind in _BOUNDARY_SIGNALS and basis=='EXPLICIT'

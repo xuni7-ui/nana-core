@@ -76,6 +76,28 @@ class SharedPresence:
                      if binding.enabled and binding.scope == scope and binding.entity_id == entity_id
                      and privacy_class in binding.permitted_privacy and not self._group_binding(binding)), None)
 
+    def _topic_preference(self, scope, entity_id, topic, *, bindings=None, audiences=None):
+        """A previous audience cannot invite more sharing on a replacement route."""
+        store = self.app.runtime.store
+
+        def current(review):
+            recipient = (review.get('review_audience') or {}).get('recipient_context') or {}
+            platform = recipient.get('platform')
+            binding_id = recipient.get('binding_id')
+            if platform == 'nana.space':
+                routes = self._current_bindings() if bindings is None else bindings
+                return any(b.platform == platform and b.binding_id == binding_id and b.scope == scope
+                           and b.entity_id == entity_id and not self._group_binding(b)
+                           and 'PROJECT' in b.retention_classes() for b in routes)
+            if platform in {'qq.onebot', 'qq.official'}:
+                routes = (self._qq_discussion_audiences(scope, entity_id, reply_only=True)
+                          if audiences is None else audiences)
+                exchange = RecordService(store).read(review['sample']['review_target'])['payload']
+                return routes.get(exchange.get('qq_discussion_ref')) == [binding_id, topic]
+            return True
+
+        return video_sharing_preference(store, scope, entity_id, topic, welcome_allowed=current)
+
     def _admission(self, entity_id, scope, privacy):
         return DeliveryAdmission(self.app.runtime.store,DeliveryPolicy(recipients=('synthetic://recipient/'+entity_id,),
             privacy_classes=tuple(p for p in privacy if p in {'PUBLIC','PROJECT'}),quiet_timezone=self.app.config.timezone,
@@ -129,15 +151,15 @@ class SharedPresence:
                 if _include_reception and classification == 'PROJECT' and 'PROJECT' in readable and app.config.shared_presence:
                     cue = self._video_cue(item, scope, entity_id)
                     if cue:
-                        choice, _ = video_sharing_preference(s, scope, entity_id, topic)
-                        item['video_topic_sharing'] = choice
-                        if state == 'ELIGIBLE' and choice == 'PAUSE':
-                            item['state'] = 'DEFER_VIDEO_TOPIC_PAUSED'
                         if audiences is None:
                             audiences = self._qq_discussion_audiences(scope, entity_id, reply_only=True)
                             space_replies = {b.binding_id for b in bindings if b.platform == 'nana.space'
                                              and b.scope == scope and b.entity_id == entity_id
                                              and 'PROJECT' in b.retention_classes() and not self._group_binding(b)}
+                        choice, _ = self._topic_preference(scope, entity_id, topic, bindings=bindings, audiences=audiences)
+                        item['video_topic_sharing'] = choice
+                        if state == 'ELIGIBLE' and choice == 'PAUSE':
+                            item['state'] = 'DEFER_VIDEO_TOPIC_PAUSED'
                         item['shared_video_reply'] = ('RETAINED_REPLY' if self._has_retained_reply(
                             row['record_id'], scope, readable, audiences=audiences,
                             space_replies=space_replies) else 'NO_RETAINED_REPLY')
@@ -432,7 +454,7 @@ class SharedPresence:
                         "SELECT 1 FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? "
                         "AND target_id GLOB 'video-sharing.*' AND lifecycle='ACTIVE' LIMIT 1",
                         (r.config.scopes[0],)).fetchone())
-                choice, review = (video_sharing_preference(r.store, head["scope"], r.config.entity_id, topic)
+                choice, review = (self._topic_preference(head["scope"], r.config.entity_id, topic)
                                   if reviewed else ("DEFAULT", None))
                 if resume and (choice != 'WELCOME' or not r.store.db.execute(
                         "SELECT 1 FROM memories WHERE memory_id=? AND rowid>?", (review, previous[0])).fetchone()):
