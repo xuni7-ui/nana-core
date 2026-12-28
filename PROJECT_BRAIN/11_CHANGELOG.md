@@ -5595,3 +5595,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 明确片名在 QQ、Space 获准摘要截窗前消歧，撤回后不引用近似片名。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-显式片名约束两端摘要召回)
 
 - 2026-12-28｜A S8 两字段可独立验证单个称呼的跨次序复用，缺互补证据不学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-只换一个角色称呼也能跨顺序迁移)
+
+- 2026-12-28｜A 548fbbb 便携 Core 与独立侧车分进程核对群私撤回和跨端学习。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-临时撤回与片名召回配套安装)
