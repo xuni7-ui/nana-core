@@ -1167,6 +1167,10 @@ def test_title_hint_alone_cannot_label_a_role_from_an_unstructured_answer():
         assert not corrected_role_question(split, hint, note)
     assert not corrected_role_question('初雪散场后，林青走哪里？', '林青', note)
     crew = '剧目·海棠\n场记：林青\n司机：霜叶\n后台'
+    full = '放映《海棠》，林青记板，霜叶开车，哪里集合？'
+    assert corrected_role_question(full, '林青', crew)
+    assert not corrected_role_question(full, '林青', note)
+    assert not corrected_role_question(full.replace('霜叶开车', '天气很好'), '林青', crew)
     assert not corrected_role_question('海棠散场后，天气很好，霜叶和林青走哪里？', '林青', crew)
     assert not corrected_role_question('海棠散场后，司机林青，场记林青走哪里？', '林青', crew)
     assert not corrected_role_question(split, '林青', '剧目·海棠\n林青\n后台')

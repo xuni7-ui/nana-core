@@ -1816,8 +1816,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("口语", "是是是", None), ("部分口语", "是是是", None), ("末条人名", "是是是", None),
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
     ("双人提示", "是是是", None), ("无检索词", "是是是", "single"), ("三句人名", "是是是", None),
-    ("职责后置", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix"])
+    ("职责后置", "是是是", None), ("后置单人", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1826,9 +1826,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
-    suffixes = separator == '职责后置'
-    no_terms = suffixes or separator == '无检索词'
-    if no_terms:
+    suffix_hint = separator == '后置单人'
+    suffixes = suffix_hint or separator == '职责后置'
+    no_terms = separator in ('职责后置', '无检索词')
+    if no_terms or suffix_hint:
         separator = '是'
     partial = separator == '部分口语'
     two_people = separator == '双人提示'
@@ -1853,6 +1854,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
 
     def interpret(request):
         dialogue = request['role_input']['dialogue']
+        if suffix_hint:
+            hint = '林青' if '海棠' in dialogue['text'] else '山川'
+            return {'recall_saved_note': True, 'recall_query_terms': [hint]}
         if no_terms:
             return {'recall_saved_note': True}
         pending = dialogue.get('unanswered_memory_ids', ())
@@ -1896,7 +1900,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 parts = [parts[0][:-1], parts[0][-1] + '，' + parts[1], parts[2]]
             if person_only and key != 'broken':
                 parts[2:] = parts[2].split('，')
-            if (no_terms or three_clauses) and key in ('after', 'broken'):
+            if (no_terms or three_clauses or suffix_hint) and key in ('after', 'broken'):
                 parts.insert(0, '昨天记下的')
             if labels == '：是：':
                 # A pasted clause keeps its punctuation. The final question
@@ -1928,7 +1932,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 equip(app, app.config.qq_channels[1], url, with_grant=False)
                 south = save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='one')
                 north = save(app, text='剧目·银河\n场记：飞鸟\n司机：山川\n北门', privacy='PROJECT', request_id='two')
-                if final_person:
+                if final_person or suffix_hint:
                     save(app, text='剧目·银河漫游\n场记：山川\n司机：飞鸟\n西门', privacy='PROJECT', request_id='third')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
@@ -1990,7 +1994,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     results = records.read(rule['trial_record_id'])['payload']['results']
                     assert results['BASELINE']['passed'] == 0
                     assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
-                    if no_terms or three_clauses:
+                    if no_terms or three_clauses or suffix_hint:
                         assert ask('broken')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     if aliases == 'intact':
                         mixed = ask('mixed', '司机是飞鸟，记录员是山川，剧目是银河，哪里集合？')

@@ -202,7 +202,12 @@ def _role_heading(title):
 
 def named_role_hint(hint, statement, notes):
     """A named body field alone cannot identify a work in another clause."""
-    if statement.count(hint) != 1 or len(re.split(r"[,，]", statement)) not in (2, 3):
+    clauses = re.split(r"[,，] ?", statement)
+    if len(clauses) == 4 and clauses[-1].endswith(('?', '？')) and hint not in clauses[-1]:
+        # A separate closing question supplies no extra hint. G still
+        # has to match all three fields and the original final wording.
+        clauses.pop()
+    if statement.count(hint) != 1 or len(clauses) not in (2, 3):
         return False
     for note in notes:
         title, _, body = note["text"].partition("\n")
@@ -233,6 +238,10 @@ def corrected_role_question(statement, hint, note):
     # part of the learned wording merely by preceding a real question.
     form, values = bound
     if hint != work:
+        if len(clauses) == 4 and marked and not any(v in clauses[-1] for v in values.values()):
+            # Only ignore the tail for counting bindings. Keep it in the
+            # original cue for independent practice and transfer checks.
+            clauses.pop()
         # A person alone cannot label the rest of an utterance. Require
         # a separate title clause and the complete value of a named field.
         if (hint not in values.values() or len(clauses) not in (2, 3)
