@@ -330,8 +330,11 @@ class OpenAIJSONTransport:
                     ' They are parts of the current request. A later correction takes precedence; other turns are history.')
             if body['role_input']['dialogue'].get('group_message'):
                 if body['role_input']['dialogue']['group_message'].get('correction_order_unresolved'):
-                    inner_hint += (' The quoted author made competing corrections with no verified order.'
+                    inner_hint += (' A quoted or mentioned speaker made competing corrections with no verified order.'
                                    ' When the answer depends on them, propose UNCLEAR and ask which version applies.')
+                    if body['role_input']['dialogue']['group_message'].get('unresolved_mention_refs'):
+                        inner_hint += (' Only the indicated mentions have unresolved edits.'
+                                       ' Keep other speakers’ supported details separate when asking for clarification.')
                 inner_hint += (' Group message aliases distinguish the verified author, quoted recent message, and platform mentions.'
                     ' A mention does not establish the intended addressee or a personal relationship.'
                     ' Do not guess an unresolved quotation or repeat internal aliases aloud.'

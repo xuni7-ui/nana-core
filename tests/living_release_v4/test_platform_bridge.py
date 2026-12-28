@@ -959,16 +959,22 @@ def test_untargeted_group_ack_stays_available_for_later_quoted_cognition_without
         assert not platform["sent"]
 
 
-@pytest.mark.parametrize("corrected", [False, True, 'mixed', 'two-topics', 'immediate', 'revised'])
+@pytest.mark.parametrize("corrected", [False, True, 'mixed', 'two-topics', 'immediate', 'revised', 'ambiguous'])
 def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path, corrected):
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / 'life'
     initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),),
-               provider_calls_per_day=18 if corrected == 'revised' else 16 if corrected in ('two-topics','immediate') else 12)
+               provider_calls_per_day=18 if corrected in ('revised','ambiguous') else 16 if corrected in ('two-topics','immediate') else 12)
 
     def render(request):
         dialogue = request['role_input']['dialogue']
+        if dialogue['group_message'].get('correction_order_unresolved'):
+            conflict = dialogue['group_message']['unresolved_mention_refs']
+            known = [t['text'] for t in dialogue['recent_turns']
+                     if t['group_message']['author_ref'] in dialogue['group_message']['mentioned_refs']
+                     and t['group_message']['author_ref'] not in conflict]
+            return ' / '.join(known + ['更正的先后还不清楚，以哪次为准？'])
         names = dialogue['group_message']['mentioned_refs']
         turns = {t['group_message']['message_ref']: t for t in dialogue['recent_turns']}
         if corrected and len(names) >= 2:
@@ -995,6 +1001,8 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
                           if t['group_message']['author_ref'] in names) or '还缺线索'
 
     def meaning(request):
+        if request['role_input']['dialogue']['group_message'].get('correction_order_unresolved'):
+            return {'kind': 'UNCLEAR'}
         return {"kind": "CORRECTION"} if request["role_input"]["dialogue"]["text"].startswith("更正") else {}
 
     with (counterpart() as (url, platform), relay(home, 'CHAT', renderer=render, meaning_builder=meaning) as (router, calls),
@@ -1010,7 +1018,7 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
                 sender={'user_id':sender}, message=[*parts, {'type':'text','data':{'text':text}}])
             return QQIngress(app, link, 'qq.platform', str(sender), target_kind='group', target_id=str(group)).receive(mid)
 
-        focus = '短片组' if corrected in ('two-topics','immediate','revised') else ''
+        focus = '短片组' if corrected in ('two-topics','immediate','revised','ambiguous') else ''
         a = say(1, 43, focus + '我负责剪辑。')
         b = say(2, 44, focus + '我负责收音。')
         say(3, 43, '别组的字幕。', group=78)
@@ -1018,6 +1026,8 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
             assert say(4, 43, '更正，改成配音。', quote=1)['mode'] == 'CORRECTION'
         else:
             say(4, 43, '收到。')
+        if corrected == 'ambiguous':
+            assert say(14, 43, '更正，改成字幕。', quote=1, when=4)['mode'] == 'CORRECTION'
         if corrected == 'revised':
             # A delayed older edit repeats the question more closely than the latest.
             assert say(14, 43, '更正，刚才这两位各自负责什么，我改成字幕。', quote=1, when=3)['mode'] == 'CORRECTION'
@@ -1029,6 +1039,18 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
         def ask(mid):
             return say(mid, 46, focus + '刚才这两位各自负责什么？', mentions=(42, 43, 44),
                        quote=2 if corrected == 'mixed' else None)
+        if corrected == 'ambiguous':
+            result = ask(12)
+            assert result['text'] == '短片组我负责收音。 / 更正的先后还不清楚，以哪次为准？'
+            for call in calls[-2:]:
+                frame = call['role_input']['dialogue']
+                assert frame['group_message']['correction_order_unresolved']
+                assert list(frame['group_message']['unresolved_mention_refs']) == [frame['group_message']['mentioned_refs'][1]]
+                assert 'quoted_recent_message_ref' not in frame['group_message']
+                assert b['message_memory_id'] in call['source_context_refs']
+                assert all(word not in str(call) for word in ('配音', '字幕', '剪辑', '晚会'))
+            assert not platform['sent']
+            return
         expected = '我负责收音。 / 我负责剪辑。更正，改成配音。' if corrected else '我负责剪辑。 / 我负责收音。'
         if focus:
             expected = '短片组我负责收音。 / 短片组我负责剪辑。更正，改成配音。'

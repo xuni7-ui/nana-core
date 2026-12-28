@@ -598,16 +598,14 @@ class LifeApplication:
                         related_turn_ids.discard(newest[0].message_memory_id)
                         quote_path = (*quote_path, *newest)
         unrelated = set()
+        ambiguous = set()
         if candidates and group_message is not None and (quote_path or group_message.mentioned_refs):
             # Explicitly quoted history is pinned below, including old edits.
             unrelated, ambiguous = _group_revision_exclusions(candidates, times, current_turn)
-            if ambiguous:
-                candidates = [(i, turn) for i, turn in candidates
-                              if turn.group_message.message_ref not in ambiguous]
-                if group_message.quote_candidate_ref in ambiguous:
-                    group_message = group_message.model_copy(update={'correction_order_unresolved': True})
-                    quote_path = ()
-                    related_turn_ids.clear()
+            if group_message.quote_candidate_ref in ambiguous:
+                group_message = group_message.model_copy(update={'correction_order_unresolved': True})
+                quote_path = ()
+                related_turn_ids.clear()
         remaining = _OPTIONAL_DIALOGUE_WINDOW - len(quote_path)
         if (group_message is not None and (not group_message.has_quote or quote_path)
                 and group_message.mentioned_refs and not group_message.mentions_everyone
@@ -622,7 +620,20 @@ class LifeApplication:
             eligible = ((i, t) for i, t in candidates if t.message_memory_id not in unrelated)
             mentioned, off_topic = _mentioned_turns(eligible, wanted, text, current_turn)
             unrelated.update(off_topic)
+            # Rank before hiding tied branches. Otherwise an @ mention
+            # can silently switch to a different topic by this speaker.
+            unresolved = {turn.group_message.author_ref for _,turn in mentioned
+                          if turn.group_message.message_ref in ambiguous}
+            if unresolved:
+                group_message = group_message.model_copy(update={
+                    'correction_order_unresolved': True,
+                    'unresolved_mention_refs': tuple(ref for ref in group_message.mentioned_refs if ref in unresolved),
+                })
+                unrelated.update(turn.message_memory_id for _,turn in candidates
+                                 if turn.group_message.author_ref in unresolved)
             for index, turn in mentioned:
+                if turn.group_message.author_ref in unresolved:
+                    continue
                 related_turn_ids.add(turn.message_memory_id)
                 if turn.group_message.is_correction:
                     corrections.append((index, turn))
@@ -642,6 +653,9 @@ class LifeApplication:
                     related_turn_ids.add(parent[1].message_memory_id)
                     if parent[1].group_message.is_correction:
                         corrections.append(parent)
+        if ambiguous:
+            candidates = [(i, turn) for i, turn in candidates
+                          if turn.group_message.message_ref not in ambiguous]
         quote_sources={turn.message_memory_id for turn in quote_path}
 
         def pinned(turn):

@@ -5659,3 +5659,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 88c9668 安装态核实分条角色回读、预算与包含失败的 CI 作业处理。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分条角色与已结束运行合批安装)
 
 - 2026-12-28｜A 共同观影从获准片名找回原讨论，撤回后不再引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影仅片名追问)
+
+- 2026-12-28｜A 群里多人被提及时保留有依据的分工，单独追问同秒冲突的更正。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-多人提及与同秒更正)
