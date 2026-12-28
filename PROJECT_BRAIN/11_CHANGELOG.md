@@ -5665,3 +5665,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S8 从更正归纳字段前后措辞，QQ 和 Space 重启换序、反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-归纳前后都有措辞的完整分句)
 
 - 2026-12-28｜A 共同观影邀请按当前权限生效，更换 QQ 通道后排除旧评价原文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影邀请和私聊更换)
+
+- 2026-12-28｜A 8c0a76a 隔离安装复核通道切换、片名回读、同秒更正和选学退回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-当前私聊与分工选学合批安装)
