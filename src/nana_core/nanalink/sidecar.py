@@ -11,6 +11,7 @@ import time
 from typing import Literal
 from pydantic import Field, model_validator
 from ..contracts import DTO, CoreError
+from ..storage import digest
 from .contracts import Account, Event, Outcome, OperationReceipt, SessionHealth
 from .onebot import OneBotAdapter, decode
 from .transport import EventTransport
@@ -107,6 +108,9 @@ class OneBotSidecar:
         self.transport = EventTransport(capacity=64, per_account=16, dedupe=512)
         self.tasks, self.runners = [], []
         self.last = {}
+        # Volatile, account-local fingerprints only. No transcript or
+        # owner-side erasure authority is granted by a platform notice.
+        self._recalled = {c.bound_account: {} for c in config.sessions}
         self.stopped = asyncio.Event()
 
     def official_token(self, config):
@@ -199,6 +203,15 @@ class OneBotSidecar:
             if adapter.account != config.bound_account:
                 raise CoreError('NANALINK_ADAPTER_ACCOUNT_MISMATCH')
             result = await adapter.rpc(action, params)
+            if action == 'get_msg' and config.backend == 'onebot' and isinstance(result, dict):
+                # Check after the await, including notices arriving during
+                # readback. Match the same identity fields as QQIngress.
+                kind = result.get('message_type')
+                sender = str((result.get('sender') or {}).get('user_id'))
+                peer = str(result.get('group_id')) if kind == 'group' else sender
+                key = digest([kind, peer, sender, str(params['message_id'])])
+                if key in self._recalled[config.bound_account]:
+                    raise CoreError('ONEBOT_RECALLED_SOURCE_UNAVAILABLE')
             return web.json_response({'status': 'ok', 'retcode': 0, 'data': result})
 
         async def reverse(request):
@@ -381,14 +394,33 @@ class OneBotSidecar:
             matches = [r for r in config.routes if (r.sender_id, r.conversation_kind, r.conversation_id)
                        == (event.sender_id, event.conversation_kind, event.conversation_id)]
             if event.kind == 'message.recalled' and len(matches) == 1:
-                # There is no original-owner recall operation yet. Report the
-                # gap without claiming that source memory was withdrawn.
+                try:
+                    event = Event.model_validate_json(event.model_dump_json())
+                except (TypeError, ValueError):
+                    self._receive_fault(config, adapter, state='INVALID_EVENT_DROPPED',
+                                        error='INVALID_EVENT_DROPPED', metric='invalid_events')
+                    continue
+                cancelled = []
+                if (config.backend == 'onebot' and event.origin == 'AUTHENTICATED_PLATFORM'
+                        and re.fullmatch(r'-?[0-9]{1,20}', event.message_id or '')):
+                    recent = self._recalled[expected_account]
+                    key = digest([event.conversation_kind, event.conversation_id, event.sender_id, event.message_id])
+                    recent[key] = None
+                    if len(recent) > self.transport.dedupe:
+                        del recent[next(iter(recent))]
+                    cancelled = self.transport.cancel_recalled(event)
+                # No original-owner withdrawal is attested by this local cancellation.
                 adapter.metrics['unhandled_recalls'] += 1
-                self.last[config.alias] = {'state':'RECALL_NOT_WITHDRAWN', 'no_retry':True}
+                self.last[config.alias] = {'state':'RECALL_NOT_WITHDRAWN', 'no_retry':True,
+                                           'pending_cancelled':len(cancelled)}
                 continue
             if event.kind != 'message.created' or len(matches) != 1:
                 continue
             try:
+                recent = self._recalled[expected_account]
+                if recent and digest([event.conversation_kind, event.conversation_id,
+                                      event.sender_id, event.message_id]) in recent:
+                    continue
                 state = self.transport.offer(event)
             except CoreError as exc:
                 if exc.code != 'NANALINK_EVENT_ID_COLLISION':

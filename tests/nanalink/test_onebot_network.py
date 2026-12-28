@@ -643,7 +643,8 @@ def test_transport_collision_does_not_stop_other_account_or_later_messages():
     asyncio.run(run())
 
 
-def test_bound_recall_is_reported_as_not_withdrawn_without_blocking_messages():
+@pytest.mark.parametrize('notice_first', [False, True])
+def test_bound_recall_is_reported_as_not_withdrawn_without_blocking_messages(notice_first):
     from nana_core.nanalink.sidecar import ForwardRoute
     async def run():
         route=ForwardRoute(channel_id='primary',sender_id='43',conversation_kind='private',conversation_id='43')
@@ -659,16 +660,22 @@ def test_bound_recall_is_reported_as_not_withdrawn_without_blocking_messages():
         sidecar.tasks.extend((asyncio.create_task(sidecar._receive(cfg)),asyncio.create_task(sidecar._receive(other_cfg))))
         try:
             recall={'self_id':42,'time':1,'post_type':'notice','notice_type':'friend_recall','user_id':43,'message_id':1}
-            assert adapter.offer(recall)=='QUEUED'
+            with pytest.raises(CoreError, match='ONEBOT_NOTICE_INVALID'):
+                adapter.offer(dict(recall, notice_type='group_recall'))
+            for frame in ((recall, message(1)) if notice_first else (message(1), recall)):
+                assert adapter.offer(frame)=='QUEUED'
             assert adapter.offer({**recall,'user_id':44,'message_id':2})=='QUEUED'
             assert adapter.offer(message(3))=='QUEUED'
-            assert other.offer({**message(4),'self_id':44})=='QUEUED'
-            async def processed():
-                while sidecar.transport.size != 2:
+            assert other.offer({**message(1),'self_id':44})=='QUEUED'
+            async with asyncio.timeout(2):
+                while sidecar.transport.metrics['accepted'] < (2 if notice_first else 3):
                     await asyncio.sleep(.01)
-            await asyncio.wait_for(processed(),2)
+            assert sidecar.transport.size == 2
+            assert {e.message_id for q in sidecar.transport.queues.values() for _, e in q
+                    if e.account == adapter.account} == {'3'}
             assert adapter.metrics.get('unhandled_recalls',0)==1
             assert sidecar.last['primary']['state']=='RECALL_NOT_WITHDRAWN'
+            assert sidecar.last['primary']['pending_cancelled'] == int(not notice_first)
             adapter._health=adapter._health.model_copy(update={'error':'INVALID_EVENT_DROPPED'})
             assert adapter.health().error=='RECALL_NOT_WITHDRAWN'
             assert other.metrics['unhandled_recalls']==0 and other.health().error is None
@@ -681,6 +688,20 @@ def test_bound_recall_is_reported_as_not_withdrawn_without_blocking_messages():
                 binding=ObservationBinding(platform='qq',account_id='42',channel_id='primary',
                     endpoint=f'http://127.0.0.1:{port}',credential_ref='core.test')
                 async with ClientSession() as client:
+                    row = message(1, 'withdrawn body')
+                    async def read_back(action, params):
+                        assert action == 'get_msg' and params == {'message_id':1}
+                        return row
+                    adapter.rpc = read_back
+                    async def read():
+                        async with client.post(f'http://127.0.0.1:{port}/get_msg',
+                                headers={'Authorization':'Bearer '+token}, json={'message_id':1}) as response:
+                            return await response.json()
+                    blocked = await read()
+                    assert blocked.get('error') == 'ONEBOT_RECALLED_SOURCE_UNAVAILABLE'
+                    assert 'withdrawn body' not in str(blocked)
+                    row = dict(message(1), message_type='group', group_id=43)
+                    assert (await read())['data'] == row
                     adapter._health=adapter._health.model_copy(update={'login':'REQUIRED','error':'ACCOUNT_MISMATCH'})
                     async with client.get(f'http://127.0.0.1:{port}/nanalink/status',headers={'Authorization':'Bearer '+token}) as response:
                         status=await response.json()

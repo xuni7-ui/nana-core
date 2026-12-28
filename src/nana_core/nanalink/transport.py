@@ -88,13 +88,26 @@ class EventTransport:
 
     def cancel_account(self, account_key):
         """Cancel this account's queued inputs without touching other accounts."""
+        return self._cancel(account_key, None)
+
+    def cancel_recalled(self, notice):
+        """Drop only an exact queued source. Never retry or undo an in-flight call."""
+        if notice.kind != 'message.recalled' or not notice.message_id:
+            return []
+        return self._cancel(notice.account.key, notice)
+
+    def _cancel(self, account_key, notice):
         cancelled = []
         for key, queue in list(self.queues.items()):
             kept = deque()
             for ticket, event in queue:
-                if event.account.key == account_key:
+                if event.account.key == account_key and (notice is None or (
+                        event.kind == 'message.created' and event.message_id == notice.message_id
+                        and event.ordering_key == notice.ordering_key and event.sender_id == notice.sender_id
+                        and event.origin == notice.origin)):
+                    reason = 'RECALLED_BEFORE_CORE_FORWARD' if notice else 'ADAPTER_DISABLED_BEFORE_CORE_FORWARD'
                     cancelled.append(OperationReceipt(operation_id=event.key, outcome=Outcome.CANCELLED,
-                                                       reason='ADAPTER_DISABLED_BEFORE_CORE_FORWARD'))
+                                                       reason=reason))
                 else:
                     kept.append((ticket, event))
             if kept:
@@ -102,7 +115,10 @@ class EventTransport:
             else:
                 del self.queues[key]
         self.size -= len(cancelled)
-        self.counts.pop(account_key, None)
+        if cancelled:
+            self.counts[account_key] -= len(cancelled)
+            if not self.counts[account_key]:
+                del self.counts[account_key]
         return cancelled
 
     def close(self):

@@ -71,6 +71,10 @@ def normalize(account, row, *, origin='AUTHENTICATED_PLATFORM', now_us=None):
         event_id = hashlib.sha256(raw).hexdigest()
         mid = str(row['message_id']) if row.get('message_id') is not None else None
         kind = 'group' if row.get('group_id') is not None else 'private'
+        if event_kind == 'message.recalled' and (
+                (notice == 'group_recall') != (kind == 'group')
+                or not re.fullmatch(r'-?[0-9]{1,20}', mid or '')):
+            raise CoreError('ONEBOT_NOTICE_INVALID')
     else:
         return None
     peer = row.get('group_id') if kind == 'group' else sender
