@@ -5637,3 +5637,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A QQ 原话离开长聊窗口后，其派生回答仍能随平台撤回退出临时上下文。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-长聊撤回旧回答)
 
 - 2026-12-28｜A OneBot 重启后只让仍可核实的临时上下文进入原主体，保留原 owner 撤回权限。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-仅重启-onebot-后的临时撤回)
+
+- 2026-12-28｜A ff14d0e 安装版 Core 和 OneBot 独立进程同端口重启、群私撤回、角色纠正通过受控验证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-独立适配器重启与角色纠正安装)
