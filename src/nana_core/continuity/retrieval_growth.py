@@ -486,7 +486,7 @@ def _movable_field_rules(first, second):
     if len(styles) > 1 and any(not s.startswith(j) or not any(c.isalnum() for c in s) for j, s in styles):
         return
 
-    def arrange(order, markers=names, style=styles[0]):
+    def arrange(order, markers=names, style=styles[0], widths=first.get("word_counts")):
         delimiter, ending = style
         def move(field):
             i, before, after = field
@@ -494,13 +494,20 @@ def _movable_field_rules(first, second):
 
         form = {"anchors": [markers[order[0]], *(delimiter + markers[i] for i in order[1:]), ending],
                 "heading": move(first["heading"]), "labels": sorted(map(move, first["labels"]))}
-        if "word_counts" in first:
-            form["word_counts"] = tuple(first["word_counts"][i] for i in order)
+        if widths:
+            form["word_counts"] = tuple(widths[i] for i in order)
         return form
 
     orders = tuple(permutations(range(size)))
     for order in orders[1:]:
-        if arrange(order, style=styles[-1]) != second:
+        # Align the second example's whole field lengths by role. Do not
+        # combine this change with a second vocabulary or punctuation style.
+        counts = second.get("word_counts")
+        aligned = tuple(counts[order.index(i)] for i in range(size)) if counts else None
+        changed = aligned != first.get("word_counts")
+        if changed and len(styles) != 1:
+            continue
+        if arrange(order, style=styles[-1], widths=aligned) != second:
             continue
         unseen = [p for p in orders if p not in (orders[0], order)]
         if not unseen:
@@ -508,7 +515,13 @@ def _movable_field_rules(first, second):
         # Move a complete observed question with its punctuation. Each
         # phrasing needs a separate check in a different unseen order.
         variants = [arrange(p, style=s) for s in styles for p in unseen]
+        if changed:
+            variants.extend(arrange(p, widths=aligned) for p in unseen)
         rule = {"forms": (first, second, *variants), "movable_fields": True}
+        if changed:
+            # The two unseen checks must cover both observed sets of
+            # lengths, in different orders. No per-field hybrids.
+            rule["role_mixes"] = 2
         if len(styles) > 1:
             rule["paired_questions"] = True
         # A swap leaves one clause in place. The two independent checks

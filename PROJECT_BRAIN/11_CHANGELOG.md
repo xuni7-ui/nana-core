@@ -5643,3 +5643,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 已确认留存的普通 QQ 私聊也能凭原授权定位撤回，不能作为笔记纠正。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-普通私聊留存定位)
 
 - 2026-12-28｜A QQ 前台在配置改动到生效之间提示刷新，隐藏过期留存条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-运行配置和留存提示)
+
+- 2026-12-28｜A S8 从三项角色证据归纳完整词长和换序，独立验证后迁移到新作品。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-三角色跨语言换序)

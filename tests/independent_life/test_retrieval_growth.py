@@ -1519,6 +1519,56 @@ def test_corrected_roles_keep_multiword_titles_and_names_intact(tmp_path, separa
             assert ask(question)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
 
 
+@pytest.mark.parametrize('both', [True, False])
+def test_role_order_transfer_requires_both_observed_widths(tmp_path, both):
+    home = tmp_path / 'life'
+    initialize(home, active=0)
+    clock = VirtualClock()
+
+    def interpret(_):
+        return {'recall_saved_note': True}
+
+    def ask(text):
+        return app.chat(text, privacy='PROJECT', retain_shared_life=True)
+
+    question = '司机是山川，场记是飞鸟，剧目是Hidden Lake，哪里集合？'
+    with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            for i, (editor, driver, door) in enumerate((('飞鸟','山川','南门'), ('山川','飞鸟','北门'))):
+                save(app, text=f'剧目·Hidden Lake\n场记：{editor}\n司机：{driver}\n{door}',
+                     privacy='PROJECT', request_id=f'held.{i}')
+            assert ask(question)['judgment'] == 'ASK'
+            examples = [('海棠','林青','霜叶',(0,1,2)), ('Blue Moon','白芷','流云',(1,2,0)),
+                        ('Red Dawn','山海','松柏',(2,0,1)), ('立春' if both else 'White Snow','清风','远山',(0,2,1))]
+            for i, (film, editor, driver, order) in enumerate(examples):
+                fields = ('剧目是'+film, '场记是'+editor, '司机是'+driver)
+                cue = '，'.join(fields[j] for j in order) + '，哪里集合？'
+                if not i:
+                    miss = ask(cue)
+                    assert miss['judgment'] == 'ASK'
+                    proof = dict(recall_exchange_id=miss['recall_exchange_id'])
+                else:
+                    proof = dict(recall_cue=cue)
+                save(app, text=f'剧目·{film}\n场记：{editor}\n司机：{driver}\n后台', privacy='PROJECT',
+                     request_id=f'cue.{i}', request_digest=digest(cue), **proof)
+            app.pause(False)
+            outcome = app.runtime.work.note_retrieval_growth.slice('project-work', feedback_only=True)
+            if not both:
+                assert not outcome and selected(app) is None
+                return
+            assert outcome and outcome['note_retrieval'] == 'OFFERED_TO_C'
+            advance(app)
+        with LifeApplication(home, clock=clock, router=router) as app:
+            app.pause()
+            hit = ask(question)
+            assert hit.get('recall_basis') == 'LEARNED_METHOD' and '南门' in hit['text']
+            assert '北门' not in str(calls[-1])
+            assert '北门' in ask('场记是山川，剧目是Hidden Lake，司机是飞鸟，哪里集合？')['text']
+            app.forget(miss['message_memory_id'])
+            assert ask(question)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+
+
 def test_wrong_learned_reply_can_be_redirected_without_editing_either_note(tmp_path):
     home = tmp_path / 'life'
     initialize(home, active=0)
