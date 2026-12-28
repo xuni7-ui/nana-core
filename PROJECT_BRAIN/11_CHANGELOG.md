@@ -5627,3 +5627,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S8 可将纠正后的两种问法迁移到完整中英文片名，缺任一方向对照时不采用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-中英文完整片名迁移)
 
 - 2026-12-28｜A S9/S10 能复用局部重绑定输入的隔离时间工具，真实作业快照与独立计算一致。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-隔离工具复用局部变量)
+
+- 2026-12-28｜A 共同观影回访在 Space 权限收窄时立即退出原 C 排序和 S8 选学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影选学按当前-space-范围)

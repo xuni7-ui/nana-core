@@ -64,8 +64,15 @@ class SharedPresence:
                     and recipient.conversation_id.startswith('qq.private.'))
         return binding.mode != 'PLATFORM_ADAPTER_NO_SEND' and not self._group_binding(binding)
 
-    def _private_binding(self, scope, entity_id, privacy_class):
-        return next((binding for binding in self.app.config.surface_bindings
+    def _current_bindings(self):
+        states = self.app.surfaces.space_binding_states()
+        return tuple(b for b in self.app.config.surface_bindings
+                     if states.get(b.binding_id, 'CURRENT') == 'CURRENT')
+
+    def _private_binding(self, scope, entity_id, privacy_class, *, bindings=None):
+        if bindings is None:
+            bindings = self._current_bindings()
+        return next((binding for binding in bindings
                      if binding.enabled and binding.scope == scope and binding.entity_id == entity_id
                      and privacy_class in binding.permitted_privacy and not self._group_binding(binding)), None)
 
@@ -82,7 +89,7 @@ class SharedPresence:
         scope=app.runtime.config.scopes[0] if scope is None else scope
         entity_id=app.runtime.config.entity_id if entity_id is None else entity_id
         states = {}
-        audiences = None
+        audiences = bindings = space_replies = None
         for row in s.db.execute("SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'shared-candidate:%' ORDER BY created_at_us DESC,rowid DESC LIMIT 64"):
             if row['scope']!=scope or row['scope'] not in app.policy.allowed_scopes or row['privacy_class'] not in allowed or row['lifecycle']!='ACTIVE':continue
             try:
@@ -97,7 +104,9 @@ class SharedPresence:
                 if _include_reception:
                     classification = row['privacy_class']
                     if classification not in states:
-                        binding = self._private_binding(scope, entity_id, classification)
+                        if bindings is None:
+                            bindings = self._current_bindings()
+                        binding = self._private_binding(scope, entity_id, classification, bindings=bindings)
                         if binding:
                             readable = tuple(p for p in privacy if p in allowed and p in binding.permitted_privacy)
                             admission = self._admission(entity_id, scope, readable)
@@ -126,15 +135,19 @@ class SharedPresence:
                             item['state'] = 'DEFER_VIDEO_TOPIC_PAUSED'
                         if audiences is None:
                             audiences = self._qq_discussion_audiences(scope, entity_id, reply_only=True)
+                            space_replies = {b.binding_id for b in bindings if b.platform == 'nana.space'
+                                             and b.scope == scope and b.entity_id == entity_id
+                                             and 'PROJECT' in b.retention_classes() and not self._group_binding(b)}
                         item['shared_video_reply'] = ('RETAINED_REPLY' if self._has_retained_reply(
-                            row['record_id'], scope, readable, audiences=audiences) else 'NO_RETAINED_REPLY')
+                            row['record_id'], scope, readable, audiences=audiences,
+                            space_replies=space_replies) else 'NO_RETAINED_REPLY')
                 out.append(item)
             except CoreError:continue
             if len(out)>=16 or len(canonical(out).encode())>8000:
                 if len(canonical(out).encode())>8000:out.pop()
                 break
         return {'items':out,'coverage':'ORIGINAL_C_APPROVED_CANDIDATES_ONLY','external_delivery':False}
-    def _has_retained_reply(self, candidate_id, scope, privacy, *, audiences=None):
+    def _has_retained_reply(self, candidate_id, scope, privacy, *, audiences=None, space_replies=None):
         # A retained exchange selected this item or used its exact video sources.
         # This is neither a delivery receipt nor evidence that they liked it.
         records = RecordService(self.app.runtime.store)
@@ -152,6 +165,9 @@ class SharedPresence:
                 # A past exchange still suppresses duplicate notifications.
                 # Only a current audience can mark the clip answered for C.
                 recipient = body.get('recipient_context') or {}
+                if (space_replies is not None and recipient.get('platform') == 'nana.space'
+                        and recipient.get('binding_id') not in space_replies):
+                    continue
                 if audiences is not None and recipient.get('platform') in {'qq.onebot', 'qq.official'}:
                     if audiences.get(body.get('qq_discussion_ref')) != [recipient.get('binding_id'), body.get('topic')]:
                         continue
@@ -284,7 +300,7 @@ class SharedPresence:
             return set()
         # Each eligible local surface has its own audience. Registration
         # order (typically CLI before Space) cannot choose whose return counts.
-        bindings = {b.binding_id: b.platform for b in self.app.config.surface_bindings
+        bindings = {b.binding_id: b.platform for b in self._current_bindings()
                     if b.enabled and b.scope == scope and b.entity_id == entity
                     and b.mode != 'PLATFORM_ADAPTER_NO_SEND' and b.surface == 'chat.direct'
                     and 'PROJECT' in b.retention_classes() and not self._group_binding(b)}

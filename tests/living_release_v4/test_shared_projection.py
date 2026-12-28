@@ -442,6 +442,19 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
                     binding_id = 'qq.primary' if qq_miss and topic == 'night-sky' and i == 0 else surface_id
                     save(app, text=note, privacy='PROJECT', surface_binding_id=binding_id,
                          request_id=f'{topic}.{i}', request_digest=digest(cue), **feedback)
+            if history == 'study-revoked':
+                from nana_core.life.config import update_config
+                cfg = app.config
+                assert app.shared.revisited_video_discussions({'night-sky'}, clock.utc_now_us())
+                cli, space = cfg.surface_bindings
+                narrowed = space.model_copy(update={'permitted_privacy': ('PUBLIC',)})
+                update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1,
+                              'surface_bindings': (cli, narrowed)}), expected_revision=cfg.revision)
+                assert not app.shared.revisited_video_discussions({'night-sky'}, clock.utc_now_us())
+                item, = app.shared.inbox(privacy=('PROJECT',))['items']
+                assert item['shared_video_reply'] == 'NO_RETAINED_REPLY' and item['delivery'] == 'NONE'
+                # The pending restart must not privilege the old audience.
+                surface_id = cli.binding_id
             app.pause(False)
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
             advance(app)
@@ -459,7 +472,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
-                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli',
+                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-title', 'qq-title', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
