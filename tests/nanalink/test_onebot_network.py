@@ -647,8 +647,8 @@ def test_transport_collision_does_not_stop_other_account_or_later_messages():
     asyncio.run(run())
 
 
-@pytest.mark.parametrize('group', [False, True])
-def test_recalled_turn_leaves_live_qq_context_before_next_interpretation(tmp_path, group):
+@pytest.mark.parametrize('group,rollover', [(False,False), (True,False), (False,True)])
+def test_recalled_turn_leaves_live_qq_context_before_next_interpretation(tmp_path, monkeypatch, group, rollover):
     from nana_core.nanalink.sidecar import ForwardRoute
     from nana_core.life.application import LifeApplication
     from nana_core.life.platform_bridge import QQIngress
@@ -686,6 +686,16 @@ def test_recalled_turn_leaves_live_qq_context_before_next_interpretation(tmp_pat
         read(2,'The lobby opens at eight.',other)
         question = 'Who handles the handoff?'
         assert read(3,question,other,True)['text'] == 'ORCHID'
+        if rollover:
+            # Evict the original pair, retaining the answer that quoted it.
+            source = original['message_memory_id']
+            size = sum(len(t.model_dump_json().encode()) for t in app._recent if t.message_memory_id != source)
+            with monkeypatch.context() as patch:
+                patch.setattr('nana_core.life.application._RECENT_DIALOGUE_BYTES', size)
+                app._remember_recent()
+            assert all(t.message_memory_id != source for t in app._recent)
+            assert any(source in t.support_memory_ids for t in app._recent)
+            assert read(4,question)['text'] == 'ORCHID'
 
         async def recall():
             notice = dict(self_id=42,time=4,post_type='notice',notice_type=kind+'_recall' if group else 'friend_recall',
@@ -698,7 +708,7 @@ def test_recalled_turn_leaves_live_qq_context_before_next_interpretation(tmp_pat
                     await asyncio.sleep(.01)
 
         asyncio.run_coroutine_threadsafe(recall(),loop).result(4)
-        assert read(4,question,other,True)['text'] == '能再给我一点线索吗？'
+        assert read(5 if rollover else 4,question,other,True)['text'] == '能再给我一点线索吗？'
         for req in calls[-2:]:
             assert 'ORCHID' not in str(req) and 'lobby' in str(req)
             assert original['message_memory_id'] not in req['source_context_refs']
@@ -711,7 +721,7 @@ def test_recalled_turn_leaves_live_qq_context_before_next_interpretation(tmp_pat
         assert session['retained_recall_policy'] == 'OWNER_WITHDRAWAL_REQUIRED'
         assert session['health']['error'] == 'RECALL_NOT_WITHDRAWN'
         assert 'ORCHID' not in str(session) and 'nana_recent' not in str(session)
-        assert not state['sent'] and state['reads'] == 4
+        assert not state['sent'] and state['reads'] == (5 if rollover else 4)
 
 
 @pytest.mark.parametrize('notice_first', [False, True])

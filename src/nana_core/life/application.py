@@ -752,7 +752,9 @@ class LifeApplication:
         if removed:
             self._recent = [turn for turn in self._recent if turn.message_memory_id not in removed
                             and removed.isdisjoint(turn.support_memory_ids)]
-        live = {turn.message_memory_id for turn in self._recent}
+        # The input can roll out before an answer based on it. Retain its
+        # opaque recall tag only while the bounded window still depends on it.
+        live = {mid for turn in self._recent for mid in (turn.message_memory_id, *turn.support_memory_ids)}
         self._qq_recent_tags = {mid: token for mid, token in self._qq_recent_tags.items() if mid in live}
 
     def _remember_recent(self,*turns):
