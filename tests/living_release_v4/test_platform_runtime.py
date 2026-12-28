@@ -276,7 +276,7 @@ def test_private_owner_can_confirm_one_project_turn_and_correct_its_miss(tmp_pat
 
 
 @pytest.mark.parametrize('crossed', [False, True, "wording", "prefix", "both", "dated", "sequence", "date-sequence",
-                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "person-first", "clauses", "leading-question", "three-parts", "paired-labels", "unverified-labels"])
+                                      "date-title", "date-split-title", "spoken", "quoted", "changed-marks", "unmarked", "receipts", "person-and-title", "person-first", "plain-heading", "clauses", "leading-question", "three-parts", "paired-labels", "unverified-labels"])
 def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkeypatch, crossed):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -295,7 +295,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     unmarked = crossed == 'unmarked'
     receipts = crossed == 'receipts'
     clauses = crossed == 'clauses'
-    first_person = crossed == 'person-first'
+    prefix = '' if crossed == 'plain-heading' else '剧目·'
+    first_person = crossed in ('person-first', 'plain-heading')
     if quoted or changed_marks or unmarked or receipts or clauses or first_person:
         crossed = 'spoken'
 
@@ -385,18 +386,18 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 equip(app, app.config.qq_channels[1], url, with_grant=False)
-                save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='recorder')
-                driver_text = '剧目·银河\n场记：飞鸟\n司机：山川\n北门'
+                save(app, text=f'{prefix}银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='recorder')
+                driver_text = f'{prefix}银河\n场记：飞鸟\n司机：山川\n北门'
                 driver = save(app, text=driver_text, privacy='PROJECT', request_id='driver-note')
                 if crossed in ('date-split-title', 'spoken'):
-                    save(app, text='剧目·银河漫游\n场记：山川\n司机：飞鸟\n后街',
+                    save(app, text=f'{prefix}银河漫游\n场记：山川\n司机：飞鸟\n后街',
                          privacy='PROJECT', request_id='longer')
                 assert ask('before')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1])
                 miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                     message_id='21', retain_shared_life=True, configuration_revision=app.config.revision))
                 assert miss['judgment'] == 'ASK' and miss.get('recall_exchange_id')
-                approved = '剧目·海棠\n场记：林青\n后台'
+                approved = f'{prefix}海棠\n场记：林青\n后台'
                 lookup = dict(operation='qq-private-project-receipt', channel_id='other',
                               message_id='21', configuration_revision=app.config.revision)
                 correction = dict(lookup, operation='qq-private-project-correction', approved_note=approved,
@@ -451,7 +452,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     checks = ('立春散场后白芷走哪里？', '云松跟星夜走哪边')
                 for show, name, cue in (('海风','林夏',second_cue),
                                         ('立春','白芷',checks[0]), ('星夜','云松',checks[1])):
-                    approved = f'剧目·{show}\n场记：{name}\n后台'
+                    approved = f'{prefix}{show}\n场记：{name}\n后台'
                     if receipts:
                         n = 22 + ('海风', '立春', '星夜').index(show)
                         platform['messages'][n] = dict(platform['messages'][21], message_id=n, time=n, message=cue)

@@ -1071,6 +1071,9 @@ def test_title_hint_alone_cannot_label_a_role_from_an_unstructured_answer():
     assert corrected_role_question('海棠散场后，林青走哪里', '海棠', note)
     split = '海棠散场后，林青走哪里？'
     assert corrected_role_question(split, '林青', note)
+    assert corrected_role_question(split, '林青', '海棠\n场记：林青\n后台')
+    assert not corrected_role_question(split, '林青', '海棠\n林青\n后台')
+    assert not corrected_role_question(split, '林青', '海棠\n场记：林青山\n后台')
     for hint in ('林', '走哪里', '散场后'):
         assert not corrected_role_question(split, hint, note)
     assert not corrected_role_question('初雪散场后，林青走哪里？', '林青', note)
@@ -1199,7 +1202,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert selected(app) is None
 
 
-@pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots', 'restyled'])
+@pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots', 'restyled', 'plain-heading'])
 def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
     from nana_core.life.config import update_config
@@ -1213,9 +1216,14 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                                               'per_provider_calls_per_day': 32}), expected_revision=cfg.revision)
     clock = VirtualClock()
 
+    plain = one_failure == 'plain-heading'
+    prefix = '' if plain else '剧目·'
+
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         term = '银河' if dialogue.get('unanswered_memory_ids') else dialogue['text']
+        if plain and '，' in term:
+            term = next(part[:2] for part in term.split('，') if '走' in part)
         return {'recall_saved_note':True, 'recall_query_terms':[term]}
 
     def split(key, *parts):
@@ -1228,6 +1236,8 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
     orders = range(1 if one_failure == 'shared-roots' else 2)
 
     def question(i, show, person):
+        if plain:
+            return f'{show}散场后，{person}走哪里' if i % 2 else f'{person}走哪边，{show}散场后'
         if one_failure == 'restyled':
             # The correction quotes its title. The next example reverses
             # the fields, without marks. Later speakers do the converse.
@@ -1244,7 +1254,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             for i, (recorder, driver, place) in enumerate((('飞鸟','山川','北门'),('山川','飞鸟','南门'))):
-                save(app, text=f'剧目·银河\n场记：{recorder}\n司机：{driver}\n{place}',
+                save(app, text=f'{prefix}银河\n场记：{recorder}\n司机：{driver}\n{place}',
                      privacy='PROJECT', request_id=f'new.{i}')
             if one_failure is True:
                 assert split('before', '银河散场后', '山川走哪里')['judgment'] == 'ASK'
@@ -1253,12 +1263,12 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             for i, (show, name) in enumerate((('海棠','林青'),('海风','林夏'),('立春','白芷'),('星夜','云松'))):
                 cue = question(i, show, name)
                 if one_failure and i != (1 if one_failure == 'prior-label' else 0):
-                    save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT', request_id=f'label.{i}',
+                    save(app, text=f'{prefix}{show}\n场记：{name}\n后台', privacy='PROJECT', request_id=f'label.{i}',
                          request_digest=digest(cue), recall_cue=cue)
                     continue
                 miss = app.chat(cue, privacy='PROJECT', retain_shared_life=True)
                 assert miss['judgment'] == 'ASK'
-                save(app, text=f'剧目·{show}\n场记：{name}\n后台', privacy='PROJECT', request_id=f'fix.{i}',
+                save(app, text=f'{prefix}{show}\n场记：{name}\n后台', privacy='PROJECT', request_id=f'fix.{i}',
                      request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
             app.pause(False)
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
@@ -1289,7 +1299,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             # A rendered result alone cannot settle the need. Supply a new
             # independent label for a later note, then let G evaluate the lookup.
             clock.advance(SECOND)
-            script = '剧目·初雪\n场记：远山\n东门'
+            script = f'{prefix}初雪\n场记：远山\n东门'
             target = save(app, text=script, privacy='PROJECT', request_id='later')
             later = question(1, '初雪', '远山')
             hit = app.chat(later, privacy='PROJECT', retain_shared_life=True)
@@ -1315,7 +1325,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             assert [a['verdict'] for a in store.all('strategy_assessments')] == ['SUCCESS']
             assert need() == 'SETTLED'
             app.pause()
-            save(app, text='剧目·明月\n司机：山林\n西门', privacy='PROJECT', request_id='contrary',
+            save(app, text=f'{prefix}明月\n司机：山林\n西门', privacy='PROJECT', request_id='contrary',
                  recall_cue=question(1, '明月', '山林'), request_digest=digest('contrary'))
             if one_failure is True:
                 assert split('withdrawn', '银河散场后', '山川走哪里')['judgment'] == 'ASK'

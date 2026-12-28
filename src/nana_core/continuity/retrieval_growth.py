@@ -181,13 +181,21 @@ _FIELD_WORDS = re.compile(r"[^\W_]{2,}(?: [^\W_]{2,})*")
 _NAMED_FIELD = re.compile(rf"({_FIELD_WORDS.pattern})[^\w\s]+ *({_FIELD_WORDS.pattern})")
 
 
+def _role_heading(title):
+    """A complete first line may name the work without a field label."""
+    heading = _NAMED_FIELD.fullmatch(title)
+    if heading:
+        return heading[2]
+    return title if _FIELD_WORDS.fullmatch(title) else None
+
+
 def named_role_hint(hint, statement, notes):
     """A named body field alone cannot identify a work in another clause."""
     if statement.count(hint) != 1 or len(re.split(r"[,，]", statement)) != 2:
         return False
     for note in notes:
         title, _, body = note["text"].partition("\n")
-        if _NAMED_FIELD.fullmatch(title.strip()) and any(
+        if _role_heading(title.strip()) and any(
                 (field := _NAMED_FIELD.fullmatch(line.strip())) and field[2] == hint
                 for line in body.splitlines()):
             return True
@@ -197,10 +205,9 @@ def named_role_hint(hint, statement, notes):
 def corrected_role_question(statement, hint, note):
     """Does the correction itself ground a title, a named role and the retained hint?"""
     title, _, body = note.partition("\n")
-    heading = _NAMED_FIELD.fullmatch(title.strip())
-    if not heading:
+    work = _role_heading(title.strip())
+    if not work:
         return False
-    work = heading[2]
     # Only the confirmed heading may carry a pair of work-title marks.
     # Validate the prose separately and retain both marks in the actual frame.
     marked = statement.endswith(("?", "？"))
@@ -252,6 +259,7 @@ def _role_form(example, snapshot):
 
 def _role_fields(cue, title, body, *, named_only=False):
     spans = []
+    bare_heading = bool(_FIELD_WORDS.fullmatch(title) and title in cue)
     for index, line in enumerate((title, *body.splitlines())):
         line = line.strip()
         # Keep a spoken label in the question frame when it precedes
@@ -274,9 +282,14 @@ def _role_fields(cue, title, body, *, named_only=False):
             start = cue.find(value)
             if start < 0:
                 continue
-            if start != cue.rfind(value) or value == line:
+            # A plain heading is positional. Its companions must still be
+            # exact named body fields, never standalone or unlabeled lines.
+            if start != cue.rfind(value):
                 return None
-            if named_only and (not named or named[2] != value):
+            if value == line:
+                if index != 0 or not bare_heading:
+                    return None
+            elif (named_only or bare_heading) and (not named or named[2] != value):
                 return None
             spans.append((start, index == 0, _frame(line, value), value))
             if len(spans) > 3:
