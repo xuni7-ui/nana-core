@@ -1158,11 +1158,13 @@ def test_split_correction_needs_one_unbroken_source_span():
         assert not general_recall_cue(split, statement)
 
 
-@pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence', 'plain', 'plain-sequence'])
+@pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence', 'plain', 'plain-sequence',
+                                   'crossed', 'one-direction'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
-    prefix = '' if split in ('plain', 'plain-sequence') else '散场安排·'
-    sequence = split in ('parts', 'title-sequence', 'plain-sequence')
+    crossed = split in ('crossed', 'one-direction')
+    prefix = '' if split in ('plain', 'plain-sequence') or crossed else '散场安排·'
+    sequence = crossed or split in ('parts', 'title-sequence', 'plain-sequence')
     cfg = initialize(home, active=0)
     clock = VirtualClock()
     if sequence:
@@ -1185,6 +1187,9 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
     one_miss = multi or split in ('mixed', 'prior-label', 'plain')
     subject = 'Blue Moon' if multi else '星河'
     names = ('Red Dawn', 'Last Summer', 'Grey Fog', 'White Night') if multi else ('海棠', '白露', '立夏', '清明')
+    if crossed:
+        names = ('Red Dawn Rising', 'Last Summer', 'Grey Fog',
+                 'White Night Sky' if split == 'crossed' else 'White Night')
 
     def interpret(request):
         # Same interpreter before and after. No alias expansion or answer key.
@@ -1196,7 +1201,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 text = ''.join(t['text'] for t in dialogue['recent_turns']
                                if t['message_memory_id'] in dialogue['unanswered_memory_ids']) + text
             words = re.findall('[A-Za-z]+', text)
-            if split in ('title-sequence', 'plain-sequence') and dialogue.get('unanswered_memory_ids'):
+            if (crossed or split in ('title-sequence', 'plain-sequence')) and dialogue.get('unanswered_memory_ids'):
                 return {'recall_saved_note': True, 'recall_query_terms': [' '.join(words)]}
             return {'recall_saved_note': True, 'recall_query_terms': words[::-1]}
         return {'recall_saved_note': True, 'recall_query_terms': [text[:2], text[2:]] if split and not multi else [text]}
@@ -1224,7 +1229,11 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 save(app, text=f'{prefix}{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'fix.{i}',
                      request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
             app.pause(False)
-            assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'
+            outcome = app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval']
+            if split == 'one-direction':
+                assert outcome != 'OFFERED_TO_C' and selected(app) is None
+                return
+            assert outcome == 'OFFERED_TO_C'
             advance(app)
             lesson, method = selected(app)
             assert method.startswith('NOTE_MAP_') and len(calls) == (5 if sequence else 4 if one_miss else 10)

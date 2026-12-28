@@ -170,9 +170,17 @@ def _paired_wording(practice, snapshot):
     if not all(parts):
         return None
     (first, a), (second, b) = parts
-    if a == b or first == second or first[2:] != second[2:]:
+    if a == b or first == second or first[2:4] != second[2:4]:
         return None
     rule = {"forms": (first, second)}
+    if first[4:] != second[4:]:
+        # Only exchange complete observed multiword lengths. An unbounded
+        # match could silently absorb a speaker or a second subject.
+        if (len(first) != 5 or len(second) != 5 or min(first[4], second[4]) < 2
+                or first[:2] == second[:2]):
+            return None
+        rule = {"forms": (first, second, (*first[:4], second[4]), (*second[:4], first[4])),
+                "crossed_headings": True}
     if all(_mapped_title(rule, cue) == title for _, cue, title in practice):
         return rule
 
@@ -624,6 +632,8 @@ def _paired_rules(snapshot):
             shapes.append(frozenset(role[1]))
         if part:
             shapes.append(part[0][2:])
+            if len(part[0]) == 5 and part[0][4] >= 2:
+                shapes.append(("multiword", *part[0][2:4]))
         for shape in shapes:
             # Keep the first prior annotation per shape. It can seed practice
             # only with a real correction. Other matching labels remain checks.
@@ -2285,10 +2295,10 @@ class NoteRetrievalGrowth:
         split = 3
         if is_cue:
             rule = _cue_rules(snapshot).get(cue_method)
-            if isinstance(rule, dict) and rule.get("movable_fields"):
+            if isinstance(rule, dict) and (rule.get("movable_fields") or rule.get("crossed_headings")):
                 split = _order_holdout_split(rule, candidates)
                 if split and (split > 3 or rule.get("role_mixes") or rule.get("held_positions")
-                              or rule.get("paired_questions")):
+                              or rule.get("paired_questions") or rule.get("crossed_headings")):
                     # Old CHECKED receipts never evaluated these partitions.
                     key_parts.extend([cue_method, split])
         key = digest(key_parts)
@@ -2394,7 +2404,7 @@ class NoteRetrievalGrowth:
                 exchanged = any(rule.get(k) for k in (
                     "swapped_endings", "swapped_prefixes", "swapped_widths", "swapped_title_marks", "reversed_clauses"))
                 required = rule["forms"][2:] if exchanged else rule["forms"]
-                if rule.get("movable_fields"):
+                if rule.get("movable_fields") or rule.get("crossed_headings"):
                     if split is None:
                         return self._finish_review(snapshot, key, len(gaps), None)
                 elif not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):
