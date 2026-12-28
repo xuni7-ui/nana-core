@@ -100,12 +100,6 @@ class InputField(DTO):
                 value = ast.Subscript(value=value, slice=ast.Constant(key), ctx=ast.Load())
             # List concatenation also rejects a string or mapping on a
             # later call, instead of silently iterating characters or keys.
-            if each == "map":
-                if where:
-                    raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
-                before = f"def transform(data): return [{ast.unparse(value)} + [] for row in data]"
-                batch = InputBatch(parent=self.parent, field=self.field).apply(source)
-                return InputPipeline.compose(before, batch.source)
             outer = inner = ""
             for match in (self.outer_where, where):
                 if not match:
@@ -119,6 +113,16 @@ class InputField(DTO):
                     inner = condition
                 else:
                     outer = condition
+            if each == "map":
+                if outer:
+                    raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+                # Keep one result per report, including empty selections.
+                items = ast.unparse(value) + " + []"
+                if inner:
+                    items = f"[item for item in {items}{inner}]"
+                before = f"def transform(data): return [{items} for row in data]"
+                batch = InputBatch(parent=self.parent, field=self.field).apply(source)
+                return InputPipeline.compose(before, batch.source)
             before = (f"def transform(data): return [item for row in data{outer} "
                       f"for item in {ast.unparse(value)} + []{inner}]")
             return InputPipeline.compose(before, source)

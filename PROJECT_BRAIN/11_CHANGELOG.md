@@ -5583,3 +5583,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S8 新获准提问可替代已撤回的迁移证据，重新独立评价后才允许复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-撤回后用新更正重做迁移评价)
 
 - 2026-12-28｜A 同一私聊换片后可接续话题，撤回首轮后仅据新字幕回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-换片后接续共同话题)
+
+- 2026-12-28｜A S9/S10 用原已审工具逐份筛选后计算并行时长，三份实际 CI 数据与独立扫描一致。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-逐份筛选成功作业再统计并行时长)

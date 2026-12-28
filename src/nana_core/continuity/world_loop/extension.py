@@ -315,6 +315,8 @@ class SelfExtensionWork:
         flatten_requested = isinstance(problem, str) and re.search(r'\bflatten\b', problem, re.I)
         if outer_where and not flatten_requested:
             return None
+        per_row = (table and first is list and not flatten_requested
+                   and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
         column = column_kind = item_field = row_filter = None
         if table:
             # Use only a path explicitly named in the problem. Missing
@@ -338,8 +340,10 @@ class SelfExtensionWork:
                         where, outer_where = outer_where, where
                     if not where.item_field(column) or outer_where.item_field(column):
                         return None
-                if where and flatten_requested:
+                if where and (flatten_requested or per_row):
                     item_field = where.item_field(column)
+                    if per_row and not item_field:
+                        per_row = False
                 row_filter = outer_where if item_field else where
 
                 def project_rows(data):
@@ -401,9 +405,25 @@ class SelfExtensionWork:
             if any(shape(item) != item_shape for items in joined for item in items):
                 return None
 
-        per_row = (table and first is list and not where and not flatten_path
-                   and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
         arrays = None
+        if per_row and item_field:
+            # Filter within each array. The independence check below must
+            # see exactly the selected inputs, without unrelated items.
+            def selected_groups(groups):
+                result = []
+                for group in groups:
+                    if type(group) is not list:
+                        return None
+                    labels = [project(item, item_field) for item in group]
+                    if not all(type(label) is str for label in labels):
+                        return None
+                    result.append([item for item, label in zip(group, labels) if label == where.equals])
+                return result
+
+            selected = [selected_groups(vector) for vector in vectors]
+            if (not all(selected) or selected == vectors or not all(any(groups) for groups in selected)):
+                return None
+            vectors = selected
         if per_row and not column_kind:
             # A missing or mixed path must not silently pass the entire
             # list of reports to a transform for a single list of items.
@@ -479,10 +499,13 @@ class SelfExtensionWork:
                 continue
             if arrays:
                 if projection.get('each') == 'map' and projection['field'] == column:
-                    if not all(type(c.data) is list for c in previous):
+                    if (projection.get('where') != (where.model_dump() if where else None)
+                            or not all(type(c.data) is list for c in previous)):
                         continue
                     prior = [v for c in previous for v in project_rows(c.data)]
-                    if not all(type(v) is list for v in prior) or pipeline_kind(prior) != arrays:
+                    if item_field:
+                        prior = selected_groups(prior)
+                    if not prior or not all(type(v) is list for v in prior) or pipeline_kind(prior) != arrays:
                         continue
                     if not samples.isdisjoint(map(digest, prior)):
                         return None
@@ -491,7 +514,7 @@ class SelfExtensionWork:
                       and pipeline_kind([c.data for c in previous]) == arrays):
                     if not samples.isdisjoint(digest(c.data) for c in previous):
                         return None
-                    candidate = InputField(parent=rid, field=column, each='map')
+                    candidate = InputField(parent=rid, field=column, each='map', where=where)
                 else:
                     continue
                 if rid not in excluded:

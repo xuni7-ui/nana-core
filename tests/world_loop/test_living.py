@@ -1188,7 +1188,10 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                 bundle = tmp_path/'per-report'
                 skills.codes.package(tool, bundle)
                 manifest = json.loads((bundle/'manifest.json').read_text())
-                assert manifest[key] == dict(parent=base, each='map', field='jobs')
+                expected = dict(parent=base, each='map', field='jobs')
+                if 'jobs.conclusion' in wrapped:
+                    expected['where'] = dict(field='jobs.conclusion', equals='success')
+                assert manifest[key] == expected
                 assert manifest['review_digest'] != manifest['source_digest']
         answer = oracle(pair)
         assert answer and skills.codes.invoke(tool, pair) == answer
@@ -1238,6 +1241,13 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
 def test_job_overlap_separately_for_each_report(tmp_path):
     runs = [{'jobs': _jobs((3, 9), (5, 9))}, {'jobs': _jobs((6, 10), (11, 12))}]
     assert concurrent_seconds(tmp_path, runs, separate=True) == [4, 0]
+
+
+def test_overlap_per_report_only_counts_successful_jobs(tmp_path):
+    mixed = [dict(job, conclusion=status) for job, status in zip(
+        _jobs((1, 9), (3, 8), (4, 11)), ('success', 'failure', 'success'))]
+    runs = [{'jobs': mixed}, {'jobs': [mixed[1]]}, {'jobs': mixed[:2]}]
+    assert concurrent_seconds(tmp_path, runs, separate=True, successful=True) == [5, 0, 0]
 
 
 def test_job_overlap_across_reports(tmp_path):
@@ -1297,8 +1307,11 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
     def oracle(data):
         if isinstance(data, dict):
             data = read_jobs(data['stdout'])
-        if separate and 'jobs' in data[0]:
-            return [oracle(row['jobs']) for row in data]
+        if separate and data and 'jobs' in data[0]:
+            return [oracle([j for j in row['jobs'] if j['conclusion'] == 'success'] if successful else row['jobs'])
+                    for row in data]
+        if not data:
+            return 0
         jobs = flatten(data) if 'jobs' in data[0] or 'steps' in data[0] else data
         ticks = Counter(t for job in jobs for t in range(job['startedAt'], job['completedAt']))
         return sum(count >= 2 for count in ticks.values())
@@ -1331,6 +1344,21 @@ def concurrent_seconds(tmp_path, reports, *, selected_jobs=False, successful=Fal
     need = ('Count integer seconds with two or more simultaneous jobs using startedAt inclusive '
             'and completedAt exclusive. ')
     base = [_jobs((1, 8), (3, 10), (4, 6)), _jobs((2, 5), (5, 8))]
+    if separate and successful:
+        def passed(jobs):
+            return [dict(j, conclusion='success') for j in jobs]
+        base = [passed(jobs) for jobs in base]
+
+        def group(jobs, end=30):
+            return {'jobs': [*passed(jobs), dict(_jobs((0, end))[0], conclusion='failure')]}
+
+        samples = [[group(_jobs((1, 5), (3, 6))), group(_jobs((2, 4), (5, 7)))],
+                   [group(_jobs((3, 10), (7, 12), (8, 9)))]]
+        request = need + 'Use jobs for each report where jobs.conclusion == "success".'
+        return _exercise_adaptation(tmp_path, propose, calls, oracle, need, base,
+            request, samples, 'input_field', reports, [group(_jobs((6, 15), (11, 14)))],
+            reports[::-1], base[0], [[group(base[0])], [group(samples[0][0]['jobs'][:-1], 51)]],
+            request.replace('success', 'cancelled'))
 
     if isinstance(reports, str):
         extract = 'Read original-core-feedback only from TSV columns name, startedAt and completedAt as job records.'
