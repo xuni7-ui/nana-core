@@ -5655,3 +5655,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 按运行状态复用隔离工具计入失败作业，5 份真实 CI 快照核对。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s9-s10-计入失败作业的并行时间)
 
 - 2026-12-28｜A S8 片名乱序分词和部分人名可跨入口复用完整角色方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-缺一项角色的片名分词)
+
+- 2026-12-28｜A 88c9668 安装态核实分条角色回读、预算与包含失败的 CI 作业处理。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分条角色与已结束运行合批安装)
