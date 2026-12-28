@@ -873,25 +873,30 @@ class LifeApplication:
             # Narrow only saved-note lookup. Keep the original model hints
             # for summaries, video and expression.
             note_terms=recall_query_terms
-            if (privacy=='PROJECT' and privacy in allowed and not _group_message
-                    and tuple(earlier)==_respond_to and window is None):
-                note_terms=explicit_note_terms(note_terms,text,earlier=tuple(t for t,_ in earlier.values()))
+            pending_text=tuple(t for t,_ in earlier.values())
+            own_project=(privacy=='PROJECT' and privacy in allowed and not _group_message
+                         and tuple(earlier)==_respond_to)
+            if own_project and window is None:
+                note_terms=explicit_note_terms(note_terms,text,earlier=pending_text)
             # A verified note request can arrive without search words.
             # Use only the complete current question, never the last topic
             # or an inferred keyword. Pending fragments stay read-only.
             unhinted=()
-            if (not recall_query_terms and not note_terms and not _group_message
-                    and privacy=='PROJECT' and privacy in allowed and tuple(earlier)==_respond_to):
-                unhinted=unhinted_question(text,tuple(part for part,_ in earlier.values()),dated=window is not None)
+            if not recall_query_terms and not note_terms and own_project:
+                unhinted=unhinted_question(text,pending_text,dated=window is not None)
                 if unhinted:
                     note_terms=(''.join(unhinted),)
             literal_terms={term.casefold() for term in note_terms}
             input_fragments=(text.casefold(),*(fragment.casefold() for fragment,_ in earlier.values()))
             grounded_terms={term for term in literal_terms if any(term in part for part in input_fragments)}
             prefer_joint_terms=len(literal_terms)>1 and grounded_terms==literal_terms
-            # Unrelated hints cannot fetch an old correction for a
-            # different conversation. A recording date has its own scope.
-            unsupported_join=bool(_respond_to and not unhinted and privacy=='PROJECT' and window is None
+            # A recording day narrows the scope. It does not ground an
+            # unrelated name in the clauses following that day.
+            dated_parts=()
+            if window is not None and literal_terms and not unhinted and own_project:
+                dated_parts=unhinted_question(text,pending_text,dated=True)
+            unsupported_join=bool(_respond_to and not unhinted and privacy=='PROJECT'
+                                  and (window is None or len(dated_parts)>1)
                                   and literal_terms and not grounded_terms)
             if unsupported_join:
                 note_terms=recall_query_terms=()
@@ -907,7 +912,7 @@ class LifeApplication:
                     named_link=confirmed_note_link(r.store,r.config.entity_id,r.config.scopes[0],topic,
                         recipient_context,cue,question_text=text,work_hint=named[0],question_allowed=question_allowed)
             notes,lesson_refs,gap=search_saved_notes(r.store,r.authority,r.config.entity_id,
-                (r.config.scopes[0],),allowed,note_terms,event_window_us=window,
+                (r.config.scopes[0],),allowed,note_terms,event_window_us=None if unsupported_join else window,
                 prefer_joint_terms=prefer_joint_terms or named_link is not None, unhinted=unhinted)
             saved_note_selection=(tuple(note['memory_id'] for note in notes),lesson_refs,gap)
             if named_link is not None and gap is None:
@@ -927,25 +932,23 @@ class LifeApplication:
                         and sum(part.count(note_terms[0].casefold()) for part in input_fragments)==1
                         and any(note_terms[0] in n['text'].partition('\n')[0] for n in notes))
             whole = None
-            # A final name may complete a question about one or two
-            # people. Only G's verified frame can bind each earlier clause.
-            tail_hint=(1<=len(earlier)<=2 and len(note_terms)==1 and window is None
-                       and text.count(note_terms[0])==1)
-            # The question itself may arrive separately from all three
-            # qualifications. Punctuation here only identifies a possible
-            # question. The learned frame must check the actual breaks.
-            from ..continuity.retrieval_growth import named_role_hint
-            field_hint=(len(note_terms)==1 and notes and window is None and not title_only
-                        and not _group_message and privacy=='PROJECT' and tuple(earlier)==_respond_to
-                        and (field_question_cue(note_terms[0], '，'.join(
-                            [t for t,_ in earlier.values()] + [text])) is not None
-                            or (not earlier and named_role_hint(note_terms[0],text,notes))))
+            tail_hint=field_hint=False
+            if len(note_terms)==1 and notes and not title_only and own_project:
+                from ..continuity.retrieval_growth import named_role_hint
+                # A recording day scopes the search but is not a role.
+                # Punctuation here only recognizes a possible question.
+                # G still checks the original breaks in role_lookup below.
+                parts=dated_parts if window is not None else (*pending_text,text)
+                if parts:
+                    hint,=note_terms
+                    tail_hint=2<=len(parts)<=3 and parts[-1].count(hint)==1
+                    question='，'.join(parts)
+                    field_hint=(field_question_cue(hint,question) is not None
+                                or named_role_hint(hint,question,notes))
             if ((prefer_joint_terms or title_only or tail_hint or field_hint) and notes and not lesson_refs and not gap
-                    and privacy=='PROJECT' and not _group_message
-                    and all(n['privacy_class']=='PROJECT' for n in notes)
-                    and tuple(earlier)==_respond_to):
+                    and own_project and all(n['privacy_class']=='PROJECT' for n in notes)):
                 whole, needs_frame, role_fragments = role_lookup(note_terms, text,
-                    earlier=[t for t,_ in earlier.values()], dated=window is not None)
+                    earlier=pending_text, dated=window is not None)
             # A short title can also match longer titles. A lone hint
             # must agree with the exact heading in G's qualified frame.
             mixed_titles=whole and len({n['text'].partition('\n')[0].strip() for n in notes})>1

@@ -1886,7 +1886,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 parts = [parts[0][:-1], parts[0][-1] + '，' + parts[1], parts[2]]
             if person_only and key != 'broken':
                 parts[2:] = parts[2].split('，')
-            if no_terms and key in ('after', 'broken'):
+            if (no_terms or three_clauses) and key in ('after', 'broken'):
                 parts.insert(0, '昨天记下的')
             if labels == '：是：':
                 # A pasted clause keeps its punctuation. The final question
