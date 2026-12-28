@@ -1158,10 +1158,11 @@ def test_split_correction_needs_one_unbroken_source_span():
         assert not general_recall_cue(split, statement)
 
 
-@pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence'])
+@pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence', 'plain', 'plain-sequence'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
-    sequence = split in ('parts', 'title-sequence')
+    prefix = '' if split in ('plain', 'plain-sequence') else '散场安排·'
+    sequence = split in ('parts', 'title-sequence', 'plain-sequence')
     cfg = initialize(home, active=0)
     clock = VirtualClock()
     if sequence:
@@ -1181,7 +1182,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
         return seq['results'][-1]
 
     multi = sequence or split == 'multiword'
-    one_miss = multi or split in ('mixed', 'prior-label')
+    one_miss = multi or split in ('mixed', 'prior-label', 'plain')
     subject = 'Blue Moon' if multi else '星河'
     names = ('Red Dawn', 'Last Summer', 'Grey Fog', 'White Night') if multi else ('海棠', '白露', '立夏', '清明')
 
@@ -1195,7 +1196,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 text = ''.join(t['text'] for t in dialogue['recent_turns']
                                if t['message_memory_id'] in dialogue['unanswered_memory_ids']) + text
             words = re.findall('[A-Za-z]+', text)
-            if split == 'title-sequence' and dialogue.get('unanswered_memory_ids'):
+            if split in ('title-sequence', 'plain-sequence') and dialogue.get('unanswered_memory_ids'):
                 return {'recall_saved_note': True, 'recall_query_terms': [' '.join(words)]}
             return {'recall_saved_note': True, 'recall_query_terms': words[::-1]}
         return {'recall_saved_note': True, 'recall_query_terms': [text[:2], text[2:]] if split and not multi else [text]}
@@ -1204,8 +1205,8 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             if multi:
-                save(app, text='散场安排·Blue Moon Rising\n北门', privacy='PROJECT', request_id='longer')
-            save(app, text=f'散场安排·{subject}\n南侧小厅', privacy='PROJECT', request_id='later')
+                save(app, text=f'{prefix}Blue Moon Rising\n北门', privacy='PROJECT', request_id='longer')
+            save(app, text=f'{prefix}{subject}\n南侧小厅', privacy='PROJECT', request_id='later')
             query = f'看完{subject}去哪儿等'
             if sequence:
                 assert joined('before', f'看完{subject}', '去哪儿等')['judgment'] == 'ASK'
@@ -1214,13 +1215,13 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
             for i, name in enumerate(names):
                 cue = f'看完{name}去哪儿等' if i % 2 else f'{name}落幕后碰头'
-                if ((split == 'mixed' or multi) and i) or (split == 'prior-label' and i != 1):
-                    save(app, text=f'散场安排·{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'cue.{i}',
+                if ((split in ('mixed', 'plain') or multi) and i) or (split == 'prior-label' and i != 1):
+                    save(app, text=f'{prefix}{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'cue.{i}',
                          request_digest=digest(cue), recall_cue=cue)
                     continue
                 miss = app.chat(cue, privacy='PROJECT', retain_shared_life=True)
                 assert miss['judgment'] == 'ASK'
-                save(app, text=f'散场安排·{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'fix.{i}',
+                save(app, text=f'{prefix}{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'fix.{i}',
                      request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
             app.pause(False)
             assert app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval'] == 'OFFERED_TO_C'

@@ -5589,3 +5589,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 29a3ae5 原 Core 和独立 OneBot 侧车分别离线安装，撤回与新证据复学实测。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊撤回和重新学习合批安装)
 
 - 2026-12-28｜A OneBot 绑定路由撤回在下次读取时排除临时引用，持久记录仍由管理员处理。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-onebot-撤回抑制原主体短期上下文)
+
+- 2026-12-28｜A S8 无标签的整行标题可从经纠正的不同说法中学习，冷启跨条召回与反证生效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-双表述直接按首行全名检索)

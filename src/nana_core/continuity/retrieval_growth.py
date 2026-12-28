@@ -166,7 +166,7 @@ def _paired_wording(practice, snapshot):
     if (not _corrected_pair(practice, snapshot)
             or any(cue in snapshot.get("rejected", {}) for _, cue, _ in practice)):
         return None
-    parts = [_title_part(cue, title) for _, cue, title in practice]
+    parts = [_title_part(cue, title, corrected=True) for _, cue, title in practice]
     if not all(parts):
         return None
     (first, a), (second, b) = parts
@@ -613,7 +613,7 @@ def _paired_rules(snapshot):
     annotations = {}
     for index, example in enumerate(snapshot["cues"]):
         corrected = example[:2] in snapshot["questions"]
-        part = _title_part(example[1], example[2])
+        part = _title_part(example[1], example[2], corrected=True)
         role = _role_form(example, snapshot)
         shapes = []
         if role:
@@ -781,18 +781,23 @@ def induce_title_map(practice, bodies=None):
             return rule
 
 
-def _title_part(cue, title):
+def _title_part(cue, title, *, corrected=False):
     # A named multiword value is one field. A longest substring can
     # otherwise capture a shared space or only the first word of a title.
     heading = _NAMED_FIELD.fullmatch(title)
-    if heading and " " in heading[2]:
-        value = heading[2]
+    # Only the paired path with a real corrected miss may strip prose
+    # down to an unlabelled heading. Never promote a fragment of that line.
+    bare = corrected and _FIELD_WORDS.fullmatch(title) and title in cue
+    if bare or (heading and " " in heading[2]):
+        value = title if bare else heading[2]
         if cue.count(value) != 1 or title.count(value) != 1:
             return None
         left, right = _frame(cue, value)
         before, after = _frame(title, value)
         if (not (left or right) or (left, right) == (before, after)
                 or re.search(r"[a-zA-Z0-9]$", left) or re.match(r"[a-zA-Z0-9]", right)):
+            return None
+        if bare and sum(ch.isalnum() for ch in left + right) < 2:
             return None
         return (left, right, before, after, value.count(" ") + 1), value
     match = SequenceMatcher(None, cue, title, autojunk=False).find_longest_match()
