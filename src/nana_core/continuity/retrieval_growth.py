@@ -193,19 +193,47 @@ def _paired_wording(practice, snapshot):
         return rule
 
 
+def _title_delimiters(before, after):
+    left, right = before[-1:], after[:1]
+    if not (left and unicodedata.category(left) == "Ps"
+            or right and unicodedata.category(right) == "Pe"):
+        return "", ""
+    name = unicodedata.name(left, "") if left else ""
+    if name.startswith("LEFT ") and right and unicodedata.name(right, "") == "RIGHT " + name[5:]:
+        return left, right
+
+
 def _wording_candidates(rule, practice):
     """Only cross complete observed phrases around a single grounded heading."""
     if not rule:
         return
     yield rule
     first, second = rule["forms"][:2]
-    if (first[0] == second[0] or first[1] == second[1]
-            or not all(any(c.isalnum() for c in phrase) for form in (first, second) for phrase in form[:2])):
-        return
     for (_, cue, title), form in zip(practice, (first, second)):
         value = _role_heading(title)
         if not value or cue != form[0] + value + form[1]:
             return
+    styles = [_title_delimiters(*form[:2]) for form in (first, second)]
+    if None in styles:
+        return
+    if styles[0] != styles[1]:
+        # Keep paired marks together. A speaker can omit them on a
+        # different surface, but only G can qualify both unseen swaps.
+        if rule.get("crossed_headings"):
+            return
+        alternatives = []
+        for form, old, new in zip((first, second), styles, reversed(styles)):
+            left, right = form[0].removesuffix(old[0]), form[1].removeprefix(old[1])
+            if sum(ch.isalnum() for ch in left + right) < 2:
+                return
+            alternatives.append((left + new[0], new[1] + right, *form[2:]))
+        crossed = {"forms": (first, second, *alternatives), "crossed_headings": True}
+        if all(_mapped_title(crossed, cue) == title for _, cue, title in practice):
+            yield crossed
+        return
+    if (first[0] == second[0] or first[1] == second[1]
+            or not all(any(c.isalnum() for c in phrase) for form in (first, second) for phrase in form[:2])):
+        return
     # Keep the original alternatives first. G requires both new combinations
     # on separate, later examples before the widened method can be used.
     phrases = ((first[0], second[1]), (second[0], first[1]))
@@ -482,14 +510,7 @@ def _title_style_variant(first, second):
     """Move an observed pair of delimiters with the title across field orders."""
     def style(form):
         slot = form["heading"][0]
-        left = form["anchors"][slot][-1:]
-        right = form["anchors"][slot + 1][:1]
-        if not (left and unicodedata.category(left) == "Ps"
-                or right and unicodedata.category(right) == "Pe"):
-            return "", ""
-        name = unicodedata.name(left, "") if left else ""
-        if name.startswith("LEFT ") and right and unicodedata.name(right, "") == "RIGHT " + name[5:]:
-            return left, right
+        return _title_delimiters(form["anchors"][slot], form["anchors"][slot + 1])
 
     def replace(form, old, new):
         slot = form["heading"][0]

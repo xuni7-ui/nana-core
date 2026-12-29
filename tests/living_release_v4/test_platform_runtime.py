@@ -135,7 +135,7 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
-@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last'])
+@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style'])
 def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, scenario):
     from nana_core.continuity.records import RecordService
     from nana_core.storage import digest
@@ -149,6 +149,10 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
     prompts = ('看完《海棠》在哪碰头？', '放映完《白露》去哪儿等？',
                '看完《立夏》去哪儿等？', '放映完《清明》在哪碰头？')
     withdraw = scenario != 'redirect'
+    styles = scenario in ('omit-marks', 'one-style')
+    if styles:
+        prompts = ('在哪个厅看《海棠》？', '白露在哪放映？', '在哪个厅看立夏？',
+                   '《清明》在哪放映？' if scenario == 'omit-marks' else '在哪个厅看清明？')
     if scenario == 'title-last':
         prompts = ('在哪个厅看《海棠》？', '《白露》在哪放映？',
                    '《立夏》在哪放映？', '在哪个厅看《清明》？')
@@ -165,6 +169,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 event_id=f'{event}-{i}', text=text, retain_shared_life=retain)
         if withdraw:
             parts = ('在哪个厅看', '《星河》？') if scenario == 'title-last' else ('看完《星河》', '去哪儿等？')
+            if styles:
+                parts = ('在哪个厅看', '星河？')
             sequence = app.surfaces.receive_sequence(tuple(message(i, part) for i, part in enumerate(parts)))
             assert sequence['coalesced']
             return sequence['results'][-1]
@@ -187,6 +193,13 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 target = save(app, text=other, privacy='PROJECT', request_id='other')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 for n, prompt in enumerate(prompts, 21):
+                    if styles and n > 21:
+                        # Only one retained QQ failure. The other approved note labels
+                        # are independent of the fixed interpreter and the target work.
+                        name = ('白露', '立夏', '清明')[n-22]
+                        save(app, text=f'散场安排·{name}\n第{n}厅', privacy='PROJECT', request_id=f'label.{n}',
+                             request_digest=digest(prompt), recall_cue=prompt)
+                        continue
                     platform['messages'][n] = dict(message_id=n, message_type='private', time=n,
                         sender={'user_id':'44'}, message=prompt)
                     lookup = dict(channel_id='other', message_id=str(n), configuration_revision=app.config.revision)
@@ -200,6 +213,10 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                     assert receipt['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause(False)
+                if scenario == 'one-style':
+                    outcome = app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval']
+                    assert outcome != 'OFFERED_TO_C' and selected(app) is None
+                    return
                 advance(app)
                 lesson, method = selected(app)
                 assert method.startswith('NOTE_MAP_')
@@ -210,7 +227,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
                 app.pause()
                 stage = dispatch(app, dict(lookup, operation='qq-private-project-receipt'))
-                assert stage['recall_feedback'] == 'QUALIFIED_TRANSFER'
+                assert stage['recall_feedback'] == ('QUALIFIED_PRACTICE' if styles else 'QUALIFIED_TRANSFER')
                 reply = ask('after')
                 assert '南侧小厅' in reply['text'] and '北门' not in str(calls[-1])
                 assert not reply['raw_body_persisted'] and not reply['delivered']
