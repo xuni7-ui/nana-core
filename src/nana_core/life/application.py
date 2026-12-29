@@ -1205,7 +1205,9 @@ class LifeApplication:
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
                 shared_candidate_id=candidate_id,space_receipt_ref=_space_receipt_ref,
                 recall_terms=feedback_terms if wording_generated else (),predicted_note_id=predicted_note,
-                recall_lesson_id=recall_lesson,qq_recall_ref=_qq_recall_ref,confirmed_link=confirmed_link,
+                recall_lesson_id=recall_lesson,confirmed_link=confirmed_link,
+                qq_recall_ref=_qq_recall_ref if _qq_shared_notes else None,
+                qq_withdrawal_ref=_qq_recall_ref if not _qq_shared_notes else None,
                 qq_discussion_ref=_qq_discussion_ref if _qq_shared_summary and (candidate_id or _qq_shared_notes) else None)
             if (candidate_id and wording_generated and recipient_context
                     and (recipient_context.platform == 'nana.space'

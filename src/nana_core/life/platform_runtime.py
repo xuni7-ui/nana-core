@@ -197,7 +197,7 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id,
     from ..continuity.records import RecordService
     from .memory_notes import _note_receipt, correction_receipts
 
-    if (not channel.allows_host_retention(binding) or not channel.shared_project_notes_read_authorized
+    if (not channel.allows_host_retention(binding) or (not locate and not channel.shared_project_notes_read_authorized)
             or channel.private_memory_binding(app.config) != "UNIQUE_PRIVATE_BINDING"):
         return {}
     ref = ingress.recall_receipt_ref(channel, message_id)
@@ -218,6 +218,8 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id,
             from .config import load_config
             if app.config != load_config(app.home):
                 return {}
+            if not channel.shared_project_notes_read_authorized and ref != data.get('qq_withdrawal_ref'):
+                continue
             if ref not in (data.get('qq_recall_ref'), data.get('qq_withdrawal_ref')) and not (
                     app.config.shared_presence and data.get('shared_candidate_id')
                     and data.get('topic') == channel.shared_summary_topic and data.get('qq_discussion_ref')
@@ -274,12 +276,12 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id,
                     'recall_basis': 'LEARNED_METHOD' if data.get('recall_lesson_record_id') else 'SAVED_NOTE'}
     return {}
 
-def _retained_qq_binding(app, channel, *, summary=False):
+def _retained_qq_binding(app, channel, *, summary=False, locate=False):
     from .official_transport import OfficialQQHTTPTransport
 
     binding = app.surfaces._binding(channel.binding_id)
     authorized = (channel.allows_host_summary(binding) if summary else
-                  channel.allows_host_retention(binding) and channel.shared_project_notes_read_authorized)
+                  channel.allows_host_retention(binding) and (locate or channel.shared_project_notes_read_authorized))
     if not authorized or channel.private_memory_binding(app.config) != "UNIQUE_PRIVATE_BINDING":
         raise CoreError("QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED")
     factory = OfficialQQHTTPTransport if channel.backend == "official" else OneBotHTTPTransport
@@ -295,7 +297,8 @@ def retained_qq_receipt(app, channel, message_id, *, purpose=None):
     from .official_transport import qq_event_id
 
     summary = purpose == "LOCATE_SUMMARY"
-    binding, ingress = _retained_qq_binding(app, channel, summary=summary)
+    locate = purpose == "LOCATE_FOR_WITHDRAWAL"
+    binding, ingress = _retained_qq_binding(app, channel, summary=summary, locate=locate)
     prior = _prior_qq_cycle(app.runtime.store, binding, ingress.transport, message_id)
     info = {}
     if prior and summary:
@@ -306,7 +309,7 @@ def retained_qq_receipt(app, channel, message_id, *, purpose=None):
             info["summary_memory_id"] = mid
     elif prior:
         info = _recall_receipt(app, channel, ingress, binding, prior["record_id"], message_id,
-                               locate=purpose == "LOCATE_FOR_WITHDRAWAL")
+                               locate=locate)
     return {"receipt": "CURRENT" if info else "UNAVAILABLE", "external_delivery": False, **info}
 
 
@@ -851,6 +854,7 @@ class PlatformRuntime:
                         **({**checks, "qq_next_message_memory": eligible,
                             "qq_retained_correction": ("CURRENT_RECEIPT_REQUIRED" if can_correct else "UNAVAILABLE"),
                             "qq_video_reply_status": video_status,
+                            "qq_withdrawal_receipt": "LOCAL_LOOKUP" if local_receipt else "UNAVAILABLE",
                             "qq_summary_receipt": ("LOCAL_LOOKUP" if local_receipt and c.allows_host_summary(binding)
                                                    else "UNAVAILABLE"),
                             "shared_summary_read_authorized": c.shared_summary_read_authorized,

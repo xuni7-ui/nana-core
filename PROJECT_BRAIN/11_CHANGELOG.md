@@ -5683,3 +5683,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 共同观影已打开的旧提示能准确接续，翻页不会让下一段提前打扰。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影收件箱分页后接续)
 
 - 2026-12-29｜A fb17728 隔离安装复核多人分工选学、旧提示回复与 Space 本机 HTTP。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多人分工与分页接续合批安装)
+
+- 2026-12-29｜A QQ 原文逐条留存后可独立定位撤回，未开笔记读取也能操作。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-无笔记权限时定位已确认私聊原文)

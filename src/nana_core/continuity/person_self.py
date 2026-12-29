@@ -385,7 +385,8 @@ def _current_note_links(store, scope, questions, *, role_only=False):
 
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
                     recipient_context=None, render_memory_refs=None, recall_terms=(), shared_candidate_id=None,
-                    predicted_note_id=None, recall_lesson_id=None, qq_recall_ref=None, confirmed_link=None, qq_discussion_ref=None, space_receipt_ref=None):
+                    predicted_note_id=None, recall_lesson_id=None, qq_recall_ref=None, confirmed_link=None, qq_discussion_ref=None, space_receipt_ref=None,
+                    qq_withdrawal_ref=None):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
     statement = records.memory.read(user_memory_id)['text']
@@ -410,7 +411,10 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
                 gap['recall_prediction_id'] = predicted_note_id
                 if recall_lesson_id and recall_lesson_id in cycle.context_fit.source_record_ids:
                     gap['recall_lesson_record_id'] = recall_lesson_id
-    if qq_recall_ref and not shared_candidate_id and 'qq_recall_ref' not in gap:
+    if qq_withdrawal_ref:
+        # Host confirmed this exact raw turn without granting note access.
+        gap['qq_withdrawal_ref'] = qq_withdrawal_ref
+    elif qq_recall_ref and not shared_candidate_id and 'qq_recall_ref' not in gap:
         # A retained ordinary turn needs a withdrawal locator, never a
         # question span or the authority to submit a note correction.
         gap['qq_withdrawal_ref'] = qq_recall_ref

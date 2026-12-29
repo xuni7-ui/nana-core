@@ -685,7 +685,8 @@ class QQIngress:
                 if shared and bound_topic == topic and retain_shared_life and not reply_target
                 and self.app.config.shared_presence else None),
             _qq_recall_ref=(self.recall_receipt_ref(matches[0], message_id)
-                            if notes and retain_shared_life and not reply_target else None),
+                            if retain_shared_life and not reply_target and (notes or
+                                matches[0].allows_host_retention(self.app.surfaces._binding(self.binding_id))) else None),
             _qq_private_observations=kind == "private" and self.privacy == "PERSONAL")
         if notice and (mid := result.get("message_memory_id")):
             self.app._qq_recent_tags[mid] = (audience, notice["tag"])

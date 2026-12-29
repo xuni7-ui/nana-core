@@ -727,6 +727,44 @@ def test_ambiguous_private_memory_binding_can_be_resolved_before_read(tmp_path, 
             assert len(platform['calls']) == 2 and not platform['sent']
 
 
+def test_private_raw_withdrawal_without_note_access(tmp_path, monkeypatch):
+    from nana_core.life.control import dispatch
+
+    home = tmp_path / 'home'
+    with counterpart() as (url, platform):
+        channel = initialize_channel(home, url).model_copy(update={'send_authorized': False})
+        cfg = load_config(home)
+        update_config(home, cfg.model_copy(update={'revision': cfg.revision + 1, 'qq_channels': (channel,)}),
+                      expected_revision=cfg.revision)
+        monkeypatch.setattr('nana_core.life.platform_runtime.OneBotHTTPTransport',
+                            lambda endpoint, account, **kw: transport(endpoint))
+        platform['messages'][35] = {'message_id':35, 'message_type':'private', 'time':35,
+                                    'sender':{'user_id':'43'}, 'message':'晚点再聊吧'}
+        with LifeApplication(home) as app:
+            app.pause()
+            equip(app, channel, url, with_grant=False)
+            query = dict(channel_id='primary', message_id='35', configuration_revision=app.config.revision)
+            saved = dispatch(app, dict(query, operation='qq-private-project-message', retain_shared_life=True))
+            assert saved['raw_body_persisted']
+        with LifeApplication(home) as app:
+            app.pause()
+            request = dict(query, operation='qq-private-project-receipt')
+            locate = dict(request, purpose='LOCATE_FOR_WITHDRAWAL')
+            before = len(platform['calls']), app.runtime.store.db.total_changes
+            assert dispatch(app, locate) == dict(receipt='CURRENT', external_delivery=False,
+                                                 message_memory_id=saved['message_memory_id'])
+            for denied in (request, dict(request, purpose='LOCATE_SUMMARY')):
+                with pytest.raises(CoreError, match='CONFIRMATION_REQUIRED'):
+                    dispatch(app, denied)
+            view = app.platforms.view()
+            assert view['channels'][0]['qq_retained_correction'] == 'UNAVAILABLE'
+            assert view['channels'][0]['qq_withdrawal_receipt'] == 'UNAVAILABLE'  # No activation in the fixture.
+            assert before == (len(platform['calls']), app.runtime.store.db.total_changes)
+            app.forget(saved['message_memory_id'])
+            assert dispatch(app, locate) == dict(receipt='UNAVAILABLE', external_delivery=False)
+            assert not platform['sent']
+
+
 def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path, monkeypatch):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -802,8 +840,9 @@ def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path
                 assert dispatch(app, lookup) == dict(receipt='CURRENT', external_delivery=False, summary_memory_id=current)
                 for number in ('31', '32', '34'):
                     assert dispatch(app, dict(lookup, message_id=number)) == dict(receipt='UNAVAILABLE', external_delivery=False)
-                with pytest.raises(CoreError, match='CONFIRMATION_REQUIRED'):
-                    dispatch(app, dict(lookup, purpose='LOCATE_FOR_WITHDRAWAL'))
+                # Only an approved summary exists. It cannot grant a raw withdrawal target.
+                assert dispatch(app, dict(lookup, purpose='LOCATE_FOR_WITHDRAWAL')) == dict(
+                    receipt='UNAVAILABLE', external_delivery=False)
                 assert writes == app.runtime.store.db.total_changes and not calls and len(platform['calls']) == 6
                 assert ask('outside', 'daily') == '请补充线索'
                 assert ask('inside') == '南坪' and current in calls[-1]['source_context_refs']
@@ -1036,6 +1075,7 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
             )
             limited = display(command(app, "/platforms"))
             assert "读取预算不足" in limited and "新消息可按需读取" not in limited
+            assert 'LOCATE_FOR_WITHDRAWAL' in limited
             assert 'qq-private-project-correction' not in limited
             authorized = readonly.model_copy(update={"shared_project_notes_read_authorized":True})
             update_config(home, cfg.model_copy(update={"revision": cfg.revision + 3,
