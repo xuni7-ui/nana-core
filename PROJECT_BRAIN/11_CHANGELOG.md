@@ -5673,3 +5673,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A 按报告和作业两层条件统计 CI 跨运行并行时长，三份已完成、两份在途。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨报告复用隔离工具统计重叠)
 
 - 2026-12-29｜A QQ 新通道的明确反馈能进入原预算内的理解和表达，旧评价仍隔离。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧通道评价不遮住新反馈)
+
+- 2026-12-29｜A c9e6e9a 合批安装验证单人名选学、新通道反馈和 CI 统计。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单人名与新评价合批安装)
