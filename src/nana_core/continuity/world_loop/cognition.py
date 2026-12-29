@@ -320,7 +320,7 @@ class OpenAIJSONTransport:
             if history == 'PRIOR_EXCHANGE':
                 inner_hint += (' You have discussed this clip here before. Continue from the current question'
                     ' without repeating an introduction. The earlier exchange establishes no delivery, preference,'
-                    ' or viewing. Do not invent its wording.')
+                    ' or viewing. Do not invent its wording or how much time has passed.')
             if body['role_input']['dialogue'].get('video_topic_sharing'):
                 inner_hint += (' video_topic_sharing is explicit feedback about unsolicited clips on this topic.'
                     ' PAUSE means respond to this question without proposing more clips. WELCOME permits interest,'
@@ -636,6 +636,7 @@ class CognitionSession:
                     prior_video = prior_video_exchange(self.records, video_scope, r.config.entity_id, descriptor.topic,
                                                        recipient.model_dump(mode='json'), source_ids, now,
                                                        qq_discussion_ref=qq_discussion_ref,
+                                                       empty_history=not actual.recent_turns,
                                                        allow_topic=bool(descriptor.retain_shared_life
                                                                         and not descriptor.video_topic_sharing
                                                                         and not (qq_discussion_ref and descriptor.video_reference)))

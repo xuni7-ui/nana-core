@@ -5753,3 +5753,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A QQ 单句改口可在原授权下纠错，反证可暂停已学方法，撤回后同问不再引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单句改口后的纠错和反证)
 
 - 2026-12-29｜A S8 从获准实例学到的问法可同时适应书名号和片名词数差异，单一词数不足时不学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一方法适应片名词数和书名号变化)
+
+- 2026-12-29｜A QQ 和 Space 同日重启后接续同片段，表达和选学分开，未推断送达或偏好。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同日重启后接着聊原片段)

@@ -360,7 +360,7 @@ def _video_choice(store, scope, entity_id, topic, recipient_context, welcome_all
 
 
 def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now, *,
-                         qq_discussion_ref=None, allow_topic=False):
+                         qq_discussion_ref=None, allow_topic=False, empty_history=False):
     """Distinguish returning to the same reading from continuing just the topic."""
     from ..presence.contracts import DAY
 
@@ -383,6 +383,10 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
     choice = proof = reviewed = None
     if qq_discussion_ref and allow_topic:
         choice, proof, reviewed = _video_choice(store, scope, entity_id, topic, recipient, None, qq_discussion_ref)
+    # A retained question after a cold start may continue this exact
+    # discussion today. It is not another visit for attention or study.
+    # Explicit feedback still takes precedence over an immediate reminder.
+    cutoff = now if allow_topic and empty_history and not proof else now - DAY
     # Immediate feedback needs the reviewed exchange itself. Keep older
     # eligible discussions first so a recent review cannot hide a return.
     # Filter on the rendered parents before the history window. Other
@@ -412,11 +416,11 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                      AND e.source_reference LIKE 'open-life:bilibili-model:%')))
         ORDER BY (same_reading AND h.created_at_us>?),same_reading DESC,h.rowid DESC LIMIT 16""",
         (next(iter(readings)), scope, topic, now-3*DAY, now, entity_id, canonical(recipient), qq_discussion_ref,
-         now-DAY, reviewed, canonical(sorted(summaries)), allow_topic, entity_id, scope, now-DAY))
+         cutoff, reviewed, canonical(sorted(summaries)), allow_topic, entity_id, scope, cutoff))
     for rid, created, same in prior:
         if records.current_support(rid, read_payload=False):
             history = 'PRIOR_EXCHANGE' if same else 'PRIOR_TOPIC_EXCHANGE'
-            if same and created > now-DAY:
+            if same and created > cutoff:
                 history = None
             return rid, history, choice, proof
     return None

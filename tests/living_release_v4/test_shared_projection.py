@@ -442,6 +442,8 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
                     binding_id = 'qq.primary' if qq_miss and topic == 'night-sky' and i == 0 else surface_id
                     save(app, text=note, privacy='PROJECT', surface_binding_id=binding_id,
                          request_id=f'{topic}.{i}', request_digest=digest(cue), **feedback)
+            if history in ('study-recent', 'qq-recent'):
+                assert not app.shared.revisited_video_discussions({'night-sky'}, clock.utc_now_us())
             if history == 'study-revoked':
                 from nana_core.life.config import update_config
                 cfg = app.config
@@ -472,8 +474,8 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
-                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -517,7 +519,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     qq_choice = {'qq-welcome':'WELCOME', 'qq-welcome-now':'WELCOME', 'qq-pause':'PAUSE'}.get(recovery)
-    qq_history = recovery if qq_choice or recovery in ('qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
+    qq_history = recovery if qq_choice or recovery in ('qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
     disable_qq = recovery == 'qq-disabled'
     mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
@@ -540,7 +542,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     surface_id = bindings[-1].binding_id
     initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=bindings, provider_context_tokens=budget,
                **({'provider_calls_per_day':48, 'per_provider_calls_per_day':48, 'provider_calls_per_hour':48} if study == 'study-long'
-                  else {'provider_calls_per_day':24} if same_day or pair_name or revised else {}),
+                  else {'provider_calls_per_day':24} if same_day or pair_name or revised or study == 'study-recent' or qq_history == 'qq-recent' else {}),
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
@@ -843,14 +845,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                             assert before['shared_video_reply'] == (
                                 'NO_RETAINED_REPLY' if qq_history == 'qq-switched' else 'RETAINED_REPLY')
                             assert before['delivery'] == 'NONE' and before['video_topic_sharing'] == (qq_choice or 'DEFAULT')
-                        result = private_turn(app, n, '之前那道光划过，你怎么看？', n == 41 or qq_history != 'qq-temporary')
+                        question = ('那道光划过时还有别的细节吗？' if n == 42 and qq_history == 'qq-recent'
+                                    else '之前那道光划过，你怎么看？')
+                        result = private_turn(app, n, question, n == 41 or qq_history != 'qq-temporary')
                         message_ids[n] = result['message_memory_id']
                         if n == 42:
                             receipt(41, qq_history != 'qq-switched')
                         kept = n == 41 or qq_history != 'qq-temporary'
                         receipt(n, kept)
                         assert result.get('shared_video_reply') == ('RETAINED_REPLY' if kept else None)
-                        continuing = n == 42 and qq_history in ('qq-return', 'qq-rebound', 'qq-welcome')
+                        continuing = n == 42 and qq_history in ('qq-return', 'qq-recent', 'qq-rebound', 'qq-welcome')
                         choice = qq_choice if n == 42 else None
                         assert calls[-1]['role_input']['dialogue'].get('video_topic_sharing') == choice
                         assert 'video_topic_sharing' not in calls[0]['role_input']['dialogue']
@@ -891,7 +895,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                             app.forget(first_question)
                             receipt(41, False)
                     if n == 41 and qq_history not in ('qq-pause', 'qq-welcome-now'):
-                        clock.advance(86401 * SECOND)
+                        clock.advance((3601 if qq_history == 'qq-recent' else 86401) * SECOND)
                     if (n == 41 and qq_history == 'qq-switched') or (n == 42 and qq_history == 'qq-rebound'):
                         cfg = load_config(home)
                         other = private.model_copy(update={'channel_id':'replacement'})
@@ -1188,7 +1192,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             if opinion == 'pause':
                 clock.advance(SECOND)
             review('first-review', {'pause':'PAUSE', 'welcome':'WELCOME'}.get(opinion))
-    clock.advance((3601 if same_day else 86401) * SECOND)
+    clock.advance((3601 if same_day or study == 'study-recent' else 86401) * SECOND)
     if opinion:
         with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
               LifeApplication(home, clock=clock, router=router) as app):
