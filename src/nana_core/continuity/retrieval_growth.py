@@ -188,6 +188,29 @@ def _paired_wording(practice, snapshot):
         return rule
 
 
+def _wording_candidates(rule, practice):
+    """Only cross complete observed phrases around a single grounded heading."""
+    if not rule:
+        return
+    yield rule
+    if rule.get("crossed_headings"):
+        return
+    first, second = rule["forms"]
+    if (first[0] == second[0] or first[1] == second[1]
+            or not all(any(c.isalnum() for c in phrase) for form in (first, second) for phrase in form[:2])):
+        return
+    for (_, cue, title), form in zip(practice, (first, second)):
+        value = _role_heading(title)
+        if not value or cue != form[0] + value + form[1]:
+            return
+    # Keep the original alternatives first. G requires both new combinations
+    # on separate, later examples before the widened method can be used.
+    crossed = {"forms": (first, second, (first[0], second[1], *first[2:]),
+                          (second[0], first[1], *second[2:])), "crossed_headings": True}
+    if all(_mapped_title(crossed, cue) == title for _, cue, title in practice):
+        yield crossed
+
+
 _FIELD_WORDS = re.compile(r"[^\W_]{2,}(?: [^\W_]{2,})*")
 _NAMED_FIELD = re.compile(rf"({_FIELD_WORDS.pattern})[^\w\s]+ *({_FIELD_WORDS.pattern})")
 
@@ -824,7 +847,7 @@ def _paired_rules(snapshot):
                     continue
                 rule = (_paired_roles(_role_form(pair[0], snapshot), role)
                         if isinstance(shape, frozenset) else _paired_wording(pair, snapshot))
-                variants = _role_candidates(rule) if isinstance(shape, frozenset) else (rule,)
+                variants = _role_candidates(rule) if isinstance(shape, frozenset) else _wording_candidates(rule, pair)
                 for candidate in variants:
                     if (candidate and all(_mapped_title(candidate, item[1]) == item[2] for item in pair)
                             and not any(item is not pair[0] and _mapped_title(candidate, item[1])
@@ -1657,7 +1680,8 @@ def _current_cue_rule(store, trial_id, method, snapshot, *, question, cue_term):
     practice = verified[:len(spec.practice)]
     rule = _practice_rule(practice, snapshot)
     if _cue_method(rule) != method:
-        rule = _paired_wording(practice, snapshot)
+        options = _wording_candidates(_paired_wording(practice, snapshot), practice)
+        rule = next((item for item in options if _cue_method(item) == method), None)
     if _cue_method(rule) != method and _corrected_pair(practice, snapshot):
         rule = _paired_roles(*(_role_form(example, snapshot) for example in practice))
         rule = next((item for item in _role_candidates(rule) if _cue_method(item) == method), None)

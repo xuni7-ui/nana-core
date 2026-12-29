@@ -1198,13 +1198,15 @@ def test_split_correction_needs_one_unbroken_source_span():
 
 
 @pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence', 'plain', 'plain-sequence',
-                                   'crossed', 'one-direction', 'short-unhinted', 'mixed-width', 'one-width', 'named-width'])
+                                   'crossed', 'one-direction', 'short-unhinted', 'mixed-width', 'one-width', 'named-width',
+                                   'new-phrasing', 'one-phrasing'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
     mixed_width = split in ('mixed-width', 'one-width', 'named-width')
     crossed = split in ('crossed', 'one-direction', 'mixed-width', 'one-width')
     prefix = '' if split in ('plain', 'plain-sequence') or crossed else '散场安排·'
-    unhinted = split == 'short-unhinted' or mixed_width
+    recombined = split in ('new-phrasing', 'one-phrasing')
+    unhinted = split == 'short-unhinted' or mixed_width or recombined
     sequence = unhinted or crossed or split in ('parts', 'title-sequence', 'plain-sequence')
     cfg = initialize(home, active=0)
     clock = VirtualClock()
@@ -1265,6 +1267,9 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
             for i, name in enumerate(names):
                 cue = f'看完{name}去哪儿等' if i % 2 else f'{name}落幕后碰头'
+                if recombined:
+                    cue = (f'看完{name}在哪碰头', f'放映完{name}去哪儿等', f'看完{name}去哪儿等',
+                           f'放映完{name}在哪碰头' if split == 'new-phrasing' else f'看完{name}去哪儿等')[i]
                 if ((split in ('mixed', 'plain') or multi or unhinted) and i) or (split == 'prior-label' and i != 1):
                     save(app, text=f'{prefix}{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'cue.{i}',
                          request_digest=digest(cue), recall_cue=cue)
@@ -1275,7 +1280,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                      request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
             app.pause(False)
             outcome = app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval']
-            if split in ('one-direction', 'one-width'):
+            if split in ('one-direction', 'one-width', 'one-phrasing'):
                 assert outcome != 'OFFERED_TO_C' and selected(app) is None
                 return
             assert outcome == 'OFFERED_TO_C'
@@ -1293,7 +1298,8 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 save(app, text=f'{prefix}流萤\n五号厅', privacy='PROJECT', request_id='new-title')
                 short = app.chat('看完流萤去哪儿等', privacy='PROJECT')
                 assert '五号厅' in short['text'] and '南侧小厅' not in str(calls[-1])
-            for text in (query, f'{subject}落幕后碰头'):
+            other = f'放映完{subject}在哪碰头' if recombined else f'{subject}落幕后碰头'
+            for text in (query, other):
                 if sequence and text == query:
                     hit = joined('after', f'看完{subject}', '去哪儿等')
                 else:
