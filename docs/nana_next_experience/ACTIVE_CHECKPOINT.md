@@ -1590,6 +1590,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 94efbe3da9264f8d374d056aab31426d15b23e50 在 /tmp/nra.6D9hJ9/build/nana-first-life-portable-v1.tar.gz，SHA256 5dec9e0e70be2b1641950562485a6f556f90c2c8f29f7ba0f900cf5f7e8f850b，313 文件，离线安装预检通过，安装网络和新增模型调用为零。probe.log 172 模块、6.24 秒。另 cross.py 和 cross.log 以独立既有 NanaLink 安装、本地 WebSocket 模拟 OneBot、合成认证传输、单一安装版 Core 及 Space HTTP v2 走通。初次探针误读 UDS 外层，改为校验 ok 再取 result。新隔离 HOME 同主体 Space 分条问明月先 ASK 205 毫秒，经业主 UDS 明确保留四次 QQ 问题并更正各 136–150 毫秒。重启空闲步学出 NOTE_MAP_086d4…，原私聊回执 QUALIFIED_TRANSFER。Space 重开后相同问题只答湖心厅 335 毫秒，按首条 QQ 回执定位，经 HTTP commands WITHDRAW 验证后原回执不可用，再问 ASK 217 毫秒。替身共 17 调用，QQ 读 4 次，未发。安装版 run.py 的 world.skill 逐份核对真实 52505764215、52506393669，与 jq 均得 364、726 秒，其中集成 312、690 秒，含开发复用退役 1.171 秒。真实平台、真机、模型、跨日与开放开发仍未验。
 
+## 当前 A 空间重启后恢复更正依据
+
+[实测] 16:21 UTC 环境恢复，原分支与 60c0b05 一致，未见并发写入，最近五轮远端集成均成功。Space 管理员明确留存的 PROJECT 回答按已确认关联从南门改答北门，原 GET 在网关丢掉缓存后只剩空结果。retain_exchange → current_review_handle 仅对新消息绑定原操作指纹与确认记录，重读核对当前支持后只给 CONFIRMED_LINK，无原文、笔记编号或新更正权限。只读角色和撤回目标后仍为空，未重发或改写账本。源码受控 HTTP 含选学和反证 4.02 秒，无新增模型费用，真实平台与模型未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

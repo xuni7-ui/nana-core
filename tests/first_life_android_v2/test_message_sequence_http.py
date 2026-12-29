@@ -452,10 +452,11 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
             assert get("redirect") == {"recall_feedback": "LEARNED_PREDICTION_CORRECTED"}
             assert get("label-3") == {"recall_feedback": "QUALIFIED_TRANSFER"}
             assert get("north") == get("new") == {}
+            assert get("fixed") == {"recall_basis": "CONFIRMED_LINK"}
             assert http(server, "memories/notes", "POST", redirect, headers)[1]["data"]["result"] == {}
             service.auth.roles = (Role.READER,)
             headers = login(server, service)
-            assert get("redirect") == {}
+            assert get("redirect") == get("fixed") == {}
             service.auth.roles = tuple(Role)
             headers = login(server, service)
             assert not ledger.volatile and before == ledger.document.read()
@@ -469,6 +470,8 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
             assert not ledger.volatile and before == ledger.document.read()
             assert request(home, {"operation": "forget", "memory_id": proofs[0][2]["memory_id"]})["ok"]
             assert get("label-0") == {}
+            assert request(home, {"operation": "forget", "memory_id": target})["ok"]
+            assert get("fixed") == {}
         assert get("label-3") == {"state": "BODY_WITHHELD_SOURCE_CHANGED"}
         assert get("redirect") == {"state": "BODY_WITHHELD_SOURCE_CHANGED"}
         assert len(calls) == 12

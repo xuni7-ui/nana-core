@@ -283,7 +283,7 @@ def _summary_handle(records, surface, source_key, event_id, principal_id, key, p
 
 
 def current_review_handle(service, key, principal, receipt, *, client_message_id=None):
-    """Recover only a supported manager action. Never replay retained wording."""
+    """Recover a supported manager action or basis. Never replay retained wording."""
     import sqlite3
     from ...continuity.records import RecordService
     from ...contracts import CoreError
@@ -341,6 +341,9 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
             result = {}
             if data.get("shared_candidate_id"):
                 result = {"exchange_record_id":rid, "shared_video_reply":"RETAINED_REPLY"}
+            elif link := data.get("space_confirmed_link"):
+                if data.get("judgment") == "WATCH" and records.current_support(link):
+                    result = {"recall_basis": "CONFIRMED_LINK"}
             elif data.get("recall_span") and not correction_receipts(view, binding.scope, data["user_memory_id"]):
                 if data.get("judgment") == "ASK":
                     result = {"recall_exchange_id":rid}

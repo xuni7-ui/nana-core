@@ -418,7 +418,11 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
         # A retained ordinary turn needs a withdrawal locator, never a
         # question span or the authority to submit a note correction.
         gap['qq_withdrawal_ref'] = qq_recall_ref
-    if space_receipt_ref and (shared_candidate_id or 'recall_span' in gap):
+    if space_receipt_ref and confirmed_link and not shared_candidate_id:
+        # A manager can recover why this retained answer was selected.
+        # Do not turn it into a second prediction or a new correction handle.
+        gap.update(space_receipt_ref=space_receipt_ref, space_confirmed_link=confirmed_link)
+    elif space_receipt_ref and (shared_candidate_id or 'recall_span' in gap):
         gap['space_receipt_ref'] = space_receipt_ref
     if qq_discussion_ref and (shared_candidate_id or (qq_recall_ref and 'recall_span' in gap)):
         gap['qq_discussion_ref'] = qq_discussion_ref
