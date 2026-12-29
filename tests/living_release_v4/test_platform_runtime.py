@@ -135,7 +135,7 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
-@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style'])
+@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style', 'revised', 'stale-title', 'qq-revised', 'current-title'])
 def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, scenario):
     from nana_core.continuity.records import RecordService
     from nana_core.storage import digest
@@ -149,10 +149,11 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
     prompts = ('看完《海棠》在哪碰头？', '放映完《白露》去哪儿等？',
                '看完《立夏》去哪儿等？', '放映完《清明》在哪碰头？')
     withdraw = scenario != 'redirect'
-    styles = scenario in ('omit-marks', 'one-style')
+    revision = scenario in ('revised', 'stale-title', 'qq-revised', 'current-title')
+    styles = revision or scenario in ('omit-marks', 'one-style')
     if styles:
         prompts = ('在哪个厅看《海棠》？', '白露在哪放映？', '在哪个厅看立夏？',
-                   '《清明》在哪放映？' if scenario == 'omit-marks' else '在哪个厅看清明？')
+                   '《清明》在哪放映？' if scenario != 'one-style' else '在哪个厅看清明？')
     if scenario == 'title-last':
         prompts = ('在哪个厅看《海棠》？', '《白露》在哪放映？',
                    '《立夏》在哪放映？', '在哪个厅看《清明》？')
@@ -160,10 +161,22 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         if dialogue['recipient_context']['platform'] == 'nana.space':
+            if scenario == 'current-title' and dialogue.get('unanswered_memory_ids'):
+                return {'recall_saved_note':True, 'recall_query_terms':['星河']}
+            if scenario == 'stale-title' and dialogue.get('unanswered_memory_ids'):
+                first = next(t['text'] for t in dialogue['recent_turns']
+                             if t['message_memory_id'] == dialogue['unanswered_memory_ids'][0])
+                return {'recall_saved_note':True, 'recall_query_terms':[first[1:-1]]}
             return {'recall_saved_note':True}
         return {'recall_saved_note':True, 'recall_query_terms':[dialogue['text'].split('《')[1].split('》')[0]]}
 
     def ask(event, retain=False):
+        if scenario == 'qq-revised':
+            n = {'before':51, 'after':52, 'forgot':53}[event]
+            platform['messages'][n] = dict(message_id=n, message_type='private', time=n,
+                sender={'user_id':'44'}, message='不是《星海》，是《星河》在哪放映？')
+            flow = QQReplyWorkflow(app, app.config.qq_channels[1], transport(url))
+            return flow.ingress.receive(n)
         def message(i, text):
             return SurfaceObservation(binding_id='test.space', topic='daily',
                 event_id=f'{event}-{i}', text=text, retain_shared_life=retain)
@@ -171,6 +184,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
             parts = ('在哪个厅看', '《星河》？') if scenario == 'title-last' else ('看完《星河》', '去哪儿等？')
             if styles:
                 parts = ('在哪个厅看', '星河？')
+            if revision:
+                parts = ('《星海》', '更正一下，改成《星河》', '在哪放映？')
             sequence = app.surfaces.receive_sequence(tuple(message(i, part) for i, part in enumerate(parts)))
             assert sequence['coalesced']
             return sequence['results'][-1]
@@ -191,6 +206,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 save(app, text='散场安排·星河\n南侧小厅', privacy='PROJECT', request_id='meeting')
                 other = '取票·星河\n北门'
                 target = save(app, text=other, privacy='PROJECT', request_id='other')
+                if revision:
+                    save(app, text='散场安排·星海\n西侧大厅', privacy='PROJECT', request_id='superseded')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 for n, prompt in enumerate(prompts, 21):
                     if styles and n > 21:
@@ -230,6 +247,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 assert stage['recall_feedback'] == ('QUALIFIED_PRACTICE' if styles else 'QUALIFIED_TRANSFER')
                 reply = ask('after')
                 assert '南侧小厅' in reply['text'] and '北门' not in str(calls[-1])
+                assert '西侧大厅' not in str(calls[-1])
                 assert not reply['raw_body_persisted'] and not reply['delivered']
                 assert lesson in RecordService(store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
                 if withdraw:

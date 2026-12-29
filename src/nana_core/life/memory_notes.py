@@ -191,6 +191,31 @@ def unhinted_question(statement, earlier, *, dated):
     return parts if general_recall_cue((joined,), joined) else ()
 
 
+def revised_note_question(statement, earlier):
+    """A replaced title can refine a read, never create a feedback span."""
+    if not statement.rstrip().endswith(("?", "？")):
+        return ()
+    parts = (*earlier, statement)
+    full = ''.join(parts)
+    if full.count('《') != 2 or not general_recall_cue((full,), full):
+        return ()
+    # Preserve every qualifier. Only discard an entire superseded
+    # standalone title or the explicit negative half of a replacement.
+    if earlier:
+        if not re.fullmatch(r"《[^《》]+》", earlier[0]):
+            return ()
+    elif not statement.startswith('不是《'):
+        return ()
+    from .surfaces import single_work_title, work_request_fragments
+    live = work_request_fragments(parts[::-1])
+    title = single_work_title(live)
+    if not title or live == parts[::-1] or (earlier and len(live) != len(parts) - 1):
+        return ()
+    active = live[::-1]
+    joined = ''.join(active)
+    return active if general_recall_cue((joined,), joined) else ()
+
+
 def explicit_note_terms(terms, statement, *, earlier=()):
     """Use whole fields in this pending question, preserving every original hint."""
     if not 1 <= len(terms) <= 2 or len(earlier) > 3 or len(statement) + sum(map(len, earlier)) > 64:

@@ -933,7 +933,8 @@ class LifeApplication:
             from ..continuity.context import search_saved_notes
             from ..continuity.world_loop.cognition import allowed_for_request
             from .memory_notes import (note_recording_window, general_recall_cue, unhinted_question,
-                                       segmented_recall_question, role_lookup, explicit_note_terms, field_question_cue)
+                                       segmented_recall_question, role_lookup, explicit_note_terms, field_question_cue,
+                                       revised_note_question)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=self._pending_fragments(_respond_to,recipient_context,topic,privacy)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
@@ -952,18 +953,28 @@ class LifeApplication:
                         window=revision
             # A qualifier can occur in another part of this input. Ordinary
             # history and inferred hints cannot promote a joint literal match.
-            # Narrow only saved-note lookup. Keep the original model hints
-            # for summaries, video and expression.
+            # Keep model hints for other reads unless superseded by the speaker.
             note_terms=recall_query_terms
             pending_text=tuple(t for t,_ in earlier.values())
             own_project=(privacy=='PROJECT' and privacy in allowed and not _group_message
                          and tuple(earlier)==_respond_to)
+            revised_question = unhinted = ()
             if own_project and window is None:
-                note_terms=explicit_note_terms(note_terms,text,earlier=pending_text)
+                revised_question = revised_note_question(text, pending_text)
+                if revised_question:
+                    from .surfaces import single_work_title
+                    current_title = single_work_title(revised_question)
+                if revised_question and (len(note_terms) != 1 or note_terms[0].casefold() != current_title):
+                    # The interpreter may have kept the retracted title.
+                    # Only a qualified whole-question method can answer.
+                    recall_query_terms = ()
+                    unhinted = revised_question
+                    note_terms = (''.join(revised_question),)
+                else:
+                    note_terms=explicit_note_terms(note_terms,text,earlier=pending_text)
             # A verified note request can arrive without search words.
             # Use only the complete current question, never the last topic
             # or an inferred keyword. Pending fragments stay read-only.
-            unhinted=()
             if not recall_query_terms and not note_terms and own_project:
                 unhinted=unhinted_question(text,pending_text,dated=window is not None)
                 if unhinted:
@@ -1029,8 +1040,9 @@ class LifeApplication:
                                 or named_role_hint(hint,question,notes))
             if ((prefer_joint_terms or title_only or tail_hint or field_hint) and notes and not lesson_refs and not gap
                     and own_project and all(n['privacy_class']=='PROJECT' for n in notes)):
-                whole, needs_frame, role_fragments = role_lookup(note_terms, text,
-                    earlier=pending_text, dated=window is not None)
+                question_parts = revised_question or (*pending_text, text)
+                whole, needs_frame, role_fragments = role_lookup(note_terms, question_parts[-1],
+                    earlier=question_parts[:-1], dated=window is not None)
             # A short title can also match longer titles. A lone hint
             # must agree with the exact heading in G's qualified frame.
             mixed_titles=whole and len({n['text'].partition('\n')[0].strip() for n in notes})>1
@@ -1044,7 +1056,7 @@ class LifeApplication:
                 # to the same full question, never a bare title or fragment.
                 exact=bool(mixed_titles and title_only)
                 bare=exact and not any(ch.isalnum() for ch in whole.replace(note_terms[0], ''))
-                link=None if window is not None or _respond_to or bare else confirmed_note_link(
+                link=None if window is not None or _respond_to or revised_question or bare else confirmed_note_link(
                     r.store,r.config.entity_id,r.config.scopes[0],topic,recipient_context,whole,
                     question_text=text,exact_question=exact,question_allowed=question_allowed,
                     role_hint=note_terms[0] if title_only or field_hint else None,
@@ -1085,13 +1097,13 @@ class LifeApplication:
                             saved_note_selection=((hits[0]['memory_id'],),proof,None)
                         elif len(notes)==1:
                             saved_note_selection=((),(),None)
-                if role_candidates and window is None and not _respond_to and retain_shared_life and not saved_note_selection[2]:
+                if role_candidates and window is None and not revised_question and not _respond_to and retain_shared_life and not saved_note_selection[2]:
                     feedback_terms=(whole,)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
             if (privacy=='PROJECT' and privacy in allowed and not _group_message
                     and not _respond_to and gap is None and window is None
-                    and not role_candidates
+                    and not revised_question and not role_candidates
                     and (len(note_terms)==1 or (prefer_joint_terms and not notes))
                     and (cue:=general_recall_cue(note_terms,text)
                               or segmented_recall_question(note_terms,text))):

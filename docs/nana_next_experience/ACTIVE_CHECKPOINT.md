@@ -1622,6 +1622,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] QQ 同句说“不是《银河漫游》，是《银河》里‘字幕’那一段呢？”和 Space 四条“《银河漫游》 / 更正一下，改成《银河》 / 字幕 / 那一段还记得吗？”此前都追问。LifeApplication._model → work_request_fragments → related_discussion 用同一段明确更正后的检索文本，模型仍见全部待答原句。Space 随后暴露 PERSON_SELF_CONTEXT_BUDGET，原 ContextAssembler 仅最小主体就需 7309，限 7168。四条以上同类本地回执按 source_memory_ids 顺序保留三个时间列，各自事件与证据不变，实测最终 7067，预算仍为 8192 含输出预留 1024。固定替身只引用目标字幕解读，未称完整观看，撤回片名链接后两端均追问，未用同名另一片。Space 2.49 s，QQ 1.99 s 为场景耗时。源码本机零外发和新付费，未验真实模型分词、平台与设备。
 
+## 当前 A 更正提问沿用已学检索
+
+[实测] S8 Advanced 源码，固定合成解释器和独立资料标签。Space 连发《星海》、更正一下改成《星河》、在哪放映，原先旧词误答西侧大厅，正确新词遇同名取票也漏答。QQ 同句显式替换也可用。LifeApplication.chat → revised_note_question 复用 work_request_fragments，只在受权 PROJECT 本人本次未答、无日期且整问合规时读更正后的片名，旧词和空提示走 G 完整问题，新词保留字面查找并按更正后分段检查角色。不把拼接问句当反馈。学习前 ASK，一次 QQ 明确更正和三份独立授权问法经原 C/D/G 评估和迁移，重启后新题只供南侧小厅，忘掉最初 QQ 问题后 ASK。test_qq_title_hint_can_teach_a_changed_space_question 四个更正场景共 9.44 秒，无新增模型费用、原文留存或外发。真实模型、平台、真机和跨日待验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
