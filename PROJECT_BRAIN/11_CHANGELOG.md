@@ -5737,3 +5737,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A QQ 观影当场响应明确暂停或欢迎，未声称隔日续谈或实际送达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同片当场尊重私聊选择)
 
 - 2026-12-29｜A S8 一次 QQ 更正和三条显式标注可迁移到 Space 分条省略书名号，单向样本不学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次私聊更正跨端省略书名号)
+
+- 2026-12-29｜A 6ebf936 合批受控安装，真实本机 HTTP 与 UDS 接单次回环私聊更正，撤回后恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊单次失败和当场反馈合批安装)
