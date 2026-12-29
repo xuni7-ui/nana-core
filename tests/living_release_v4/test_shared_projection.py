@@ -474,7 +474,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
-                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
+                                      'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
@@ -500,7 +500,10 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     pair_name = multi or recovery in ('pair-name', 'pair-qq')
     later_name = pair_name or recovery in ('later-name', 'later-qq')
     forget_ocean = recovery == 'forgotten-ocean'
+    split_return = recovery == 'study-recent-split'
     study = recovery if str(recovery).startswith('study') else None
+    if split_return:
+        study = 'study-recent'
     revisit = recovery if recovery in ('return', 'withdrawn-history', 'forgotten-return', 'other-thread') else None
     revoke_welcome = recovery == 'welcome-revoked'
     welcomed = revoke_welcome or recovery in ('welcome-pending', 'welcome-answered')
@@ -1200,7 +1203,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             expected = {'pause':'这次只聊你问的字幕。', 'welcome':'记得你愿意再聊这个话题。'}
             if revisit == 'withdrawn-history':
                 app.forget(noted['message_memory_id'])
-            result = follow('revisit', retain=revisit in ('return', 'forgotten-return'))
+            if split_return:
+                seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(binding_id=surface_id,
+                    event_id=f'revisit-{i}', topic='night-sky', text=part, retain_shared_life=True)
+                    for i, part in enumerate(('今晚天气不错。', f'上次的 {bvid} 你怎么理解那一段？'))))
+                assert not seq['coalesced'] and not seq['delivered']
+                first_part, result = seq['results']
+                assert first_part['exchange_record_id'] != result['exchange_record_id']
+                assert first_part['message_memory_id'] in calls[-1]['source_context_refs']
+            else:
+                result = follow('revisit', retain=revisit in ('return', 'forgotten-return'))
             if revisit == 'withdrawn-history':
                 assert 'video_discussion_history' not in calls[-1]['role_input']['dialogue']
                 assert result['text'] == '这是先前字幕片段的解读。' and not result['delivered']

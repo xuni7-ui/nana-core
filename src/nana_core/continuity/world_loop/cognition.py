@@ -637,7 +637,8 @@ class CognitionSession:
                     prior_video = prior_video_exchange(self.records, video_scope, r.config.entity_id, descriptor.topic,
                                                        recipient.model_dump(mode='json'), source_ids, now,
                                                        qq_discussion_ref=qq_discussion_ref,
-                                                       empty_history=not actual.recent_turns,
+                                                       recent_support=(mid for turn in actual.recent_turns
+                                                                       for mid in turn.support_memory_ids),
                                                        allow_topic=bool(descriptor.retain_shared_life
                                                                         and not descriptor.video_topic_sharing
                                                                         and not (qq_discussion_ref and descriptor.video_reference)))

@@ -360,7 +360,7 @@ def _video_choice(store, scope, entity_id, topic, recipient_context, welcome_all
 
 
 def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now, *,
-                         qq_discussion_ref=None, allow_topic=False, empty_history=False):
+                         qq_discussion_ref=None, allow_topic=False, recent_support=()):
     """Distinguish returning to the same reading from continuing just the topic."""
     from ..presence.contracts import DAY
 
@@ -386,7 +386,9 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
     # A retained question after a cold start may continue this exact
     # discussion today. It is not another visit for attention or study.
     # Explicit feedback still takes precedence over an immediate reminder.
-    cutoff = now if allow_topic and empty_history and not proof else now - DAY
+    # An unrelated turn since startup does not restore the clip discussion.
+    # If its reading already supports recent dialogue, use that context.
+    cutoff = now if allow_topic and readings.isdisjoint(recent_support) and not proof else now - DAY
     # Immediate feedback needs the reviewed exchange itself. Keep older
     # eligible discussions first so a recent review cannot hide a return.
     # Filter on the rendered parents before the history window. Other
