@@ -1189,6 +1189,10 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                 skills.codes.package(tool, bundle)
                 manifest = json.loads((bundle/'manifest.json').read_text())
                 expected = dict(parent=base, each='map', field='jobs')
+                if 'steps.conclusion' in wrapped:
+                    expected.update(field='steps', item_fields=['name','started_at','completed_at'],
+                        where=dict(field='steps.conclusion', equals='success'),
+                        outer_where=dict(field='name', equals='original-core-feedback'))
                 if 'jobs.conclusion' in wrapped:
                     expected['where'] = dict(field='jobs.conclusion', equals='success')
                 if 'status ==' in wrapped:
@@ -1238,6 +1242,68 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
             skills.codes.invoke(tool, pair)
         assert skills.codes.invoke(base, fallback) == oracle(fallback)
     return answer
+
+
+def slowest_steps(tmp_path, reports):
+    """Use an isolated reviewed interval reader on selected job steps."""
+    from datetime import datetime
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    calls = []
+
+    def propose(request):
+        if request.cognitive_role != 'SKILL':
+            return propose_from_context(request)
+        assert 'held-out' not in request.model_dump_json()
+        calls.append(request)
+        assert len(calls) <= 2
+        expr = "max(data)"  # No ordering defined on records.
+        if len(calls) == 2:
+            assert request.role_input['diagnostic']
+            expr = ("max([[utc_seconds(v['completed_at'])-utc_seconds(v['started_at']),-i,v] "
+                    "for i,v in enumerate(data)])[2] if data else None")
+        return StructuredProposal(interpretation='Choose the first longest interval.',
+            source_refs=request.source_context_refs, skill_source='def transform(data): return ' + expr)
+
+    keys = ('name', 'started_at', 'completed_at')
+
+    def oracle(rows):
+        if rows and 'steps' in rows[0]:
+            return [oracle([{k:v[k] for k in keys} for v in row['steps'] if v['conclusion'] == 'success'])
+                    for row in rows if row['name'] == 'original-core-feedback']
+        return max(rows, default=None, key=lambda v:
+            datetime.fromisoformat(v['completed_at']) - datetime.fromisoformat(v['started_at']))
+
+    def intervals(n):
+        return [dict(name=str(i), started_at='2026-01-01T00:00:00Z', completed_at=f'2026-01-01T00:00:{i:02}Z')
+                for i in (n, 1, 3)]
+
+    def group(n):
+        return dict(name='original-core-feedback', steps=[
+            *[dict(v, conclusion='success', number=i) for i, v in enumerate(intervals(n))],
+            dict(intervals(59)[0], conclusion='skipped', number=5)])
+
+    def examples(n):
+        return [group(n), dict(group(55), name='other'), group(n + 1)]
+
+    problem = 'Choose the first longest interval by completed_at minus started_at in seconds, or null if empty. '
+    wrapped = problem + '每份报告 steps 仅取 name, started_at, completed_at 筛选 steps.conclusion == "success" 且 name == "original-core-feedback"'
+    meta = group(2)
+    meta['steps'][0]['number'] = 100
+    return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
+        wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
+        intervals(9), [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'))
+
+
+def test_adapter_excludes_metadata_from_selected_records_and_independence(tmp_path):
+    times = [('2026-12-29T05:20:00Z', '2026-12-29T05:20:05Z'),
+             ('2026-12-29T13:21:00+08:00', '2026-12-29T05:21:05Z')]
+    steps = [dict(name=str(i), started_at=start, completed_at=end, conclusion='success', number=i)
+             for i, (start, end) in enumerate(times)]
+    skipped = dict(steps[0], conclusion='skipped', completed_at='2026-12-29T05:23:00Z')
+    reports = [dict(name='original-core-feedback', steps=rows) for rows in ([skipped, *steps], [skipped])]
+    assert slowest_steps(tmp_path, reports) == [dict(name='0', started_at=times[0][0], completed_at=times[0][1]), None]
 
 
 def test_job_overlap_separately_for_each_report(tmp_path):

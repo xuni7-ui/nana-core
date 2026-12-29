@@ -1514,6 +1514,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 5dcde57 在 /tmp/nra.fnLf11/build/nana-first-life-portable-v1.tar.gz，SHA256 45f2be5dad072dd6eee1477d3038803df694f384ba925949931bd1f3e4056a8f。独立 HOME 离线安装预检通过，零网络安装，无主体，无未知模型请求。ownerprobe.py 核实 169 个模块来自安装目录。无笔记授权定位及撤回 0.65 秒，四字段缺验证 1.30 秒，五字段 QQ 更正至 Space 换问及撤回 4.12 秒，观影等回复及翻页 5.44 秒，本机 Space HTTP 1.85 秒，含准备合计 14.59 秒。模拟输入和固定替身、虚拟次日。未外发或新增付费，真实模型、平台、设备、自然跨日待验。
 
+## 当前 A 按报告最小字段复用隔离工具
+
+[实测] 本分支核 CI 耗时，gh run view 的步骤没有时间。复用 gh api Actions Jobs 和 jq 读取 52413522808 与 52415006189 四条作业，提取步骤名、起止时间、结果及序号。SelfExtensionWork._reuse_candidate → InputField.map 现按明确列请求先筛再投影，序号变化不能充当独立题，审核清单保留列范围。固定提案首版直接比较字典执行失败，修正后与独立 datetime 对照，经原 world.skill 本地执行、重启复用、退役回到原工具。两次 original-core-feedback 最长成功步骤均为 Affected source integration checks，714 秒和 120 秒。/tmp/nana-steps.0v0oqH/use.py 受控全链 1.297 秒，未改权限，未新增付费。真实 CI 元数据，隔离模拟提供方，未验真实模型开放开发。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

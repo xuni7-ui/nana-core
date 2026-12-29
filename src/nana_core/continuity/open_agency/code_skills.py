@@ -86,6 +86,7 @@ class InputField(DTO):
     field: str = Field(pattern=_PATH)
     where: RowMatch | None = None
     outer_where: RowMatch | None = None
+    item_fields: tuple[str, ...] = Field(default=(), max_length=8)
 
     @staticmethod
     def valid_path(name):
@@ -105,6 +106,9 @@ class InputField(DTO):
         path = self.field.split(".")
         each = self.each
         where = self.where
+        if self.item_fields and (each != "map" or len(set(self.item_fields)) != len(self.item_fields)
+                or not all(self.valid_path(key) and "." not in key for key in self.item_fields)):
+            raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if self.outer_where:
             if (each not in ("flatten", "map") or self.outer_where.item_field(self.field)
                     or (not where and each != "map") or (where and not where.item_field(self.field))):
@@ -137,8 +141,13 @@ class InputField(DTO):
                     raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
                 # Keep one result per selected report, including empty selections.
                 items = ast.unparse(value) + " + []"
-                if inner:
-                    items = f"[item for item in {items}{inner}]"
+                if inner or self.item_fields:
+                    # Selection may use metadata that the reviewed parent
+                    # must never see. Project only after filtering each row.
+                    output = "item"
+                    if self.item_fields:
+                        output = "{" + ", ".join(f"{key!r}: item[{key!r}]" for key in self.item_fields) + "}"
+                    items = f"[{output} for item in {items}{inner}]"
                 before = f"def transform(data): return [{items} for row in data{outer}]"
                 batch = InputBatch(parent=self.parent, field=self.field).apply(source)
                 return InputPipeline.compose(before, batch.source)
