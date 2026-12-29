@@ -766,7 +766,10 @@ def _bound_clauses(first, second):
     def arrange(order):
         return _arrange(first, order, separator, before, after, question)
 
-    if size > 3:
+    # Preserve the original three-field encoding for an unchanged style.
+    # A different ending must travel with its own separator, including
+    # when the role is expressed after the name instead of before it.
+    if size > 3 or not second['anchors'][-1].endswith(separator + question):
         # Store the two practice frames, never a factorial list of orders.
         # Each named note field must move together with its own wording.
         def fields(form):
@@ -1190,11 +1193,19 @@ def _order_holdout_split(rule, candidates):
             reading = _read_layout(rule, terms[0])
             order = reading[0] if reading else None
             orders.append((order if order not in (first, second) else None, reading and reading[2]))
+        def covers_roles(left, right):
+            if len(first) == 3:
+                # As in held_positions, a role fixed in both practice
+                # orders has to move to each of the other two positions.
+                return all(len({order.index(role) for order in (first, second, left, right)}) == 3
+                           for role in first if first[role] == second[role])
+            return all(len(set(column)) > 1 for column in zip(first, second, left, right))
+
         for i, (left, style) in enumerate(orders[:8]):
             # An unchanged practice position needs independent evidence
             # it can move. Never inspect the answer to choose the split.
             if left and any(right and right != left and ('alternate_style' not in rule or style != other)
-                            and all(len(set(column)) > 1 for column in zip(first, second, left, right))
+                            and covers_roles(left, right)
                             for right, other in orders[i + 1:]):
                 return i + 3
         return None

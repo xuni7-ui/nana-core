@@ -2035,8 +2035,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
     ("双人提示", "是是是", None), ("无检索词", "是是是", "single"), ("三句人名", "是是是", None),
     ("职责后置", "是是是", None), ("后置单人", "是是是", None), ("扩充分工", "是是是", None),
-    ("分工换问", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew"])
+    ("分工换问", "是是是", None), ("后置换问", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2045,9 +2045,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
-    rephrased = separator == '分工换问'
-    crew = rephrased or separator == '扩充分工'
-    suffix_hint = crew or separator == '后置单人'
+    rephrased = separator in ('分工换问', '后置换问')
+    crew = separator in ('分工换问', '扩充分工')
+    suffix_hint = crew or rephrased or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
     no_terms = separator in ('职责后置', '无检索词')
     if no_terms or suffix_hint:

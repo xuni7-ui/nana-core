@@ -1926,6 +1926,7 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
 
 @pytest.mark.parametrize("independent", [True, False, "familiar-first", "fixed-title", "fixed-unchecked",
                                            "two-questions", "unchecked-question", "dictated", "suffixes", "suffixes-unchecked",
+                                           "suffixes-dictated", "suffixes-one-style",
                                            "crew", "crew-unchecked", "crew-two-questions", "crew-unchecked-question"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
@@ -1942,7 +1943,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
 
     def question(film, name, driver, order):
         parts = (f'放映{film}', f'记板的是{name}', f'开车的是{driver}')
-        if crew or independent in ('suffixes', 'suffixes-unchecked'):
+        if crew or str(independent).startswith('suffixes'):
             parts = (f'放映《{film}》', f'{name}记板', f'{driver}开车')
         if crew:
             parts += (f'收声交给{sound[film]}',)
@@ -1985,7 +1986,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 cue = question(film, name, driver, order)
                 if independent == 'suffixes-unchecked' and i == 3:
                     cue = question(film, name, driver, (2,0,1))
-                if independent == 'dictated' and i in (1, 2):
+                if ((independent in ('dictated', 'suffixes-dictated') and i in (1, 2))
+                        or (independent == 'suffixes-one-style' and i == 1)):
                     cue = cue.replace('，', '；').replace('在哪集合？', '碰头地点呢？')
                 if ((independent in ('two-questions', 'crew-two-questions') and i in (1, 2))
                         or (independent in ('unchecked-question', 'crew-unchecked-question') and i == 1)):
@@ -2008,7 +2010,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             app.pause()
             hit = ask(query)
             if not independent or independent in ('fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
-                                                   'crew-unchecked', 'crew-unchecked-question'):
+                                                   'crew-unchecked', 'crew-unchecked-question', 'suffixes-one-style'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS
                 r = app.runtime
@@ -2030,7 +2032,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 assert '东楼' in ask(query.replace('清波', '远山'))['text']
                 assert ask(query.replace('收声交给', '开车的是'))['judgment'] == 'ASK'
             swapped = question('银河', '白芷', '林夏', (2,0,1) if fixed else (1,0,2))
-            if independent == 'dictated':
+            if independent in ('dictated', 'suffixes-dictated'):
                 swapped = swapped.replace('，', '；').replace('在哪集合？', '碰头地点呢？')
                 mixed = ask(swapped.replace('；', '，', 1))
                 assert mixed['judgment'] == 'ASK' and not supplied_notes(calls[-1])
