@@ -547,7 +547,7 @@ class SharedPresence:
         yield from other
 
     def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False,
-                           pending_clues=(), work_title=None):
+                           pending_clues=(), work_title=None, question_text=''):
         """Interpretation may locate a source, never manufacture a video reference."""
         if not self.app.config.shared_presence or not terms or not recipient:
             return (), None
@@ -575,6 +575,17 @@ class SharedPresence:
                       if not (work_title and s.strip().startswith('《') and s.strip().endswith('》')
                               and nfkc_casefold(s.strip()[1:-1].strip()) == work_title))
 
+        title_supplied = len(extra) < len(pending_clues)
+        if (work_title and privacy == 'PROJECT' and question_text.rstrip().endswith(('？', '?'))
+                and question_text.count('《') <= 1 and any(_VIDEO_REFERENCE.search(s) for _, s in summaries)):
+            # A clue explicitly quoted outside the work title is a constraint
+            # even after one of two namesakes loses its title evidence.
+            question = re.sub(r'《[^《》]+》', '《》', question_text)
+            quoted = re.findall(r'“([^“”]+)”|「([^「」]+)」|"([^"]+)"', question)
+            if quoted:
+                extra += tuple(nfkc_casefold(''.join(group).strip()) for group in quoted)
+                title_supplied = True
+
         def clarify():
             if privacy == 'PROJECT' and extra:
                 combined = tuple(dict.fromkeys((*hints, *extra)))
@@ -591,7 +602,7 @@ class SharedPresence:
 
         # If one title link is withdrawn, its surviving namesake must
         # not win by default when the speaker supplied a separate clue.
-        if (privacy == 'PROJECT' and work_title and 0 < len(extra) < len(pending_clues)
+        if (privacy == 'PROJECT' and work_title and title_supplied
                 and any(s not in hints for s in extra)):
             return clarify()
 

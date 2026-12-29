@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -484,9 +484,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     if title_alone:
         recovery = recovery.removesuffix('-alone')
     unhinted = recovery == 'space-same-title-unhinted'
-    same_title = unhinted or recovery == 'space-same-title'
+    quoted = recovery == 'qq-same-title-quoted'
+    same_title = unhinted or quoted or recovery == 'space-same-title'
     titled = same_title or recovery in ('space-title', 'qq-title')
     title_question = '《银河》那段还记得吗？' if title_alone else '《银河》里那道光划过时呢？'
+    if quoted:
+        title_question = '《银河》里“字幕”那一段呢？'
     spaced = recovery == 'space-clue'
     busy = spaced or recovery == 'busy'
     split = recovery in ('split-space', 'split-qq')
@@ -515,7 +518,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     qq_choice = {'qq-welcome':'WELCOME', 'qq-pause':'PAUSE'}.get(recovery)
     qq_history = recovery if recovery in ('qq-welcome', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
     disable_qq = recovery == 'qq-disabled'
-    mixed_qq = qq_history or disable_qq or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
+    mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
     recovery = recovery is True
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -769,6 +772,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         after = turn(52, False)
         assert after['text'] == ('还需要一些线索。' if title_alone else '你指哪一部？')
         assert not {interpreted, title_id}.intersection(calls[-1]['source_context_refs'])
+        if quoted:
+            assert competing not in calls[-1]['source_context_refs']
         item, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
         assert item['delivery'] == 'NONE' and item['video_topic_sharing'] == 'DEFAULT'

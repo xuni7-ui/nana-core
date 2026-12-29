@@ -5723,3 +5723,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A b4b59dd 受控离线安装验证跨端分条、混合问法与 QQ 同片回访。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分段问法与原私聊反馈合批安装)
 
 - 2026-12-29｜A 按报告保留独立耗时结果，复用已审工具核对三轮真实 CI。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按作业分别复用步骤统计)
+
+- 2026-12-29｜A 同名影片在 QQ 可凭当前明确引用的字幕线索区分，撤回关联后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名影片按引号内线索追问)

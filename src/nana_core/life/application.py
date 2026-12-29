@@ -461,7 +461,7 @@ class LifeApplication:
                 if video_terms:
                     discussion,video_reference=self.shared.related_discussion(summaries,video_terms,topic,privacy,
                         recipient_context,qq_shared_summary=qq_shared_summary,work_title=work_title,
-                        pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
+                        question_text=text, pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
         clarify_video = video_reference == 'MULTIPLE_MATCHES_CLARIFY'
         if clarify_video:
             # Keep all pending questions, but don't answer the ambiguity by
