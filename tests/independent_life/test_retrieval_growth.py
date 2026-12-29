@@ -1912,7 +1912,8 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
 
 
 @pytest.mark.parametrize("independent", [True, False, "familiar-first", "fixed-title", "fixed-unchecked",
-                                           "two-questions", "unchecked-question", "dictated", "suffixes", "suffixes-unchecked"])
+                                           "two-questions", "unchecked-question", "dictated", "suffixes", "suffixes-unchecked",
+                                           "crew", "crew-unchecked"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
     initialize(home, active=0)
@@ -1923,13 +1924,24 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
         terms = ['林夏', '银河', '白芷'] if '银河' in text else [text]
         return {'recall_saved_note':True, 'recall_query_terms':terms}
 
+    sound = {'银河':'清波', '飞雪':'雪峰', '晴天':'云杉', '夜曲':'清泉', '逐风':'听雨'}
+    crew = independent in ('crew', 'crew-unchecked')
+
     def question(film, name, driver, order):
         parts = (f'放映{film}', f'记板的是{name}', f'开车的是{driver}')
-        if independent in ('suffixes', 'suffixes-unchecked'):
+        if crew or independent in ('suffixes', 'suffixes-unchecked'):
             parts = (f'放映《{film}》', f'{name}记板', f'{driver}开车')
+        if crew:
+            parts += (f'收声交给{sound[film]}',)
+            index = {'飞雪':3, '晴天':0, '夜曲':1, '逐风':2, '银河':0}[film]
+            order = (*order[:index], 3, *order[index:])
+            if independent == 'crew-unchecked' and film == '逐风':
+                order = (2,3,0,1)  # Repeats the evaluation order.
         return '，'.join(parts[i] for i in order) + '，在哪集合？'
 
     def note(film, name, driver, door):
+        if crew:
+            door = f'录音：{sound[film]}\n{door}'
         return f'剧目·{film}\n场记：{name}\n司机：{driver}\n{door}'
 
     def ask(text):
@@ -1943,6 +1955,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             other = note('银河', '白芷', '林夏', '北楼')
             save(app, text=right, privacy='PROJECT', request_id='right')
             alternative = save(app, text=other, privacy='PROJECT', request_id='other')
+            if crew:
+                save(app, text=right.replace('清波', '远山').replace('南楼', '东楼'), privacy='PROJECT', request_id='third')
             assert ask(query)['judgment'] == 'ASK'
             examples = [('飞雪','飞鸟','山川',(0,1,2)), ('晴天','绿柳','江南',(1,2,0)),
                         ('夜曲','辰星','万里',(2,0,1)), ('逐风','蓝桥','云松',(0,2,1) if independent else (2,0,1))]
@@ -1975,10 +1989,12 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             app.runtime.work.note_retrieval_growth.slice('project-work')
         with LifeApplication(home, clock=clock, router=router) as app:
             advance(app)
+        if crew:
+            clock.advance(86_401_000_000)  # Leave the original daily budget unchanged.
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(query)
-            if not independent or independent in ('fixed-unchecked', 'unchecked-question', 'suffixes-unchecked'):
+            if not independent or independent in ('fixed-unchecked', 'unchecked-question', 'suffixes-unchecked', 'crew-unchecked'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS
                 r = app.runtime
@@ -1995,6 +2011,10 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 assert results['EVALUATE']['checked'] == 2
                 assert results['TRANSFER']['checked'] == 1
             assert '北楼' not in str(calls[-1])
+            if crew:
+                assert '东楼' not in str(calls[-1])
+                assert '东楼' in ask(query.replace('清波', '远山'))['text']
+                assert ask(query.replace('收声交给', '开车的是'))['judgment'] == 'ASK'
             swapped = question('银河', '白芷', '林夏', (2,0,1) if fixed else (1,0,2))
             if independent == 'dictated':
                 swapped = swapped.replace('，', '；').replace('在哪集合？', '碰头地点呢？')
@@ -2005,7 +2025,9 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             assert '北楼' in ask(swapped)['text'] and '南楼' not in str(calls[-1])
             save(app, text=other, privacy='PROJECT', request_id='redirect', target_id=alternative['memory_id'],
                  request_digest=digest(query), recall_exchange_id=hit['exchange_record_id'])
+            before = len(calls)
             assert ask(swapped)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+            assert len(calls) == before + 2
             app.pause(False)
             app.runtime.work.note_retrieval_growth.slice('project-work')
             assert selected(app) is None

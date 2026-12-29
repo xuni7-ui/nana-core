@@ -280,10 +280,16 @@ def _role_form(example, snapshot):
     mid, cue, title = example
     if cue in snapshot.get("rejected", {}):
         return None
-    return _role_fields(cue, title, snapshot["cue_bodies"][mid])
+    body = snapshot["cue_bodies"][mid]
+    original = _role_fields(cue, title, body)
+    if original or len(re.findall(r"[,，;；、]", cue)) < 4:
+        return original
+    # Wider layouts require explicit field names in the corrected note.
+    wider = _role_fields(cue, title, body, named_only=True, max_fields=8)
+    return wider if wider and len(wider[1]) > 3 else None
 
 
-def _role_fields(cue, title, body, *, named_only=False):
+def _role_fields(cue, title, body, *, named_only=False, max_fields=3):
     spans = []
     bare_heading = bool(_FIELD_WORDS.fullmatch(title) and title in cue)
     for index, line in enumerate((title, *body.splitlines())):
@@ -318,7 +324,7 @@ def _role_fields(cue, title, body, *, named_only=False):
             elif (named_only or bare_heading) and (not named or named[2] != value):
                 return None
             spans.append((start, index == 0, _frame(line, value), value))
-            if len(spans) > 3:
+            if len(spans) > max_fields:
                 return None
     if len(spans) < 2 or sum(is_title for _, is_title, _, _ in spans) != 1:
         return None
@@ -471,7 +477,7 @@ def _movable_field_rules(first, second):
     """Discover independently named clauses from two differently ordered corrections."""
     from itertools import permutations
 
-    # _role_form bounds the search to one heading and one or two body fields.
+    # Keep enumeration limited to one heading and one or two body fields.
     size = 1 + len(first["labels"])
     if size not in (2, 3):
         return None
@@ -614,17 +620,60 @@ def _movable_field_rules(first, second):
         return
 
 
+def _arrange(first, order, separator, before, after, question):
+    def move(field):
+        return (order.index(field[0]), *field[1:])
+
+    parts = [before[order[0]]]
+    parts.extend(after[i] + separator + before[j] for i, j in zip(order, order[1:]))
+    parts.append(after[order[-1]] + separator + question)
+    form = dict(anchors=parts, heading=move(first['heading']), labels=sorted(map(move, first['labels'])))
+    if 'word_counts' in first:
+        form['word_counts'] = tuple(first['word_counts'][i] for i in order)
+    return form
+
+
+def _read_layout(rule, cue):
+    """Resolve only the presented order. Every field must have one reading."""
+    separator = rule['clause_separator']
+    before, after, question = rule['layout']
+    parts = cue.split(separator)
+    if len(parts) != len(before) + 1 or parts[-1] != question:
+        return None
+    order = []
+    widths = rule['forms'][0].get('word_counts')
+    for part in parts[:-1]:
+        choices = [i for i, pair in enumerate(zip(before, after))
+                   if _cue_fields(pair, part, (widths[i],) if widths else None)]
+        if len(choices) != 1 or choices[0] in order:
+            return None
+        order.append(choices[0])
+    form = _arrange(rule['forms'][0], order, separator, before, after, question)
+    values = _cue_fields(form['anchors'], cue, form.get('word_counts'))
+    if not values or any(cue.count(value) != 1 for value in values):
+        return None
+    return tuple(order), form
+
+
+def _resolved_forms(rule, cue):
+    if 'layout' not in rule:
+        return rule['forms']
+    resolved = _read_layout(rule, cue)
+    return (resolved[1],) if resolved else ()
+
+
 def _bound_clauses(first, second):
     """Induce the words on both sides of each role, preserving whole clauses."""
     from itertools import permutations
 
-    if len(first['labels']) != 2:
+    size = len(first['labels']) + 1
+    if size < 3:
         return None
     anchors = first['anchors']
     # Infer a common clause boundary, including any following space.
     # The final question must be separate from the last qualification.
     marks = [re.findall(r'[,，;；、] ?', a) for a in anchors]
-    if marks[0] or len(marks[1]) != 1 or marks[1:] != [marks[1]] * 3:
+    if marks[0] or len(marks[1]) != 1 or marks[1:] != [marks[1]] * size:
         return None
     separator, = marks[1]
     before = [anchors[0]]
@@ -634,23 +683,29 @@ def _bound_clauses(first, second):
         after.append(end)
         before.append(start)
     question = before.pop()
-    if not any(after) or not any(c.isalnum() for c in question):
+    if (size == 3 and not any(after)) or not any(c.isalnum() for c in question):
         return None
     clauses = set(zip(before, after))
-    if len(clauses) != 3 or ('', '') in clauses:
+    if len(clauses) != size or ('', '') in clauses:
         return None
 
     def arrange(order):
-        def move(field):
-            return (order.index(field[0]), *field[1:])
+        return _arrange(first, order, separator, before, after, question)
 
-        parts = [before[order[0]]]
-        parts.extend(after[i] + separator + before[j] for i, j in zip(order, order[1:]))
-        parts.append(after[order[-1]] + separator + question)
-        form = dict(anchors=parts, heading=move(first['heading']), labels=sorted(map(move, first['labels'])))
-        if 'word_counts' in first:
-            form['word_counts'] = tuple(first['word_counts'][i] for i in order)
-        return form
+    if size > 3:
+        # Store the two practice frames, never a factorial list of orders.
+        # Each named note field must move together with its own wording.
+        def fields(form):
+            labels = [(i, False, left, right) for i, left, right in form['labels']]
+            i, left, right = form['heading']
+            return [f[1:] for f in sorted([*labels, (i, True, left, right)])]
+
+        original = fields(first)
+        observed = tuple(original.index(f) for f in fields(second))
+        if observed != tuple(range(size)) and arrange(observed) == second:
+            return dict(forms=(first, second), movable_fields=True, clause_separator=separator,
+                        layout=(before, after, question), observed_order=observed)
+        return None
 
     # A second independent example must move the exact same wording and
     # note bindings together. Later examples cannot change the clauses.
@@ -670,6 +725,10 @@ def _role_candidates(rule):
     # Keep the older encodings first so already qualified trials replay
     # identically. Only the two practice examples contribute text.
     if rule:
+        if len(rule.get("forms", (rule,))[0]["labels"]) > 2:
+            if "forms" in rule and (layout := _bound_clauses(*rule["forms"])):
+                yield layout
+            return
         yield rule
         if "forms" not in rule:
             return
@@ -934,6 +993,27 @@ def _cue_method(rule):
 
 
 def _cue_fields(anchors, cue, word_counts=None):
+    if len(anchors) >= 5:
+        # A prefix-only clause followed by a suffix-only clause has
+        # just a comma between the two values. Split the *whole* layout
+        # first so that later commas cannot be mistaken for that one.
+        marks = re.findall(r'[,，;；、] ?', anchors[1])
+        if len(marks) != 1:
+            return None
+        separator, = marks
+        parts = cue.split(separator)
+        if len(parts) != len(anchors) or any(a.count(separator) != 1 for a in anchors[1:]):
+            return None
+        values = []
+        left = anchors[0]
+        for i, (part, anchor) in enumerate(zip(parts, anchors[1:])):
+            right, _, following = anchor.partition(separator)
+            field = _cue_fields((left, right), part, (word_counts[i],) if word_counts else None)
+            if not field:
+                return None
+            values.extend(field)
+            left = following
+        return values if parts[-1] == left else None
     if not cue.startswith(anchors[0]) or not cue.endswith(anchors[-1]):
         return None
     remaining = cue[len(anchors[0]):len(cue)-len(anchors[-1])]
@@ -959,7 +1039,7 @@ def _matches_body(rule, cue, body):
     if not isinstance(rule, dict):
         return True
     if "forms" in rule:
-        matching = [form for form in rule["forms"] if _mapped_title(form, cue)]
+        matching = [form for form in _resolved_forms(rule, cue) if _mapped_title(form, cue)]
         return len(matching) == 1 and _matches_body(matching[0], cue, body)
     fields = _cue_fields(rule["anchors"], cue, rule.get("word_counts"))
     if not fields:
@@ -976,7 +1056,7 @@ def _mapped_title(rule, cue):
     if isinstance(rule, dict) and "instead_of" in rule:
         rule = rule["target"]
     if isinstance(rule, dict) and "forms" in rule:
-        hits = [title for form in rule["forms"] if (title := _mapped_title(form, cue))]
+        hits = [title for form in _resolved_forms(rule, cue) if (title := _mapped_title(form, cue))]
         return hits[0] if len(hits) == 1 else None
     if isinstance(rule, dict):
         fields = _cue_fields(rule["anchors"], cue, rule.get("word_counts"))
@@ -1014,6 +1094,22 @@ def _valid_hypotheses(profile, hypotheses):
 
 def _order_holdout_split(rule, candidates):
     """Keep practice frozen and all later inputs chronological, including repeats of a form."""
+    if 'layout' in rule:
+        first = tuple(range(len(rule['observed_order'])))
+        second = rule['observed_order']
+        orders = []
+        for _, terms in candidates[2:]:
+            reading = _read_layout(rule, terms[0])
+            order = reading[0] if reading else None
+            orders.append(order if order not in (first, second) else None)
+        for i, left in enumerate(orders[:8]):
+            # An unchanged practice position needs independent evidence
+            # it can move. Never inspect the answer to choose the split.
+            if left and any(right and right != left and
+                            all(len(set(column)) > 1 for column in zip(first, second, left, right))
+                            for right in orders[i + 1:]):
+                return i + 3
+        return None
     forms = rule["forms"][2:]
     paired = rule.get("paired_markers") or rule.get("paired_questions")
     families = rule.get("role_mixes", 2 if paired else 1)
@@ -1076,7 +1172,7 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
                 return question
         return fallback
     if separator := rule.get('clause_separator'):
-        return _join_clauses(rule['forms'], separator, fragments, bound=True) or fallback
+        return _join_clauses((), separator, fragments, bound_rule=rule) or fallback
     families = {}
     for form in rule["forms"]:
         joiner = re.match(r"[^\w]+", form["anchors"][1]).group()
@@ -1127,7 +1223,7 @@ def _intact_role_fields(rule, cue, fragments):
     return True
 
 
-def _join_clauses(forms, joiner, fragments, *, bound=False):
+def _join_clauses(forms, joiner, fragments, *, bound_rule=None):
     # Record the end of each complete clause before its separator. A copied
     # separator on either side of a break must remain exactly as typed.
     framed = fragments[0]
@@ -1139,6 +1235,8 @@ def _join_clauses(forms, joiner, fragments, *, bound=False):
         framed += part
     if len(framed) > 64:
         return None
+    if bound_rule:
+        forms = _resolved_forms(bound_rule, framed)
     for form in forms:
         anchors = form["anchors"]
         fields = _cue_fields(anchors, framed, form.get("word_counts"))
@@ -1147,10 +1245,10 @@ def _join_clauses(forms, joiner, fragments, *, bound=False):
             offset = 0
             for anchor, field, following in zip(anchors, fields, anchors[1:]):
                 offset += len(anchor) + len(field)
-                ends.add(offset + following.index(joiner) if bound else offset)
+                ends.add(offset + following.index(joiner) if bound_rule else offset)
             # A question-only final message must account for the entire
             # learned suffix. Never use a break to add a new question.
-            if not bound and not anchors[-1].startswith(joiner):
+            if not bound_rule and not anchors[-1].startswith(joiner):
                 ends.discard(offset)
             if breaks <= ends:
                 return framed
@@ -1576,7 +1674,7 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
     if not isinstance(rule, dict) or 'instead_of' in rule:
         return False
     if 'forms' in rule:
-        forms = [form for form in rule['forms'] if _mapped_title(form, question)]
+        forms = [form for form in _resolved_forms(rule, question) if _mapped_title(form, question)]
         return len(forms) == 1 and _matches_role_terms(
             forms[0], question, terms, movable=rule.get('movable_fields', False), fragments=fragments)
     fields = _cue_fields(rule['anchors'], question, rule.get("word_counts"))
@@ -1588,10 +1686,10 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
             return False
         if title == terms[0]:
             return True
-        # A verified permutation binds all three fields independently
+        # A verified permutation binds each field independently
         # of which one the interpreter retained. _framed_question has
         # already checked each message break against the learned anchors.
-        if movable and len(fields) == 3:
+        if movable and len(fields) >= 3:
             return terms[0] in fields and all(question.count(value) == 1 for value in fields)
         if not fragments and len(fields) == 2 and terms[0] in fields:
             parts = re.split(r"[,，]", question)
@@ -1600,7 +1698,7 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
         return (len(fragments) == len(fields) == 2 and fields[-1] == terms[0]
                 and all(value in part and question.count(value) == 1
                         for value, part in zip(fields, fragments)))
-    if movable and len(fields) == 3 and len(set(fields)) == 3 and len(set(terms)) == len(terms):
+    if movable and len(fields) >= 3 and len(set(fields)) == len(fields) and len(set(terms)) == len(terms):
         # Hints may be ranked words from only some of the roles. Omit
         # a field only as a whole, never part of a multiword value.
         if (all(question.count(v) == 1 for v in (*fields, *terms))
