@@ -1502,6 +1502,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 原先不读项目笔记时，即使逐条确认留存，重启后按消息号定位也报 QQ_PRIVATE_PROJECT_CONFIRMATION_REQUIRED。QQIngress → chat → retain_exchange 只为本次已确认的私聊记录 qq_withdrawal_ref。管理员 qq-private-project-receipt 显式 LOCATE_FOR_WITHDRAWAL 复核同版本唯一绑定、事件和有效记忆，只返回本条原文编号。无笔记授权时仍拒绝默认回执与笔记更正。只有摘要或已撤回时返回 UNAVAILABLE。/platforms 在本地绑定有效时单列定位提示。模拟 OneBot 冷启及撤回 0.67 秒、仅摘要 1.66 秒、前台状态 0.51 秒，查询无新增读取和 Store 写入，无新增费用。旧版未写凭据的原文不补造定位。真平台待验。
 
+## 当前 A 多人分工跨端换问法
+
+[实测] 固定理解与表达替身，旧版四字段换问后无方法、五字段 QQ 纠错后 Space 仍无笔记。现 named_role_hint 与 corrected_role_question 识别实际分句，_bound_clauses 从两条获准练习学习各自标点和问句，逐字段核对完整角色措辞。_order_holdout_split 要求两种问法分别有不同未见顺序，_read_layout 和 _join_clauses 按所学组合回读。四字段模拟 2.10 秒，缺第二种独立验证仍追问 1.31 秒。五字段模拟 QQ 仅人名提示，固定基线 0、独立评价及迁移全对，重启后 Space 分段读出南门、调换职责读北门，QQ 反证后 Space 不再提供候选，4.23 秒。未见题仅换顺序与字段值，问句措辞来自练习。虚拟次日，无外发及新增费用，真实模型与跨日待验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

@@ -200,9 +200,12 @@ def _role_heading(title):
     return title if _FIELD_WORDS.fullmatch(title) else None
 
 
+_CLAUSE_MARK = re.compile(r"[,，;；、] ?")
+
+
 def named_role_hint(hint, statement, notes):
     """A named body field alone cannot identify a work in another clause."""
-    clauses = re.split(r"[,，] ?", statement)
+    clauses = _CLAUSE_MARK.split(statement)
     if len(clauses) >= 4:
         # Wider layouts always end with a separate question. Its words
         # cannot count as a field or as the interpreter's one hint.
@@ -230,7 +233,7 @@ def corrected_role_question(statement, hint, note):
     # Validate the prose separately and retain both marks in the actual frame.
     marked = statement.endswith(("?", "？"))
     prose = (statement[:-1] if marked else statement).replace(f"《{work}》", work, 1)
-    clauses = re.split(r"[,，] ?", prose)
+    clauses = _CLAUSE_MARK.split(prose)
     if not all(word.isalnum() for part in clauses for word in part.split(" ")):
         return False
     bound = _role_fields(statement, title.strip(), body, named_only=True, max_fields=8)
@@ -638,6 +641,10 @@ def _read_layout(rule, cue):
     """Resolve only the presented order. Every field must have one reading."""
     separator = rule['clause_separator']
     before, after, question = rule['layout']
+    # Keep punctuation and the complete observed question together.
+    alternate = 'alternate_style' in rule and not cue.endswith(separator + question)
+    if alternate:
+        separator, question = rule['alternate_style']
     parts = cue.split(separator)
     if len(parts) != len(before) + 1 or parts[-1] != question:
         return None
@@ -653,7 +660,7 @@ def _read_layout(rule, cue):
     values = _cue_fields(form['anchors'], cue, form.get('word_counts'))
     if not values or any(cue.count(value) != 1 for value in values):
         return None
-    return tuple(order), form
+    return tuple(order), form, alternate
 
 
 def _resolved_forms(rule, cue):
@@ -673,7 +680,7 @@ def _bound_clauses(first, second):
     anchors = first['anchors']
     # Infer a common clause boundary, including any following space.
     # The final question must be separate from the last qualification.
-    marks = [re.findall(r'[,，;；、] ?', a) for a in anchors]
+    marks = [_CLAUSE_MARK.findall(a) for a in anchors]
     if marks[0] or len(marks[1]) != 1 or marks[1:] != [marks[1]] * size:
         return None
     separator, = marks[1]
@@ -703,9 +710,23 @@ def _bound_clauses(first, second):
 
         original = fields(first)
         observed = tuple(original.index(f) for f in fields(second))
-        if observed != tuple(range(size)) and arrange(observed) == second:
-            return dict(forms=(first, second), movable_fields=True, clause_separator=separator,
-                        layout=(before, after, question), observed_order=observed)
+        if observed == tuple(range(size)):
+            return None
+        rule = dict(forms=(first, second), movable_fields=True, clause_separator=separator,
+                    layout=(before, after, question), observed_order=observed)
+        if arrange(observed) == second:
+            return rule
+        # Reconstruct every anchor from practice before admitting a second
+        # style. The later independent examples cannot contribute wording.
+        tail = second['anchors'][-1]
+        marks = _CLAUSE_MARK.findall(tail)
+        if len(marks) != 1:
+            return None
+        delimiter, = marks
+        ending = tail.partition(delimiter)[2]
+        if (any(c.isalnum() for c in ending)
+                and _arrange(first, observed, delimiter, before, after, ending) == second):
+            return dict(rule, alternate_style=(delimiter, ending))
         return None
 
     # A second independent example must move the exact same wording and
@@ -1102,13 +1123,13 @@ def _order_holdout_split(rule, candidates):
         for _, terms in candidates[2:]:
             reading = _read_layout(rule, terms[0])
             order = reading[0] if reading else None
-            orders.append(order if order not in (first, second) else None)
-        for i, left in enumerate(orders[:8]):
+            orders.append((order if order not in (first, second) else None, reading and reading[2]))
+        for i, (left, style) in enumerate(orders[:8]):
             # An unchanged practice position needs independent evidence
             # it can move. Never inspect the answer to choose the split.
-            if left and any(right and right != left and
-                            all(len(set(column)) > 1 for column in zip(first, second, left, right))
-                            for right in orders[i + 1:]):
+            if left and any(right and right != left and ('alternate_style' not in rule or style != other)
+                            and all(len(set(column)) > 1 for column in zip(first, second, left, right))
+                            for right, other in orders[i + 1:]):
                 return i + 3
         return None
     forms = rule["forms"][2:]
@@ -1173,7 +1194,11 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
                 return question
         return fallback
     if separator := rule.get('clause_separator'):
-        return _join_clauses((), separator, fragments, bound_rule=rule) or fallback
+        separators = {separator}
+        if 'alternate_style' in rule:
+            separators.add(rule['alternate_style'][0])
+        matches = {q for mark in separators if (q := _join_clauses((), mark, fragments, bound_rule=rule))}
+        return matches.pop() if len(matches) == 1 else fallback
     families = {}
     for form in rule["forms"]:
         joiner = re.match(r"[^\w]+", form["anchors"][1]).group()
@@ -1237,7 +1262,8 @@ def _join_clauses(forms, joiner, fragments, *, bound_rule=None):
     if len(framed) > 64:
         return None
     if bound_rule:
-        forms = _resolved_forms(bound_rule, framed)
+        forms = [form for form in _resolved_forms(bound_rule, framed)
+                 if all(joiner in part for part in form['anchors'][1:])]
     for form in forms:
         anchors = form["anchors"]
         fields = _cue_fields(anchors, framed, form.get("word_counts"))

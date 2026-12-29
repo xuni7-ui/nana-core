@@ -1857,7 +1857,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
     ("双人提示", "是是是", None), ("无检索词", "是是是", "single"), ("三句人名", "是是是", None),
     ("职责后置", "是是是", None), ("后置单人", "是是是", None), ("扩充分工", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew"])
+    ("分工换问", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1866,7 +1867,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
-    crew = separator == '扩充分工'
+    rephrased = separator == '分工换问'
+    crew = rephrased or separator == '扩充分工'
     suffix_hint = crew or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
     no_terms = separator in ('职责后置', '无检索词')
@@ -1903,7 +1905,12 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             import re
             text = re.sub('剧目是([^，]+)', r'放映《\1》', text)
             text = re.sub('司机是([^，]+)', r'\1开车', text)
-            return re.sub('场记是([^，]+)', r'\1记板', text)
+            text = re.sub('场记是([^，]+)', r'\1记板', text)
+            if rephrased:
+                if '海棠' in text or '星夜' in text:
+                    return text.replace('，', '；')
+                return text.replace('哪里集合？', '碰头地点呢？')
+            return text
         if three_clauses:
             text = text.replace('，哪里集合', '时哪里集合')
         if phrases:
