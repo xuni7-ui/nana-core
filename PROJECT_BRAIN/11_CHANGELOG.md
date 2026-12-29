@@ -5727,3 +5727,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 同名影片在 QQ 可凭当前明确引用的字幕线索区分，撤回关联后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名影片按引号内线索追问)
 
 - 2026-12-29｜A QQ 句末完整片名参与换问法学习，Space 分条回读并验证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名放在问句末尾的跨端选学)
+
+- 2026-12-29｜A 94efbe3 受控安装经独立 NanaLink、业主 UDS、Space HTTP 完成更正选学回读撤回，并核算真实 CI 逐步耗时。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-原私聊经独立进程到空间分条问答)
