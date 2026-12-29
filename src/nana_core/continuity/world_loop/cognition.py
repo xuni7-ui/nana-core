@@ -637,20 +637,15 @@ class CognitionSession:
                                                        recipient.model_dump(mode='json'), source_ids, now,
                                                        qq_discussion_ref=qq_discussion_ref,
                                                        allow_topic=bool(descriptor.retain_shared_life
-                                                                        and not descriptor.video_topic_sharing))
+                                                                        and not descriptor.video_topic_sharing
+                                                                        and not (qq_discussion_ref and descriptor.video_reference)))
                 if prior_video:
-                    prior_video, history = prior_video
-                    updates = {'video_discussion_history': history}
-                    # QQ receives no internal share decision. Only the same
-                    # retained, private audience can revisit an explicit choice.
-                    if (qq_discussion_ref and descriptor.retain_shared_life and not descriptor.video_reference
-                            and not descriptor.video_topic_sharing):
-                        from ..lived_language import video_sharing_preference
-                        choice, video_proof = video_sharing_preference(
-                            self.store, video_scope, r.config.entity_id, descriptor.topic,
-                            recipient_context=recipient.model_dump(mode='json'), qq_discussion_ref=qq_discussion_ref)
-                        if video_proof:
-                            updates['video_topic_sharing'] = choice
+                    prior_video, history, choice, video_proof = prior_video
+                    updates = {}
+                    if history:
+                        updates['video_discussion_history'] = history
+                    if video_proof:
+                        updates['video_topic_sharing'] = choice
                     descriptor = descriptor.model_copy(update=updates)
                     actual = actual.model_copy(update=updates)
                     role_input = {'dialogue': descriptor.model_dump(mode='json')}

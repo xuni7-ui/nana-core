@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -515,8 +515,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     reopen = recovery == 'reopen'
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
-    qq_choice = {'qq-welcome':'WELCOME', 'qq-pause':'PAUSE'}.get(recovery)
-    qq_history = recovery if recovery in ('qq-welcome', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
+    qq_choice = {'qq-welcome':'WELCOME', 'qq-welcome-now':'WELCOME', 'qq-pause':'PAUSE'}.get(recovery)
+    qq_history = recovery if qq_choice or recovery in ('qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
     disable_qq = recovery == 'qq-disabled'
     mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
@@ -849,7 +849,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         kept = n == 41 or qq_history != 'qq-temporary'
                         receipt(n, kept)
                         assert result.get('shared_video_reply') == ('RETAINED_REPLY' if kept else None)
-                        continuing = n == 42 and (qq_history in ('qq-return', 'qq-rebound') or bool(qq_choice))
+                        continuing = n == 42 and qq_history in ('qq-return', 'qq-rebound', 'qq-welcome')
                         choice = qq_choice if n == 42 else None
                         assert calls[-1]['role_input']['dialogue'].get('video_topic_sharing') == choice
                         assert 'video_topic_sharing' not in calls[0]['role_input']['dialogue']
@@ -889,7 +889,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         elif qq_history == 'qq-temporary':
                             app.forget(first_question)
                             receipt(41, False)
-                    if n == 41:
+                    if n == 41 and qq_history not in ('qq-pause', 'qq-welcome-now'):
                         clock.advance(86401 * SECOND)
                     if (n == 41 and qq_history == 'qq-switched') or (n == 42 and qq_history == 'qq-rebound'):
                         cfg = load_config(home)

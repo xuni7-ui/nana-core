@@ -5733,3 +5733,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A Space 在网关冷启后可确认已采纳更正，撤回目标后隐藏该依据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-空间重启后恢复更正依据)
 
 - 2026-12-29｜A QQ 原句冷启可取回已更正的同名笔记，标题提示丢失也可，撤回后停止引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊同名笔记原问重放)
+
+- 2026-12-29｜A QQ 观影当场响应明确暂停或欢迎，未声称隔日续谈或实际送达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同片当场尊重私聊选择)

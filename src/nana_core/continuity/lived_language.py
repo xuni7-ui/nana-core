@@ -331,24 +331,32 @@ def current_video_review(store, scope, entity_id, topic, review_id):
 def video_sharing_preference(store, scope, entity_id, topic, *, recipient_context=None, welcome_allowed=None,
                              qq_discussion_ref=None):
     """An explicit topic choice, never inferred from reply or wording quality."""
+    choice, proof, _ = _video_choice(store, scope, entity_id, topic, recipient_context, welcome_allowed,
+                                     qq_discussion_ref)
+    return choice, proof
+
+
+def _video_choice(store, scope, entity_id, topic, recipient_context, welcome_allowed, qq_discussion_ref):
+    # The reviewed exchange is local proof. Never project it to a model.
     current = _latest_method_review(store, scope, _video_key(store, scope, entity_id, topic), ('PROJECT',))
     if current and current[2].get('video_topic_sharing') in {'PAUSE', 'WELCOME'}:
         if recipient_context is not None and current[2].get('review_audience') != {
                 'entity_id':entity_id, 'recipient_context':recipient_context}:
-            return 'DEFAULT', None
+            return 'DEFAULT', None, None
         if recipient_context and recipient_context['platform'] in {'qq.onebot', 'qq.official'}:
             if not qq_discussion_ref:
-                return 'DEFAULT', None
+                return 'DEFAULT', None, None
             exchange = RecordService(store).read(current[2]['sample']['review_target'])['payload']
             if exchange.get('qq_discussion_ref') != qq_discussion_ref:
-                return 'DEFAULT', None
+                return 'DEFAULT', None, None
         # Narrowing an audience can remove an invitation. It must
         # never turn an explicit pause into permission to prompt again.
         if current[2]['video_topic_sharing'] == 'WELCOME' and welcome_allowed is not None:
             if not welcome_allowed(current[2]):
-                return 'DEFAULT', None
-        return current[2]['video_topic_sharing'], current[2]['video_review_memory_id']
-    return 'DEFAULT', None
+                return 'DEFAULT', None, None
+        return (current[2]['video_topic_sharing'], current[2]['video_review_memory_id'],
+                current[2]['sample']['review_target'])
+    return 'DEFAULT', None, None
 
 
 def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now, *,
@@ -372,10 +380,15 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
     summaries = {mid for mid, kind in parents if kind == 'recorded.project.surface-summary'}
     if len(readings) != 1 or not summaries:
         return None
+    choice = proof = reviewed = None
+    if qq_discussion_ref and allow_topic:
+        choice, proof, reviewed = _video_choice(store, scope, entity_id, topic, recipient, None, qq_discussion_ref)
+    # Immediate feedback needs the reviewed exchange itself. Keep older
+    # eligible discussions first so a recent review cannot hide a return.
     # Filter on the rendered parents before the history window. Other
     # messages in a busy conversation cannot replace the clip discussion.
     prior = store.db.execute("""
-        SELECT h.record_id,
+        SELECT h.record_id, h.created_at_us,
           ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')) AS same_reading
         FROM continuity_records h
         JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
@@ -388,7 +401,7 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
           AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref') IS ?
-          AND ((same_reading AND h.created_at_us<=? AND EXISTS (
+          AND ((same_reading AND (h.created_at_us<=? OR h.record_id=?) AND EXISTS (
                    SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')
                    WHERE value IN (SELECT value FROM json_each(?))))
                OR (? AND NOT same_reading AND EXISTS (
@@ -397,12 +410,15 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                    JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
                    WHERE m.entity_id=? AND m.scope=? AND e.source_namespace='recorded.project.material'
                      AND e.source_reference LIKE 'open-life:bilibili-model:%')))
-        ORDER BY same_reading DESC,h.rowid DESC LIMIT 16""",
+        ORDER BY (same_reading AND h.created_at_us>?),same_reading DESC,h.rowid DESC LIMIT 16""",
         (next(iter(readings)), scope, topic, now-3*DAY, now, entity_id, canonical(recipient), qq_discussion_ref,
-         now-DAY, canonical(sorted(summaries)), allow_topic, entity_id, scope))
-    for rid, same in prior:
+         now-DAY, reviewed, canonical(sorted(summaries)), allow_topic, entity_id, scope, now-DAY))
+    for rid, created, same in prior:
         if records.current_support(rid, read_payload=False):
-            return rid, 'PRIOR_EXCHANGE' if same else 'PRIOR_TOPIC_EXCHANGE'
+            history = 'PRIOR_EXCHANGE' if same else 'PRIOR_TOPIC_EXCHANGE'
+            if same and created > now-DAY:
+                history = None
+            return rid, history, choice, proof
     return None
 
 
