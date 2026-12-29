@@ -156,8 +156,15 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
         return {'recall_saved_note':True, 'recall_query_terms':[dialogue['text'].split('《')[1].split('》')[0]]}
 
     def ask(event, retain=False):
-        return app.surfaces.receive(SurfaceObservation(binding_id='test.space', topic='daily',
-            event_id=event, text='看完《星河》去哪儿等？', retain_shared_life=retain))
+        def message(i, text):
+            return SurfaceObservation(binding_id='test.space', topic='daily',
+                event_id=f'{event}-{i}', text=text, retain_shared_life=retain)
+        if withdraw:
+            parts = ('看完《星河》', '去哪儿等？')
+            sequence = app.surfaces.receive_sequence(tuple(message(i, part) for i, part in enumerate(parts)))
+            assert sequence['coalesced']
+            return sequence['results'][-1]
+        return app.surfaces.receive(message(0, '看完《星河》去哪儿等？'))
 
     with counterpart() as (url, platform):
         note_channels(home, url)

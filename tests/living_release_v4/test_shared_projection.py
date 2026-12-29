@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -483,7 +483,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     title_alone = recovery in ('space-title-alone', 'qq-title-alone')
     if title_alone:
         recovery = recovery.removesuffix('-alone')
-    same_title = recovery == 'space-same-title'
+    unhinted = recovery == 'space-same-title-unhinted'
+    same_title = unhinted or recovery == 'space-same-title'
     titled = same_title or recovery in ('space-title', 'qq-title')
     title_question = '《银河》那段还记得吗？' if title_alone else '《银河》里那道光划过时呢？'
     spaced = recovery == 'space-clue'
@@ -973,7 +974,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             def scene(key, *details):
                 seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
                     binding_id=surface_id, event_id=f'{key}.{i}', topic=topic, text=fragment)
-                    for i, fragment in enumerate(('《银河》', *details, '那道光划过时呢？'))))
+                    for i, fragment in enumerate(('《银河》', *details, '那一段还记得吗？' if unhinted else '那道光划过时呢？'))))
                 assert seq['coalesced'] and not seq['delivered']
                 return seq['results'][-1]['text']
 

@@ -452,8 +452,9 @@ class LifeApplication:
                 video_terms=recall_query_terms
                 if (not video_terms and work_title and privacy=='PROJECT' and text.rstrip().endswith(('？','?'))
                         and self.config.shared_presence and ('《' in text or
-                            (len(fragments)==2 and fragments[1].strip().startswith('《')
-                             and fragments[1].strip().endswith('》')))):
+                            (2 <= len(fragments) <= 4 and any(
+                                part.strip().startswith('《') and part.strip().endswith('》')
+                                for part in fragments[1:])))):
                     video_terms=(work_title,)
                     continuity=tuple(source for source,summary in summaries
                                      if single_work_title((summary,))==work_title)

@@ -1284,6 +1284,10 @@ def _intact_role_fields(rule, cue, fragments):
         start = end + len(anchor)
         end = start + len(field)
         edges.update((start, end))
+        # A speaker can pause alongside a complete marked title. Both
+        # delimiters must be literals in the unique learned question form.
+        if start and cue[start - 1] == '《' and cue[end:end + 1] == '》':
+            edges.update((start - 1, end + 1))
     offset = 0
     for part in fragments[:-1]:
         offset += len(part)
