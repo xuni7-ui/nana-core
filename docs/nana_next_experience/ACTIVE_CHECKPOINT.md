@@ -1634,6 +1634,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] S8 Advanced 源码，承接 30226f1。获准保留的 QQ 私聊中“不是《海风》，是《海棠》在哪放映？”曾无纠错入口。LifeApplication.chat → retain_exchange 只保留原句中唯一连续有效问句的偏移，confirmed_note_link 核完整原句和同一受众，不把撤回的片名当别称，分条仍只读。原主程序 qq-private-project-correction 明确纠错后同问可用，经三条独立授权资料、原 C/D/G 留出和迁移、重启后 Space 换片名和问法可用，撤回后 ASK。反向对照中 QQ 改口后的学习预测可指向另一个既有笔记，回执 CORRECTED_METHOD_SUSPENDED，原问只答北门，忘掉该问题后回执不可用且追问。固定合成解释与渲染，qq-revised-source 2.27 秒、qq-rebut 2.48 秒，未发送，新增外部费用零。未更新安装，真实模型、账号、真机、跨日待验。
 
+## 当前 A 同一方法适应片名词数和书名号变化
+
+[实测] S8 Advanced，_wording_candidates 原本在片名词数和书名号同时变化时直接退出，受控对照只得到 CHECKED。现从一次已更正漏答“看完《海棠》去哪儿等”和另一授权问法学习成对符号与完整片名位置，复用 _order_holdout_split 要求后来两条独立问法交叉验证两种写法和词数。只有同词数检查时不学。固定合成解释器，原 G 基线零命中，独立留出与迁移通过，模拟推进 25 小时、重启后 Space 分条无提示正确区分 Blue Moon 和 Blue Moon Rising，反证后不再供旧答案。mixed-marks 1.99 秒、same-width-marks 0.83 秒，含旧写法回归共 7.88 秒。未增加模型调用或费用，真实跨日、真实模型和安装待验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

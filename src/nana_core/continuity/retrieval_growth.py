@@ -219,24 +219,17 @@ def _wording_candidates(rule, practice):
     if styles[0] != styles[1]:
         # Keep paired marks together. A speaker can omit them on a
         # different surface, but only G can qualify both unseen swaps.
-        if rule.get("crossed_headings"):
-            return
-        alternatives = []
+        phrases = []
         for form, old, new in zip((first, second), styles, reversed(styles)):
             left, right = form[0].removesuffix(old[0]), form[1].removeprefix(old[1])
             if sum(ch.isalnum() for ch in left + right) < 2:
                 return
-            alternatives.append((left + new[0], new[1] + right, *form[2:]))
-        crossed = {"forms": (first, second, *alternatives), "crossed_headings": True}
-        if all(_mapped_title(crossed, cue) == title for _, cue, title in practice):
-            yield crossed
-        return
-    if (first[0] == second[0] or first[1] == second[1]
-            or not all(any(c.isalnum() for c in phrase) for form in (first, second) for phrase in form[:2])):
-        return
-    # Keep the original alternatives first. G requires both new combinations
-    # on separate, later examples before the widened method can be used.
-    phrases = ((first[0], second[1]), (second[0], first[1]))
+            phrases.append((left + new[0], new[1] + right))
+    else:
+        if (first[0] == second[0] or first[1] == second[1]
+                or not all(any(c.isalnum() for c in phrase) for form in (first, second) for phrase in form[:2])):
+            return
+        phrases = ((first[0], second[1]), (second[0], first[1]))
     # When practice also differed in title length, learn the two new
     # phrasings at observed widths only. Hold out opposite corners of
     # this grid so neither wording nor width alone can qualify it.
