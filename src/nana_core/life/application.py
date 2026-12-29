@@ -86,13 +86,18 @@ def _group_revision_exclusions(candidates, times, current_turn):
     return excluded, ambiguous
 
 
-def _mentioned_turns(candidates, wanted, text, current_turn):
+def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous):
     """Rank live remarks by topic within the mentioned speakers' scoped window."""
     focus = dialogue_fragments(text)
     matched = {}
     ranked = []
+    earlier = {}
+    topic_parents = {}
     for index, turn in candidates:
         message = turn.group_message
+        parent = earlier.get(message.quote_candidate_ref)
+        if message.message_ref not in ambiguous:
+            earlier[message.message_ref] = turn
         if message.author_ref not in wanted or _plain_group_acknowledgement(message, turn.text):
             continue
         if not current_turn(turn):
@@ -102,6 +107,14 @@ def _mentioned_turns(candidates, wanted, text, current_turn):
             # A correction may omit the topic. Only the same author's
             # verified, earlier quote can carry that context forward.
             overlap |= matched.get((message.author_ref, message.quote_candidate_ref), set())
+        elif parent and not parent.group_message.is_correction and current_turn(parent):
+            # A speaker can answer someone else's question without
+            # repeating its topic. Keep that one literal quote attached,
+            # never credit its words or further ancestors to this speaker.
+            context = focus & dialogue_fragments(parent.text)
+            if len(context) > 1 or any(len(word) >= 4 for word in context):
+                overlap |= context
+                topic_parents[turn.message_memory_id] = parent.message_memory_id
         matched[message.author_ref, message.message_ref] = overlap
         # One common bigram seldom warrants displacing the latest remark.
         score = len(overlap) if len(overlap) > 1 or any(len(word) >= 4 for word in overlap) else 0
@@ -111,6 +124,7 @@ def _mentioned_turns(candidates, wanted, text, current_turn):
     focused = any(score for score, _, _ in ranked)
     unrelated = {turn.message_memory_id for score, _, turn in ranked if not score} if focused else set()
     selected = []
+    quoted_focus = {}
     seen = set()
     for score, index, turn in sorted(ranked, key=lambda item: item[:2], reverse=True):
         if focused and not score:
@@ -119,7 +133,12 @@ def _mentioned_turns(candidates, wanted, text, current_turn):
         if author not in seen:
             seen.add(author)
             selected.append((index, turn))
-    return selected, unrelated
+            if turn.message_memory_id in topic_parents:
+                quoted_focus[author] = score
+        elif (score < quoted_focus.get(author, 0) and not turn.group_message.has_quote
+              and not turn.group_message.is_correction):
+            unrelated.add(turn.message_memory_id)
+    return selected, unrelated, topic_parents
 
 
 def _plain_group_acknowledgement(message, text):
@@ -616,9 +635,9 @@ class LifeApplication:
             # A verified quote stays pinned. An additional named speaker
             # can still supply their own correction in the remaining slots.
             wanted = set(group_message.mentioned_refs) - {t.group_message.author_ref for t in quote_path}
-            corrections = []
+            links = []
             eligible = ((i, t) for i, t in candidates if t.message_memory_id not in unrelated)
-            mentioned, off_topic = _mentioned_turns(eligible, wanted, text, current_turn)
+            mentioned, off_topic, topic_parents = _mentioned_turns(eligible, wanted, text, current_turn, ambiguous)
             unrelated.update(off_topic)
             # Rank before hiding tied branches. Otherwise an @ mention
             # can silently switch to a different topic by this speaker.
@@ -635,24 +654,27 @@ class LifeApplication:
                 if turn.group_message.author_ref in unresolved:
                     continue
                 related_turn_ids.add(turn.message_memory_id)
-                if turn.group_message.is_correction:
-                    corrections.append((index, turn))
+                if turn.group_message.is_correction or turn.message_memory_id in topic_parents:
+                    links.append((index, turn))
                 if len(related_turn_ids) >= remaining:
                     break
-            # After giving each speaker a turn, walk one explicit correction
-            # edge per speaker per round. Never infer a parent by recency.
-            if corrections:
+            # Walk one verified edge per speaker per round. Only an
+            # explicit same-author correction can continue past its parent.
+            if links:
                 by_ref = {t.group_message.message_ref: (i, t) for i, t in candidates}
-                while corrections and len(related_turn_ids) < remaining:
-                    index, turn = corrections.pop(0)
+                while links and len(related_turn_ids) < remaining:
+                    index, turn = links.pop(0)
+                    if turn.message_memory_id in topic_parents:
+                        related_turn_ids.add(topic_parents[turn.message_memory_id])
+                        continue
                     parent = by_ref.get(turn.group_message.quote_candidate_ref)
                     if (not parent or parent[0] >= index
                             or parent[1].group_message.author_ref != turn.group_message.author_ref
                             or not current_turn(parent[1])):
                         continue
                     related_turn_ids.add(parent[1].message_memory_id)
-                    if parent[1].group_message.is_correction:
-                        corrections.append(parent)
+                    if parent[1].group_message.is_correction or parent[1].message_memory_id in topic_parents:
+                        links.append(parent)
         if ambiguous:
             candidates = [(i, turn) for i, turn in candidates
                           if turn.group_message.message_ref not in ambiguous]

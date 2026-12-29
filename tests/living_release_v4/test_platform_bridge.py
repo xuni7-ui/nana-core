@@ -799,17 +799,22 @@ def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
             assert len(calls) == 6 and not platform["sent"]
 
 
-def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjections(tmp_path):
+@pytest.mark.parametrize("by_mention", [False, True])
+def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjections(tmp_path, by_mention):
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / "life"
     initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),), provider_context_tokens=16384)
-    question = "Which handoff did the quoted speaker offer to cover?"
+    question = ("What did you offer for the KESTREL handoff?" if by_mention
+                else "Which handoff did the quoted speaker offer to cover?")
 
     def handoff(request):
         dialogue = request["role_input"]["dialogue"]
         recent = {turn["group_message"]["message_ref"]: turn for turn in dialogue["recent_turns"]}
         quoted = recent.get(dialogue["group_message"].get("quoted_recent_message_ref"))
+        if dialogue["group_message"]["mentioned_refs"]:
+            quoted = next((turn for turn in recent.values()
+                           if turn["group_message"]["author_ref"] in dialogue["group_message"]["mentioned_refs"]), None)
         return recent.get(quoted["group_message"].get("quoted_recent_message_ref")) if quoted else None
 
     def meaning(request):
@@ -826,8 +831,10 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
         app.pause()
         link = transport(url)
 
-        def ingress(mid, author, text, quote=None):
+        def ingress(mid, author, text, quote=None, mention=None):
             parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
+            if mention:
+                parts.append({"type":"at", "data":{"qq":str(mention)}})
             platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": 77, "time": mid,
                 "sender": {"user_id": author}, "message": [*parts, {"type": "text", "data": {"text": text}}]}
             return QQIngress(app, link, "qq.platform", str(author), target_kind="group", target_id="77").receive(mid)
@@ -836,9 +843,9 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
         available = ingress(2, 44, "I can cover that one.", quote=1)
         for mid in range(3, 8):
             assert ingress(mid, 43 + mid % 2, "收到。")["render_state"] == "C_CHOSE_SILENCE"
-        other = ingress(8, 45, "The Sunday FINCH handoff is a separate job.")
+        other = ingress(8, 44 if by_mention else 45, "The Sunday FINCH handoff is a separate job.")
         before = len(calls)
-        result = ingress(9, 45, question, quote=2)
+        result = ingress(9, 45, question, mention=44) if by_mention else ingress(9, 45, question, quote=2)
 
         assert result["judgment"] == "WATCH" and "Saturday KESTREL" in result["text"]
         assert [request["cognitive_role"] for request in calls[before:]] == ["INTERPRET", "SOCIAL"]
@@ -847,12 +854,24 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
             turns = {turn["message_memory_id"]: turn for turn in dialogue["recent_turns"]}
             parent = turns[original["message_memory_id"]]["group_message"]
             direct = turns[available["message_memory_id"]]["group_message"]
-            assert direct["message_ref"] == dialogue["group_message"]["quoted_recent_message_ref"]
+            if by_mention:
+                assert "quoted_recent_message_ref" not in dialogue["group_message"]
+                assert direct["author_ref"] in dialogue["group_message"]["mentioned_refs"]
+                assert "FINCH" not in str(request)
+            else:
+                assert direct["message_ref"] == dialogue["group_message"]["quoted_recent_message_ref"]
+                assert turns[other["message_memory_id"]]["group_message"]["message_ref"] != parent["message_ref"]
             assert parent["message_ref"] == direct["quoted_recent_message_ref"]
             assert parent["author_ref"] != direct["author_ref"]
-            assert turns[other["message_memory_id"]]["group_message"]["message_ref"] != parent["message_ref"]
             assert dialogue["recent_history_truncated"] and len(turns) <= 6
         assert [body["message_id"] for path, body in platform["calls"] if path == "/get_msg"] == list(range(1, 10))
+        if by_mention:
+            app.forget(original["message_memory_id"])
+            later = ingress(10, 45, question, mention=44)
+            assert later['judgment'] == 'ASK'
+            for request in calls[-2:]:
+                assert 'Saturday' not in str(request)
+                assert original["message_memory_id"] not in request['source_context_refs']
         assert not result["external_delivery"] and not platform["sent"] and not app.runtime.store.all("actions")
 
 

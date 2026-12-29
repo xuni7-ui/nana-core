@@ -5693,3 +5693,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 5dcde57 隔离安装复核私聊原文定位、S8 换问和观影提示等待。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-撤回与换问及通知合批安装)
 
 - 2026-12-29｜A S9/S10 复用 GitHub Jobs API，隔离工具按报告筛选并仅接收指定字段。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按报告最小字段复用隔离工具)
+
+- 2026-12-29｜A QQ 点名能沿被点名者的明确引用找回另一人的话题，原话撤回后不再引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-点名追溯另一人的原问题)
