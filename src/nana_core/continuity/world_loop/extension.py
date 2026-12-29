@@ -355,10 +355,12 @@ class SelfExtensionWork:
             if len(fields) == 1:
                 column, = fields
 
-                def project(row, field):
+                missing = object()
+
+                def project(row, field, default=None):
                     for key in field.split('.'):
                         if type(row) is not dict or key not in row:
-                            return None
+                            return default
                         row = row[key]
                     return row
 
@@ -394,8 +396,11 @@ class SelfExtensionWork:
                 return None
             # A trial without a negative row cannot distinguish filtering
             # from an unrestricted projection.
-            labels = [project(row, row_filter.field) for case in cases for row in rows(case.data)]
-            if not all(type(label) is str for label in labels) or all(label == row_filter.equals for label in labels):
+            labels = [project(row, row_filter.field, missing) for case in cases for row in rows(case.data)]
+            # The isolated expression indexes the field and compares it to
+            # a requested string. JSON null is unequal, a missing key fails.
+            if (not all(label is None or type(label) is str for label in labels)
+                    or all(label == row_filter.equals for label in labels)):
                 return None
 
         def selected_groups(groups):
@@ -406,8 +411,8 @@ class SelfExtensionWork:
                 if type(group) is not list:
                     return None
                 if item_field:
-                    labels = [project(item, item_field) for item in group]
-                    if not all(type(label) is str for label in labels):
+                    labels = [project(item, item_field, missing) for item in group]
+                    if not all(label is None or type(label) is str for label in labels):
                         return None
                     group = [item for item, label in zip(group, labels) if label == where.equals]
                 if item_fields:

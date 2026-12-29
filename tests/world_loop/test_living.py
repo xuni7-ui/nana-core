@@ -1206,6 +1206,11 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         checks = tuple(LearningCase(case_id=f'next-{i}', context='transfer', data=v, expected=oracle(v))
                        for i, v in enumerate((pair, new)))
         assert skills._reuse_candidate(transfer, checks, []) == tool
+        if 'steps.conclusion' in wrapped:
+            # A missing predicate cannot be indexed, unlike JSON null.
+            for damaged in ({'name':'original-core-feedback', 'steps':[{}]}, {'steps':[]}):
+                malformed = checks[1].model_copy(update={'data':[*new, damaged]})
+                assert skills._reuse_candidate(transfer, (checks[0], malformed), []) is None
         for old in duplicates:
             duplicate = checks[1].model_copy(update={'data':old})
             candidate = skills._reuse_candidate(transfer, (checks[0], duplicate), [])
@@ -1328,7 +1333,10 @@ def test_step_names_can_identify_a_column_inside_each_report(tmp_path):
                 conclusion='success')
     report = dict(name='original-core-feedback', steps=[step, dict(step, name='setup')])
     second = dict(report, steps=[dict(step, completed_at='2026-12-29T11:05:00Z'), step])
-    assert slowest_steps(tmp_path, [report, dict(report, name='other'), second], totals='per-report') == [
+    # Pending steps have an explicit null conclusion. Neither their
+    # unfinished timestamps nor an unnamed sibling enter the transform.
+    report['steps'].append(dict(step, completed_at=None, conclusion=None))
+    assert slowest_steps(tmp_path, [report, dict(report, name=None), second], totals='per-report') == [
         [['check', 40], ['setup', 40]], [['check', 200]]]
 
 

@@ -1610,6 +1610,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 6ebf93630001fa07843d95a56df63bc6dcc5dab8 沿用上次三功能 wheelhouse，离线 Python 3.12 SQLite 3.53.1，313 文件，/tmp/nra.q8p4X7/build/nana-first-life-portable-v1.tar.gz SHA256 1a66a26ae0460048b6c370ed8a932751396188753b189ae596f6262abc9c38bb。预检无主体，模型需显式绑定。相邻 cross.py 和 cross.log 为隔离合成观测，原 Core 一个写入者 167 安装模块、既有独立 NanaLink 69 模块。Space HTTP messages/sequence“在哪个厅看 / 明月？”最初 ASK 242 ms，OneBot 回环单次读取 → UDS 原私聊一次获准更正 151 ms 显示 SAVED_NOT_QUALIFIED。Space 管理员 memories/notes 三条获准标注 24、21、9 ms。重启同身份 C/D/G 自主产生 NOTE_MAP_9030a…，原私聊回执 QUALIFIED_PRACTICE，Space 相同请求 WATCH 只用湖心厅 345 ms，未用同名取票笔记。经 UDS 定位原问、HTTP 撤回后 QQ 回执不可用，Space ASK 249 ms。固定替身 11 次，无外发无新费用。另装载 169 模块实测冷回执、原问无提示和即时偏好两组共 12.44 s。非真实平台或模型，真机、真实跨日和 C05/C06 待验。
 
+## 当前 A 正在运行的报告按已成功步骤核算
+
+[实测] 当前 GitHub 集成仍在途，已查 gh、jq、pandas 与原 InputField。gh api Jobs 同时返回 4 份 Core 和 4 份客户端记录，各 Core 有 6 步 conclusion 显式 null。旧 _reuse_candidate 将其当路径缺失，导致重复提案且没有可执行工具。现在按隔离表达式的字符串相等条件排除 null，缺键仍拒绝适配。/tmp/nana-live.8FGTyY/use.py 用 52562850440、52563473593、52563819067 真实步骤快照检验适配，受控生成首轮排序失败按诊断改正，独立 Counter 及 jq 对照。world.skill 另用 52564110681 当时成功步骤累计 36 秒，与 jq 一致，未完不算零，前三轮各 43、48、53 秒。重启复用、退役回退全链用时 1.20 s。只读，不增加外部模型费用，非完整 CI 时长、账单或开放开发验收。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
