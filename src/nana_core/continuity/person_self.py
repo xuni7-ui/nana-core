@@ -258,12 +258,16 @@ def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, quest
     try:
         result = _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
                                       rejected_hit, work_hint, exact_question, question_allowed=question_allowed)
-        if result is None and role_hint and role_hint != cue and cue == question_text:
-            # A sparse correction keeps its original title span. Require
-            # the identical question and an explicit role receipt before
-            # using that span, under the same audience and query deadline.
+        if result is not None or cue != question_text or rejected_hit is not None or work_hint:
+            return result
+        # A replay may provide only the complete question. A single
+        # marked title can locate its original correction span, never
+        # a new literal hit. Require the identical statement and a
+        # validated role or heading receipt under the same deadline.
+        role_hint = role_hint or _single_work_title(question_text)
+        if role_hint and role_hint != cue:
             return _confirmed_note_link(store, entity_id, scope, topic, recipient, role_hint, question_text,
-                                        None, None, True, role_only=True, sole_note=sole_note, question_allowed=question_allowed)
+                                        None, None, True, sparse_only=True, sole_note=sole_note, question_allowed=question_allowed)
         return result
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
@@ -286,7 +290,7 @@ def _single_work_title(text):
 
 
 def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
-                         rejected_hit, work_hint, exact_question, *, role_only=False, sole_note=None, question_allowed=None):
+                         rejected_hit, work_hint, exact_question, *, sparse_only=False, sole_note=None, question_allowed=None):
     audience = (entity_id, recipient.model_dump(mode='json') if recipient else None)
     matches = rows(store, 'CONVERSATION_EXCHANGE', scope, ('PROJECT',), target=topic,
                    exchange_audience=audience, exchange_cue=cue, rejected_hit=rejected_hit, limit=9)
@@ -297,13 +301,13 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
                    and question_allowed(row['payload']['user_memory_id'])]
     if exact_question:
         exact = [m for m in matches if m['payload']['user_statement'] == question_text]
-        if role_only and sole_note and matches and not exact:
+        if sparse_only and sole_note and matches and not exact:
             # One literal title hit cannot establish that the same role
             # belongs to a different person in this recipient's question.
             from .retrieval_growth import conflicts_with_corrected_role
             prior = {m['payload']['user_memory_id']: m['payload'] for m in matches}
             spans = {mid: data['recall_span'] for mid, data in prior.items()}
-            links = _current_note_links(store, scope, spans, role_only=True)
+            links = _current_note_links(store, scope, spans, sparse_only=True)
             if links is None or any(mid == sole_note['memory_id'] and conflicts_with_corrected_role(
                     prior[q]['user_statement'], question_text, sole_note['text']) for q, mid, _ in links):
                 return None, None
@@ -347,7 +351,7 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
         if not matches:
             return None  # A distinct question can receive its own correction.
     questions = {m['payload']['user_memory_id']: m['payload']['recall_span'] for m in matches}
-    links = _current_note_links(store, scope, questions, role_only=role_only)
+    links = _current_note_links(store, scope, questions, sparse_only=sparse_only)
     if links is None:
         return None, None
     if not links:
@@ -358,7 +362,7 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
     return next(iter(found.items())) if len(found) == 1 else (None, None)
 
 
-def _current_note_links(store, scope, questions, *, role_only=False):
+def _current_note_links(store, scope, questions, *, sparse_only=False):
     """Current correction receipts for a bounded set of visible questions."""
     records = RecordService(store)
     links = []
@@ -378,7 +382,7 @@ def _current_note_links(store, scope, questions, *, role_only=False):
         if (proof.get('kind') == 'USER_MEMORY_NOTE_RECEIPT'
                 and proof.get('recall_question_id') == question
                 and proof.get('recall_span') == questions[question]
-                and (not role_only or proof.get('role_question') is True)):
+                and (not sparse_only or proof.get('role_question') is True or proof.get('heading_question') is True)):
             links.append((question, proof['memory_id'], ref))
     return links
 

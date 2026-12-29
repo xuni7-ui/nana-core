@@ -5731,3 +5731,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 94efbe3 受控安装经独立 NanaLink、业主 UDS、Space HTTP 完成更正选学回读撤回，并核算真实 CI 逐步耗时。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-原私聊经独立进程到空间分条问答)
 
 - 2026-12-29｜A Space 在网关冷启后可确认已采纳更正，撤回目标后隐藏该依据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-空间重启后恢复更正依据)
+
+- 2026-12-29｜A QQ 原句冷启可取回已更正的同名笔记，标题提示丢失也可，撤回后停止引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊同名笔记原问重放)
