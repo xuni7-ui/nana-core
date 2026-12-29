@@ -5719,3 +5719,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A S8 一次明确更正后支持片名长短与问法同时变化，检查只覆盖一种长度时不学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名长度与前后问法同时变化)
 
 - 2026-12-29｜A 同一 QQ 私聊共同观影回访按明确反馈调整回应，撤回后不再使用，送达仍为 NONE。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影后原私聊按反馈回应)
+
+- 2026-12-29｜A b4b59dd 受控离线安装验证跨端分条、混合问法与 QQ 同片回访。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分段问法与原私聊反馈合批安装)
