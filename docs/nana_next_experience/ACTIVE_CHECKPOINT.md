@@ -1574,6 +1574,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] b4b59ddfdcb4e8eea2f259625f5dc99aededee0e 在 /tmp/nra.MeHDb3/build/nana-first-life-portable-v1.tar.gz，SHA256 e69e5df330499a03d2f376ff7c1c690d3db2295d11abad3ae900e19b1649d7c8。313 文件，隔离 HOME 无索引离线安装预检通过，安装网络和新增模型调用为零。probe.log 核实 164 模块来自安装。含夹具 20.86 秒，Space 连发与撤回 2.59 秒、同名观影 1.60 秒、S8 混合问法与不学习对照 1.94/0.83 秒、QQ 欢迎或暂停和撤回 2.96/2.57 秒、换绑与临时 4.05/3.21 秒。均用替身，尚无真机、真人账号、自然跨日和真实模型结果。
 
+## 当前 A 按作业分别复用步骤统计
+
+[实测] 跟进多次 CI，GitHub 步骤插件缺时间，已查本机 gh、jq、pandas，读取 Jobs API 并按步骤名独立用 jq 校验。原 SelfExtensionWork._reuse_candidate 在「每份报告 steps 仅取 name, started_at, completed_at」把报告的 name 当成第二条路径，尝试第三次提案而失败。现在只在末尾明确指定路径且其余列均在显式选择内时消歧。沿用 InputField.map 双层筛选和隔离，受控提案第一次对字典求最大值失败后按诊断改正，独立 Counter 评价、world.skill 执行、重开复用、退役回退均通过。/tmp/nana-step.cOvoNi/run.py 用 52505372189、52505764215、52506625120 的成功步骤记录分别得 470、364、194 秒，集成 411、312、159 秒，与 jq 一致。含受控开发全链 1.164 秒。两轮在途未作零时长，未查私人资料或付费。实数复用与受控适配不计开放开发。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

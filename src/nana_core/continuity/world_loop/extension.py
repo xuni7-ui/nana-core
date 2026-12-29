@@ -345,6 +345,13 @@ class SelfExtensionWork:
             fields = [name for name in names if name.split('.', 1)[0] in roots]
             if flatten_requested and item_fields and len(fields) > 1:
                 fields = [name for name in fields if name not in item_fields]
+            elif per_row and item_fields and len(fields) > 1:
+                # A report and its entries can both carry e.g. a name.
+                # Only an explicit terminal path resolves this collision.
+                directive = re.search(r'(?:^|[.?!] +|[。？！] *)(?:for each (?:row|report|record)|'
+                                      r'每(?:份报告|条记录|一行))\s+([\w.]+?)[.。]?$', problem, re.I)
+                if directive and directive[1] in fields and set(fields) - set(item_fields) <= {directive[1]}:
+                    fields = [directive[1]]
             if len(fields) == 1:
                 column, = fields
 

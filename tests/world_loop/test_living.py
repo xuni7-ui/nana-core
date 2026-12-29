@@ -1247,6 +1247,7 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
 
 def slowest_steps(tmp_path, reports, *, totals=False):
     """Use an isolated reviewed interval reader on selected job steps."""
+    pooled = totals is True
     from datetime import datetime
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -1277,7 +1278,7 @@ def slowest_steps(tmp_path, reports, *, totals=False):
         if any('steps' in row for row in rows):
             groups = [[{k:v[k] for k in keys} for v in row['steps'] if v['conclusion'] == 'success']
                       for row in rows if row['name'] == 'original-core-feedback']
-            return oracle(sum(groups, [])) if totals else [oracle(group) for group in groups]
+            return oracle(sum(groups, [])) if pooled else [oracle(group) for group in groups]
         if totals:
             from collections import Counter
             cost = Counter()
@@ -1302,14 +1303,14 @@ def slowest_steps(tmp_path, reports, *, totals=False):
 
     problem = ('Sum seconds by name, return [name, seconds] pairs sorted by name. ' if totals else
                'Choose the first longest interval by completed_at minus started_at in seconds, or null if empty. ')
-    grouping = '跨报告合并' if totals else '每份报告'
+    grouping = '跨报告合并' if pooled else '每份报告'
     wrapped = (problem + grouping + ' steps 仅取 name, started_at, completed_at '
                '筛选 steps.conclusion == "success" 且 name == "original-core-feedback"')
     meta = group(2)
     meta['steps'][0]['number'] = 100
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
-        intervals(9), [[meta, group(3)]] if totals else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'))
+        intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'))
 
 
 def test_step_costs_across_runs_use_only_selected_fields(tmp_path):
@@ -1320,6 +1321,15 @@ def test_step_costs_across_runs_use_only_selected_fields(tmp_path):
                                 dict(step, conclusion='skipped')])
     assert slowest_steps(tmp_path, [report, other, dict(report, name='client')], totals=True) == [
         ['checks', 4], ['compile', 16]]
+
+
+def test_step_names_can_identify_a_column_inside_each_report(tmp_path):
+    step = dict(name='check', started_at='2026-12-29T11:02:20Z', completed_at='2026-12-29T11:03:00Z',
+                conclusion='success')
+    report = dict(name='original-core-feedback', steps=[step, dict(step, name='setup')])
+    second = dict(report, steps=[dict(step, completed_at='2026-12-29T11:05:00Z'), step])
+    assert slowest_steps(tmp_path, [report, dict(report, name='other'), second], totals='per-report') == [
+        [['check', 40], ['setup', 40]], [['check', 200]]]
 
 
 def test_adapter_excludes_metadata_from_selected_records_and_independence(tmp_path):
