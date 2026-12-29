@@ -80,8 +80,16 @@ class SelfExtensionWork:
             if all(self.codes.check_transfer(rid, c, authority=authority)['passed'] for c in cases):
                 self._transfers[key] = len(cases)
 
+    def _waiting_problem(self, task):
+        row = self.store.db.execute(
+            "SELECT j.record_id FROM jobs j JOIN continuity_records r ON j.record_id=r.record_id "
+            "WHERE j.work_kind='CODE_DEVELOPMENT' AND j.state='WAITING' "
+            "AND r.target_id=? AND r.lifecycle='ACTIVE'", (task,)).fetchone()
+        if row and self.records.current_support(row[0], read_payload=False):
+            return self.records.read(row[0])['payload']
+
     def restore_problems(self, contracts, *, authority):
-        """Recheck completed source tools in this realm, independent of host input order.
+        """Recheck source tools and rebind unfinished work from original host cases.
 
         Restore original programs before their adapters and a reviewed
         pipeline before its batch. Transfer cases cannot enable a program.
@@ -103,6 +111,11 @@ class SelfExtensionWork:
                     priority = 3
                 ordered.append((priority, source_id, cases))
                 break
+            else:
+                # Rebind last. Only slice() can resume a pending review,
+                # including checking its parents and repeating local tests.
+                if self._waiting_problem(task):
+                    ordered.append((4, source_id, cases))
         for _, source_id, cases in sorted(ordered, key=lambda item: item[0]):
             self.bind_problem(source_id, cases, authority=authority)
         requested = {_source_task(source_id) for source_id in contracts}
@@ -127,6 +140,13 @@ class SelfExtensionWork:
         spec = CodeSpec(name='source-' + digest(source_id)[:24], task=task, revision=1,
                         purpose='Implement the transformation requested in the cited observation as def transform(data).')
         cases = tuple(LearningCase.model_validate_json(c.model_dump_json()) for c in cases)
+        waiting = self._waiting_problem(task)
+        if waiting and (waiting.get('problem_source') != source_id or waiting.get('task') != task
+                        or waiting.get('oracle_digest') != digest([c.model_dump(mode='json') for c in cases])):
+            # An incorrect rebind must not consume the cursor or cause
+            # the scheduler to park the original job as a policy change.
+            self.specs.pop(task, None)
+            raise CoreError('SKILL_POLICY_CHANGED')
         # A completed job attests an earlier realm only. The host must supply
         # the original independent cases again, never the candidate's answers.
         implementations = set()

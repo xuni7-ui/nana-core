@@ -5755,3 +5755,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A S8 从获准实例学到的问法可同时适应书名号和片名词数差异，单一词数不足时不学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一方法适应片名词数和书名号变化)
 
 - 2026-12-29｜A QQ 和 Space 同日重启后接续同片段，表达和选学分开，未推断送达或偏好。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同日重启后接着聊原片段)
+
+- 2026-12-29｜A 主机重启后批量恢复独立工具评价和迁移，保留原任务和原权限。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-恢复在途独立工具评价)

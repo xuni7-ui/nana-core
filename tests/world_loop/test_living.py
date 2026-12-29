@@ -187,7 +187,12 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         configure(r,tmp_path,transport,(resource,),grant=False)
         skills=r.work.world.skills
         assert skills.slice() is None and len(attempts)==1
-        assert skills.bind_problem(gap,cases,authority=r.authority)==task
+        if failure == 'boundary':
+            # The host has the original cases, but no volatile program registry.
+            assert skills.restore_problems({gap:cases}, authority=r.authority) == ()
+            assert task in skills.specs and not skills.active()
+        else:
+            assert skills.bind_problem(gap,cases,authority=r.authority)==task
         for _ in range(32):
             r.clock.source.advance(SECOND)
             r.step()
@@ -245,13 +250,23 @@ def test_source_bound_caption_tool_is_repaired_used_then_retired(tmp_path, failu
         assert r.identity_id == identity
         configure(r,tmp_path,transport,(resource,),grant=False)
         skills = r.work.world.skills
-        assert skills.bind_problem(new_gap,turns,authority=r.authority) == new_task
+        if failure == 'boundary':
+            changed=(turns[0],turns[1].model_copy(update={'expected':[]}))
+            with pytest.raises(CoreError, match='SKILL_POLICY_CHANGED'):
+                skills.restore_problems({new_gap:changed}, authority=r.authority)
+            assert skills.slice() is None and new_task not in skills.specs
+            assert skills.restore_problems({new_gap:turns}, authority=r.authority) == ()
+        else:
+            assert skills.bind_problem(new_gap,turns,authority=r.authority) == new_task
         if same_operation:
             # Restoring the new problem alone cannot authorize the old tool.
             assert skills.slice() is None
             assert r.store.one('jobs', pending['job_id'])['record_id'] == pending['record_id']
             assert not skills.active() and len(attempts) == 2
-        skills.bind_problem(gap,cases,authority=r.authority)
+        if failure == 'boundary':
+            assert dict(skills.restore_problems({new_gap:turns, gap:cases}, authority=r.authority)) == {task:rid}
+        else:
+            skills.bind_problem(gap,cases,authority=r.authority)
         if same_operation:
             checked = []
             original = skills.codes.runner.run
