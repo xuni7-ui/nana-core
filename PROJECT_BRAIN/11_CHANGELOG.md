@@ -5757,3 +5757,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A QQ 和 Space 同日重启后接续同片段，表达和选学分开，未推断送达或偏好。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同日重启后接着聊原片段)
 
 - 2026-12-29｜A 主机重启后批量恢复独立工具评价和迁移，保留原任务和原权限。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-恢复在途独立工具评价)
+
+- 2026-12-29｜A 合批安装 a481c58，经双端改口与撤回、同日观影续谈、CI 实录工具两次重启和退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改口反馈和中断恢复合批安装)
