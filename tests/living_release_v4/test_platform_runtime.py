@@ -1816,8 +1816,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("口语", "是是是", None), ("部分口语", "是是是", None), ("末条人名", "是是是", None),
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
     ("双人提示", "是是是", None), ("无检索词", "是是是", "single"), ("三句人名", "是是是", None),
-    ("职责后置", "是是是", None), ("后置单人", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint"])
+    ("职责后置", "是是是", None), ("后置单人", "是是是", None), ("扩充分工", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -1826,7 +1826,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
-    suffix_hint = separator == '后置单人'
+    crew = separator == '扩充分工'
+    suffix_hint = crew or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
     no_terms = separator in ('职责后置', '无检索词')
     if no_terms or suffix_hint:
@@ -1840,7 +1841,24 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     if phrases:
         separator = '是'
 
+    assignments = {'海棠':('溪流','碧水'), '海风':('田野','阿泽'), '立春':('远山','云层'),
+                   '星夜':('小夏','若水'), '银河':('青山','薄雾')}
+
+    def note(text):
+        if crew:
+            sound, light = assignments[text.splitlines()[0].split('·')[1]]
+            return text + f'\n录音：{sound}\n照明：{light}'
+        return text
+
     def wording(text):
+        if crew:
+            film = next(title for title in assignments if title in text)
+            sound, light = assignments[film]
+            extra = [f'收声交给{sound}', f'{light}打光']
+            parts = text.split('，')
+            index = tuple(assignments).index(film) % 4
+            parts[index:index] = extra[::-1] if index % 2 else extra
+            text = '，'.join(parts)
         if suffixes:
             import re
             text = re.sub('剧目是([^，]+)', r'放映《\1》', text)
@@ -1930,15 +1948,15 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 equip(app, app.config.qq_channels[1], url, with_grant=False)
-                south = save(app, text='剧目·银河\n场记：山川\n司机：飞鸟\n南门', privacy='PROJECT', request_id='one')
-                north = save(app, text='剧目·银河\n场记：飞鸟\n司机：山川\n北门', privacy='PROJECT', request_id='two')
+                south = save(app, text=note('剧目·银河\n场记：山川\n司机：飞鸟\n南门'), privacy='PROJECT', request_id='one')
+                north = save(app, text=note('剧目·银河\n场记：飞鸟\n司机：山川\n北门'), privacy='PROJECT', request_id='two')
                 if final_person or suffix_hint:
                     save(app, text='剧目·银河漫游\n场记：山川\n司机：飞鸟\n西门', privacy='PROJECT', request_id='third')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 miss = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                     message_id='22', retain_shared_life=True, configuration_revision=app.config.revision))
                 assert miss['judgment'] == 'ASK'
-                dispatch(app, dict(operation='memory-note', text='剧目·海棠\n场记：林青\n司机：霜叶\n后台',
+                dispatch(app, dict(operation='memory-note', text=note('剧目·海棠\n场记：林青\n司机：霜叶\n后台'),
                     privacy='PROJECT', request_id='first', target_id=None, surface_binding_id='qq.primary',
                     request_digest=digest('first'), recall_exchange_id=miss['recall_exchange_id']))
                 for i, (film, name, driver, cue) in enumerate((
@@ -1961,7 +1979,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                             cue = cue.replace('场记', '记录员')
                         if i != 2:
                             cue = cue.replace('司机', '驾驶员')
-                    save(app, text=f'剧目·{film}\n场记：{name}\n司机：{driver}\n后台', privacy='PROJECT',
+                    save(app, text=note(f'剧目·{film}\n场记：{name}\n司机：{driver}\n后台'), privacy='PROJECT',
                          request_id=f'label.{i}', request_digest=digest([cue, labels[i]]),
                          recall_cue=wording(cue).replace('是', labels[i]))
                 app.pause(False)

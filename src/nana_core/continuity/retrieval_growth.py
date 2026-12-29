@@ -203,11 +203,13 @@ def _role_heading(title):
 def named_role_hint(hint, statement, notes):
     """A named body field alone cannot identify a work in another clause."""
     clauses = re.split(r"[,，] ?", statement)
-    if len(clauses) == 4 and clauses[-1].endswith(('?', '？')) and hint not in clauses[-1]:
-        # A separate closing question supplies no extra hint. G still
-        # has to match all three fields and the original final wording.
+    if len(clauses) >= 4:
+        # Wider layouts always end with a separate question. Its words
+        # cannot count as a field or as the interpreter's one hint.
+        if not clauses[-1].endswith(('?', '？')) or hint in clauses[-1]:
+            return False
         clauses.pop()
-    if statement.count(hint) != 1 or len(clauses) not in (2, 3):
+    if statement.count(hint) != 1 or not 2 <= len(clauses) <= 8:
         return False
     for note in notes:
         title, _, body = note["text"].partition("\n")
@@ -231,26 +233,25 @@ def corrected_role_question(statement, hint, note):
     clauses = re.split(r"[,，] ?", prose)
     if not all(word.isalnum() for part in clauses for word in part.split(" ")):
         return False
-    bound = _role_fields(statement, title.strip(), body, named_only=True)
+    bound = _role_fields(statement, title.strip(), body, named_only=True, max_fields=8)
     if not bound:
         return False
     # Keep the original punctuation. A separate aside cannot become
     # part of the learned wording merely by preceding a real question.
     form, values = bound
-    if hint != work:
-        if len(clauses) == 4 and marked and not any(v in clauses[-1] for v in values.values()):
-            # Only ignore the tail for counting bindings. Keep it in the
-            # original cue for independent practice and transfer checks.
+    if len(values) > 3 or hint != work:
+        if len(clauses) >= 4 and marked and not any(v in clauses[-1] for v in values.values()):
+            # Ignore only for counting. The original question stays in
+            # the practice frame and must also match on later turns.
             clauses.pop()
-        # A person alone cannot label the rest of an utterance. Require
-        # a separate title clause and the complete value of a named field.
-        if (hint not in values.values() or len(clauses) not in (2, 3)
+        elif len(values) > 3:
+            return False
+        if hint != work and (hint not in values.values() or len(clauses) < 2
                 or not any(work in part and hint not in part for part in clauses)):
             return False
-        if len(clauses) == 3:
-            # One retained name may ground three clauses only if the
-            # correction identifies a distinct whole field in each one.
-            if len(set(values.values())) != 3 or any(
+        if len(clauses) >= 3 or len(values) > 3:
+            # No aside, doubled role, or unnamed value can complete a frame.
+            if len(set(values.values())) != len(clauses) or any(
                     sum(value in part for value in values.values()) != 1 for part in clauses):
                 return False
     # The retained ASK and explicit correction establish the intent. In
@@ -267,7 +268,7 @@ def corrected_role_question(statement, hint, note):
 def conflicts_with_corrected_role(original, question, note):
     """A single correction can rule out its answer, never teach a new one."""
     title, _, body = note.partition("\n")
-    bound = _role_fields(original, title.strip(), body, named_only=True)
+    bound = _role_fields(original, title.strip(), body, named_only=True, max_fields=8)
     if not bound:
         return False
     form, _ = bound

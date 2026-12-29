@@ -5677,3 +5677,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A c9e6e9a 合批安装验证单人名选学、新通道反馈和 CI 统计。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单人名与新评价合批安装)
 
 - 2026-12-29｜A S8 从明确纠错学习多人分工，在未见顺序中区分录音人和集合地点。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-按实际分工读取未见顺序)
+
+- 2026-12-29｜A 五字段降到一个人名提示，原 QQ 纠错可供重启后的 Space 变序回读。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-五字段单人名跨端回读)
