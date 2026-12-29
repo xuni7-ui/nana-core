@@ -109,14 +109,22 @@ class SharedPresence:
     def inbox(self, *, privacy, scope=None, entity_id=None, _include_reception=True):
         """Current original-C candidates, not notifications or delivered speech."""
         out = []
-        for item in self._current_candidates(privacy, scope, entity_id, _include_reception):
-            out.append(item)
-            if len(canonical(out).encode()) > 8000:
-                out.pop()
+        candidates = self._current_candidates(privacy, scope, entity_id, _include_reception)
+        for visible, item in self._page_entries(candidates):
+            if not visible:
                 break
-            if len(out) >= self._INBOX_PAGE_ITEMS:
+            out.append(item)
+            if len(out) == self._INBOX_PAGE_ITEMS:
                 break
         return {'items':out,'coverage':'ORIGINAL_C_APPROVED_CANDIDATES_ONLY','external_delivery':False}
+
+    def _page_entries(self, candidates):
+        # canonical() serializes lists with two brackets and one comma per gap.
+        size = 2
+        for index, item in enumerate(candidates):
+            if index < self._INBOX_PAGE_ITEMS and size <= 8000:
+                size += len(canonical(item).encode()) + int(index > 0)
+            yield index < self._INBOX_PAGE_ITEMS and size <= 8000, item
 
     def _current_candidates(self, privacy, scope=None, entity_id=None, _include_reception=True,
                             *, topics=None, window=None, candidate_id=None):
@@ -224,7 +232,6 @@ class SharedPresence:
         app=self.app;r=app.runtime;s=r.store
         scope=r.config.scopes[0] if scope is None else scope
         entity_id=r.config.entity_id if entity_id is None else entity_id
-        inbox=self.inbox(privacy=privacy,scope=scope,entity_id=entity_id,_include_reception=False)
         admission=self._admission(entity_id,scope,privacy)
         _,recipient=admission._recipient('synthetic://recipient/'+entity_id,scope)
         now=r.clock.utc_now_us()
@@ -235,7 +242,15 @@ class SharedPresence:
             return {'items':[],'state':'SILENT_UNAVAILABLE_BUSY_OR_QUIET','private_body_in_notification':False}
         items=[]
         waiting = {}
-        for candidate in inbox['items']:
+        candidates = self._current_candidates(privacy, scope, entity_id)
+        for visible, candidate in self._page_entries(candidates):
+            # Off-page clips may hold back a newer notification, never
+            # create one. Keep checking only topics still on this page.
+            if not visible:
+                if not any(waiting.values()):
+                    break
+                if not waiting.get(candidate['topic']):
+                    continue
             row=s.one('continuity_records',candidate['candidate_record_id'])
             if row['privacy_class'] not in recipient.permitted_privacy or now-row['created_at_us']>7*DAY:continue
             if candidate['topic'] and depth_boundary(s,entity_id,scope,candidate['topic'],privacy)[0]:continue
@@ -250,8 +265,9 @@ class SharedPresence:
                     continue
                 # Newest first. Keep the oldest still eligible hint stable
                 # while another clip on the same topic waits in the inbox.
-                waiting[video_topic] = candidate['candidate_record_id']
-            items.append((video_topic, candidate['candidate_record_id']))
+                waiting[video_topic] = candidate['candidate_record_id'] if visible else None
+            if visible:
+                items.append((video_topic, candidate['candidate_record_id']))
         items = [{'event_id':rid, 'page':'home', 'kind':'SHARED_CANDIDATE_AVAILABLE'}
                  for topic, rid in items if topic is None or waiting[topic] == rid][:8]
         return {'items':items,'state':'SUBSCRIPTION_HINTS_NOT_SOCIAL_DELIVERY','private_body_in_notification':False}

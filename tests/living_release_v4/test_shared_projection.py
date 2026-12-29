@@ -1346,7 +1346,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     patch.setattr(app.shared, '_INBOX_PAGE_ITEMS', 1)
                     newest, = app.shared.inbox(privacy=('PROJECT',))['items']
                     assert newest['candidate_record_id'] != candidate_id
+                    # A shorter page must not promote another hint. A hidden
+                    # item cannot be opened from a new home-page notification.
+                    assert hints() == []
                     reply = respond('follow-waiting', retain=True)
+                    assert [h['event_id'] for h in hints()] == [newest['candidate_record_id']]
                 assert reply['text'] == '接着聊夜空吧。这次我想说的是片尾那段字幕。'
                 assert 'video_discussion_history' not in calls[-2]['role_input']['dialogue']
                 assert noted['message_memory_id'] not in calls[-1]['primary_source_refs']
