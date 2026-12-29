@@ -135,7 +135,7 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
-@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style', 'revised', 'stale-title', 'qq-revised', 'current-title'])
+@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style', 'revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut', 'qq-revised-source'])
 def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, scenario):
     from nana_core.continuity.records import RecordService
     from nana_core.storage import digest
@@ -149,11 +149,13 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
     prompts = ('看完《海棠》在哪碰头？', '放映完《白露》去哪儿等？',
                '看完《立夏》去哪儿等？', '放映完《清明》在哪碰头？')
     withdraw = scenario != 'redirect'
-    revision = scenario in ('revised', 'stale-title', 'qq-revised', 'current-title')
-    styles = revision or scenario in ('omit-marks', 'one-style')
+    revision = scenario in ('revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut')
+    styles = revision or scenario in ('omit-marks', 'one-style', 'qq-revised-source')
     if styles:
         prompts = ('在哪个厅看《海棠》？', '白露在哪放映？', '在哪个厅看立夏？',
                    '《清明》在哪放映？' if scenario != 'one-style' else '在哪个厅看清明？')
+    if scenario == 'qq-revised-source':
+        prompts = ('不是《海风》，是《海棠》在哪放映？', '在哪个厅看白露？', '立夏在哪放映？', '在哪个厅看《清明》？')
     if scenario == 'title-last':
         prompts = ('在哪个厅看《海棠》？', '《白露》在哪放映？',
                    '《立夏》在哪放映？', '在哪个厅看《清明》？')
@@ -171,12 +173,12 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
         return {'recall_saved_note':True, 'recall_query_terms':[dialogue['text'].split('《')[1].split('》')[0]]}
 
     def ask(event, retain=False):
-        if scenario == 'qq-revised':
-            n = {'before':51, 'after':52, 'forgot':53}[event]
+        if scenario in ('qq-revised', 'qq-rebut'):
+            n = {'before':51, 'after':52, 'forgot':53, 'review':54, 'fixed':55}[event]
             platform['messages'][n] = dict(message_id=n, message_type='private', time=n,
                 sender={'user_id':'44'}, message='不是《星海》，是《星河》在哪放映？')
             flow = QQReplyWorkflow(app, app.config.qq_channels[1], transport(url))
-            return flow.ingress.receive(n)
+            return flow.ingress.receive(n, retain_shared_life=retain)
         def message(i, text):
             return SurfaceObservation(binding_id='test.space', topic='daily',
                 event_id=f'{event}-{i}', text=text, retain_shared_life=retain)
@@ -224,10 +226,14 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                     assert miss['judgment'] == 'ASK'
                     if n == 21:
                         source = miss['message_memory_id']
-                    note = '散场安排·' + prompt.split('《')[1].split('》')[0] + '\n第%d厅' % n
+                    note = '散场安排·' + prompt.split('《')[-1].split('》')[0] + '\n第%d厅' % n
                     receipt = dispatch(app, dict(lookup, operation='qq-private-project-correction',
                         approved_note=note, recall_exchange_id=miss['recall_exchange_id']))
                     assert receipt['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+                    if scenario == 'qq-revised-source':
+                        platform['messages'][32] = dict(platform['messages'][21], message_id=32, time=32)
+                        fixed = dispatch(app, dict(channel_id='other', message_id='32', operation='qq-message'))
+                        assert '第21厅' in fixed['text']
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause(False)
                 if scenario == 'one-style':
@@ -250,7 +256,26 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 assert '西侧大厅' not in str(calls[-1])
                 assert not reply['raw_body_persisted'] and not reply['delivered']
                 assert lesson in RecordService(store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
-                if withdraw:
+                if scenario == 'qq-rebut':
+                    hit = ask('review', retain=True)
+                    assert hit['recall_basis'] == 'LEARNED_METHOD'
+                    row = RecordService(store).read(hit['exchange_record_id'])['payload']
+                    start, end = row['recall_span']
+                    assert row['user_statement'][start:end] == '《星河》在哪放映？'
+                    check = dict(lookup, message_id='54')
+                    dispatch(app, dict(check, operation='qq-private-project-correction',
+                        exchange_record_id=hit['exchange_record_id'], existing_note_id=target['memory_id']))
+                    app.pause(False)
+                    app.runtime.work.note_retrieval_growth.slice('project-work', feedback_only=True)
+                    app.pause()
+                    assert store.all('lessons')[0]['state'] == 'SUSPENDED'
+                    receipt = dispatch(app, dict(check, operation='qq-private-project-receipt'))
+                    assert receipt['recall_feedback'] == 'CORRECTED_METHOD_SUSPENDED'
+                    assert '北门' in ask('fixed')['text'] and '南侧小厅' not in str(calls[-1])
+                    app.forget(hit['message_memory_id'])
+                    assert dispatch(app, dict(check, operation='qq-private-project-receipt'))['receipt'] == 'UNAVAILABLE'
+                    assert ask('forgot')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                elif withdraw:
                     app.forget(source)
                     assert ask('forgot')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 else:

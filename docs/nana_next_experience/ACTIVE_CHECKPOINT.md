@@ -1630,6 +1630,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 30226f1b8c50a5bcd520743d12a906cc78424953 受控离线安装 /tmp/nra.d97n52/build/nana-first-life-portable-v1.tar.gz SHA256 e2c79a6ff1738424b8de0fda18d7e692b3ae77e339602102b57458131e44bd42，313 文件，预检无主体，网络安装请求和真实模型新增费用为零。相邻 probe.log 162 安装模块复核群聊接力、两端字幕消歧和私聊整句更正 8.69 秒。cross.py 初版解释夹具在首条无待答时取空值，模型降级已排除，修正夹具并断言非降级。cross.log 中独立既有 NanaLink 69 模块、本地 OneBot WebSocket 模拟、安装版 Core 167 模块、同一主体单写，固定解释在 Space HTTP messages/sequence 仍报旧片名明日。更正为明月后，学习前 ASK 273ms，经 QQ 一次显式更正 135ms、三份授权独立资料、重启经 C/D/G，WATCH 只供湖心厅 333ms，撤回源问题后 ASK 286ms。一次 QQ 读取，未发送。use.log 安装版 world.skill 复用原 CI 实录切片与独立对照得 36 秒，执行含资格、复用、退役约 1.05 秒。均为受控链路，未覆盖真实模型、真实平台送达、真机和跨日。
 
+## 当前 A 单句改口后的纠错和反证
+
+[实测] S8 Advanced 源码，承接 30226f1。获准保留的 QQ 私聊中“不是《海风》，是《海棠》在哪放映？”曾无纠错入口。LifeApplication.chat → retain_exchange 只保留原句中唯一连续有效问句的偏移，confirmed_note_link 核完整原句和同一受众，不把撤回的片名当别称，分条仍只读。原主程序 qq-private-project-correction 明确纠错后同问可用，经三条独立授权资料、原 C/D/G 留出和迁移、重启后 Space 换片名和问法可用，撤回后 ASK。反向对照中 QQ 改口后的学习预测可指向另一个既有笔记，回执 CORRECTED_METHOD_SUSPENDED，原问只答北门，忘掉该问题后回执不可用且追问。固定合成解释与渲染，qq-revised-source 2.27 秒、qq-rebut 2.48 秒，未发送，新增外部费用零。未更新安装，真实模型、账号、真机、跨日待验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

@@ -1099,6 +1099,21 @@ class LifeApplication:
                             saved_note_selection=((),(),None)
                 if role_candidates and window is None and not revised_question and not _respond_to and retain_shared_life and not saved_note_selection[2]:
                     feedback_terms=(whole,)
+            # A self-correction in one retained turn has a verifiable
+            # contiguous suffix. Never offer feedback on a reconstructed join.
+            if (revised_question and not _respond_to and not saved_note_selection[2]
+                    and text.endswith(revised_question[0]) and text.count(revised_question[0]) == 1):
+                from ..continuity.person_self import confirmed_note_link
+                cue = revised_question[0]
+                ids = saved_note_selection[0]
+                link = confirmed_note_link(r.store, r.config.entity_id, r.config.scopes[0], topic,
+                    recipient_context, cue, question_text=text, exact_question=True,
+                    rejected_hit=(text, ids[0]) if len(ids) == 1 else None, question_allowed=question_allowed)
+                if link:
+                    note_id, feedback_ref = link
+                    saved_note_selection = ((note_id,) if note_id else (), (), None)
+                if retain_shared_life and (not link or feedback_ref):
+                    feedback_terms = (cue,)
             # Only a complete, unqualified lookup can teach a general wording.
             # A date-limited miss or an unavailable index says nothing about it.
             if (privacy=='PROJECT' and privacy in allowed and not _group_message

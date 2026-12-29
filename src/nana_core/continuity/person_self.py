@@ -332,6 +332,12 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
                     return None, None
             return None
         matches = exact
+    elif exact_question and cue != question_text and question_text.endswith(cue) and not sparse_only:
+        # The caller checked a complete inline replacement. Both the
+        # original question and its unique retained suffix must match.
+        # Do not turn either title into a stand-alone alias.
+        if question_text.count(cue) != 1 or not _single_work_title(cue):
+            return None, None
     else:
         title = _single_work_title(question_text)
         if title is None:

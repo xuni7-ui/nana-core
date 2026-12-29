@@ -192,7 +192,7 @@ def unhinted_question(statement, earlier, *, dated):
 
 
 def revised_note_question(statement, earlier):
-    """A replaced title can refine a read, never create a feedback span."""
+    """Return active wording only. A multi-message join stays read-only."""
     if not statement.rstrip().endswith(("?", "？")):
         return ()
     parts = (*earlier, statement)
