@@ -5725,3 +5725,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 按报告保留独立耗时结果，复用已审工具核对三轮真实 CI。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按作业分别复用步骤统计)
 
 - 2026-12-29｜A 同名影片在 QQ 可凭当前明确引用的字幕线索区分，撤回关联后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名影片按引号内线索追问)
+
+- 2026-12-29｜A QQ 句末完整片名参与换问法学习，Space 分条回读并验证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名放在问句末尾的跨端选学)

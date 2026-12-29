@@ -135,8 +135,8 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
-@pytest.mark.parametrize('withdraw', [True, False], ids=['withdraw', 'redirect'])
-def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, withdraw):
+@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last'])
+def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, scenario):
     from nana_core.continuity.records import RecordService
     from nana_core.storage import digest
     from nana_core.life import platform_runtime
@@ -148,6 +148,10 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
     clock, home = VirtualClock(), tmp_path / 'life'
     prompts = ('看完《海棠》在哪碰头？', '放映完《白露》去哪儿等？',
                '看完《立夏》去哪儿等？', '放映完《清明》在哪碰头？')
+    withdraw = scenario != 'redirect'
+    if scenario == 'title-last':
+        prompts = ('在哪个厅看《海棠》？', '《白露》在哪放映？',
+                   '《立夏》在哪放映？', '在哪个厅看《清明》？')
 
     def interpret(request):
         dialogue = request['role_input']['dialogue']
@@ -160,7 +164,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
             return SurfaceObservation(binding_id='test.space', topic='daily',
                 event_id=f'{event}-{i}', text=text, retain_shared_life=retain)
         if withdraw:
-            parts = ('看完《星河》', '去哪儿等？')
+            parts = ('在哪个厅看', '《星河》？') if scenario == 'title-last' else ('看完《星河》', '去哪儿等？')
             sequence = app.surfaces.receive_sequence(tuple(message(i, part) for i, part in enumerate(parts)))
             assert sequence['coalesced']
             return sequence['results'][-1]

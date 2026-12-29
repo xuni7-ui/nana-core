@@ -264,7 +264,11 @@ def corrected_heading_question(statement, hint, note):
     # A single uninterrupted question, not an aside or another named
     # role. The original span remains authoritative for direct recall.
     before, mark, after = statement.partition(f"《{hint}》")
-    if not mark or not after.endswith(("?", "？")) or not after[:-1]:
+    if not mark or not after.endswith(("?", "？")):
+        return False
+    # A complete question can end at the title. The bare title and a
+    # question mark contain no transferable retrieval wording.
+    if not after[:-1] and sum(ch.isalnum() for ch in before) < 2:
         return False
     if not all(word.isalnum() for part in (before, after[:-1]) if part for word in part.split(" ")):
         return False
