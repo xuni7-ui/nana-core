@@ -1746,7 +1746,10 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
             parts = re.split(r"[,，]", question)
             return len(parts) == 2 and all(value in part and question.count(value) == 1
                                            for value, part in zip(fields, parts))
-        return (len(fragments) == len(fields) == 2 and fields[-1] == terms[0]
+        # Either turn may supply the only ranked word. G has already
+        # checked the learned break. Require a distinct intact value in
+        # each turn, in the order specified by this question.
+        return (len(fragments) == len(fields) == 2 and terms[0] in fields
                 and all(value in part and question.count(value) == 1
                         for value, part in zip(fields, fragments)))
     if movable and len(fields) >= 3 and len(set(fields)) == len(fields) and len(set(terms)) == len(terms):

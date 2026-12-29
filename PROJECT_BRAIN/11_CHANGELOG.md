@@ -5699,3 +5699,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 13955c0 隔离安装接独立侧车验证点名和撤回，并用新 CI 数据复用隔离工具。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊点名与隔离工具合批安装)
 
 - 2026-12-29｜A S8 从更正与标注组合出两种新问法，双向独立验证后在 Space 分段复用，反证停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名问法交叉迁移)
+
+- 2026-12-29｜A QQ 私聊纠正经空闲步自主选学，重启后 Space 先说人名再补片名可以回读。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先说人名再补片名)

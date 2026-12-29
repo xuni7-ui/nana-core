@@ -304,6 +304,7 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
     unmarked = crossed == 'unmarked'
     receipts = crossed == 'receipts'
     clauses = crossed == 'clauses'
+    opening_hint = False
     prefix = '' if crossed == 'plain-heading' else '剧目·'
     first_person = crossed in ('person-first', 'plain-heading')
     if quoted or changed_marks or unmarked or receipts or clauses or first_person:
@@ -311,6 +312,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
 
     def interpret(request):
         query = request['role_input']['dialogue']['text']
+        if opening_hint:
+            return {'recall_saved_note':True, 'recall_query_terms':['山川']}
         if person_hint or (first_person and ('林青' in query or query == '银河散场后，山川走哪里？')):
             return {'recall_saved_note':True, 'recall_query_terms':['林青' if '林青' in query else '山川']}
         if receipts:
@@ -478,7 +481,8 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                         save(app, text=approved, privacy='PROJECT', request_id='label.'+digest(cue)[:8],
                              request_digest=digest(cue), recall_cue=cue)
                 app.pause(False)
-                app.runtime.work.note_retrieval_growth.slice('project-work')
+                if not clauses:
+                    app.runtime.work.note_retrieval_growth.slice('project-work')
                 advance(app)
                 if partial:
                     assert not selected(app) or not selected(app)[1].startswith('NOTE_MAP_')
@@ -555,6 +559,13 @@ def test_one_private_qq_miss_teaches_a_segmented_space_question(tmp_path, monkey
                     assert '南门' in answer['text'] and '北门' not in str(calls[-1]) and '后街' not in str(calls[-1])
                     assert len(supplied_notes(calls[-1])) == 1
                     assert not answer.get('exchange_record_id')
+                    if clauses:
+                        opening_hint = True
+                        absent = ask('unknown-work', '山川走哪里，初雪散场后？')
+                        assert absent['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                        early = ask('opening-person')
+                        assert '南门' in early['text'] and len(supplied_notes(calls[-1])) == 1
+                        assert '北门' not in str(calls[-1]) and '后街' not in str(calls[-1])
                     if three_parts and not aliases:
                         early = ask('first-question', '走哪里，剧目是银河，场记是山川？')
                         assert '南门' in early['text'] and '北门' not in str(calls[-1])
