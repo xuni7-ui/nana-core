@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -483,13 +483,14 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     title_alone = recovery in ('space-title-alone', 'qq-title-alone')
     if title_alone:
         recovery = recovery.removesuffix('-alone')
-    unhinted = recovery == 'space-same-title-unhinted'
-    quoted = recovery == 'qq-same-title-quoted'
+    revised = recovery in ('space-revised-title', 'qq-revised-title')
+    unhinted = recovery in ('space-same-title-unhinted', 'space-revised-title')
+    quoted = recovery in ('qq-same-title-quoted', 'qq-revised-title')
     same_title = unhinted or quoted or recovery == 'space-same-title'
     titled = same_title or recovery in ('space-title', 'qq-title')
     title_question = '《银河》那段还记得吗？' if title_alone else '《银河》里那道光划过时呢？'
     if quoted:
-        title_question = '《银河》里“字幕”那一段呢？'
+        title_question = ('不是《银河漫游》，是' if revised else '') + '《银河》里“字幕”那一段呢？'
     spaced = recovery == 'space-clue'
     busy = spaced or recovery == 'busy'
     split = recovery in ('split-space', 'split-qq')
@@ -539,7 +540,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     surface_id = bindings[-1].binding_id
     initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=bindings, provider_context_tokens=budget,
                **({'provider_calls_per_day':48, 'per_provider_calls_per_day':48, 'provider_calls_per_hour':48} if study == 'study-long'
-                  else {'provider_calls_per_day':24} if same_day or pair_name else {}),
+                  else {'provider_calls_per_day':24} if same_day or pair_name or revised else {}),
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
@@ -993,9 +994,10 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
 
         if same_title:
             def scene(key, *details):
+                names = ('《银河漫游》', '更正一下，改成《银河》') if revised else ('《银河》',)
                 seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
                     binding_id=surface_id, event_id=f'{key}.{i}', topic=topic, text=fragment)
-                    for i, fragment in enumerate(('《银河》', *details, '那一段还记得吗？' if unhinted else '那道光划过时呢？'))))
+                    for i, fragment in enumerate((*names, *details, '那一段还记得吗？' if unhinted else '那道光划过时呢？'))))
                 assert seq['coalesced'] and not seq['delivered']
                 return seq['results'][-1]['text']
 
@@ -1011,6 +1013,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert any(block['kind'] == 'PERSON_SELF' for block in blocks)
             assert any(set(block['source_memory_ids']) == {shared, title_id}
                        and 'individual_summaries' in block['data_json'] for block in blocks)
+            if revised:
+                from nana_core.continuity.memory import MemoryService
+                key = 'local_receipt_times_in_source_memory_order'
+                receipts, = (block for block in blocks if key in block['data_json'])
+                sources = receipts['source_memory_ids']
+                assert len(sources) == len(set(sources)) == 4
+                memory = MemoryService(app.runtime.store)
+                times = json.loads(receipts['data_json'])[key]
+                assert times == {field:[memory.read(mid)[field] for mid in sources]
+                                 for field in ('event_time_us', 'observed_time_us', 'ingested_time_us')}
             assert scene('withdrawn', '字幕') == '你指哪一部？'
             assert not {interpreted, shared, competing, title_id}.intersection(calls[-1]['source_context_refs'])
             return

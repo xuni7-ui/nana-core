@@ -78,23 +78,25 @@ def single_work_title(fragments):
     return next(iter(titles)) if len(titles) == 1 else None
 
 
-def requested_work_title(fragments):
-    """Resolve an explicit replacement within this request, newest turn first."""
+def work_request_fragments(fragments):
+    """Keep only the active wording for lookup. Newest fragment comes first."""
     # Do not interpret a multi-title summary as a correction, or turn
     # comparison, negation alone or an incomplete title into a new name.
     for index, part in enumerate(fragments):
         if '《' not in part and '》' not in part:
             continue
         replacement = re.fullmatch(
-            r'[^《》\n]*?不是\s*《[^《》\n]{1,64}》\s*[,，]\s*(?:而?是|改成)\s*'
-            r'(《[^《》\n]{1,64}》)[^《》\n]*', part)
+            r'([^《》\n]*?)不是\s*《[^《》\n]{1,64}》\s*[,，]\s*(?:而?是|改成)\s*'
+            r'(《[^《》\n]{1,64}》[^《》\n]*)', part)
         if replacement:
-            return single_work_title((replacement[1],))
-        if index + 1 < len(fragments) and re.match(
-                r'^\s*(?:(?:我?说错了|更正一下)\s*[,，:：]?\s*(?:是|改成)?|改成)\s*《', part):
-            return single_work_title((part,))
+            # Preserve clues outside the replacement, without joining
+            # two pieces into a new keyword.
+            return (*fragments[:index], (replacement[1] + ' ' + replacement[2]).strip())
+        edit = re.match(r'^\s*(?:(?:我?说错了|更正一下)\s*[,，:：]?\s*(?:是|改成)?|改成)\s*(?=《)', part)
+        if index + 1 < len(fragments) and edit and single_work_title((part,)):
+            return (*fragments[:index], part[edit.end():])
         break
-    return single_work_title(fragments)
+    return fragments
 
 
 def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus=None, related_terms=(),

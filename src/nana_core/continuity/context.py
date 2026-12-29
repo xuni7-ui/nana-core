@@ -635,10 +635,21 @@ class ContextAssembler:
                     continue
                 originals = [literal(item) for item in items]
                 body = json.loads(originals[0].data_json)
-                body['other_local_receipts'] = [
-                    {k: item[k] for k in ('memory_id', 'event_time_us', 'observed_time_us', 'ingested_time_us')}
-                    for item in items[1:]
-                ]
+                # The block already lists every source ID in order. Keep
+                # distinct clocks aligned to those IDs even on a real host
+                # where consecutive messages have different ingest times.
+                if len(items) >= 4:
+                    del body['memory_id']
+                    clocks = ('event_time_us', 'observed_time_us', 'ingested_time_us')
+                    body['local_receipt_times_in_source_memory_order'] = {
+                        key: [item[key] for item in items] for key in clocks}
+                    for key in clocks:
+                        del body[key]
+                else:
+                    body['other_local_receipts'] = [
+                        {k: item[k] for k in ('memory_id', 'event_time_us', 'observed_time_us', 'ingested_time_us')}
+                        for item in items[1:]
+                    ]
                 block = originals[0].model_copy(update={
                     'data_json': canonical(body),
                     'source_memory_ids': tuple(item['memory_id'] for item in items),

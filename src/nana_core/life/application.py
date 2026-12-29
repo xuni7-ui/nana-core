@@ -449,7 +449,7 @@ class LifeApplication:
                 original=RecordService(self.runtime.store).read(event['record_id'])['payload']['input']
                 reply_sources=tuple(original['source_memory_ids'])
         session=self._session(privacy)
-        from .surfaces import recent_summaries, requested_work_title, single_work_title
+        from .surfaces import recent_summaries, single_work_title, work_request_fragments
         continuity=()
         work_title=None
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
@@ -458,7 +458,9 @@ class LifeApplication:
             pending=tuple(source for source in reply_sources if source!=mid)
             earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
             fragments=(text,*(fragment for fragment,_ in reversed(earlier.values())))
-            work_title=requested_work_title(fragments) if len(earlier)==len(pending) else None
+            if len(earlier) == len(pending):
+                fragments = work_request_fragments(fragments)
+                work_title = single_work_title(fragments)
             summaries=recent_summaries(self,topic,privacy,query_fragments=fragments,work_title=work_title,
                                         related_terms=recall_query_terms if phase=='RENDER' else ())
             continuity=tuple(source for source, _ in summaries)
@@ -479,7 +481,7 @@ class LifeApplication:
                 if video_terms:
                     discussion,video_reference=self.shared.related_discussion(summaries,video_terms,topic,privacy,
                         recipient_context,qq_shared_summary=qq_shared_summary,work_title=work_title,
-                        question_text=text, pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
+                        question_text=fragments[0], pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
         clarify_video = video_reference == 'MULTIPLE_MATCHES_CLARIFY'
         if clarify_video:
             # Keep all pending questions, but don't answer the ambiguity by

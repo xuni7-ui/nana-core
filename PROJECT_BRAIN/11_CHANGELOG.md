@@ -5743,3 +5743,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A S9 实用适配从在途 GitHub 记录单独核算已成功步骤，区分 JSON null 与缺键。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-正在运行的报告按已成功步骤核算)
 
 - 2026-12-29｜A QQ 点名和直接引用可追到接话者引用的原作者更正与原议题。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-点名或引用接话者时保留原作者更正)
+
+- 2026-12-29｜A QQ 和 Space 同名观影更正能保留有效线索，四条待答在原预算内兼顾主体和来源。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正同名片段后按字幕续谈)
