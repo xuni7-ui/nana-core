@@ -5671,3 +5671,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-28｜A S8 在仅有一个人名提示时按完整分工回读，排除同人其他剧目。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-单人提示与后置分工)
 
 - 2026-12-28｜A 按报告和作业两层条件统计 CI 跨运行并行时长，三份已完成、两份在途。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨报告复用隔离工具统计重叠)
+
+- 2026-12-29｜A QQ 新通道的明确反馈能进入原预算内的理解和表达，旧评价仍隔离。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧通道评价不遮住新反馈)

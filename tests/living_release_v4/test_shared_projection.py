@@ -651,6 +651,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             if request['role_input']['dialogue'].get('video_discussion_history') == 'PRIOR_TOPIC_EXCHANGE':
                 return '接着聊夜空吧。这次我想说的是片尾那段字幕。'
             if (revisit or qq_history) and request['role_input']['dialogue'].get('video_discussion_history'):
+                if 'SYNTHETIC_NEW_ROUTE' in request['context_json']:
+                    return '沿着上回的字幕解读，留意光尾。'
                 return '接着上次的字幕聊，这次可以看看那道光的轨迹。'
             if '当时' in request['role_input']['dialogue']['text']:
                 choice = request['role_input']['dialogue'].get('video_reference')
@@ -857,12 +859,19 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                             if qq_history == 'qq-switched':
                                 exchange = result['exchange_record_id']
                                 sample = dict(sample_id='qq-feedback', review_target=exchange, mode='CASUAL',
-                                    context='SYNTHETIC', candidate_response=result['text'],
+                                    context='SYNTHETIC_OLD_ROUTE', candidate_response=result['text'],
                                     provenance='USER_PROVIDED_REVIEW', human_judgment='ACCEPTED',
                                     observed_at_us=clock.utc_now_us(), video_topic_sharing='WELCOME')
                                 dispatch(app, dict(operation='language-feedback', exchange_record_id=exchange, sample=sample))
                                 invited, = app.shared.inbox(privacy=('PROJECT',))['items']
                                 assert invited['video_topic_sharing'] == 'WELCOME' and invited['delivery'] == 'NONE'
+                        elif qq_history == 'qq-switched':
+                            exchange = result['exchange_record_id']
+                            dispatch(app, dict(operation='language-feedback', exchange_record_id=exchange, sample=dict(
+                                sample_id='current-route', review_target=exchange, mode='CASUAL',
+                                context='SYNTHETIC_NEW_ROUTE', candidate_response=result['text'],
+                                provenance='USER_PROVIDED_REVIEW', human_judgment='ACCEPTED',
+                                observed_at_us=clock.utc_now_us())))
                         elif qq_history == 'qq-temporary':
                             app.forget(first_question)
                             receipt(41, False)
@@ -875,6 +884,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                             'qq_channels':(other,group)}), expected_revision=cfg.revision)
                 _study_after_discussion(home, clock, qq_history,
                                         qq_miss=lambda app, text: private_turn(app, 43, text, True))
+                if qq_history == 'qq-switched':
+                    clock.advance(86401 * SECOND)
+                    with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),
+                          LifeApplication(home, clock=clock, router=router) as app):
+                        app.pause()
+                        reviewed = private_turn(app, 44, '那道光划过时还有别的细节吗？', True)
+                        assert reviewed['text'] == '沿着上回的字幕解读，留意光尾。'
+                        assert len(calls) == 2 and all('SYNTHETIC_NEW_ROUTE' in c['context_json'] for c in calls)
+                        assert 'video_topic_sharing' not in calls[-1]['role_input']['dialogue']
+                        assert 'SYNTHETIC_OLD_ROUTE' not in str(calls)
                 assert not platform['sent']
                 return
             with (relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls),

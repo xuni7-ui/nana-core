@@ -807,7 +807,7 @@ class ContextAssembler:
             from .lived_language import context as language_context
             for scope in request.scopes:
                 language=language_context(self.store,scope=scope,privacy=privacy,mode='PROJECT' if require_current_state or conversation_topic in {'project','technical'} else 'CASUAL',
-                    audience=(relationship_entity,recipient_context))
+                    audience=(relationship_entity,recipient_context), source_allowed=dialogue_source_allowed)
                 refs=language['policy']['source_record_ids']
                 if refs:
                     candidates.append((979.0,ContextBlock(block_id='lived-language:'+scope,kind='LIVED_LANGUAGE',data_json=canonical({'policy':language['policy'],'examples_are_not_autobiography':True}),source_record_ids=refs,source_memory_ids=tuple(sorted({m for rid in refs for m in RecordService(self.store).support(rid)})))))
@@ -895,15 +895,23 @@ class ContextAssembler:
             omitted.append("EXPLICIT_SOURCE_SELECTION" if explicit_selection else "RETRIEVAL_CANDIDATE_LIMIT")
         conflict_ids = tuple(block.block_id for _, block in candidates if block.kind == "UNRESOLVED_CONFLICT")
 
+        def reviewed_example(block):
+            return (block.kind == 'LANGUAGE_EXAMPLES' and request.task_class == 'world.social'
+                    and any(e['provenance'] == 'USER_PROVIDED_REVIEW' and e['human_judgment'] != 'UNREVIEWED'
+                            for e in json.loads(block.data_json)['examples']))
+
         def fit_recall_with_compact_self(blocks, omitted):
+            feedback = blocks[-1].kind == 'LANGUAGE_EXAMPLES'
             for index, current in enumerate(blocks):
-                if current in mandatory:
+                # A style example cannot displace a fact or its source.
+                if current in mandatory or (feedback and current.kind != 'PERSON_SELF'):
                     continue
                 for fallback in self_fallbacks.get(current.block_id, ()):
                     if fallback == current:
                         continue
                     trimmed = [*blocks[:index], fallback, *blocks[index+1:]]
-                    partial = list(dict.fromkeys((*omitted, current.block_id + ':CURRENT_AND_LIVED_DETAIL_FOR_RECALL')))
+                    reason = ':CURRENT_AND_LIVED_DETAIL' if feedback else ':CURRENT_AND_LIVED_DETAIL_FOR_RECALL'
+                    partial = list(dict.fromkeys((*omitted, current.block_id + reason)))
                     proposal = self._package(identity,basis_token,request,policy,coverage,trimmed,partial,conflict_ids)
                     if proposal.manifest.input_tokens <= proposal.manifest.input_limit:
                         return trimmed, partial, proposal
@@ -915,7 +923,8 @@ class ContextAssembler:
             proposed = self._package(identity,basis_token, request, policy, coverage, selected + [block], omitted, conflict_ids)
             if proposed.manifest.input_tokens <= proposed.manifest.input_limit:
                 selected.append(block)
-            elif (block.kind == 'MEMORY' and set(block.source_memory_ids) & (note_ids | platform_ids)) or block.kind == 'MEMORY_USE_GUIDANCE':
+            elif ((block.kind == 'MEMORY' and set(block.source_memory_ids) & (note_ids | platform_ids))
+                  or block.kind == 'MEMORY_USE_GUIDANCE' or reviewed_example(block)):
                 # Qualified lookup and its source-bound use feedback can carry
                 # larger proofs, especially after independent delivery. Reuse the
                 # existing sourced self fallback before dropping the answer's
@@ -942,7 +951,8 @@ class ContextAssembler:
             last=selected[-1]
             # A targeted note may have fit before recording later omissions.
             # Try the smaller sourced self view before losing its evidence.
-            if last.kind == 'MEMORY' and (note_ids | platform_ids).intersection(last.source_memory_ids):
+            if ((last.kind == 'MEMORY' and (note_ids | platform_ids).intersection(last.source_memory_ids))
+                    or reviewed_example(last)):
                 fitted = fit_recall_with_compact_self(selected, omitted)
                 if fitted:
                     selected, omitted, package = fitted

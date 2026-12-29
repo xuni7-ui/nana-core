@@ -684,19 +684,22 @@ def expression_policy(store, *, scope, privacy, mode, audience=None):
             'rule': None, 'source_record_ids': ()}
 
 
-def context(store, *, scope, privacy, mode, audience=None):
+def context(store, *, scope, privacy, mode, audience=None, source_allowed=None):
     policy = expression_policy(store, scope=scope, privacy=privacy, mode=mode, audience=audience)
     records = RecordService(store)
     population=policy.get('evidence_level') if policy.get('rule') else None
-    samples = ()
-    if audience is not None:
-        samples = _current_reviews(rows(store,'LIVED_LANGUAGE_SAMPLE',scope,privacy,target=mode,limit=16,
-                       sample_provenance=population,sample_audience=audience))[:2]
-    if len(samples)<2:
-        samples += _current_reviews(rows(store,'LIVED_LANGUAGE_SAMPLE',scope,privacy,target=mode,limit=16,
-                        sample_provenance=population))[:2-len(samples)]
-    examples=[]
-    for row in samples:
+    def candidates():
+        for recipient in ((audience, None) if audience is not None else (None,)):
+            reviews = rows(store, 'LIVED_LANGUAGE_SAMPLE', scope, privacy, target=mode, limit=16,
+                           sample_provenance=population, sample_audience=recipient)
+            # Resolve revisions first. An unavailable revision must not
+            # restore the wording it superseded or hide a different example.
+            for row in _current_reviews(reviews):
+                if source_allowed is None or all(source_allowed(mid) for mid in records.support(row['record_id'])):
+                    yield row
+
+    examples, samples = [], []
+    for row in candidates():
         item=row['payload']['sample']
         example={k:item[k][:384] if k in {'context','candidate_response','exact_feedback'} else item[k] for k in ('context','candidate_response','human_judgment','exact_feedback','reason_tags','provenance','provenance_reference')}
         if row['payload'].get('response_sha256') is not None:
@@ -708,6 +711,9 @@ def context(store, *, scope, privacy, mode, audience=None):
             example['candidate_response']=original[:384]
             example['candidate_response_truncated']=len(original)>384
         examples.append(example)
+        samples.append(row)
+        if len(samples) == 2:
+            break
     return {'policy': policy, 'examples': examples,
             'examples_are_not_autobiography': True, 'human_naturalness_qualified': False,
             'source_record_ids': tuple(dict.fromkeys((*policy['source_record_ids'], *(r['record_id'] for r in samples))))}
