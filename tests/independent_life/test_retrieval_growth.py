@@ -1199,13 +1199,14 @@ def test_split_correction_needs_one_unbroken_source_span():
 
 @pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence', 'plain', 'plain-sequence',
                                    'crossed', 'one-direction', 'short-unhinted', 'mixed-width', 'one-width', 'named-width',
-                                   'new-phrasing', 'one-phrasing'])
+                                   'new-phrasing', 'one-phrasing', 'mixed-phrasing', 'same-width-checks'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
-    mixed_width = split in ('mixed-width', 'one-width', 'named-width')
+    vary_both = split in ('mixed-phrasing', 'same-width-checks')
+    mixed_width = vary_both or split in ('mixed-width', 'one-width', 'named-width')
     crossed = split in ('crossed', 'one-direction', 'mixed-width', 'one-width')
     prefix = '' if split in ('plain', 'plain-sequence') or crossed else '散场安排·'
-    recombined = split in ('new-phrasing', 'one-phrasing')
+    recombined = vary_both or split in ('new-phrasing', 'one-phrasing')
     unhinted = split == 'short-unhinted' or mixed_width or recombined
     sequence = unhinted or crossed or split in ('parts', 'title-sequence', 'plain-sequence')
     cfg = initialize(home, active=0)
@@ -1231,7 +1232,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
     subject = 'Blue Moon' if multi else '星河'
     names = ('Red Dawn', 'Last Summer', 'Grey Fog', 'White Night') if multi else ('海棠', '白露', '立夏', '清明')
     if mixed_width:
-        names = ('海棠', 'Last Summer', 'Grey Fog', 'White Night' if split == 'one-width' else '白露')
+        names = ('海棠', 'Last Summer', 'Grey Fog', 'White Night' if split in ('one-width', 'same-width-checks') else '白露')
     elif crossed:
         names = ('Red Dawn Rising', 'Last Summer', 'Grey Fog',
                  'White Night Sky' if split == 'crossed' else 'White Night')
@@ -1269,7 +1270,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 cue = f'看完{name}去哪儿等' if i % 2 else f'{name}落幕后碰头'
                 if recombined:
                     cue = (f'看完{name}在哪碰头', f'放映完{name}去哪儿等', f'看完{name}去哪儿等',
-                           f'放映完{name}在哪碰头' if split == 'new-phrasing' else f'看完{name}去哪儿等')[i]
+                           f'放映完{name}在哪碰头' if vary_both or split == 'new-phrasing' else f'看完{name}去哪儿等')[i]
                 if ((split in ('mixed', 'plain') or multi or unhinted) and i) or (split == 'prior-label' and i != 1):
                     save(app, text=f'{prefix}{name}\n第{i+1}厅', privacy='PROJECT', request_id=f'cue.{i}',
                          request_digest=digest(cue), recall_cue=cue)
@@ -1280,7 +1281,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                      request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
             app.pause(False)
             outcome = app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval']
-            if split in ('one-direction', 'one-width', 'one-phrasing'):
+            if split in ('one-direction', 'one-width', 'one-phrasing', 'same-width-checks'):
                 assert outcome != 'OFFERED_TO_C' and selected(app) is None
                 return
             assert outcome == 'OFFERED_TO_C'

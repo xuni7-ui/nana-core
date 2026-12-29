@@ -198,9 +198,7 @@ def _wording_candidates(rule, practice):
     if not rule:
         return
     yield rule
-    if rule.get("crossed_headings"):
-        return
-    first, second = rule["forms"]
+    first, second = rule["forms"][:2]
     if (first[0] == second[0] or first[1] == second[1]
             or not all(any(c.isalnum() for c in phrase) for form in (first, second) for phrase in form[:2])):
         return
@@ -210,8 +208,15 @@ def _wording_candidates(rule, practice):
             return
     # Keep the original alternatives first. G requires both new combinations
     # on separate, later examples before the widened method can be used.
-    crossed = {"forms": (first, second, (first[0], second[1], *first[2:]),
-                          (second[0], first[1], *second[2:])), "crossed_headings": True}
+    phrases = ((first[0], second[1]), (second[0], first[1]))
+    # When practice also differed in title length, learn the two new
+    # phrasings at observed widths only. Hold out opposite corners of
+    # this grid so neither wording nor width alone can qualify it.
+    widths = (first, second) if rule.get("crossed_headings") else (first,)
+    alternatives = tuple((*phrase, *form[2:]) for phrase in phrases for form in widths)
+    crossed = {"forms": (first, second, *alternatives), "crossed_headings": True}
+    if len(widths) > 1:
+        crossed["role_mixes"] = len(phrases)
     if all(_mapped_title(crossed, cue) == title for _, cue, title in practice):
         yield crossed
 

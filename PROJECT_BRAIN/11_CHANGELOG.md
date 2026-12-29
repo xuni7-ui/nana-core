@@ -5715,3 +5715,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 1ac33b4 隔离安装复核改口、选学与反证，并复用工具核算另两次真实 CI。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改口与更正选学合批安装)
 
 - 2026-12-29｜A Space 连发完整片名可复用 QQ 学到的问法并区分同名片段，撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-完整片名分条提问)
+
+- 2026-12-29｜A S8 一次明确更正后支持片名长短与问法同时变化，检查只覆盖一种长度时不学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名长度与前后问法同时变化)
