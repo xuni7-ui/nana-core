@@ -5747,3 +5747,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A QQ 和 Space 同名观影更正能保留有效线索，四条待答在原预算内兼顾主体和来源。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正同名片段后按字幕续谈)
 
 - 2026-12-29｜A QQ 和 Space 明确改片名后能复用通过迁移的检索方法，旧片名不再误答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正提问沿用已学检索)
+
+- 2026-12-29｜A 合批安装 30226f1，独立进程复核 QQ 更正后 Space 三条带旧词提问及撤回，复用 CI 实录。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊和观影更正合批安装)
