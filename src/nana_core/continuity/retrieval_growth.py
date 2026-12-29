@@ -68,6 +68,13 @@ def query_allowed(profile, terms):
             and all(type(term) is str and 2 <= len(term) <= 64 for term in terms))
 
 
+def _feedback_cue(receipt, statement):
+    if receipt.get("role_question") is True or receipt.get("heading_question") is True:
+        return statement
+    start, end = receipt["recall_span"]
+    return statement[start:end]
+
+
 def _cue_snapshot(store, snapshot):
     """Join only current PROJECT notes to their own explicit, revocable feedback."""
     refs = tuple(n["memory_id"] for n in snapshot["notes"] if n["privacy_class"] == "PROJECT")
@@ -95,9 +102,7 @@ def _cue_snapshot(store, snapshot):
         if body.get("kind") == "USER_MEMORY_NOTE_RECEIPT" and body["memory_id"] == mid:
             question = body.get("recall_question_id")
             if question:
-                start, end = body["recall_span"]
-                statement = records.memory.read(question)["text"]
-                cue = statement if body.get("role_question") is True else statement[start:end]
+                cue = _feedback_cue(body, records.memory.read(question)["text"])
             else:
                 cue = body["recall_cue"]
             # An annotation fixes the association and its order, but cannot
@@ -244,6 +249,21 @@ def named_role_hint(hint, statement, notes):
                 for line in body.splitlines()):
             return True
     return False
+
+
+def corrected_heading_question(statement, hint, note):
+    """Use a complete, marked heading in an explicitly corrected ASK."""
+    title, _, body = note.partition("\n")
+    if _role_heading(title.strip()) != hint or statement.count(hint) != 1:
+        return False
+    # A single uninterrupted question, not an aside or another named
+    # role. The original span remains authoritative for direct recall.
+    before, mark, after = statement.partition(f"《{hint}》")
+    if not mark or not after.endswith(("?", "？")) or not after[:-1]:
+        return False
+    if not all(word.isalnum() for part in (before, after[:-1]) if part for word in part.split(" ")):
+        return False
+    return not any(_NAMED_FIELD.fullmatch(line.strip()) for line in body.splitlines())
 
 
 def corrected_role_question(statement, hint, note):
@@ -1602,8 +1622,7 @@ def qualified_correction_stage(records, entity_id, scope, receipt, exchange_id, 
     if store.schema_target < 13:
         return "SAVED_NOT_QUALIFIED"
     statement = exchange["user_statement"]
-    start, end = receipt["recall_span"]
-    cue = statement if receipt.get("role_question") else statement[start:end]
+    cue = _feedback_cue(receipt, statement)
     strategies = method_strategies(records, DOMAIN, scope, ("PROJECT",))
     for lesson, method, profile, trial in _verified_methods(
             records, entity_id, ((rid, method) for _, rid, method in strategies)):

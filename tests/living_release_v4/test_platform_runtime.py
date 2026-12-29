@@ -135,6 +135,90 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
+@pytest.mark.parametrize('withdraw', [True, False], ids=['withdraw', 'redirect'])
+def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, withdraw):
+    from nana_core.continuity.records import RecordService
+    from nana_core.storage import digest
+    from nana_core.life import platform_runtime
+    from nana_core.life.control import dispatch
+    from nana_core.life.memory_notes import save
+    from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
+    from tests.independent_life.test_retrieval_growth import advance, selected
+
+    clock, home = VirtualClock(), tmp_path / 'life'
+    prompts = ('看完《海棠》在哪碰头？', '放映完《白露》去哪儿等？',
+               '看完《立夏》去哪儿等？', '放映完《清明》在哪碰头？')
+
+    def interpret(request):
+        dialogue = request['role_input']['dialogue']
+        if dialogue['recipient_context']['platform'] == 'nana.space':
+            return {'recall_saved_note':True}
+        return {'recall_saved_note':True, 'recall_query_terms':[dialogue['text'].split('《')[1].split('》')[0]]}
+
+    def ask(event, retain=False):
+        return app.surfaces.receive(SurfaceObservation(binding_id='test.space', topic='daily',
+            event_id=event, text='看完《星河》去哪儿等？', retain_shared_life=retain))
+
+    with counterpart() as (url, platform):
+        note_channels(home, url)
+        cfg = load_config(home)
+        space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+                      'surface_bindings':(*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
+        monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
+        with relay(home, 'CHAT', renderer=render_from_supplied_sources, meaning_builder=interpret) as (router, calls):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                equip(app, app.config.qq_channels[1], url, with_grant=False)
+                save(app, text='散场安排·星河\n南侧小厅', privacy='PROJECT', request_id='meeting')
+                other = '取票·星河\n北门'
+                target = save(app, text=other, privacy='PROJECT', request_id='other')
+                assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                for n, prompt in enumerate(prompts, 21):
+                    platform['messages'][n] = dict(message_id=n, message_type='private', time=n,
+                        sender={'user_id':'44'}, message=prompt)
+                    lookup = dict(channel_id='other', message_id=str(n), configuration_revision=app.config.revision)
+                    miss = dispatch(app, dict(lookup, operation='qq-private-project-message', retain_shared_life=True))
+                    assert miss['judgment'] == 'ASK'
+                    if n == 21:
+                        source = miss['message_memory_id']
+                    note = '散场安排·' + prompt.split('《')[1].split('》')[0] + '\n第%d厅' % n
+                    receipt = dispatch(app, dict(lookup, operation='qq-private-project-correction',
+                        approved_note=note, recall_exchange_id=miss['recall_exchange_id']))
+                    assert receipt['recall_feedback'] == 'SAVED_NOT_QUALIFIED'
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause(False)
+                advance(app)
+                lesson, method = selected(app)
+                assert method.startswith('NOTE_MAP_')
+                store = app.runtime.store
+                job, = store.db.execute("SELECT record_id FROM jobs WHERE work_kind='LEARNING'")
+                results = RecordService(store).read(job[0])['payload']['results']
+                assert results['BASELINE']['passed'] == 0
+                assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+                app.pause()
+                stage = dispatch(app, dict(lookup, operation='qq-private-project-receipt'))
+                assert stage['recall_feedback'] == 'QUALIFIED_TRANSFER'
+                reply = ask('after')
+                assert '南侧小厅' in reply['text'] and '北门' not in str(calls[-1])
+                assert not reply['raw_body_persisted'] and not reply['delivered']
+                assert lesson in RecordService(store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+                if withdraw:
+                    app.forget(source)
+                    assert ask('forgot')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                else:
+                    hit = ask('review', retain=True)
+                    assert hit['recall_basis'] == 'LEARNED_METHOD'
+                    save(app, text=other, privacy='PROJECT', request_id='redirect', request_digest=digest('redirect'),
+                         target_id=target['memory_id'], surface_binding_id=space.binding_id,
+                         recall_exchange_id=hit['exchange_record_id'])
+                    app.pause(False)
+                    advance(app)
+                    assert store.all('lessons')[0]['state'] == 'SUSPENDED'
+                assert not platform['sent']
+
+
 @pytest.mark.parametrize('replace', [False, True], ids=['same-channel', 'new-channel'])
 def test_private_title_only_correction_tracks_the_exact_question_before_learning(tmp_path, monkeypatch, replace):
     from nana_core.life import platform_runtime

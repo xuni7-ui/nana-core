@@ -399,9 +399,11 @@ def _recall_source(runtime, exchange_id, scope, binding, text, target_id, reques
     # Keep the original link span. Only a new explicit correction can
     # qualify an already retained, single question as role practice.
     if data["judgment"] == "ASK" and general_recall_cue((statement,), statement):
-        from ..continuity.retrieval_growth import corrected_role_question
+        from ..continuity.retrieval_growth import corrected_heading_question, corrected_role_question
         if corrected_role_question(statement, hint, text):
             proof["role_question"] = True
+        elif corrected_heading_question(statement, hint, text):
+            proof["heading_question"] = True
     return proof
 
 
@@ -565,8 +567,9 @@ def _finish(runtime, mid, target, request_id, request_digest, feedback):
                 raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
             prior = records.read(old[0])["payload"]
             # An idempotent replay never upgrades an older span-only receipt.
-            if "role_question" not in prior:
-                payload.pop("role_question", None)
+            for flag in ("role_question", "heading_question"):
+                if flag not in prior:
+                    payload.pop(flag, None)
             if prior != payload:
                 raise CoreError("MEMORY_NOTE_REQUEST_CONFLICT")
         else:
