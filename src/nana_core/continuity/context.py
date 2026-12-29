@@ -599,7 +599,9 @@ class ContextAssembler:
                          and m['source_provenance']['source_namespace'] == 'recorded.project.surface-summary'
                          and m['source_provenance'].get('coverage') == 'SUMMARY']
             common = ('memory_type', 'epistemic_kind', 'authority', 'assessment', 'confidence')
-            if len(summaries) >= 3 and len({tuple(m[k] for k in common) for m in summaries}) == 1:
+            # With pending turns, even a pair (clip and title) can
+            # displace PERSON_SELF. Compare actual serialized costs.
+            if len(summaries) >= (2 if recent_turns else 3) and len({tuple(m[k] for k in common) for m in summaries}) == 1:
                 originals = [literal(m) for m in summaries]
                 body = {k: summaries[0][k] for k in common}
                 body['individual_summaries'] = [

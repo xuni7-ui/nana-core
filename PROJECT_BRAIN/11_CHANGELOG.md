@@ -5701,3 +5701,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A S8 从更正与标注组合出两种新问法，双向独立验证后在 Space 分段复用，反证停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名问法交叉迁移)
 
 - 2026-12-29｜A QQ 私聊纠正经空闲步自主选学，重启后 Space 先说人名再补片名可以回读。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先说人名再补片名)
+
+- 2026-12-29｜A Space 同名片段可再用单独一条线索消歧，8K 保留主体及各来源，撤回片名关联后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名片段分三条追问)

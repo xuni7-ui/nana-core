@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-return', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -483,7 +483,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     title_alone = recovery in ('space-title-alone', 'qq-title-alone')
     if title_alone:
         recovery = recovery.removesuffix('-alone')
-    titled = recovery in ('space-title', 'qq-title')
+    same_title = recovery == 'space-same-title'
+    titled = same_title or recovery in ('space-title', 'qq-title')
     title_question = '《银河》那段还记得吗？' if title_alone else '《银河》里那道光划过时呢？'
     spaced = recovery == 'space-clue'
     busy = spaced or recovery == 'busy'
@@ -618,7 +619,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 topic=topic, text='后来我们换了个叫法', approved_summary=f'把 {bvid} 那段叫作光尾。' + ('属于夜航系列。' if multi else ''),
                 summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
         if titled:
-            for key, summary in (('other', 'BV1t55v6DE2x 也有流星轨迹。'), ('title', f'《银河》指的是 {bvid}。')):
+            another = ('《银河》' if same_title else '') + 'BV1t55v6DE2x 也有流星轨迹。'
+            for key, summary in (('other', another), ('title', f'《银河》指的是 {bvid}。')):
                 title_id, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id=key,
                     topic=topic, text='补充片名', approved_summary=summary, summary_owner_ref='1'*64,
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
@@ -967,6 +969,29 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=key,
                 topic='night-sky', retain_shared_life=retain, text='之前说那道光划过天际的片段，你怎么看？'))
 
+        if same_title:
+            def scene(key, *details):
+                seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
+                    binding_id=surface_id, event_id=f'{key}.{i}', topic=topic, text=fragment)
+                    for i, fragment in enumerate(('《银河》', *details, '那道光划过时呢？'))))
+                assert seq['coalesced'] and not seq['delivered']
+                return seq['results'][-1]['text']
+
+            assert scene('ambiguous') == '你指哪一部？'
+            assert scene('target', '字幕') == '这是先前字幕片段的解读。'
+            assert {shared, interpreted, title_id} <= set(calls[-1]['source_context_refs'])
+            assert competing not in calls[-1]['source_context_refs']
+            item, = app.shared.inbox(privacy=('PROJECT',))['items']
+            assert item['shared_video_reply'] == 'NO_RETAINED_REPLY' and item['delivery'] == 'NONE'
+            app.forget(title_id)
+            import json
+            blocks = json.loads(calls[-1]['context_json'])['blocks']
+            assert any(block['kind'] == 'PERSON_SELF' for block in blocks)
+            assert any(set(block['source_memory_ids']) == {shared, title_id}
+                       and 'individual_summaries' in block['data_json'] for block in blocks)
+            assert scene('withdrawn', '字幕') == '你指哪一部？'
+            assert not {interpreted, shared, competing, title_id}.intersection(calls[-1]['source_context_refs'])
+            return
         if titled:
             def turn(n, retain):
                 return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=f'title-{n}',

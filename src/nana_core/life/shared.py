@@ -569,11 +569,14 @@ class SharedPresence:
 
         from .surfaces import SUMMARY_WINDOW, recent_summaries
 
+        # Keep a standalone title as an exact requirement, separate
+        # from other unanswered clues in this same request.
+        extra = tuple(nfkc_casefold(s.strip()) for s in pending_clues
+                      if not (work_title and s.strip().startswith('《') and s.strip().endswith('》')
+                              and nfkc_casefold(s.strip()[1:-1].strip()) == work_title))
+
         def clarify():
-            # Only a complete, still unanswered same-thread clue can
-            # refine an ambiguity. Never mine words from ordinary history.
-            if privacy == 'PROJECT' and pending_clues:
-                extra = tuple(nfkc_casefold(s.strip()) for s in pending_clues)
+            if privacy == 'PROJECT' and extra:
                 combined = tuple(dict.fromkeys((*hints, *extra)))
                 if (len(hints) < len(combined) <= 8
                         and all(2 <= len(s) <= 32 and s.isalnum() and 'bv' not in s for s in extra)
@@ -585,6 +588,12 @@ class SharedPresence:
                         if sources:
                             return sources, reference
             return (), 'MULTIPLE_MATCHES_CLARIFY'
+
+        # If one title link is withdrawn, its surviving namesake must
+        # not win by default when the speaker supplied a separate clue.
+        if (privacy == 'PROJECT' and work_title and 0 < len(extra) < len(pending_clues)
+                and any(s not in hints for s in extra)):
+            return clarify()
 
         matches = matching(summaries)
         if len(matches) == SUMMARY_WINDOW and any(_VIDEO_REFERENCE.search(s) for _, s in matches):
