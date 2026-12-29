@@ -5769,3 +5769,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 同日重启先聊其他内容仍能续聊原片段，保留独立回执和原选学条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先聊天气再接着讨论同一片段)
 
 - 2026-12-29｜A S9/S10 实际用 gh 作业报告核对耗时，复用原隔离变换，列别名参与审查与退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-复用已审工具核对命令行任务耗时)
+
+- 2026-12-29｜A fb992b7 合批离线安装，独立 NanaLink 到 Space HTTP 纠错学习再撤回，隔离工具复用与退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先答应再改期与职责换问合批安装)
