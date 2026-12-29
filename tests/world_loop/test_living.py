@@ -1184,11 +1184,12 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         if key == 'input_field':
             with pytest.raises(CoreError, match='SKILL_TRANSFORM_DATA_ERROR'):
                 skills.codes.invoke(tool, [{'jobs': ''}])
-            if skills.codes.require_current(tool)[key]['each'] == 'map':
+            grouping = skills.codes.require_current(tool)[key]['each']
+            if grouping == 'map' or '仅取' in wrapped:
                 bundle = tmp_path/'per-report'
                 skills.codes.package(tool, bundle)
                 manifest = json.loads((bundle/'manifest.json').read_text())
-                expected = dict(parent=base, each='map', field='jobs')
+                expected = dict(parent=base, each='flatten' if '跨报告合并' in wrapped else 'map', field='jobs')
                 if 'steps.conclusion' in wrapped:
                     expected.update(field='steps', item_fields=['name','started_at','completed_at'],
                         where=dict(field='steps.conclusion', equals='success'),
@@ -1244,7 +1245,7 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
     return answer
 
 
-def slowest_steps(tmp_path, reports):
+def slowest_steps(tmp_path, reports, *, totals=False):
     """Use an isolated reviewed interval reader on selected job steps."""
     from datetime import datetime
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -1263,15 +1264,27 @@ def slowest_steps(tmp_path, reports):
             assert request.role_input['diagnostic']
             expr = ("max([[utc_seconds(v['completed_at'])-utc_seconds(v['started_at']),-i,v] "
                     "for i,v in enumerate(data)])[2] if data else None")
-        return StructuredProposal(interpretation='Choose the first longest interval.',
+            if totals:
+                expr = ("sorted([[v['name'],sum(utc_seconds(x['completed_at'])-utc_seconds(x['started_at']) "
+                        "for x in data if x['name']==v['name'])] for i,v in enumerate(data) "
+                        "if sum(1 for p in data[:i] if p['name']==v['name'])==0])")
+        return StructuredProposal(interpretation='Add intervals by name.' if totals else 'Choose the first longest interval.',
             source_refs=request.source_context_refs, skill_source='def transform(data): return ' + expr)
 
     keys = ('name', 'started_at', 'completed_at')
 
     def oracle(rows):
-        if rows and 'steps' in rows[0]:
-            return [oracle([{k:v[k] for k in keys} for v in row['steps'] if v['conclusion'] == 'success'])
-                    for row in rows if row['name'] == 'original-core-feedback']
+        if any('steps' in row for row in rows):
+            groups = [[{k:v[k] for k in keys} for v in row['steps'] if v['conclusion'] == 'success']
+                      for row in rows if row['name'] == 'original-core-feedback']
+            return oracle(sum(groups, [])) if totals else [oracle(group) for group in groups]
+        if totals:
+            from collections import Counter
+            cost = Counter()
+            for item in rows:
+                delta = datetime.fromisoformat(item['completed_at']) - datetime.fromisoformat(item['started_at'])
+                cost[item['name']] += int(delta.total_seconds())
+            return [list(item) for item in sorted(cost.items())]
         return max(rows, default=None, key=lambda v:
             datetime.fromisoformat(v['completed_at']) - datetime.fromisoformat(v['started_at']))
 
@@ -1287,13 +1300,26 @@ def slowest_steps(tmp_path, reports):
     def examples(n):
         return [group(n), dict(group(55), name='other'), group(n + 1)]
 
-    problem = 'Choose the first longest interval by completed_at minus started_at in seconds, or null if empty. '
-    wrapped = problem + '每份报告 steps 仅取 name, started_at, completed_at 筛选 steps.conclusion == "success" 且 name == "original-core-feedback"'
+    problem = ('Sum seconds by name, return [name, seconds] pairs sorted by name. ' if totals else
+               'Choose the first longest interval by completed_at minus started_at in seconds, or null if empty. ')
+    grouping = '跨报告合并' if totals else '每份报告'
+    wrapped = (problem + grouping + ' steps 仅取 name, started_at, completed_at '
+               '筛选 steps.conclusion == "success" 且 name == "original-core-feedback"')
     meta = group(2)
     meta['steps'][0]['number'] = 100
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
-        intervals(9), [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'))
+        intervals(9), [[meta, group(3)]] if totals else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'))
+
+
+def test_step_costs_across_runs_use_only_selected_fields(tmp_path):
+    step = dict(name='compile', started_at='2026-12-29T05:20:00Z', completed_at='2026-12-29T05:20:04Z',
+                conclusion='success', number=1)
+    report = dict(name='original-core-feedback', steps=[step, dict(step, name='checks', number=2)])
+    other = dict(report, steps=[dict(step, completed_at='2026-12-29T13:20:12+08:00'),
+                                dict(step, conclusion='skipped')])
+    assert slowest_steps(tmp_path, [report, other, dict(report, name='client')], totals=True) == [
+        ['checks', 4], ['compile', 16]]
 
 
 def test_adapter_excludes_metadata_from_selected_records_and_independence(tmp_path):

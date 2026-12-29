@@ -5705,3 +5705,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A Space 同名片段可再用单独一条线索消歧，8K 保留主体及各来源，撤回片名关联后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名片段分三条追问)
 
 - 2026-12-29｜A 7b02ec3 隔离安装复核片名问法、QQ 更正后自主选学和同名观影消歧。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名与分段对话合批安装)
+
+- 2026-12-29｜A 隔离工具按获准字段合并报告，用三次真实 CI 复核步骤总耗时。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨批次核算步骤成本)

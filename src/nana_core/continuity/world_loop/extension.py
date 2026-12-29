@@ -330,7 +330,7 @@ class SelfExtensionWork:
         flatten_requested = isinstance(problem, str) and re.search(flatten_word, problem, re.I)
         per_row = (table and first is list and not flatten_requested
                    and re.search(r'\bfor each (?:row|report|record)\b|每(?:份报告|条记录|一行)', problem, re.I))
-        if item_fields and not per_row:
+        if item_fields and not (per_row or flatten_requested):
             return None
         if outer_where and not (flatten_requested or per_row):
             return None
@@ -339,7 +339,12 @@ class SelfExtensionWork:
             # Use only a path explicitly named in the problem. Missing
             # parents must not fall back to a similarly named leaf.
             roots = {key for case in cases for row in rows(case.data) for key in row}
+            # An explicitly selected child column can also be a report
+            # key. Mentions in the task description do not add another
+            # input path to a terminal flatten directive.
             fields = [name for name in names if name.split('.', 1)[0] in roots]
+            if flatten_requested and item_fields and len(fields) > 1:
+                fields = [name for name in fields if name not in item_fields]
             if len(fields) == 1:
                 column, = fields
 
@@ -386,6 +391,25 @@ class SelfExtensionWork:
             if not all(type(label) is str for label in labels) or all(label == row_filter.equals for label in labels):
                 return None
 
+        def selected_groups(groups):
+            # Check independence on exactly what the parent will see,
+            # regardless of whether it receives one list or many.
+            result = []
+            for group in groups:
+                if type(group) is not list:
+                    return None
+                if item_field:
+                    labels = [project(item, item_field) for item in group]
+                    if not all(type(label) is str for label in labels):
+                        return None
+                    group = [item for item, label in zip(group, labels) if label == where.equals]
+                if item_fields:
+                    if not all(type(item) is dict and item.keys() >= set(item_fields) for item in group):
+                        return None
+                    group = [{key: item[key] for key in item_fields} for item in group]
+                result.append(group)
+            return result
+
         # Concatenate explicitly requested arrays before applying a reviewed
         # list transform. Do not infer the path from a successful test output.
         flatten_path = None
@@ -403,18 +427,10 @@ class SelfExtensionWork:
                 for case in examples:
                     if type(case.data) is not list:
                         return None
-                    groups = project_rows(case.data)
-                    if not any(groups) or not all(type(group) is list for group in groups):
+                    groups = selected_groups(project_rows(case.data))
+                    if not groups or not any(groups):
                         return None
-                    items = [item for group in groups for item in group]
-                    if item_field:
-                        labels = [project(item, item_field) for item in items]
-                        if not all(type(label) is str for label in labels):
-                            return None
-                        items = [item for item, label in zip(items, labels) if label == where.equals]
-                        if not items:
-                            return None
-                    result.append(items)
+                    result.append([item for group in groups for item in group])
                 return result
 
             joined = combined(cases)
@@ -429,26 +445,9 @@ class SelfExtensionWork:
                 return None
 
         arrays = None
-        if item_fields and (not per_row or column_kind or not column):
+        if item_fields and not flatten_path and (not per_row or column_kind or not column):
             return None
         if per_row and (item_field or item_fields):
-            # Filter within each array. The independence check below must
-            # see exactly the selected inputs, without unrelated items.
-            def selected_groups(groups):
-                result = []
-                for group in groups:
-                    if type(group) is not list:
-                        return None
-                    if item_field:
-                        labels = [project(item, item_field) for item in group]
-                        if not all(type(label) is str for label in labels):
-                            return None
-                        group = [item for item, label in zip(group, labels) if label == where.equals]
-                    if item_fields:
-                        group = [{key: project(item, key) for key in item_fields} for item in group]
-                    result.append(group)
-                return result
-
             selected = [selected_groups(vector) for vector in vectors]
             if (not all(selected) or not all(any(groups) for groups in selected)
                     or (item_field and not any(len(before) != len(after)
@@ -511,7 +510,8 @@ class SelfExtensionWork:
             if flatten_path:
                 if projection.get('each') == 'flatten' and projection['field'] == flatten_path:
                     if (projection.get('where') != (where.model_dump() if where else None)
-                            or projection.get('outer_where') != (outer_where.model_dump() if outer_where else None)):
+                            or projection.get('outer_where') != (outer_where.model_dump() if outer_where else None)
+                            or tuple(projection.get('item_fields', ())) != item_fields):
                         continue
                     prior = combined(previous)
                     if not prior or {digest(v) for v in prior} & {digest(v) for v in joined}:
@@ -522,7 +522,7 @@ class SelfExtensionWork:
                     if not independent(joined, previous):
                         return None
                     candidate = InputField(parent=rid, field=flatten_path, each='flatten',
-                                           where=where, outer_where=outer_where)
+                                           where=where, outer_where=outer_where, item_fields=item_fields)
                 else:
                     continue
                 if rid not in excluded:
