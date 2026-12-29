@@ -5767,3 +5767,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A S8 支持姓名后接职责的分句换问，以未见顺序和双问法独立验证，QQ 反证后 Space 停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-后置职责换问与跨端分句)
 
 - 2026-12-29｜A 同日重启先聊其他内容仍能续聊原片段，保留独立回执和原选学条件。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先聊天气再接着讨论同一片段)
+
+- 2026-12-29｜A S9/S10 实际用 gh 作业报告核对耗时，复用原隔离变换，列别名参与审查与退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-复用已审工具核对命令行任务耗时)

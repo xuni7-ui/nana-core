@@ -1211,6 +1211,9 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                         outer_where=dict(field='name', equals='original-core-feedback'))
                 if 'jobs.conclusion' in wrapped:
                     expected['where'] = dict(field='jobs.conclusion', equals='success')
+                if 'startedAt as started_at' in wrapped:
+                    expected.update(item_fields=['name', 'startedAt', 'completedAt'],
+                                    item_names=['name', 'started_at', 'completed_at'])
                 if 'status ==' in wrapped:
                     expected['outer_where'] = dict(field='status', equals='completed')
                 assert manifest[key] == expected
@@ -1295,6 +1298,9 @@ def slowest_steps(tmp_path, reports, *, totals=False):
     keys = ('name', 'started_at', 'completed_at')
 
     def oracle(rows):
+        if totals == 'jobs' and rows and 'jobs' in rows[0]:
+            return [oracle([dict(name=j['name'], started_at=j['startedAt'], completed_at=j['completedAt'])
+                            for j in row['jobs'] if j['conclusion'] == 'success']) for row in rows]
         if any('steps' in row for row in rows):
             groups = [[{k:v[k] for k in keys} for v in row['steps'] if v['conclusion'] == 'success']
                       for row in rows if row['name'] == 'original-core-feedback']
@@ -1323,6 +1329,18 @@ def slowest_steps(tmp_path, reports, *, totals=False):
 
     problem = ('Sum seconds by name, return [name, seconds] pairs sorted by name. ' if totals else
                'Choose the first longest interval by completed_at minus started_at in seconds, or null if empty. ')
+    if totals == 'jobs':
+        def jobs(n):
+            return dict(jobs=[dict(name=v['name'], startedAt=v['started_at'], completedAt=v['completed_at'],
+                                   conclusion='success', status='completed') for v in intervals(n)] +
+                             [dict(name='pending', conclusion='', completedAt='0001-01-01T00:00:00Z')])
+
+        wrapped = (problem + 'For each report jobs keep only name, startedAt as started_at, '
+                   'completedAt as completed_at where jobs.conclusion == "success"')
+        return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
+            wrapped, [[jobs(2), jobs(3)], [jobs(4)]], 'input_field', reports, [jobs(15)], reports[::-1],
+            intervals(9), [[dict(jobs(2), run=17)], [jobs(7)]], wrapped.replace('as started_at', 'as name'))
+
     grouping = '跨报告合并' if pooled else '每份报告'
     wrapped = (problem + grouping + ' steps 仅取 name, started_at, completed_at '
                '筛选 steps.conclusion == "success" 且 name == "original-core-feedback"')
@@ -1331,6 +1349,13 @@ def slowest_steps(tmp_path, reports, *, totals=False):
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
         intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'))
+
+
+def test_reviewed_intervals_can_read_explicit_job_aliases(tmp_path):
+    job = dict(name='checks', startedAt='2026-12-29T05:20:00Z', completedAt='2026-12-29T05:21:04Z',
+               conclusion='success', started_at='unrelated')
+    reports = [dict(jobs=[job, dict(job, conclusion='skipped')]), dict(jobs=[dict(job, name='setup')])]
+    assert slowest_steps(tmp_path, reports, totals='jobs') == [[['checks', 64]], [['setup', 64]]]
 
 
 def test_step_costs_across_runs_use_only_selected_fields(tmp_path):

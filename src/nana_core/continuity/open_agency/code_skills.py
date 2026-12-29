@@ -87,6 +87,7 @@ class InputField(DTO):
     where: RowMatch | None = None
     outer_where: RowMatch | None = None
     item_fields: tuple[str, ...] = Field(default=(), max_length=8)
+    item_names: tuple[str, ...] = Field(default=(), max_length=8)
 
     @staticmethod
     def valid_path(name):
@@ -108,6 +109,10 @@ class InputField(DTO):
         where = self.where
         if self.item_fields and (each not in ("map", "flatten") or len(set(self.item_fields)) != len(self.item_fields)
                 or not all(self.valid_path(key) and "." not in key for key in self.item_fields)):
+            raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+        if self.item_names and (len(self.item_names) != len(self.item_fields)
+                or len(set(self.item_names)) != len(self.item_names)
+                or not all(self.valid_path(key) and "." not in key for key in self.item_names)):
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if self.outer_where:
             if (each not in ("flatten", "map") or self.outer_where.item_field(self.field)
@@ -140,7 +145,8 @@ class InputField(DTO):
             # columns to the reviewed parent, in either grouping mode.
             output = "item"
             if self.item_fields:
-                output = "{" + ", ".join(f"{key!r}: item[{key!r}]" for key in self.item_fields) + "}"
+                columns = zip(self.item_fields, self.item_names or self.item_fields, strict=True)
+                output = "{" + ", ".join(f"{name!r}: item[{key!r}]" for key, name in columns) + "}"
             if each == "map":
                 if outer and not self.outer_where:
                     raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")

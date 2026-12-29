@@ -262,16 +262,21 @@ class SelfExtensionWork:
             problem = problem[:match.start()].rstrip().removesuffix('，')
         # Explicit per-item columns are separate from the report path
         # and the predicate. Never infer them from tests or parent code.
-        item_fields = ()
+        item_fields = item_names = ()
         keep = r'(?:\bkeep only\b|仅取)'
         if isinstance(problem, str) and re.search(keep, problem, re.I):
-            match = re.search(rf'{keep}\s+([\w]+(?:\s*[,，]\s*[\w]+)*)[.。]?$', problem, re.I)
+            column_spec = r'\w+(?:\s+as\s+\w+)?'
+            match = re.search(rf'{keep}\s+({column_spec}(?:\s*[,，]\s*{column_spec})*)[.。]?$', problem, re.I)
             if not match or re.search(keep, problem[:match.start()], re.I):
                 return None
-            item_fields = tuple(re.split(r'\s*[,，]\s*', match[1]))
-            if (len(item_fields) > 8 or len(set(item_fields)) != len(item_fields)
-                    or not all(InputField.valid_path(key) for key in item_fields)):
+            columns = [part.split() for part in re.split(r'[,，]', match[1])]
+            item_fields = tuple(part[0] for part in columns)
+            item_names = tuple(part[-1] for part in columns)
+            if (len(columns) > 8 or len(set(item_fields)) != len(columns) or len(set(item_names)) != len(columns)
+                    or not all(InputField.valid_path(key) for key in (*item_fields, *item_names))):
                 return None
+            if item_names == item_fields:
+                item_names = ()  # Preserve the original projection and its review digest.
             problem = problem[:match.start()].rstrip()
         # A named path never authorizes a similarly named sibling or its
         # top-level leaf. Do not infer paths from hidden input examples.
@@ -438,7 +443,8 @@ class SelfExtensionWork:
                 if item_fields:
                     if not all(type(item) is dict and item.keys() >= set(item_fields) for item in group):
                         return None
-                    group = [{key: item[key] for key in item_fields} for item in group]
+                    columns = tuple(zip(item_fields, item_names or item_fields, strict=True))
+                    group = [{name: item[key] for key, name in columns} for item in group]
                 result.append(group)
             return result
 
@@ -543,7 +549,8 @@ class SelfExtensionWork:
                 if projection.get('each') == 'flatten' and projection['field'] == flatten_path:
                     if (projection.get('where') != (where.model_dump() if where else None)
                             or projection.get('outer_where') != (outer_where.model_dump() if outer_where else None)
-                            or tuple(projection.get('item_fields', ())) != item_fields):
+                            or tuple(projection.get('item_fields', ())) != item_fields
+                            or tuple(projection.get('item_names', ())) != item_names):
                         continue
                     prior = combined(previous)
                     if not prior or {digest(v) for v in prior} & {digest(v) for v in joined}:
@@ -554,7 +561,8 @@ class SelfExtensionWork:
                     if not independent(joined, previous):
                         return None
                     candidate = InputField(parent=rid, field=flatten_path, each='flatten',
-                                           where=where, outer_where=outer_where, item_fields=item_fields)
+                                           where=where, outer_where=outer_where,
+                                           item_fields=item_fields, item_names=item_names)
                 else:
                     continue
                 if rid not in excluded:
@@ -565,6 +573,7 @@ class SelfExtensionWork:
                     if (projection.get('where') != (where.model_dump() if where else None)
                             or projection.get('outer_where') != (outer_where.model_dump() if outer_where else None)
                             or tuple(projection.get('item_fields', ())) != item_fields
+                            or tuple(projection.get('item_names', ())) != item_names
                             or not all(type(c.data) is list for c in previous)):
                         continue
                     prior = [v for c in previous for v in project_rows(c.data)]
@@ -580,7 +589,7 @@ class SelfExtensionWork:
                     if not samples.isdisjoint(digest(c.data) for c in previous):
                         return None
                     candidate = InputField(parent=rid, field=column, each='map', where=where,
-                                           outer_where=outer_where, item_fields=item_fields)
+                                           outer_where=outer_where, item_fields=item_fields, item_names=item_names)
                 else:
                     continue
                 if rid not in excluded:
