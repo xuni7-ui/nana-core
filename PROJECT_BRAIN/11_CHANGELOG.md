@@ -5761,3 +5761,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 合批安装 a481c58，经双端改口与撤回、同日观影续谈、CI 实录工具两次重启和退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改口反馈和中断恢复合批安装)
 
 - 2026-12-29｜A 尚未学成通用方法时，QQ 重启后省去或补上改口前缀仍可找回原问的确认依据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改口后省去旧片名也能确认原问)
+
+- 2026-12-29｜A 群聊保留答应时的原话与后续更正，避免把旧承诺移到新日期。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊先答应再改期)

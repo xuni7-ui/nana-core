@@ -800,12 +800,13 @@ def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
 
 
 @pytest.mark.parametrize("by_mention", [False, True])
-@pytest.mark.parametrize("edited", [False, True])
+@pytest.mark.parametrize("edited", [False, True, "later"])
 def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjections(tmp_path, by_mention, edited):
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / "life"
     initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),), provider_context_tokens=16384)
+    late = edited == "later"
     question = ("What did you offer for the KESTREL handoff?" if by_mention
                 else "Which handoff did the quoted speaker offer to cover?")
 
@@ -822,6 +823,13 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
             if not source or source["group_message"]["author_ref"] != parent["group_message"]["author_ref"]:
                 return None
             return dict(parent, text=source["text"] + " " + parent["text"])
+        if parent:
+            source = parent["group_message"]
+            for turn in recent.values():
+                update = turn["group_message"]
+                if (update.get("quoted_recent_message_ref") == source["message_ref"]
+                        and update["author_ref"] == source["author_ref"] and turn["text"].startswith("Correction:")):
+                    return dict(parent, text=parent["text"] + " " + turn["text"] + " Coverage unconfirmed.")
         return parent
 
     def meaning(request):
@@ -844,14 +852,16 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
             parts = [{"type": "reply", "data": {"id": str(quote)}}] if quote is not None else []
             if mention:
                 parts.append({"type":"at", "data":{"qq":str(mention)}})
-            platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": 77, "time": 3 if mid == 11 else mid * 2,
+            platform["messages"][mid] = {"message_id": mid, "message_type": "group", "group_id": 77, "time": (5 if late else 3) if mid == 11 else mid * 2,
                 "sender": {"user_id": author}, "message": [*parts, {"type": "text", "data": {"text": text}}]}
             return QQIngress(app, link, "qq.platform", str(author), target_kind="group", target_id="77").receive(mid)
 
         original = ingress(1, 43, "The Saturday KESTREL handoff still needs someone.")
-        if edited:
+        if edited and not late:
             revision = ingress(11, 43, "Correction: Monday instead.", quote=1)
-        available = ingress(2, 44, "I can cover that one.", quote=11 if edited else 1)
+        available = ingress(2, 44, "I can cover that one.", quote=11 if edited and not late else 1)
+        if late:
+            revision = ingress(11, 43, "Correction: Monday instead.", quote=1)
         for mid in range(3, 8):
             assert ingress(mid, 43 + mid % 2, "收到。")["render_state"] == "C_CHOSE_SILENCE"
         other = ingress(8, 44 if by_mention else 45, "The Sunday FINCH handoff is a separate job.")
@@ -859,7 +869,8 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
         result = ingress(9, 45, question, mention=44) if by_mention else ingress(9, 45, question, quote=2)
 
         assert result["judgment"] == "WATCH" and "Saturday KESTREL" in result["text"]
-        assert ("Monday" in result["text"]) == edited
+        assert ("Monday" in result["text"]) == bool(edited)
+        assert ("Coverage unconfirmed" in result["text"]) == late
         assert [request["cognitive_role"] for request in calls[before:]] == ["INTERPRET", "SOCIAL"]
         for request in calls[before:]:
             dialogue = request["role_input"]["dialogue"]
@@ -877,12 +888,13 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
                 update = turns[revision["message_memory_id"]]["group_message"]
                 assert update["quoted_recent_message_ref"] == parent["message_ref"]
                 assert update["author_ref"] == parent["author_ref"]
-                parent = update
+                if not late:
+                    parent = update
             assert parent["message_ref"] == direct["quoted_recent_message_ref"]
             assert parent["author_ref"] != direct["author_ref"]
             assert dialogue["recent_history_truncated"] and len(turns) <= 6
-        reads = [1, 11] if edited else [1]
-        assert [body["message_id"] for path, body in platform["calls"] if path == "/get_msg"] == reads + list(range(2, 10))
+        reads = [1, 2, 11] if late else [1, 11, 2] if edited else [1, 2]
+        assert [body["message_id"] for path, body in platform["calls"] if path == "/get_msg"] == reads + list(range(3, 10))
         if by_mention:
             app.forget(original["message_memory_id"])
             later = ingress(10, 45, question, mention=44)
@@ -897,7 +909,8 @@ def test_group_reply_keeps_verified_quote_when_recent_history_exceeds_budget(tmp
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / "life"
-    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),))
+    # Compact references now fit at 8192. Exercise actual budget shedding.
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),), provider_context_tokens=5500)
     with counterpart() as (url, platform), relay(home, "CHAT") as (router, calls), LifeApplication(home, router=router) as app:
         app.pause()
         ingress = QQIngress(app, transport(url), "qq.platform", "43", target_kind="group", target_id="77")

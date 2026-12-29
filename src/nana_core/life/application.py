@@ -59,9 +59,8 @@ def _group_revision_exclusions(candidates, times, current_turn):
         roots[key] = root
         branches.setdefault(root, {})[key] = (parent, turn)
     ambiguous = set()
+    revisions = {}
     for root, edits in branches.items():
-        if len(edits) < 2:
-            continue
         live = {key: times.get(turn.message_memory_id, 0)
                 for key, (_, turn) in edits.items() if current_turn(turn)}
         if not live:
@@ -83,7 +82,11 @@ def _group_revision_exclusions(candidates, times, current_turn):
                     keep.add(key)
                     key = edits[key][0]
         excluded.update(edits[key][1].message_memory_id for key in live.keys() - keep)
-    return excluded, ambiguous
+        # A different speaker may have replied before the author edited
+        # the topic. Supply only a complete, live path back to that topic.
+        if tips and any(edits[k][0] == root for k in keep):
+            revisions[root[1]] = {edits[k][1].message_memory_id for k in keep}
+    return excluded, ambiguous, revisions
 
 
 def _quoted_context(index, message, by_ref, current_turn):
@@ -651,9 +654,10 @@ class LifeApplication:
                         quote_path = (*quote_path, *newest)
         unrelated = set()
         ambiguous = set()
+        revisions = {}
         if candidates and group_message is not None and (quote_path or group_message.mentioned_refs):
             # Explicitly quoted history is pinned below, including old edits.
-            unrelated, ambiguous = _group_revision_exclusions(candidates, times, current_turn)
+            unrelated, ambiguous, revisions = _group_revision_exclusions(candidates, times, current_turn)
             if group_message.quote_candidate_ref in ambiguous:
                 group_message = group_message.model_copy(update={'correction_order_unresolved': True})
                 quote_path = ()
@@ -710,6 +714,15 @@ class LifeApplication:
                     related_turn_ids.add(parent[1].message_memory_id)
                     if parent[1].group_message.is_correction or parent[1].message_memory_id in topic_parents:
                         links.append(parent)
+        if revisions and related_turn_ids:
+            # Preserve the respondent's actual quote. A later revision is
+            # another edge from its author, never a replacement target.
+            for _, turn in candidates:
+                if turn.message_memory_id not in related_turn_ids:
+                    continue
+                updates = revisions.get(turn.group_message.message_ref)
+                if updates and len(related_turn_ids | updates) <= remaining:
+                    related_turn_ids.update(updates)
         if ambiguous:
             candidates = [(i, turn) for i, turn in candidates
                           if turn.group_message.message_ref not in ambiguous]
