@@ -85,13 +85,10 @@ def work_request_fragments(fragments):
     for index, part in enumerate(fragments):
         if '《' not in part and '》' not in part:
             continue
-        replacement = re.fullmatch(
-            r'([^《》\n]*?)不是\s*《[^《》\n]{1,64}》\s*[,，]\s*(?:而?是|改成)\s*'
-            r'(《[^《》\n]{1,64}》[^《》\n]*)', part)
+        from ..continuity.person_self import inline_work_replacement
+        replacement = inline_work_replacement(part)
         if replacement:
-            # Preserve clues outside the replacement, without joining
-            # two pieces into a new keyword.
-            return (*fragments[:index], (replacement[1] + ' ' + replacement[2]).strip())
+            return (*fragments[:index], replacement)
         edit = re.match(r'^\s*(?:(?:我?说错了|更正一下)\s*[,，:：]?\s*(?:是|改成)?|改成)\s*(?=《)', part)
         if index + 1 < len(fragments) and edit and single_work_title((part,)):
             return (*fragments[:index], part[edit.end():])

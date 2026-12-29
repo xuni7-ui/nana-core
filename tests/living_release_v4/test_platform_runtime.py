@@ -290,7 +290,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 assert not platform['sent']
 
 
-@pytest.mark.parametrize('scenario', ['same-channel', 'new-channel', 'heading', 'unhinted'])
+@pytest.mark.parametrize('scenario', ['same-channel', 'new-channel', 'heading', 'unhinted', 'drop-old', 'drop-old-unhinted', 'add-old'])
 def test_private_title_only_correction_tracks_the_exact_question_before_learning(tmp_path, monkeypatch, scenario):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -298,10 +298,13 @@ def test_private_title_only_correction_tracks_the_exact_question_before_learning
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
 
     clock, home = VirtualClock(), tmp_path / 'home'
-    heading = scenario in ('heading', 'unhinted')
+    inline = scenario in ('drop-old', 'drop-old-unhinted')
+    heading = inline or scenario in ('heading', 'unhinted', 'add-old')
     hints = ['海棠']
     question = '看完《海棠》在哪碰头？' if heading else '海棠散场后，林青走哪里？'
     different = '《海棠》取票在哪？' if heading else '海棠散场后，林夏走哪里？'
+    if inline or scenario == 'add-old':
+        question = '《海棠》在哪碰头？'
     with counterpart() as (url, platform):
         note_channels(home, url)
         monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
@@ -309,7 +312,10 @@ def test_private_title_only_correction_tracks_the_exact_question_before_learning
             return dispatch(app, dict(operation='qq-private-project-'+op, channel_id='other',
                 configuration_revision=app.config.revision, message_id=str(n), **options))
 
-        for n, text in enumerate((question, question, question, different, question, question, different), 21):
+        first = '不是《海风》，是' + question if inline else question
+        if scenario == 'add-old':
+            question = '不是《海风》，是' + first
+        for n, text in enumerate((first, question, question, different, question, question, different), 21):
             platform['messages'][n] = {'message_id':n, 'message_type':'private', 'time':n,
                 'sender':{'user_id':'44' if n != 23 else '43'}, 'message':text}
         with relay(home, 'CHAT', renderer=render_from_supplied_sources, recall_query_terms=hints,
@@ -329,7 +335,7 @@ def test_private_title_only_correction_tracks_the_exact_question_before_learning
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 flow = QQReplyWorkflow(app, app.config.qq_channels[1], transport(url))
-                if scenario == 'unhinted':
+                if scenario in ('unhinted', 'drop-old-unhinted'):
                     hints.clear()
                 reply = flow.receive(22)
                 assert '南门' in reply['text'] and '北门' not in str(calls[-1])

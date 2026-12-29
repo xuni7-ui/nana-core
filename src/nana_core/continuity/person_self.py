@@ -258,8 +258,12 @@ def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, quest
     try:
         result = _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, question_text,
                                       rejected_hit, work_hint, exact_question, question_allowed=question_allowed)
-        if result is not None or cue != question_text or rejected_hit is not None or work_hint:
+        if result is not None or rejected_hit is not None or work_hint:
             return result
+        if cue != question_text:
+            if not (exact_question and _inline_question(question_text, cue)):
+                return None
+            question_text = cue
         # A replay may provide only the complete question. A single
         # marked title can locate its original correction span, never
         # a new literal hit. Require the identical statement and a
@@ -275,6 +279,19 @@ def confirmed_note_link(store, entity_id, scope, topic, recipient, cue, *, quest
         raise
     finally:
         store.db.set_progress_handler(None, 0)
+
+
+def inline_work_replacement(text):
+    """Keep qualifiers outside an explicit correction separate from the live title."""
+    match = re.fullmatch(
+        r'([^《》\n]*?)不是\s*《[^《》\n]{1,64}》\s*[,，]\s*(?:而?是|改成)\s*'
+        r'(《[^《》\n]{1,64}》[^《》\n]*)', text)
+    if match:
+        return (match[1] + ' ' + match[2]).strip()
+
+
+def _inline_question(text, cue):
+    return text.startswith('不是《') and text.endswith(cue) and inline_work_replacement(text) == cue
 
 
 def _single_work_title(text):
@@ -299,8 +316,20 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
     if question_allowed:
         matches = [row for row in matches if row['payload'].get('qq_recall_ref')
                    and question_allowed(row['payload']['user_memory_id'])]
+
+    # A complete marked question can recur with or without an explicit
+    # correction prefix. Rebuttals still require the exact original input.
+    inline = exact_question and not sparse_only and _inline_question(question_text, cue)
+    def same_request(match):
+        data = match['payload']
+        prior = data['user_statement']
+        if prior == question_text:
+            return True
+        return (not rejected_hit and not sparse_only and data['judgment'] == 'ASK'
+                and (question_text == cue or inline) and (prior == cue or _inline_question(prior, cue)))
+
     if exact_question:
-        exact = [m for m in matches if m['payload']['user_statement'] == question_text]
+        exact = [m for m in matches if same_request(m)]
         if sparse_only and sole_note and matches and not exact:
             # One literal title hit cannot establish that the same role
             # belongs to a different person in this recipient's question.
@@ -332,10 +361,7 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
                     return None, None
             return None
         matches = exact
-    elif exact_question and cue != question_text and question_text.endswith(cue) and not sparse_only:
-        # The caller checked a complete inline replacement. Both the
-        # original question and its unique retained suffix must match.
-        # Do not turn either title into a stand-alone alias.
+    elif inline:
         if question_text.count(cue) != 1 or not _single_work_title(cue):
             return None, None
     else:
@@ -353,7 +379,8 @@ def _confirmed_note_link(store, entity_id, scope, topic, recipient, cue, questio
                     or question_text.count(work_hint) != 1):
                 return None, None
             title = work_hint
-        matches = [m for m in matches if _single_work_title(m['payload']['user_statement']) == title]
+        matches = [m for m in matches if _single_work_title(m['payload']['user_statement']) == title
+                   or (title and cue == question_text and same_request(m))]
         if not matches:
             return None  # A distinct question can receive its own correction.
     questions = {m['payload']['user_memory_id']: m['payload']['recall_span'] for m in matches}
