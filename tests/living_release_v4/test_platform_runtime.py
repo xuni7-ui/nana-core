@@ -2171,7 +2171,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert not platform['sent']
 
 
-@pytest.mark.parametrize('via_qq', [True, False])
+@pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction'])
 def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
     home = tmp_path/'home'
     clock = VirtualClock()
@@ -2204,13 +2204,20 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             for i, expected in enumerate(('南厅', '能再给点线索吗？')):
                 with LifeApplication(home, clock=clock, router=router) as app:
                     app.pause()
-                    if via_qq:
+                    if via_qq in (True, 'qq-correction'):
+                        correction = '不是《银河漫游》，是' if via_qq == 'qq-correction' else ''
                         platform['messages'][41+i] = dict(message_id=41+i, message_type='private',
-                            time=41+i, sender={'user_id':'43'}, message='《银河》散场以后林青去哪里等？')
-                        reply = equip(app, channel, url, with_grant=False).receive(41+i)
+                            time=41+i, sender={'user_id':'43'}, message=correction+'《银河》散场以后林青去哪里等？')
+                        flow = equip(app, channel, url, with_grant=False)
+                        if via_qq == 'qq-correction':
+                            platform['messages'][51+i] = dict(platform['messages'][41+i], message_id=51+i,
+                                time=39+i, message='《银河漫游》散场以后林青去哪里等？')
+                            assert flow.receive(51+i)['text'] == '东厅'
+                        reply = flow.receive(41+i)
                     else:
-                        seq = app.surfaces.receive_sequence((part(f'film-{i}', '《银河》散场以后'),
-                                                             part(f'person-{i}', '林青去哪里等？')))
+                        films = ('《银河漫游》散场以后', '说错了，改成《银河》') if via_qq == 'space-correction' else ('《银河》散场以后',)
+                        seq = app.surfaces.receive_sequence(tuple(part(f'film-{i}-{j}', title)
+                            for j, title in enumerate(films)) + (part(f'person-{i}', '林青去哪里等？'),))
                         reply = seq['results'][-1]
                     assert reply['text'] == expected
                     assert '东厅' not in str(calls[-2:]) and 'transient body' not in str(calls)

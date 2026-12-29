@@ -431,15 +431,16 @@ class LifeApplication:
                 original=RecordService(self.runtime.store).read(event['record_id'])['payload']['input']
                 reply_sources=tuple(original['source_memory_ids'])
         session=self._session(privacy)
-        from .surfaces import recent_summaries, single_work_title
+        from .surfaces import recent_summaries, requested_work_title, single_work_title
         continuity=()
+        work_title=None
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
             pending=tuple(source for source in reply_sources if source!=mid)
             earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
             fragments=(text,*(fragment for fragment,_ in reversed(earlier.values())))
-            work_title=single_work_title(fragments) if len(earlier)==len(pending) else None
+            work_title=requested_work_title(fragments) if len(earlier)==len(pending) else None
             summaries=recent_summaries(self,topic,privacy,query_fragments=fragments,work_title=work_title,
                                         related_terms=recall_query_terms if phase=='RENDER' else ())
             continuity=tuple(source for source, _ in summaries)
@@ -534,6 +535,12 @@ class LifeApplication:
                              or (allow_notes and (role_note_ids is None or source in role_note_ids)))
                         and (provenance.get('coverage') != 'SUMMARY'
                              or (allow_summaries and (not discussion or source in discussion))))
+                    # A previous answer may repeat a different work's
+                    # arrangement. Apply the same title-scoped selection
+                    # to its supporting summaries, without reading them again.
+                    if (work_title and provenance.get('coverage')=='SUMMARY'
+                            and source not in continuity and source not in discussion):
+                        checked[source]=False
                     # A prior answer may carry the clip interpretation even
                     # when no sharing preference has ever been recorded.
                     if (not self.config.shared_presence and provenance.get('source_namespace')=='recorded.project.material'
@@ -752,7 +759,7 @@ class LifeApplication:
                 qq_discussion_ref=(qq_discussion_ref if qq and discussion and retain_shared_life
                     and allow_summaries and allow_notes and not project_status_query
                     and not cycle.context_fit.saved_note_recall else None),
-                dialogue_source_allowed=current_source if (question_allowed or discussion or clarify_video or role_note_ids is not None or video_reviews
+                dialogue_source_allowed=current_source if (question_allowed or work_title or discussion or clarify_video or role_note_ids is not None or video_reviews
                     or (qq and not (allow_notes and allow_summaries))) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
