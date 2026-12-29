@@ -46,6 +46,8 @@ def _paired_video_clues(rows, hints, *, work_title=None):
 
 
 class SharedPresence:
+    _INBOX_PAGE_ITEMS = 16
+
     def __init__(self,app):self.app=app;self.next_at=0
     def _group_binding(self, binding):
         # Older QQ bindings used chat.direct even for a configured group.
@@ -106,7 +108,20 @@ class SharedPresence:
 
     def inbox(self, *, privacy, scope=None, entity_id=None, _include_reception=True):
         """Current original-C candidates, not notifications or delivered speech."""
-        app=self.app;s=app.runtime.store;records=RecordService(s);out=[]
+        out = []
+        for item in self._current_candidates(privacy, scope, entity_id, _include_reception):
+            out.append(item)
+            if len(canonical(out).encode()) > 8000:
+                out.pop()
+                break
+            if len(out) >= self._INBOX_PAGE_ITEMS:
+                break
+        return {'items':out,'coverage':'ORIGINAL_C_APPROVED_CANDIDATES_ONLY','external_delivery':False}
+
+    def _current_candidates(self, privacy, scope=None, entity_id=None, _include_reception=True,
+                            *, topics=None, window=None, candidate_id=None):
+        """Share the bounded source checks without depending on the inbox page size."""
+        app=self.app;s=app.runtime.store;records=RecordService(s)
         allowed=set(privacy)&set(app.policy.readable_privacy)&{'PUBLIC','PROJECT'}
         scope=app.runtime.config.scopes[0] if scope is None else scope
         entity_id=app.runtime.config.entity_id if entity_id is None else entity_id
@@ -114,8 +129,14 @@ class SharedPresence:
         audiences = bindings = space_replies = None
         for row in s.db.execute("SELECT * FROM continuity_records WHERE record_kind='RUNTIME_WORK' AND target_id LIKE 'shared-candidate:%' ORDER BY created_at_us DESC,rowid DESC LIMIT 64"):
             if row['scope']!=scope or row['scope'] not in app.policy.allowed_scopes or row['privacy_class'] not in allowed or row['lifecycle']!='ACTIVE':continue
+            if candidate_id is not None and row['record_id'] != candidate_id:
+                continue
+            if window and not window[0] <= row['created_at_us'] <= window[1]:
+                continue
             try:
                 current=records.read(row['record_id']);body=current['payload']
+                if topics is not None and body.get('topic') not in topics:
+                    continue
                 if body.get('kind')!='SHARED_LIFE_CANDIDATE' or not records.current_support(row['record_id']):continue
                 raw=s.one('subject_cycles',body['cycle_id'])
                 if not raw or app.runtime.subject.result(raw).intention.kind!='SOCIAL_INTERACTION':continue
@@ -163,12 +184,9 @@ class SharedPresence:
                         item['shared_video_reply'] = ('RETAINED_REPLY' if self._has_retained_reply(
                             row['record_id'], scope, readable, audiences=audiences,
                             space_replies=space_replies) else 'NO_RETAINED_REPLY')
-                out.append(item)
+                yield item
             except CoreError:continue
-            if len(out)>=16 or len(canonical(out).encode())>8000:
-                if len(canonical(out).encode())>8000:out.pop()
-                break
-        return {'items':out,'coverage':'ORIGINAL_C_APPROVED_CANDIDATES_ONLY','external_delivery':False}
+
     def _has_retained_reply(self, candidate_id, scope, privacy, *, audiences=None, space_replies=None):
         # A retained exchange selected this item or used its exact video sources.
         # This is neither a delivery receipt nor evidence that they liked it.
@@ -497,12 +515,11 @@ class SharedPresence:
             # further clips without consuming their occurrence. A missing
             # reply says nothing about delivery, rejection or preference.
             waiting = Counter()
-            for item in self.inbox(privacy=('PROJECT',))['items']:
-                if item['topic'] not in topics or item.get('shared_video_reply') != 'NO_RETAINED_REPLY':
-                    continue
-                head = r.store.one('continuity_records', item['candidate_record_id'])
-                if 0 <= now - head['created_at_us'] <= 7 * DAY:
+            for item in self._current_candidates(('PROJECT',), topics=topics, window=(now - 7 * DAY, now)):
+                if item.get('shared_video_reply') == 'NO_RETAINED_REPLY':
                     waiting[item['topic']] += 1
+                    if all(waiting[topic] >= 2 for topic in topics):
+                        break
             joint = [c for c in joint if waiting[c['topic']] < 2]
             if len(joint) > 1:
                 revisited = {key[0] for key in self.revisited_video_discussions(topics, now)}
@@ -792,8 +809,12 @@ class SharedPresence:
         if (not self.app.config.shared_presence or 'PROJECT' not in allowed or self._group_binding(binding)
                 or depth_boundary(r.store, binding.entity_id, binding.scope, topic, allowed)[0]):
             raise CoreError('SHARED_VIDEO_REPLY_UNAVAILABLE')
-        inbox = self.inbox(privacy=allowed, scope=binding.scope, entity_id=binding.entity_id, _include_reception=False)
-        item = next((c for c in inbox['items'] if c['candidate_record_id'] == candidate_id and c['topic'] == topic), None)
+        # A user can be replying to the item they already opened when
+        # newer items fill the page. Revalidate that exact ID in the same
+        # bounded source window. Never substitute another clip on the topic.
+        selected = self._current_candidates(allowed, binding.scope, binding.entity_id, False,
+                                            topics={topic}, candidate_id=candidate_id)
+        item = next(selected, None) if candidate_id else None
         cue = self._video_cue(item, binding.scope, binding.entity_id) if item else None
         if cue and all(cue[1].removesuffix('.joint') == 'shared-experience:video.' + digest([vid, topic])
                        for vid in _VIDEO_REFERENCE.findall(text)):

@@ -1256,8 +1256,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert len(pending) == 2 and all(c['delivery'] == 'NONE' for c in pending)
                 clock.advance(6 * SECOND)
                 new_clip('later', 'BV1t55v6DE6d')
-                # Two outstanding items already cover this topic. The next
-                # clip stays open without using a new opportunity.
+                # A short inbox page is not a response to the older clip.
+                with pytest.MonkeyPatch.context() as patch:
+                    patch.setattr(app.shared, '_INBOX_PAGE_ITEMS', 1)
+                    assert len(app.shared.inbox(privacy=('PROJECT',))['items']) == 1
+                    assert not list(app.shared._video_topics(clock.utc_now_us()))
                 assert not list(app.shared._video_topics(clock.utc_now_us()))
                 assert hints() == [first_hint]
                 review('later-pause', 'PAUSE')
@@ -1339,7 +1342,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     assert 'video_discussion_history' not in calls[-1]['role_input']['dialogue']
                     assert not reply['delivered'] and second_interpretation in calls[-1]['source_context_refs']
                     return
-                reply = respond('follow-waiting', retain=True)
+                with pytest.MonkeyPatch.context() as patch:
+                    patch.setattr(app.shared, '_INBOX_PAGE_ITEMS', 1)
+                    newest, = app.shared.inbox(privacy=('PROJECT',))['items']
+                    assert newest['candidate_record_id'] != candidate_id
+                    reply = respond('follow-waiting', retain=True)
                 assert reply['text'] == '接着聊夜空吧。这次我想说的是片尾那段字幕。'
                 assert 'video_discussion_history' not in calls[-2]['role_input']['dialogue']
                 assert noted['message_memory_id'] not in calls[-1]['primary_source_refs']

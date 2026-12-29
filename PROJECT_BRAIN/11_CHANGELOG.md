@@ -5679,3 +5679,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A S8 从明确纠错学习多人分工，在未见顺序中区分录音人和集合地点。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-按实际分工读取未见顺序)
 
 - 2026-12-29｜A 五字段降到一个人名提示，原 QQ 纠错可供重启后的 Space 变序回读。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-五字段单人名跨端回读)
+
+- 2026-12-29｜A 共同观影已打开的旧提示能准确接续，翻页不会让下一段提前打扰。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影收件箱分页后接续)
