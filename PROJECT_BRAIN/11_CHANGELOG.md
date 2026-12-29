@@ -5741,3 +5741,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-29｜A 6ebf936 合批受控安装，真实本机 HTTP 与 UDS 接单次回环私聊更正，撤回后恢复追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊单次失败和当场反馈合批安装)
 
 - 2026-12-29｜A S9 实用适配从在途 GitHub 记录单独核算已成功步骤，区分 JSON null 与缺键。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-正在运行的报告按已成功步骤核算)
+
+- 2026-12-29｜A QQ 点名和直接引用可追到接话者引用的原作者更正与原议题。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-点名或引用接话者时保留原作者更正)

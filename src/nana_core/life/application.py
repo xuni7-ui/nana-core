@@ -86,6 +86,26 @@ def _group_revision_exclusions(candidates, times, current_turn):
     return excluded, ambiguous
 
 
+def _quoted_context(index, message, by_ref, current_turn):
+    """One literal reply edge, then only the quoted author's own corrections."""
+    chain = []
+    ref = message.quote_candidate_ref
+    while ref and len(chain) < _OPTIONAL_DIALOGUE_WINDOW - 1:
+        parent = by_ref.get(ref)
+        if not parent or parent[0] >= index:
+            break
+        index, turn = parent
+        if chain and turn.group_message.author_ref != chain[0].group_message.author_ref:
+            break
+        if not current_turn(turn):
+            break
+        chain.append(turn)
+        if not turn.group_message.is_correction:
+            return tuple(chain)
+        ref = turn.group_message.quote_candidate_ref
+    return ()
+
+
 def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous):
     """Rank live remarks by topic within the mentioned speakers' scoped window."""
     focus = dialogue_fragments(text)
@@ -95,9 +115,8 @@ def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous):
     topic_parents = {}
     for index, turn in candidates:
         message = turn.group_message
-        parent = earlier.get(message.quote_candidate_ref)
         if message.message_ref not in ambiguous:
-            earlier[message.message_ref] = turn
+            earlier[message.message_ref] = (index, turn)
         if message.author_ref not in wanted or _plain_group_acknowledgement(message, turn.text):
             continue
         if not current_turn(turn):
@@ -107,14 +126,13 @@ def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous):
             # A correction may omit the topic. Only the same author's
             # verified, earlier quote can carry that context forward.
             overlap |= matched.get((message.author_ref, message.quote_candidate_ref), set())
-        elif parent and not parent.group_message.is_correction and current_turn(parent):
-            # A speaker can answer someone else's question without
-            # repeating its topic. Keep that one literal quote attached,
-            # never credit its words or further ancestors to this speaker.
-            context = focus & dialogue_fragments(parent.text)
+        elif parents := _quoted_context(index, message, earlier, current_turn):
+            # An edit may omit the question the speaker is answering.
+            # Keep the original and its edit linked, with separate authors.
+            context = focus & set().union(*(dialogue_fragments(t.text) for t in parents))
             if len(context) > 1 or any(len(word) >= 4 for word in context):
                 overlap |= context
-                topic_parents[turn.message_memory_id] = parent.message_memory_id
+                topic_parents[turn.message_memory_id] = {t.message_memory_id for t in parents}
         matched[message.author_ref, message.message_ref] = overlap
         # One common bigram seldom warrants displacing the latest remark.
         score = len(overlap) if len(overlap) > 1 or any(len(word) >= 4 for word in overlap) else 0
@@ -593,14 +611,19 @@ class LifeApplication:
                 while len(quote_path)+len(related_turn_ids)<_OPTIONAL_DIALOGUE_WINDOW:
                     parent_ref=child.group_message.quote_candidate_ref
                     if not parent_ref:break
+                    if not child.group_message.is_correction:
+                        by_ref = {t.group_message.message_ref: (i, t) for i, t in candidates}
+                        chain = _quoted_context(child_index, child.group_message, by_ref, current_turn)
+                        if len(chain) + len(quote_path) + len(related_turn_ids) <= _OPTIONAL_DIALOGUE_WINDOW:
+                            related_turn_ids.update(t.message_memory_id for t in chain)
+                        break
                     parent=next(((index,turn) for index,turn in reversed(candidates)
                                  if index<child_index and turn.group_message.message_ref==parent_ref
                                  and current_turn(turn)),None)
                     if parent is None:break
                     index,turn=parent
                     related_turn_ids.add(turn.message_memory_id)
-                    if (not child.group_message.is_correction
-                            or turn.group_message.author_ref!=child.group_message.author_ref):
+                    if turn.group_message.author_ref!=child.group_message.author_ref:
                         break
                     ancestors[parent_ref] = turn
                     child_index,child=index,turn
@@ -673,7 +696,9 @@ class LifeApplication:
                 while links and len(related_turn_ids) < remaining:
                     index, turn = links.pop(0)
                     if turn.message_memory_id in topic_parents:
-                        related_turn_ids.add(topic_parents[turn.message_memory_id])
+                        chain_ids = topic_parents[turn.message_memory_id]
+                        if len(related_turn_ids | chain_ids) <= remaining:
+                            related_turn_ids.update(chain_ids)
                         continue
                     parent = by_ref.get(turn.group_message.quote_candidate_ref)
                     if (not parent or parent[0] >= index
