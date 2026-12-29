@@ -612,6 +612,7 @@ class CognitionSession:
         world_stamp=self._world_stamp(r.config.scopes,allowed_for_request(self.transport,self.policy,role_input))
         history_support={}
         prior_video=None
+        video_proof=None
         recent_turns=()
         if role in {'INTERPRET','SOCIAL'} and 'dialogue' in role_input:
             from ..memory import PRIVACY_RANK
@@ -639,8 +640,19 @@ class CognitionSession:
                                                                         and not descriptor.video_topic_sharing))
                 if prior_video:
                     prior_video, history = prior_video
-                    descriptor = descriptor.model_copy(update={'video_discussion_history':history})
-                    actual = actual.model_copy(update={'video_discussion_history':history})
+                    updates = {'video_discussion_history': history}
+                    # QQ receives no internal share decision. Only the same
+                    # retained, private audience can revisit an explicit choice.
+                    if (qq_discussion_ref and descriptor.retain_shared_life and not descriptor.video_reference
+                            and not descriptor.video_topic_sharing):
+                        from ..lived_language import video_sharing_preference
+                        choice, video_proof = video_sharing_preference(
+                            self.store, video_scope, r.config.entity_id, descriptor.topic,
+                            recipient_context=recipient.model_dump(mode='json'), qq_discussion_ref=qq_discussion_ref)
+                        if video_proof:
+                            updates['video_topic_sharing'] = choice
+                    descriptor = descriptor.model_copy(update=updates)
+                    actual = actual.model_copy(update=updates)
                     role_input = {'dialogue': descriptor.model_dump(mode='json')}
             # Each displayed message has its own ID. Inherited turn IDs
             # track withdrawal locally, without crowding out the latest reply.
@@ -784,21 +796,22 @@ class CognitionSession:
                                 or descriptor.topic != cycle.context_fit.topic_key):
                             raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
                         extra_parents = (*extra_parents, prior_video)
-                    if descriptor.video_topic_sharing:
+                    if descriptor.video_topic_sharing and not video_proof:
                         from ..lived_language import video_sharing_preference
                         if (not surface or surface['surface']!='chat.direct' or group_message
                                 or surface['platform'] in {'qq.onebot','qq.official'}
                                 or descriptor.privacy_class!='PROJECT' or descriptor.topic!=cycle.context_fit.topic_key
                                 or descriptor.video_reference not in {'CHOSE_SILENCE','SHARE_INTENT_DELIVERY_UNVERIFIED'}):
                             raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
-                        choice,proof=video_sharing_preference(self.store,head['scope'],r.config.entity_id,
+                        choice,video_proof=video_sharing_preference(self.store,head['scope'],r.config.entity_id,
                             descriptor.topic,recipient_context=expected_recipient)
-                        if not proof or choice!=descriptor.video_topic_sharing:
+                        if not video_proof or choice!=descriptor.video_topic_sharing:
                             raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
-                        if proof not in history_support and len(history_support)>=64:
+                    if video_proof:
+                        if video_proof not in history_support and len(history_support)>=64:
                             raise CoreError('DIALOGUE_HISTORY_SUPPORT_BOUND')
                         # Preserve withdrawal without supplying the review text to the renderer.
-                        history_support[proof]=False
+                        history_support[video_proof]=False
                     extra_parents=(*extra_parents,cycle.record_id)
                 for turn in actual.recent_turns:
                     if turn.recipient_context!=descriptor.recipient_context:raise CoreError('DIALOGUE_HISTORY_RECIPIENT_DENIED')

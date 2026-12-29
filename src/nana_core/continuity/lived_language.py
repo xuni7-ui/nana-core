@@ -328,13 +328,20 @@ def current_video_review(store, scope, entity_id, topic, review_id):
     return {'video_feedback': 'NO_LONGER_CURRENT'}
 
 
-def video_sharing_preference(store, scope, entity_id, topic, *, recipient_context=None, welcome_allowed=None):
+def video_sharing_preference(store, scope, entity_id, topic, *, recipient_context=None, welcome_allowed=None,
+                             qq_discussion_ref=None):
     """An explicit topic choice, never inferred from reply or wording quality."""
     current = _latest_method_review(store, scope, _video_key(store, scope, entity_id, topic), ('PROJECT',))
     if current and current[2].get('video_topic_sharing') in {'PAUSE', 'WELCOME'}:
         if recipient_context is not None and current[2].get('review_audience') != {
                 'entity_id':entity_id, 'recipient_context':recipient_context}:
             return 'DEFAULT', None
+        if recipient_context and recipient_context['platform'] in {'qq.onebot', 'qq.official'}:
+            if not qq_discussion_ref:
+                return 'DEFAULT', None
+            exchange = RecordService(store).read(current[2]['sample']['review_target'])['payload']
+            if exchange.get('qq_discussion_ref') != qq_discussion_ref:
+                return 'DEFAULT', None
         # Narrowing an audience can remove an invitation. It must
         # never turn an explicit pause into permission to prompt again.
         if current[2]['video_topic_sharing'] == 'WELCOME' and welcome_allowed is not None:

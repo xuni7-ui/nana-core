@@ -898,7 +898,13 @@ class ContextAssembler:
         conflict_ids = tuple(block.block_id for _, block in candidates if block.kind == "UNRESOLVED_CONFLICT")
 
         def reviewed_example(block):
-            return (block.kind == 'LANGUAGE_EXAMPLES' and request.task_class == 'world.social'
+            # On a private QQ return, the interpreter and renderer must
+            # both see the surviving, audience-checked wording correction.
+            private_qq = (request.task_class == 'world.interpret' and recipient_context
+                          and recipient_context.get('platform') in {'qq.onebot', 'qq.official'}
+                          and recipient_context.get('conversation_id', '').startswith('qq.private.')
+                          and dialogue_source_allowed is not None)
+            return (block.kind == 'LANGUAGE_EXAMPLES' and (request.task_class == 'world.social' or private_qq)
                     and any(e['provenance'] == 'USER_PROVIDED_REVIEW' and e['human_judgment'] != 'UNREVIEWED'
                             for e in json.loads(block.data_json)['examples']))
 
