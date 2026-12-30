@@ -347,7 +347,12 @@ class SharedPresence:
                 private[ref] = [binding.binding_id, channel.shared_summary_topic]
         return private
 
-    def revisited_video_discussions(self, topics, now):
+    def study_discussions(self, topics, now):
+        # A return initiated by the same person can prioritize a learning
+        # gap without advertising willingness to share or changing delivery.
+        return self.revisited_video_discussions(topics, now, include_direct=True)
+
+    def revisited_video_discussions(self, topics, now, *, include_direct=False):
         """Break attention ties using current returns to one private discussion."""
         r = self.app.runtime
         scope, entity = r.config.scopes[0], r.config.entity_id
@@ -371,37 +376,66 @@ class SharedPresence:
         # Keep the 16 support checks for up to eight distinct conversations.
         # A burst of questions on one clip cannot displace an earlier visit.
         pairs = r.store.db.execute("""
-            WITH eligible AS (
+            WITH replies AS (
             SELECT h.record_id AS rid,h.target_id AS topic,h.created_at_us AS at,h.rowid AS ordinal,
-                   d.parent_id AS clip,b.key AS binding,b.value AS platform,
+                   b.key AS binding,b.value AS platform,
+                   json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id') AS candidate,
+                   CASE WHEN ? AND (
+                       json_extract(CAST(a.payload AS TEXT),'$.quiet_video_reply')=1 OR
+                       json_extract(CAST(a.payload AS TEXT),'$.direct_qq_video_reply')=1)
+                       THEN json_extract(CAST(a.payload AS TEXT),'$.render_memory_refs') END AS sources,
                    json_extract(CAST(a.payload AS TEXT),'$.recipient_context.conversation_id') AS thread,
                    json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref') AS audience_ref
               FROM continuity_records h JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
-              JOIN record_dependencies d ON d.record_id=h.record_id
               JOIN json_each(?) b ON b.key=json_extract(CAST(a.payload AS TEXT),'$.recipient_context.binding_id')
                                 AND b.value=json_extract(CAST(a.payload AS TEXT),'$.recipient_context.platform')
              WHERE h.scope=? AND h.privacy_class='PROJECT' AND h.lifecycle='ACTIVE'
                AND h.record_kind='RELATIONSHIP_EVENT' AND h.created_at_us BETWEEN ? AND ?
                AND h.target_id IN (SELECT value FROM json_each(?))
-               AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
                AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
                AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
-               AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id
+               AND (candidate IS NOT NULL OR sources IS NOT NULL)
                AND (b.value NOT IN ('qq.onebot','qq.official') OR EXISTS (
                    SELECT 1 FROM json_each(?) p WHERE p.key=audience_ref
                      AND json_extract(p.value,'$[0]')=b.key AND json_extract(p.value,'$[1]')=h.target_id))
+            ), direct AS (
+                SELECT r.rid,m.memory_id,e.source_namespace AS kind
+                  FROM replies r JOIN json_each(r.sources) src
+                  JOIN memories m ON m.memory_id=src.value
+                  JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
+                  JOIN record_dependencies d ON d.record_id=r.rid AND d.parent_id=m.memory_id
+                 WHERE d.parent_kind='MEMORY' AND d.relation_kind='SUPPORT'
+                   AND m.scope=? AND m.entity_id=? AND m.lifecycle='ACTIVE' AND e.state='AVAILABLE'
+                   AND ((e.source_namespace='recorded.project.material'
+                         AND e.source_reference LIKE 'open-life:bilibili-model:%')
+                     OR (e.source_namespace='recorded.project.surface-summary' AND m.privacy_class='PROJECT'))
+            ), readings AS (
+                SELECT rid,min(memory_id) AS reading FROM direct
+                 WHERE kind='recorded.project.material'
+                 GROUP BY rid HAVING count(DISTINCT memory_id)=1
+            ), eligible AS (
+                SELECT r.*,r.candidate AS clip,NULL AS reading,NULL AS summary
+                  FROM replies r JOIN record_dependencies d ON d.record_id=r.rid AND d.parent_id=r.candidate
+                 WHERE d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
+                UNION ALL
+                -- A direct visit must return to the same reading AND summary
+                -- on another day. It never pairs with a sharing candidate.
+                SELECT r.*,NULL,v.reading,s.memory_id
+                  FROM replies r JOIN readings v ON v.rid=r.rid JOIN direct s ON s.rid=r.rid
+                 WHERE r.candidate IS NULL AND s.kind='recorded.project.surface-summary'
             ), visits AS (
                 SELECT *,first_value(rid) OVER recent AS last_id,
                        first_value(clip) OVER recent AS last_clip,
                        first_value(at) OVER recent AS last_at
                   FROM eligible WHERE thread IS NOT NULL AND thread!=''
-                WINDOW recent AS (PARTITION BY topic,binding,platform,thread,audience_ref
+                WINDOW recent AS (PARTITION BY topic,binding,platform,thread,audience_ref,reading,summary
                                   ORDER BY at DESC,ordinal DESC)
             )
             SELECT last_id,rid,topic,binding,platform,thread,audience_ref,max(ordinal)
               FROM visits WHERE clip!=last_clip OR last_at-at>=?
              GROUP BY last_id ORDER BY last_at DESC,max(ordinal) DESC LIMIT 8""",
-            (canonical(bindings), scope, now-3*DAY, now, canonical(sorted(topics)), entity, canonical(private), DAY))
+            (include_direct, canonical(bindings), scope, now-3*DAY, now,
+             canonical(sorted(topics)), entity, canonical(private), scope, entity, DAY))
         # SQLite's single max selects the matching prior row (unique rowid).
         # Both replies must still be supported. Neither implies willingness.
         return {(topic, binding_id, platform, thread, ref)

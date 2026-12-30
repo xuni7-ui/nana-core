@@ -269,7 +269,7 @@ class LifeApplication:
             self.shared=SharedPresence(self)
             from ..continuity.retrieval_growth import NoteRetrievalGrowth
             self.runtime.work.note_retrieval_growth=NoteRetrievalGrowth(
-                self.runtime, revisited_discussions=self.shared.revisited_video_discussions)
+                self.runtime, revisited_discussions=self.shared.study_discussions)
             if self.config.shared_presence:self.runtime.work.activity_source=LifeOpportunities(self.runtime.work.activity_source,self.shared)
             self.advanced=None
             if self.config.advanced_life:

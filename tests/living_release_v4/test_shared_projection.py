@@ -467,7 +467,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             app.pause()
             for topic, cue, answer in (('night-sky','看云海时聊的镜头','窗边'), ('travel','秋分组几点出发','傍晚')):
                 reply = ask('later.'+topic, topic, cue)
-                learned = (history in ('study', 'study-long', 'clips', 'qq-return')) == (topic == 'night-sky')
+                learned = (history in ('study', 'study-long', 'clips', 'qq-return', 'qq-quiet')) == (topic == 'night-sky')
                 assert (answer in reply['text']) == learned, reply
                 assert (reply['judgment'] == 'ASK') != learned and not reply['delivered']
             assert 'first-review' not in str(calls)
@@ -891,6 +891,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                             assert not app.runtime.store.all('actions') and not platform['sent']
                             assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
                             if n == 42:
+                                if qq_history in ('qq-quiet', 'qq-quiet-forgotten'):
+                                    app.close()
+                                    _study_after_discussion(home, clock, qq_history,
+                                        qq_miss=lambda app, text: private_turn(app, 43, text, True))
+                                    assert not platform['sent']
                                 return
                             if qq_choice:
                                 exchange = result['exchange_record_id']
@@ -1178,6 +1183,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert not app.shared.inbox(privacy=('PROJECT',))['items']
                 assert not app.runtime.store.all('actions')
                 assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
+            # Two self-initiated visits can influence study without
+            # implying a share. Hold topic fixed across the two gaps.
+            _study_after_discussion(home, clock, 'withdrawn-clip' if quiet_forgotten else 'clips', surface_id)
             return
         if not natural:
             prior = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='prior',
