@@ -2113,7 +2113,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         if suffix_hint:
-            if retitled and ((retained_edit and dialogue['text'] == '碰头地点呢？') or '银河漫游' in dialogue['text'] or any(
+            if retitled and ((retained_edit and dialogue['text'].startswith('更正一下')) or '银河漫游' in dialogue['text'] or any(
                     '银河漫游' in t['text'] for t in dialogue.get('recent_turns', ())
                     if t['message_memory_id'] in dialogue.get('unanswered_memory_ids', ()))):
                 return {'recall_saved_note': True, 'recall_query_terms': ['银河漫游']}
@@ -2162,6 +2162,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 parts = [parts[0][:-1], parts[0][-1] + '，' + parts[1], parts[2]]
             if retitled and key in ('before', 'after', 'refuted'):
                 parts = ['飞鸟开车，山川记板', '放映《银河漫游》', '更正一下，改成《银河》', '碰头地点呢？']
+                if (key == 'after') == retained_edit:
+                    parts[2:] = ['，'.join(parts[2:])]
             if person_only and key != 'broken':
                 parts[2:] = parts[2].split('，')
             if (no_terms or three_clauses or suffix_hint) and key in ('after', 'broken') and not retitled:
@@ -2178,7 +2180,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             if keep:
                 rows = seq['results']
                 assert all(row['respond_to_memory_ids'] == [row['message_memory_id']] for row in rows)
-                assert len({row['exchange_record_id'] for row in rows}) == 4
+                assert len({row['exchange_record_id'] for row in rows}) == len(parts)
                 assert rows[-1]['recall_basis'] == 'LEARNED_METHOD' and 'recall_review' not in rows[-1]
                 assert '西门' not in str(calls[-8:])
             return seq["results"][-1]

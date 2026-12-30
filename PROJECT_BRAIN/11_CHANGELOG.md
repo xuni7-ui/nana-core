@@ -5795,3 +5795,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 9ccbe2c 受控安装实测 QQ 纠错、Space 留存改口、冷回执和两端撤回，观影与隔离工具通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-保留改口与安静后续聊合批安装)
 
 - 2026-12-30｜A 失效适配退回原选择流程，独立需求保留，父工具不再执行。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-父工具退役后保留独立需求)
+
+- 2026-12-30｜A 追问紧跟片名更正不再读旧地点，撤回前文后冷查依据清空。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正与追问同条时排除旧片名)
