@@ -1927,7 +1927,8 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
 @pytest.mark.parametrize("independent", [True, False, "familiar-first", "fixed-title", "fixed-unchecked",
                                            "two-questions", "unchecked-question", "dictated", "suffixes", "suffixes-unchecked",
                                            "suffixes-dictated", "suffixes-one-style", "same-order", "same-unchecked",
-                                           "same-styles", "same-unchecked-style", "returning-driver", "same-driver-checks", "mixed-roles", "one-mix", "mixed-directions",
+                                           "same-styles", "same-unchecked-style", "returning-driver", "same-driver-checks", "same-team", "team-recycled",
+                                           "mixed-roles", "one-mix", "mixed-directions",
                                            "crew", "crew-unchecked", "crew-two-questions", "crew-unchecked-question"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
@@ -1942,7 +1943,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
     sound = {'银河':'清波', '飞雪':'雪峰', '晴天':'云杉', '夜曲':'清泉', '逐风':'听雨'}
     crew = str(independent).startswith('crew')
     directions = independent == 'mixed-directions'
-    returning = directions or independent in ('returning-driver', 'same-driver-checks')
+    team = independent in ('same-team', 'team-recycled')
+    returning = team or directions or independent in ('returning-driver', 'same-driver-checks')
     combined = directions or independent in ('mixed-roles', 'one-mix')
     two_styles = returning or combined or independent in ('same-styles', 'same-unchecked-style')
 
@@ -1993,6 +1995,10 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                     examples[3] = ('逐风','蓝桥','云松',(1,2,0))
             if returning:
                 examples[1] = ('晴天','绿柳','山川',(0,1,2))
+                if team:
+                    examples[1] = ('晴天','飞鸟','山川',(0,1,2))
+                    if independent == 'team-recycled':
+                        examples[3] = ('逐风','万里','辰星',(1,2,0))
                 if independent == 'same-driver-checks':
                     examples[3] = ('逐风','蓝桥','万里',(1,2,0))
             fixed = independent in ('fixed-title', 'fixed-unchecked')
@@ -2035,7 +2041,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(query)
-            if not independent or independent in ('same-unchecked', 'same-unchecked-style', 'same-driver-checks', 'one-mix', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
+            if not independent or independent in ('same-unchecked', 'same-unchecked-style', 'same-driver-checks', 'team-recycled', 'one-mix', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
                                                    'crew-unchecked', 'crew-unchecked-question', 'suffixes-one-style'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS

@@ -1866,6 +1866,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 原 LifeApplication._model 在 INTERPRET 和 RENDER 都经过 recent_summaries。私聊短问句用原 dialogue_fragments 按各条消息从新到旧重排，再看推断词。绑定 QQ 仅提取人名时从 Unknown 到 Glasshouse，Space 小梅改林青后再问 ORCHID，提示漏掉新名字时由追问到南厅，无提示也可命中。两边均先重开主体，有十条更新的干扰，撤回后不再注入。只调同主题获准摘要排序，群、原文与外发权限不变。源码 test_platform_runtime 定向 18.13 秒含初始化，受控解释与渲染，无真实模型、平台或新增付费。
 
+## 当前 A 原班人马也能学会按分工查找
+
+[实测] 644c205 上原班场记与司机连续换片，固定解释器下新组合仍未采用方法。_paired_roles 现在允许整组复现，仍须作品改变、完整命名字段、确有纠错。_order_holdout_split 只看问句，评价和迁移须各自全换新成员，两组互不重叠并覆盖未见位置与措辞。原 C/D/G 重启实测先 ASK 后 LEARNED_METHOD，只给南楼，互换职责只给北楼，反证后 ASK。两组仅互换原人仍不学。test_retrieval_growth 定向 7.93 秒含五场初始化。合成资料、固定替身，无模型付费或现场结论。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

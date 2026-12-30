@@ -443,9 +443,9 @@ def _paired_roles(first, second):
         repeated = tuple(i for i, key in enumerate(left) if left[key] == right[key])
         if repeated:
             # A stable name can be a real field, not literal wording. Only
-            # accept complete, named roles with a changing work and at least
-            # one changing person. The rule records positions, never names.
-            if (a['heading'][0] in repeated or len(repeated) >= len(a['labels'])
+            # accept complete, named roles with a changing work. If the
+            # entire team returns, require two independent new teams below.
+            if (a['heading'][0] in repeated
                     or any(not heading and (suffix or not (field := _NAMED_FIELD.fullmatch(prefix + value))
                                                or field[2] != value)
                            for (heading, (prefix, suffix)), value in left.items())):
@@ -1342,6 +1342,7 @@ def _order_holdout_split(rule, candidates):
         first = tuple(range(len(rule['observed_order'])))
         second = rule['observed_order']
         repeated = rule.get('repeated_roles', ())
+        same_team = len(repeated) == len(first) - 1
         practice_names = set()
         orders = []
         for index, (_, terms) in enumerate(candidates):
@@ -1360,7 +1361,8 @@ def _order_holdout_split(rule, candidates):
                     practice_names.update(map(nfkc_casefold, fields))
                     continue
                 names = tuple(nfkc_casefold(fields[order.index(role)]) for role in repeated)
-                if not practice_names.isdisjoint(names):
+                if (not practice_names.isdisjoint(names)
+                        or (same_team and len(set(names)) != len(names))):
                     continue
             if order not in (first, second):
                 orders.append((index, order, style, names))
@@ -1384,7 +1386,8 @@ def _order_holdout_split(rule, candidates):
             # An unchanged practice position needs independent evidence
             # it can move. Never inspect the answer to choose the split.
             if index < 10 and any(right != left and covers_wording(style, other)
-                                  and all(a != b for a, b in zip(names, later_names))
+                                  and (set(names).isdisjoint(later_names) if same_team else
+                                       all(a != b for a, b in zip(names, later_names)))
                                   and covers_roles(left, right)
                                   for _, right, other, later_names in orders[i + 1:]):
                 return index + 1
