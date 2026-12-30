@@ -56,7 +56,10 @@ class InputRename(DTO):
 _PATH = r"^[a-zA-Z][a-zA-Z0-9_]{0,63}(\.[a-zA-Z][a-zA-Z0-9_]{0,63}){0,2}$"
 
 
-_Label = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
+# Literal labels may contain spaces between words. Never turn a label
+# into an expression or normalize the value being compared.
+ROW_LABEL = r"[a-zA-Z0-9_-]+(?: [a-zA-Z0-9_-]+)*"
+_Label = Annotated[str, Field(max_length=64, pattern=rf"^{ROW_LABEL}$")]
 
 
 class RowMatch(DTO):

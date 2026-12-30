@@ -5,7 +5,7 @@ import re
 from ...contracts import CoreError
 from ...storage import canonical,digest,uid
 from ..records import RecordService
-from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,InputFields,RowMatch,InputPipeline,InputBatch,adapted_parents
+from ..open_agency.code_skills import CodeSpec,CodeCandidate,CodeSkillService,InputRename,InputField,InputFields,ROW_LABEL,RowMatch,InputPipeline,InputBatch,adapted_parents
 from ..open_agency.learning import LearningCase
 
 class TransformCodeProposer:
@@ -249,13 +249,13 @@ class SelfExtensionWork:
         where = outer_where = None
         condition = r'(?:\bwhere\b|筛选(?=\s))'
         if isinstance(problem, str) and re.search(condition, problem, re.I):
-            label = r'"[\w-]+"'
+            label = rf'"{ROW_LABEL}"'
             equality = rf'([\w.]+)(\s*==\s*{label}|\s+in\s+\[\s*{label}(?:\s*,\s*{label}){{1,3}}\s*\])'
             match = re.search(rf'{condition}\s+{equality}(?:\s+(?:and|且)\s+{equality})?\s*[.。]?\s*$', problem, re.I)
             if not match or re.search(condition, problem[:match.start()], re.I):
                 return None
             def predicate(field, expression):
-                values = tuple(re.findall(r'"([\w-]+)"', expression))
+                values = tuple(re.findall(rf'"({ROW_LABEL})"', expression))
                 if len(set(values)) != len(values):
                     raise ValueError
                 return RowMatch(field=field, equals=values[0] if len(values) == 1 else values)

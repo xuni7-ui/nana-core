@@ -1222,6 +1222,10 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                         outer_where=dict(field='name', equals='original-core-feedback'))
                     if 'steps.conclusion in' in wrapped:
                         expected['where']['equals'] = ['success', 'failure']
+                if 'steps.name ==' in wrapped:
+                    expected.update(field='steps', item_fields=['name','started_at','completed_at'],
+                        where=dict(field='steps.name', equals=wrapped.split('steps.name == "')[1].split('"')[0]),
+                        outer_where=dict(field='name', equals='original-core-feedback'))
                 if 'jobs.conclusion' in wrapped:
                     expected['where'] = dict(field='jobs.conclusion', equals='success')
                 if 'startedAt as started_at' in wrapped:
@@ -1285,7 +1289,7 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
     return answer
 
 
-def slowest_steps(tmp_path, reports, *, totals=False):
+def slowest_steps(tmp_path, reports, *, totals=False, step_name=None):
     """Use an isolated reviewed interval reader on selected job steps."""
     pooled = totals is True
     outcomes = ('success', 'failure') if totals == 'terminal' else ('success',)
@@ -1320,7 +1324,8 @@ def slowest_steps(tmp_path, reports, *, totals=False):
             return [oracle([dict(name=j['name'], started_at=j['startedAt'], completed_at=j['completedAt'])
                             for j in row['jobs'] if j['conclusion'] == 'success']) for row in rows]
         if any('steps' in row for row in rows):
-            groups = [[{k:v[k] for k in keys} for v in row['steps'] if v['conclusion'] in outcomes]
+            groups = [[{k:v[k] for k in keys} for v in row['steps']
+                       if (v['name'] == step_name if step_name else v['conclusion'] in outcomes)]
                       for row in rows if row['name'] == 'original-core-feedback']
             return oracle(sum(groups, [])) if pooled else [oracle(group) for group in groups]
         if totals:
@@ -1338,8 +1343,12 @@ def slowest_steps(tmp_path, reports, *, totals=False):
                 for i in (n, 1, 3)]
 
     def group(n):
+        sample = intervals(n)
+        if step_name:
+            sample[0]['name'] = step_name
+            sample[1]['name'] = step_name + ' extra'
         return dict(name='original-core-feedback', steps=[
-            *[dict(v, conclusion=outcomes[i % len(outcomes)], number=i) for i, v in enumerate(intervals(n))],
+            *[dict(v, conclusion=outcomes[i % len(outcomes)], number=i) for i, v in enumerate(sample)],
             dict(intervals(59)[0], conclusion='skipped', number=5)])
 
     def examples(n):
@@ -1364,11 +1373,23 @@ def slowest_steps(tmp_path, reports, *, totals=False):
                '筛选 steps.conclusion == "success" 且 name == "original-core-feedback"')
     if totals == 'terminal':
         wrapped = wrapped.replace('== "success"', 'in ["success", "failure"]')
+    if step_name:
+        wrapped = wrapped.replace('steps.conclusion == "success"', f'steps.name == "{step_name}"')
     meta = group(2)
     meta['steps'][0]['number'] = 100
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
         intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'))
+
+
+def test_reviewed_intervals_select_the_entire_step_name(tmp_path):
+    name = 'Review compiled sources'
+    check = dict(name=name, started_at='2026-01-01T00:00:00Z', completed_at='2026-01-01T00:06:36Z')
+    report = dict(name='original-core-feedback', steps=[dict(check, conclusion='failure'),
+                  dict(check, name='Review compiled'), dict(check, name=name + ' again')])
+    other = dict(report, steps=[dict(check, conclusion='success', completed_at='2026-01-01T00:03:54Z')])
+    assert slowest_steps(tmp_path, [report, other], totals='per-report',
+                         step_name=name) == [[[name, 396]], [[name, 234]]]
 
 
 def test_reviewed_intervals_can_read_explicit_job_aliases(tmp_path):
