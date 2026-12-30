@@ -317,6 +317,10 @@ class OpenAIJSONTransport:
                 inner_hint += (' This topic came up here in a previous discussion. Continue the theme if relevant,'
                     ' grounding details only in the current material. Do not assume this clip came up before,'
                     ' invent details of the past discussion or infer viewing, delivery or preferences.')
+            if history == 'REPEATED_TOPIC_EXCHANGE':
+                inner_hint += (' This theme has come up here on separate occasions. If relevant, invite a new'
+                    ' observation about the current excerpt. Ground details only in the present material.'
+                    ' Do not imply this clip came up before or assume viewing, preferences, delivery or feedback.')
             if history == 'REPEATED_EXCHANGE':
                 inner_hint += (' You have discussed this same excerpt here on separate occasions. If useful,'
                     ' offer a fresh angle grounded in the supplied material or ask what stood out this time.'

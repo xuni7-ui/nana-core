@@ -458,6 +458,13 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                 if (matching and created - at >= DAY and not current.isdisjoint(json.loads(earlier))
                         and records.current_support(older, read_payload=False)):
                     return (rid, older), 'REPEATED_EXCHANGE', choice, proof
+        elif not same and allow_topic and not proof and now - created >= DAY:
+            # A new reading can continue a recurring subject. Neither
+            # earlier exchange is evidence about this particular reading.
+            for older, at, matching, _ in prior:
+                if (not matching and created - at >= DAY
+                        and records.current_support(older, read_payload=False)):
+                    return (rid, older), 'REPEATED_TOPIC_EXCHANGE', choice, proof
         return (rid,), history, choice, proof
     return None
 

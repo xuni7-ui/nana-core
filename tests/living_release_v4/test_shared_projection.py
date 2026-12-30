@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -530,8 +530,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     disable_qq = recovery == 'qq-disabled'
     mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
-    repeated = recovery in ('quiet-repeat', 'quiet-retracted')
-    retract_return = recovery == 'quiet-retracted'
+    next_clip = recovery in ('quiet-next', 'quiet-next-retracted')
+    repeated = next_clip or recovery in ('quiet-repeat', 'quiet-retracted')
+    retract_return = recovery in ('quiet-retracted', 'quiet-next-retracted')
     series = recovery in ('quiet-series', 'quiet-series-forgotten')
     quiet_return = series or repeated or recovery in ('quiet-return', 'quiet-forgotten')
     quiet_forgotten = recovery in ('quiet-forgotten', 'quiet-series-forgotten')
@@ -672,6 +673,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 return '记得你愿意再聊这个话题。'
             if request['role_input']['dialogue'].get('video_discussion_history') == 'REPEATED_EXCHANGE':
                 return '这次再聊那道光，你最在意的是字幕里的哪一句？'
+            if request['role_input']['dialogue'].get('video_discussion_history') == 'REPEATED_TOPIC_EXCHANGE':
+                return '几次聊到夜空，这段字幕里有什么让你停下来的地方？'
             if request['role_input']['dialogue'].get('video_discussion_history') == 'PRIOR_TOPIC_EXCHANGE':
                 return '接着聊夜空吧。这次我想说的是片尾那段字幕。'
             if (quiet_return or revisit or qq_history) and request['role_input']['dialogue'].get('video_discussion_history'):
@@ -1186,7 +1189,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert calls[-1]['role_input']['dialogue']['video_reference'] == 'CHOSE_SILENCE'
             if quiet_forgotten:
                 app.forget(first['message_memory_id'])
-            if series:
+            def add_clip():
+                nonlocal bvid, interpreted
                 # A different reading with its own summary and decision by C.
                 bvid = 'BV1t55v6DE3a'
                 clock.advance(6 * SECOND)
@@ -1208,6 +1212,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     if app.runtime.store.one('runtime_queue', offer['queue_id'])['state'] == 'DONE':
                         break
                 app.shared.reconcile()
+            if series:
+                add_clip()
             app.close()
             clock.advance(86401 * SECOND)
             with LifeApplication(home, clock=clock, router=router) as app:
@@ -1224,13 +1230,21 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
                 if retract_return:
                     app.forget(reply['message_memory_id'])
+                if next_clip:
+                    app.pause(False)
+                    add_clip()
             if repeated:
                 clock.advance(86401 * SECOND)
                 with LifeApplication(home, clock=clock, router=router) as app:
                     app.pause()
-                    returned = paraphrase('third', retain=True)
-                    assert returned['text'] == ('接着上次的字幕聊，这次可以看看那道光的轨迹。' if retract_return
-                                                else '这次再聊那道光，你最在意的是字幕里的哪一句？')
+                    if next_clip:
+                        returned = follow('third', retain=True)
+                        assert returned['text'] == ('接着聊夜空吧。这次我想说的是片尾那段字幕。' if retract_return
+                                                    else '几次聊到夜空，这段字幕里有什么让你停下来的地方？')
+                    else:
+                        returned = paraphrase('third', retain=True)
+                        assert returned['text'] == ('接着上次的字幕聊，这次可以看看那道光的轨迹。' if retract_return
+                                                    else '这次再聊那道光，你最在意的是字幕里的哪一句？')
                     dialogue = calls[-1]['role_input']['dialogue']
                     assert not dialogue.get('video_topic_sharing') and not returned['delivered']
                     assert not app.shared.inbox(privacy=('PROJECT',))['items']
