@@ -1004,9 +1004,9 @@ class LifeApplication:
                 if not revised_question and pending_text and '《' in ''.join(pending_text):
                     # A rejected join must not fall back to a retracted title,
                     # even if the interpreter saw it in the pending messages.
-                    from .surfaces import work_request_fragments
+                    from .surfaces import pending_work_edit, work_request_fragments
                     fragments = (text, *reversed(pending_text))
-                    unresolved_edit = work_request_fragments(fragments) != fragments
+                    unresolved_edit = pending_work_edit(pending_text, text) or work_request_fragments(fragments) != fragments
                 if not unhinted and not unresolved_edit and window is None:
                     note_terms=explicit_note_terms(note_terms,text,earlier=pending_text)
             # A verified note request can arrive without search words.

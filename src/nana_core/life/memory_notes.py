@@ -207,9 +207,23 @@ def revised_note_question(statement, earlier, *, dated=False):
     else:
         parts = (*earlier, statement)
     full = ''.join(parts)
-    if full.count('《') != 2 or not general_recall_cue((full,), full):
+    if full.count('《') < 2 or not general_recall_cue((full,), full):
         return ()
-    from .surfaces import single_work_title, work_request_fragments
+    from .surfaces import _WORK_EDIT, single_work_title, work_request_fragments
+    # Discard an intermediate title only when it is a complete correction
+    # of the adjacent work and immediately superseded by another edit.
+    if full.count('《') > 2:
+        start = next(i for i, part in enumerate(parts) if '《' in part)
+        end = start + full.count('《') - 1
+        if (end >= len(parts) or not single_work_title((parts[start],))
+                or not _WORK_EDIT.match(parts[end]) or not single_work_title((parts[end],))):
+            return ()
+        for part in parts[start + 1:end]:
+            edit = _WORK_EDIT.match(part)
+            if not edit or not standalone_work_title(part[edit.end():]) or not single_work_title((part,)):
+                return ()
+        parts = (*parts[:start + 1], *parts[end:])
+        earlier = parts[:-1]
     live = work_request_fragments(parts[::-1])
     if earlier and standalone_work_title(earlier[0]):
         if len(live) != len(parts) - 1:

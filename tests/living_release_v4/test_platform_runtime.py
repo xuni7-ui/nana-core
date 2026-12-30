@@ -2057,7 +2057,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("姓名在前", "是是是", None), ("职务换位", "是是是", None), ("仅单面", "是是是", None),
     ("职责转述", "是是是", None), ("全组转述", "是是是", None), ("留存改片", "是是是", None),
     ("同问转述", "是是是", None), ("日期改片", "是是是", None), ("分句改片", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision"])
+    ("连续改片", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2071,9 +2072,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     names_first = directions or separator == '姓名在前'
     shared_ending = separator == '同问转述'
     retold = shared_ending or separator in ('职责转述', '全组转述')
-    separate_question = separator == '分句改片'
-    dated_edit = separate_question or separator == '日期改片'
-    retained_edit = dated_edit or separator == '留存改片'
+    successive = separator == '连续改片'
+    separate_question = successive or separator == '分句改片'
+    dated_edit = separator in ('日期改片', '分句改片')
+    retained_edit = successive or dated_edit or separator == '留存改片'
     retitled = retained_edit or separator == '后置改片'
     rephrased = retold or retitled or separator in ('分工换问', '后置换问')
     crew = separator in ('分工换问', '扩充分工', '全组转述')
@@ -2188,9 +2190,11 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 parts = [parts[0][:-1], parts[0][-1] + '，' + parts[1], parts[2]]
             if retitled and key in ('before', 'after', 'refuted', 'aside'):
                 parts = ['飞鸟开车，山川记板', '放映《银河漫游》', '更正一下，改成《银河》', '碰头地点呢？']
-                if dated_edit or (key == 'after') == retained_edit:
-                    mark = '。另说一件事。' if key == 'aside' else '。' if separate_question else '，'
+                if successive or dated_edit or (key == 'after') == retained_edit:
+                    mark = '。另说一件事。' if key == 'aside' and not successive else '。' if separate_question else '，'
                     parts[2:] = [mark.join(parts[2:])]
+                if successive:
+                    parts.insert(2, '说错了，是《海市蜃楼》' + ('或《星夜》' if key == 'aside' else ''))
                 if dated_edit:
                     parts.insert(0, '今天记下的' if key == 'before' else '昨天记下的')
             if person_only and key != 'broken':

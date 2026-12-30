@@ -78,6 +78,14 @@ def single_work_title(fragments):
     return next(iter(titles)) if len(titles) == 1 else None
 
 
+_WORK_EDIT = re.compile(r'^\s*(?:(?:我?说错了|更正一下)\s*[,，:：]?\s*(?:是|改成)?|改成)\s*(?=《)')
+
+
+def pending_work_edit(earlier, last):
+    return ('《' in ''.join(earlier) and last.rstrip().endswith(('?', '？'))
+            and any(_WORK_EDIT.match(t) for t in (*earlier[1:], last)))
+
+
 def work_request_fragments(fragments):
     """Keep only the active wording for lookup. Newest fragment comes first."""
     # Do not interpret a multi-title summary as a correction, or turn
@@ -89,7 +97,7 @@ def work_request_fragments(fragments):
         replacement = inline_work_replacement(part)
         if replacement:
             return (*fragments[:index], replacement)
-        edit = re.match(r'^\s*(?:(?:我?说错了|更正一下)\s*[,，:：]?\s*(?:是|改成)?|改成)\s*(?=《)', part)
+        edit = _WORK_EDIT.match(part)
         if index + 1 < len(fragments) and edit and single_work_title((part,)):
             return (*fragments[:index], part[edit.end():])
         break
@@ -448,15 +456,19 @@ class SurfaceSession:
         # Keep retained replies independent. In an already admitted sequence
         # an explicit title correction can qualify the final lookup, without
         # treating earlier replies as unanswered or replaying their speech.
-        revised=False
+        revised=editing=False
         if (ordinary and first.retain_shared_life and first.privacy_class=='PROJECT'
                 and binding.platform=='nana.space' and binding.surface=='chat.direct'
                 and not any(o.shared_video_candidate_id for o,_ in checked)):
             from .memory_notes import revised_note_question
             preceding=tuple(o.text for o,_ in checked[:-1])
             last = checked[-1][0].text
-            revised=not any(c in ''.join(preceding) for c in '？?。！!') and bool(
-                revised_note_question(last, preceding) or revised_note_question(last, preceding, dated=True))
+            if not any(c in ''.join(preceding) for c in '？?。！!'):
+                revised=bool(revised_note_question(last, preceding)
+                             or revised_note_question(last, preceding, dated=True))
+                # An ambiguous edit still invalidates the earlier title.
+                # Withhold note lookup throughout this pending correction.
+                editing=revised or pending_work_edit(preceding, last)
         results=[];unanswered=();deferred_ids=set();completed=False;observed_at_us=r.clock.utc_now_us()
         try:
             for i,(o,_) in enumerate(checked):
@@ -464,9 +476,9 @@ class SurfaceSession:
                 for mid in unanswered:
                     MemoryService(r.store).read(mid)  # Withdrawal wins before a later model call.
                 revision_context=None
-                if revised:
+                if editing:
                     revision_context=()
-                    if i==len(checked)-1 and all(row.get('exchange_record_id') for row in results):
+                    if revised and i==len(checked)-1 and all(row.get('exchange_record_id') for row in results):
                         revision_context=tuple(row['message_memory_id'] for row in results)
                 result=self.receive(o,observed_at_us=observed_at_us,_defer_render=coalesce and i<len(checked)-1,
                     _respond_to=unanswered if coalesce else (),_revision_context=revision_context)
