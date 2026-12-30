@@ -5775,3 +5775,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 修复同主体状态查询积压只读连接，回退在原 owner 退出后核对租约。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同主体切换释放状态读连接)
 
 - 2026-12-30｜A 修复 Space 四条改口误答旧片地点，保留职责并只凭已验证问法回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分工说完再改片名)
+
+- 2026-12-30｜A S8 学习完整的人名与职务前后两种说法，跨端对调与反证撤回已验证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-姓名与职责换位)

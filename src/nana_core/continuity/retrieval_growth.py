@@ -371,13 +371,18 @@ def _role_fields(cue, title, body, *, named_only=False, max_fields=3):
     bare_heading = bool(_FIELD_WORDS.fullmatch(title) and title in cue)
     for index, line in enumerate((title, *body.splitlines())):
         line = line.strip()
-        # Keep a spoken label in the question frame when it precedes
-        # its complete value. The practice pair must still agree on roles.
+        # Keep a spoken label in the question frame. A postposed
+        # label must belong to the same clause as its complete value.
         offset = 0
         named = _NAMED_FIELD.fullmatch(line)
         if named and named[1] in cue and named[2] in cue:
-            if cue.find(named[1]) != cue.rfind(named[1]) or cue.index(named[1]) >= cue.index(named[2]):
+            label, start = cue.index(named[1]), cue.index(named[2])
+            if label != cue.rfind(named[1]):
                 return None
+            if label >= start:
+                end = start + len(named[2])
+                if label < end or _CLAUSE_MARK.search(cue, end, label):
+                    return None
             offset = named.start(2)
         # Never learn a surname or title fragment as a second role.
         for match in _FIELD_WORDS.finditer(line, offset):
@@ -736,6 +741,37 @@ def _resolved_forms(rule, cue):
     return (resolved[1],) if resolved else ()
 
 
+def _clause_parts(anchors, separator):
+    before = [anchors[0]]
+    after = []
+    for anchor in anchors[1:]:
+        end, _, start = anchor.partition(separator)
+        after.append(end)
+        before.append(start)
+    question = before.pop()
+    return before, after, question
+
+
+def _opposite_roles(first, second, observed, separator, before, after, question):
+    """Match both spoken directions of the same named roles as two intact styles."""
+    left, right, ending = _clause_parts(second['anchors'], separator)
+    if ending != question:
+        return None
+    left = [left[observed.index(i)] for i in range(len(before))]
+    right = [right[observed.index(i)] for i in range(len(before))]
+    title = first['heading'][0]
+    if ((before[title], after[title]) != (left[title], right[title])
+            or _arrange(first, observed, separator, left, right, question) != second):
+        return None
+    for prefix, suffix, other_prefix, other_suffix in ((before, after, left, right),
+                                                        (left, right, before, after)):
+        if all((name := _FIELD_WORDS.match(label)) and not tail
+               and prefix[i].startswith(name[0]) and not suffix[i]
+               and not other_prefix[i] and other_suffix[i].endswith(name[0])
+               for i, label, tail in first['labels']):
+            return left, right
+
+
 def _bound_clauses(first, second):
     """Induce the words on both sides of each role, preserving whole clauses."""
     from itertools import permutations
@@ -750,13 +786,7 @@ def _bound_clauses(first, second):
     if marks[0] or len(marks[1]) != 1 or marks[1:] != [marks[1]] * size:
         return None
     separator, = marks[1]
-    before = [anchors[0]]
-    after = []
-    for anchor in anchors[1:]:
-        end, _, start = anchor.partition(separator)
-        after.append(end)
-        before.append(start)
-    question = before.pop()
+    before, after, question = _clause_parts(anchors, separator)
     if (size == 3 and not any(after)) or not any(c.isalnum() for c in question):
         return None
     clauses = set(zip(before, after))
@@ -766,21 +796,22 @@ def _bound_clauses(first, second):
     def arrange(order):
         return _arrange(first, order, separator, before, after, question)
 
+    def fields(form):
+        labels = [(i, False, left, right) for i, left, right in form['labels']]
+        i, left, right = form['heading']
+        return [f[1:] for f in sorted([*labels, (i, True, left, right)])]
+
+    original = fields(first)
+    observed = tuple(original.index(f) for f in fields(second))
+    if observed == tuple(range(size)):
+        return None
+
     # Preserve the original three-field encoding for an unchanged style.
     # A different ending must travel with its own separator, including
     # when the role is expressed after the name instead of before it.
     if size > 3 or not second['anchors'][-1].endswith(separator + question):
         # Store the two practice frames, never a factorial list of orders.
         # Each named note field must move together with its own wording.
-        def fields(form):
-            labels = [(i, False, left, right) for i, left, right in form['labels']]
-            i, left, right = form['heading']
-            return [f[1:] for f in sorted([*labels, (i, True, left, right)])]
-
-        original = fields(first)
-        observed = tuple(original.index(f) for f in fields(second))
-        if observed == tuple(range(size)):
-            return None
         rule = dict(forms=(first, second), movable_fields=True, clause_separator=separator,
                     layout=(before, after, question), observed_order=observed)
         if arrange(observed) == second:
@@ -798,14 +829,20 @@ def _bound_clauses(first, second):
             return dict(rule, alternate_style=(delimiter, ending))
         return None
 
-    # A second independent example must move the exact same wording and
-    # note bindings together. Later examples cannot change the clauses.
-    alternatives = {p: arrange(p) for p in permutations(range(3)) if p != (0, 1, 2)}
-    observed = next((p for p, form in alternatives.items() if form == second), None)
-    if not observed:
-        return None
-    del alternatives[observed]
-    rule = dict(forms=(first, second, *alternatives.values()), movable_fields=True, clause_separator=separator)
+    # Preserve whole role clauses in each observed style. Later examples
+    # can check the two directions but cannot supply new wording.
+    alternatives = [p for p in permutations(range(3)) if p not in ((0, 1, 2), observed)]
+    forms = [first, second, *map(arrange, alternatives)]
+    rule = dict(movable_fields=True, clause_separator=separator)
+    if arrange(observed) != second:
+        if [_CLAUSE_MARK.findall(a) for a in second['anchors']] != marks:
+            return None
+        other = _opposite_roles(first, second, observed, separator, before, after, question)
+        if not other:
+            return None
+        forms.extend(_arrange(first, p, separator, *other, question) for p in alternatives)
+        rule['paired_markers'] = True
+    rule['forms'] = tuple(forms)
     for i, position in enumerate(observed):
         if i == position:
             rule['held_positions'] = tuple(p.index(i) for p in alternatives)
