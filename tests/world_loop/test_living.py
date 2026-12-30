@@ -1421,11 +1421,13 @@ def test_reviewed_intervals_select_the_entire_step_name(tmp_path):
                          step_name=name) == [[[name, 396]], [[name, 234]]]
 
 
-def test_reviewed_intervals_require_both_step_and_outcome(tmp_path):
-    name = 'Review compiled sources'
+@pytest.mark.parametrize('name', ['Review compiled sources', 'Run build/cache@v2.1'])
+def test_reviewed_intervals_require_both_step_and_outcome(tmp_path, name):
     check = dict(name=name, started_at='2026-01-01T00:00:00Z', completed_at='2026-01-01T00:06:36Z')
     report = dict(name='original-core-feedback', steps=[dict(check, conclusion='failure'),
                   dict(check, name=name + ' extra', conclusion='success'),
+                  dict(check, name='Post ' + name, conclusion='success'),
+                  dict(check, name=name + '0', conclusion='success'),
                   dict(name=name, conclusion=None, completed_at=None)])
     other = dict(report, steps=[dict(check, conclusion='success', completed_at='2026-01-01T00:03:54Z')])
     assert slowest_steps(tmp_path, [report, other], totals='successful-step',
