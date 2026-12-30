@@ -810,7 +810,7 @@ def _bound_clauses(first, second):
         return None
     separator, = marks[1]
     before, after, question = _clause_parts(anchors, separator)
-    if (first != second and size == 3 and not any(after)) or not any(c.isalnum() for c in question):
+    if not any(c.isalnum() for c in question):
         return None
     clauses = set(zip(before, after))
     if len(clauses) != size or ('', '') in clauses:
@@ -826,26 +826,26 @@ def _bound_clauses(first, second):
 
     original = fields(first)
     observed = tuple(original.index(f) for f in fields(second))
-    if observed == tuple(range(size)):
-        # Two distinct practice examples can have identical syntax. Test a
-        # movable reading only for explicitly named, intact clauses.
-        # Neither example shows that order can change, so both holdouts
-        # must move *every* field to different positions.
-        if first == second and all(_FIELD_WORDS.match(label) and not tail
-                                   for _, label, tail in first['labels']):
-            return dict(forms=(first,), movable_fields=True, clause_separator=separator,
-                        layout=(before, after, question), observed_order=observed)
+    same_order = observed == tuple(range(size))
+    if same_order:
+        # The speakers may use different wording without moving fields.
+        # Require named roles and let independent rotations check both
+        # complete styles before they can guide a future lookup.
+        if not all(_FIELD_WORDS.match(label) and not tail for _, label, tail in first['labels']):
+            return None
+    elif size == 3 and not any(after):
         return None
 
     # Preserve the original three-field encoding for an unchanged style.
     # A different ending must travel with its own separator, including
     # when the role is expressed after the name instead of before it.
     same_ending = second['anchors'][-1].endswith(separator + question)
-    if (size > 3 or not same_ending or (arrange(observed) != second and
+    if (same_order or size > 3 or not same_ending or (arrange(observed) != second and
             not _opposite_roles(first, second, observed, separator, before, after, question))):
         # Store the two practice frames, never a factorial list of orders.
         # Each named note field must move together with its own wording.
-        rule = dict(forms=(first, second), movable_fields=True, clause_separator=separator,
+        forms = (first,) if first == second else (first, second)
+        rule = dict(forms=forms, movable_fields=True, clause_separator=separator,
                     layout=(before, after, question), observed_order=observed)
         if arrange(observed) == second:
             return rule

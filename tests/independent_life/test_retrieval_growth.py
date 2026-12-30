@@ -1927,6 +1927,7 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
 @pytest.mark.parametrize("independent", [True, False, "familiar-first", "fixed-title", "fixed-unchecked",
                                            "two-questions", "unchecked-question", "dictated", "suffixes", "suffixes-unchecked",
                                            "suffixes-dictated", "suffixes-one-style", "same-order", "same-unchecked",
+                                           "same-styles", "same-unchecked-style",
                                            "crew", "crew-unchecked", "crew-two-questions", "crew-unchecked-question"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
@@ -1940,6 +1941,11 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
 
     sound = {'银河':'清波', '飞雪':'雪峰', '晴天':'云杉', '夜曲':'清泉', '逐风':'听雨'}
     crew = str(independent).startswith('crew')
+    two_styles = independent in ('same-styles', 'same-unchecked-style')
+
+    def rephrase(cue):
+        return (cue.replace('记板的是', '负责记录的').replace('开车的是', '负责驾驶的')
+                   .replace('，', '；').replace('在哪集合？', '碰头地点呢？'))
 
     def question(film, name, driver, order):
         parts = (f'放映{film}', f'记板的是{name}', f'开车的是{driver}')
@@ -1974,11 +1980,11 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             assert ask(query)['judgment'] == 'ASK'
             examples = [('飞雪','飞鸟','山川',(0,1,2)), ('晴天','绿柳','江南',(1,2,0)),
                         ('夜曲','辰星','万里',(2,0,1)), ('逐风','蓝桥','云松',(0,2,1) if independent else (2,0,1))]
-            if independent in ('same-order', 'same-unchecked'):
+            if two_styles or independent in ('same-order', 'same-unchecked'):
                 # Both spoken examples start with the film. Only independent
                 # checks rotate each role through all three positions.
                 examples[1] = ('晴天','绿柳','江南',(0,1,2))
-                if independent == 'same-order':
+                if two_styles or independent == 'same-order':
                     examples[3] = ('逐风','蓝桥','云松',(1,2,0))
             fixed = independent in ('fixed-title', 'fixed-unchecked')
             if fixed:
@@ -1990,6 +1996,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 examples.insert(2, ('海边', '冬青', '景云', (0,1,2)))
             for i, (film, name, driver, order) in enumerate(examples):
                 cue = question(film, name, driver, order)
+                if two_styles and (i == 1 or (i == 2 and independent == 'same-styles')):
+                    cue = rephrase(cue)
                 if independent == 'suffixes-unchecked' and i == 3:
                     cue = question(film, name, driver, (2,0,1))
                 if ((independent in ('dictated', 'suffixes-dictated') and i in (1, 2))
@@ -2015,7 +2023,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(query)
-            if not independent or independent in ('same-unchecked', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
+            if not independent or independent in ('same-unchecked', 'same-unchecked-style', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
                                                    'crew-unchecked', 'crew-unchecked-question', 'suffixes-one-style'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS
@@ -2038,6 +2046,10 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 assert '东楼' in ask(query.replace('清波', '远山'))['text']
                 assert ask(query.replace('收声交给', '开车的是'))['judgment'] == 'ASK'
             swapped = question('银河', '白芷', '林夏', (2,0,1) if fixed else (1,0,2))
+            if two_styles:
+                swapped = rephrase(swapped)
+                mixed = ask(swapped.replace('负责记录的', '记板的是'))
+                assert mixed['judgment'] == 'ASK' and not supplied_notes(calls[-1])
             if independent in ('dictated', 'suffixes-dictated'):
                 swapped = swapped.replace('，', '；').replace('在哪集合？', '碰头地点呢？')
                 mixed = ask(swapped.replace('；', '，', 1))

@@ -5821,3 +5821,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A Space 确认丢失后仍可定位原项目摘要并撤回，未知状态不升级为成功。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-确认丢失后仍可定位获准摘要)
 
 - 2026-12-30｜A QQ 摘要已写入但未进入对话也可原位撤回，保持不自动重试。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊摘要先于对话落盘时仍可撤回)
+
+- 2026-12-30｜A 同序两套角色措辞须分别通过新语序检验，QQ 纠错后可跨端迁移并撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同序不同措辞的独立迁移)

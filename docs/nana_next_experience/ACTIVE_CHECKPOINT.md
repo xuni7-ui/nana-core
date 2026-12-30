@@ -1774,6 +1774,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 12:50 UTC 云环境恢复，核对 f9c9d5c 与远端一致，原 CI 52705384384 成功，只有中断复现用例在途。QQ 已单独授权的更正写入、原 C 对话前中断，之前 LOCATE_SUMMARY 重启返回 UNAVAILABLE。platform_runtime.retained_qq_receipt 现复用原入站登记，核对唯一私聊配置、账号、端点、对象、线程、话题和原事件，仅取当前摘要 ID。重投仍 UNKNOWN_INPUT_ADMISSION_NO_AUTORETRY，原文定位不可用。Space 换说法仅见南坪，撤回后新旧皆不见。受控 OneBot 对照正常 1.24 秒、中断 1.14 秒，定位无新写入和读取平台，无外发或模型费用。
 
+## 当前 A 同序不同措辞的独立迁移
+
+[实测] c1eea43 上两种说法训练后仍缺已学依据。retrieval_growth._bound_clauses 按具名字段对齐两条同序练习的完整措辞、分隔和问尾，不引入留出文本。沿用 _order_holdout_split 要求两项独立换序覆盖两套说法，每个角色分赴两个新位置。未检第二套、混说、反证后均追问。合成对照 7.83 秒。/tmp/ntiming.3fABue/styles.py 单主体经隔离 NanaLink 接一次私聊误解，更正 133 ms，三次标注 17/8/9 ms。Space 记录日期和片名纠正并换序，固定渲染器学习前 ASK 327 ms，重启 WATCH 南门 612 ms，冷回执为 LEARNED_METHOD。撤回分句后回执清空、撤回 QQ 来源后 ASK 409 ms。未接真实模型或账号，零外发和新增费用。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
