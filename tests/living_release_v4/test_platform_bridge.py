@@ -800,16 +800,20 @@ def test_qq_group_topic_boundary_does_not_leak_to_other_conversations(tmp_path):
 
 
 @pytest.mark.parametrize("by_mention", [False, True])
-@pytest.mark.parametrize("edited", [False, True, "later", "rescheduled"])
+@pytest.mark.parametrize("edited", [False, True, "later", "rescheduled", "renamed"])
 def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjections(tmp_path, by_mention, edited):
     from tests.independent_life.test_dialogue import relay
 
     home = tmp_path / "life"
     initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),), provider_context_tokens=16384)
-    late = edited == "later"
+    renamed = edited == "renamed"
+    late = renamed or edited == "later"
     rescheduled = edited == "rescheduled"
     question = ("What did you offer for the KESTREL handoff?" if by_mention
                 else "Which handoff did the quoted speaker offer to cover?")
+
+    if renamed and by_mention:
+        question = "What about KESTREL?"
 
     def handoff(request):
         dialogue = request["role_input"]["dialogue"]
@@ -862,12 +866,14 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
                 "sender": {"user_id": author}, "message": [*parts, {"type": "text", "data": {"text": text}}]}
             return QQIngress(app, link, "qq.platform", str(author), target_kind="group", target_id="77").receive(mid)
 
-        original = ingress(1, 43, "The Saturday KESTREL handoff still needs someone.")
+        old_name = "Saturday FALCON" if renamed else "Saturday KESTREL"
+        original = ingress(1, 43, f"The {old_name} handoff still needs someone.")
         if edited and not late:
             revision = ingress(11, 43, "Correction: Monday instead.", quote=1)
         available = ingress(2, 44, "I can cover that one.", quote=11 if edited and not late else 1)
         if late:
-            revision = ingress(11, 43, "Correction: Monday instead.", quote=1)
+            revision = ingress(11, 43, "Correction: Monday KESTREL instead." if renamed
+                               else "Correction: Monday instead.", quote=1)
         if rescheduled:
             latest = ingress(12, 43, "Correction: Tuesday instead.", quote=1)
         for mid in range(3, 8):
@@ -876,7 +882,8 @@ def test_group_reply_can_follow_the_quoted_speakers_own_quote_after_interjection
         before = len(calls)
         result = ingress(9, 45, question, mention=44) if by_mention else ingress(9, 45, question, quote=2)
 
-        assert result["judgment"] == "WATCH" and "Saturday KESTREL" in result["text"]
+        assert result["judgment"] == "WATCH" and old_name in result["text"]
+        assert "KESTREL" in result["text"]
         assert ("Monday" in result["text"]) == bool(edited)
         assert ("Tuesday" in result["text"]) == rescheduled
         assert ("Coverage unconfirmed" in result["text"]) == (late or rescheduled)

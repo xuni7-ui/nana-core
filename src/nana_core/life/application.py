@@ -109,13 +109,14 @@ def _quoted_context(index, message, by_ref, current_turn):
     return ()
 
 
-def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous, excluded):
+def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous, excluded, revisions):
     """Rank live remarks by topic within the mentioned speakers' scoped window."""
     focus = dialogue_fragments(text)
     matched = {}
     ranked = []
     earlier = {}
     topic_parents = {}
+    by_id = {turn.message_memory_id: turn for _, turn in candidates}
     for index, turn in candidates:
         message = turn.group_message
         if message.message_ref not in ambiguous:
@@ -137,9 +138,19 @@ def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous, excluded
             # An edit may omit the question the speaker is answering.
             # Keep the original and its edit linked, with separate authors.
             context = focus & set().union(*(dialogue_fragments(t.text) for t in parents))
+            parent_ids = {t.message_memory_id for t in parents}
+            if len(context) <= 1 and not any(len(word) >= 4 for word in context):
+                # A name introduced by the original speaker's later edit
+                # may be the only clue. Require room for both the literal
+                # quote and the current branch. Never retarget the reply.
+                edits = revisions.get(parents[-1].group_message.message_ref)
+                if edits and len(parent_ids | edits) < _OPTIONAL_DIALOGUE_WINDOW:
+                    parent_ids.update(edits)
+                    for mid in edits:
+                        context |= focus & dialogue_fragments(by_id[mid].text)
             if len(context) > 1 or any(len(word) >= 4 for word in context):
                 overlap |= context
-                topic_parents[turn.message_memory_id] = {t.message_memory_id for t in parents}
+                topic_parents[turn.message_memory_id] = parent_ids
         matched[message.author_ref, message.message_ref] = overlap
         # One common bigram seldom warrants displacing the latest remark.
         score = len(overlap) if len(overlap) > 1 or any(len(word) >= 4 for word in overlap) else 0
@@ -679,7 +690,7 @@ class LifeApplication:
             wanted = set(group_message.mentioned_refs) - {t.group_message.author_ref for t in quote_path}
             links = []
             mentioned, off_topic, topic_parents = _mentioned_turns(
-                candidates, wanted, text, current_turn, ambiguous, unrelated)
+                candidates, wanted, text, current_turn, ambiguous, unrelated, revisions)
             unrelated.update(off_topic)
             # Rank before hiding tied branches. Otherwise an @ mention
             # can silently switch to a different topic by this speaker.

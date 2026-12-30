@@ -5855,3 +5855,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 同职换人方法通过停机副本回归筛选和实装切回，旧包不误用新法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同职换人学习的停机回退和再升级)
 
 - 2026-12-30｜A 末句单独发来时保留练习中的句界，跨端冷启可答，夹话不拼。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改片后单独发问仍使用已学的完整问句)
+
+- 2026-12-30｜A QQ 点名可按原作者后来补的新名称定位历史承诺，改期仍需确认。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群里按更正后的新名称找到原答应者)
