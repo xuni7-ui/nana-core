@@ -6,7 +6,7 @@ private names or AST inspection are not represented as a general sandbox.
 
 import ast, json, os, re, shutil, subprocess, tempfile, time
 from pathlib import Path
-from typing import Literal, Any, Protocol
+from typing import Annotated, Literal, Any, Protocol
 from pydantic import Field
 from ...contracts import DTO, CoreError
 from ...storage import canonical, digest, uid
@@ -56,9 +56,22 @@ class InputRename(DTO):
 _PATH = r"^[a-zA-Z][a-zA-Z0-9_]{0,63}(\.[a-zA-Z][a-zA-Z0-9_]{0,63}){0,2}$"
 
 
+_Label = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
+
+
 class RowMatch(DTO):
     field: str = Field(pattern=_PATH)
-    equals: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    equals: _Label | Annotated[tuple[_Label, ...], Field(min_length=2, max_length=4)]
+
+    @property
+    def choices(self):
+        return (self.equals,) if isinstance(self.equals, str) else self.equals
+
+    def predicate(self, test):
+        # Compile to the same literal equalities already reviewed by static_check.
+        tests = [ast.Compare(left=test, ops=[ast.Eq()], comparators=[ast.Constant(value=v)])
+                 for v in self.choices]
+        return tests[0] if len(tests) == 1 else ast.BoolOp(op=ast.Or(), values=tests)
 
     def item_field(self, column):
         """A path explicitly below the flattened column selects list elements."""
@@ -136,7 +149,7 @@ class InputField(DTO):
                 test = ast.Name(id="item" if field else "row", ctx=ast.Load())
                 for key in (field or match.field).split("."):
                     test = ast.Subscript(value=test, slice=ast.Constant(key), ctx=ast.Load())
-                condition = f" if {ast.unparse(test)} == {match.equals!r}"
+                condition = f" if {ast.unparse(match.predicate(test))}"
                 if field:
                     inner = condition
                 else:
@@ -173,8 +186,7 @@ class InputField(DTO):
                     test = value
                     for key in where.field.split("."):
                         test = ast.Subscript(value=test, slice=ast.Constant(value=key), ctx=ast.Load())
-                    conditions.append(ast.Compare(left=test, ops=[ast.Eq()],
-                                                  comparators=[ast.Constant(value=where.equals)]))
+                    conditions.append(where.predicate(test))
                 for field in path:
                     value = ast.Subscript(value=value, slice=ast.Constant(value=field), ctx=ast.Load())
                 if each:

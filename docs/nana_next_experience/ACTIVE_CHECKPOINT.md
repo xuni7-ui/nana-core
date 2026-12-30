@@ -1698,6 +1698,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 同一字幕与获准摘要，C 因恢复需要选择 STAY_SILENT，用户随后主动提问并同意保留。此前无主动分享候选导致重启后重复介绍。`LifeApplication.chat → retain_exchange` 对双方材料确实进入表达的单聊保留问答标记，`prior_video_exchange → SOCIAL` 校验同一接收方、片段、摘要与当前支持后续聊光轨。忘记用户提问的对照仍首次介绍。两组保留 CHOSE_SILENCE，未产生分享候选、动作、送达、偏好或主动选学回访。`quiet-return / quiet-forgotten` 与原 QQ、Space 对照合计 14.27 秒，虚拟次日、受控模型和隔离 Store，未新增付费，待安装与真实现场。
 
+## 当前 A 统计失败步骤的真实耗时
+
+[实测] 比较 A 分支失败与成功运行时，原 success 单值过滤漏掉 52624897271 的失败检查 702 秒。查 `gh run view` 步骤无起止值，改用 `gh api` jobs 的 started_at/completed_at，独立 `jq` 计时。`SelfExtensionWork._reuse_candidate → RowMatch → InputField` 仅将明确指定的 2–4 个取值编译成已有等值比较，证据未覆盖的类别不适配。沿用审查过的分组计时变换。`/tmp/ntiming.3fABue/use.py` 在 bwrap 失败纠错、重启恢复、隔离适配和第二次恢复后，六份实际报告的核心检查为 343、260、882、702、447、821 秒，逐项与 jq 相同；失败报告实际 world.skill 计入 754 秒，3776e8e 成功报告 485 秒，退役拒用并回退父工具。全程 1.245 秒，固定生成接口两次、适配未再生成，无新付费。只验受控源码和真实 CI 数据复用，开放开发与真实模型未结项。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

@@ -1209,6 +1209,8 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                     expected.update(field='steps', item_fields=['name','started_at','completed_at'],
                         where=dict(field='steps.conclusion', equals='success'),
                         outer_where=dict(field='name', equals='original-core-feedback'))
+                    if 'steps.conclusion in' in wrapped:
+                        expected['where']['equals'] = ['success', 'failure']
                 if 'jobs.conclusion' in wrapped:
                     expected['where'] = dict(field='jobs.conclusion', equals='success')
                 if 'startedAt as started_at' in wrapped:
@@ -1224,6 +1226,10 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         checks = tuple(LearningCase(case_id=f'next-{i}', context='transfer', data=v, expected=oracle(v))
                        for i, v in enumerate((pair, new)))
         assert skills._reuse_candidate(transfer, checks, []) == tool
+        if 'steps.conclusion in' in wrapped:
+            unchecked = wrapped.replace('"failure"', '"failure", "cancelled"')
+            source = capture(r, 'unchecked', {'problem': unchecked})
+            assert skills._reuse_candidate(source, checks, []) is None
         if 'steps.conclusion' in wrapped:
             # A missing predicate cannot be indexed, unlike JSON null.
             for damaged in ({'name':'original-core-feedback', 'steps':[{}]}, {'steps':[]}):
@@ -1271,6 +1277,7 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
 def slowest_steps(tmp_path, reports, *, totals=False):
     """Use an isolated reviewed interval reader on selected job steps."""
     pooled = totals is True
+    outcomes = ('success', 'failure') if totals == 'terminal' else ('success',)
     from datetime import datetime
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -1302,7 +1309,7 @@ def slowest_steps(tmp_path, reports, *, totals=False):
             return [oracle([dict(name=j['name'], started_at=j['startedAt'], completed_at=j['completedAt'])
                             for j in row['jobs'] if j['conclusion'] == 'success']) for row in rows]
         if any('steps' in row for row in rows):
-            groups = [[{k:v[k] for k in keys} for v in row['steps'] if v['conclusion'] == 'success']
+            groups = [[{k:v[k] for k in keys} for v in row['steps'] if v['conclusion'] in outcomes]
                       for row in rows if row['name'] == 'original-core-feedback']
             return oracle(sum(groups, [])) if pooled else [oracle(group) for group in groups]
         if totals:
@@ -1321,7 +1328,7 @@ def slowest_steps(tmp_path, reports, *, totals=False):
 
     def group(n):
         return dict(name='original-core-feedback', steps=[
-            *[dict(v, conclusion='success', number=i) for i, v in enumerate(intervals(n))],
+            *[dict(v, conclusion=outcomes[i % len(outcomes)], number=i) for i, v in enumerate(intervals(n))],
             dict(intervals(59)[0], conclusion='skipped', number=5)])
 
     def examples(n):
@@ -1344,6 +1351,8 @@ def slowest_steps(tmp_path, reports, *, totals=False):
     grouping = '跨报告合并' if pooled else '每份报告'
     wrapped = (problem + grouping + ' steps 仅取 name, started_at, completed_at '
                '筛选 steps.conclusion == "success" 且 name == "original-core-feedback"')
+    if totals == 'terminal':
+        wrapped = wrapped.replace('== "success"', 'in ["success", "failure"]')
     meta = group(2)
     meta['steps'][0]['number'] = 100
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
@@ -1356,6 +1365,14 @@ def test_reviewed_intervals_can_read_explicit_job_aliases(tmp_path):
                conclusion='success', started_at='unrelated')
     reports = [dict(jobs=[job, dict(job, conclusion='skipped')]), dict(jobs=[dict(job, name='setup')])]
     assert slowest_steps(tmp_path, reports, totals='jobs') == [[['checks', 64]], [['setup', 64]]]
+
+
+def test_step_costs_include_failed_checks_only_when_requested(tmp_path):
+    check = dict(name='test', started_at='2026-01-01T00:00:00Z', completed_at='2026-01-01T00:11:42Z')
+    report = dict(name='original-core-feedback', steps=[dict(check, conclusion='failure'),
+                  dict(check, conclusion='skipped'), dict(conclusion=None)])
+    other = dict(report, steps=[dict(check, conclusion='success', completed_at='2026-01-01T00:07:27Z')])
+    assert slowest_steps(tmp_path, [report, other], totals='terminal') == [[['test', 702]], [['test', 447]]]
 
 
 def test_step_costs_across_runs_use_only_selected_fields(tmp_path):

@@ -249,14 +249,21 @@ class SelfExtensionWork:
         where = outer_where = None
         condition = r'(?:\bwhere\b|筛选(?=\s))'
         if isinstance(problem, str) and re.search(condition, problem, re.I):
-            equality = r'([\w.]+)\s*==\s*"([\w-]+)"'
+            label = r'"[\w-]+"'
+            equality = rf'([\w.]+)(\s*==\s*{label}|\s+in\s+\[\s*{label}(?:\s*,\s*{label}){{1,3}}\s*\])'
             match = re.search(rf'{condition}\s+{equality}(?:\s+(?:and|且)\s+{equality})?\s*[.。]?\s*$', problem, re.I)
             if not match or re.search(condition, problem[:match.start()], re.I):
                 return None
+            def predicate(field, expression):
+                values = tuple(re.findall(r'"([\w-]+)"', expression))
+                if len(set(values)) != len(values):
+                    raise ValueError
+                return RowMatch(field=field, equals=values[0] if len(values) == 1 else values)
+
             try:
-                where = RowMatch(field=match[1], equals=match[2])
+                where = predicate(match[1], match[2])
                 if match[3]:
-                    outer_where = RowMatch(field=match[3], equals=match[4])
+                    outer_where = predicate(match[3], match[4])
             except ValueError:
                 return None
             problem = problem[:match.start()].rstrip().removesuffix('，')
@@ -402,7 +409,7 @@ class SelfExtensionWork:
 
                 def project_rows(data):
                     return [project(row, column) for row in rows(data)
-                            if not row_filter or project(row, row_filter.field) == row_filter.equals]
+                            if not row_filter or project(row, row_filter.field) in row_filter.choices]
 
                 vectors = [project_rows(case.data) for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
@@ -425,7 +432,15 @@ class SelfExtensionWork:
             # The isolated expression indexes the field and compares it to
             # a requested string. JSON null is unequal, a missing key fails.
             if (not all(label is None or type(label) is str for label in labels)
-                    or all(label == row_filter.equals for label in labels)):
+                    or all(label in row_filter.choices for label in labels)
+                    or not set(row_filter.choices).issubset(labels)):
+                return None
+
+        if item_field and len(where.choices) > 1:
+            # Each requested alternative must occur in the independent inputs.
+            observed = {value for vector in vectors for group in vector if type(group) is list
+                        for item in group if type(value := project(item, item_field)) is str}
+            if not set(where.choices).issubset(observed):
                 return None
 
         def selected_groups(groups):
@@ -439,7 +454,7 @@ class SelfExtensionWork:
                     labels = [project(item, item_field, missing) for item in group]
                     if not all(label is None or type(label) is str for label in labels):
                         return None
-                    group = [item for item, label in zip(group, labels) if label == where.equals]
+                    group = [item for item, label in zip(group, labels) if label in where.choices]
                 if item_fields:
                     if not all(type(item) is dict and item.keys() >= set(item_fields) for item in group):
                         return None
@@ -547,8 +562,8 @@ class SelfExtensionWork:
             projection = original.get('input_field', {})
             if flatten_path:
                 if projection.get('each') == 'flatten' and projection['field'] == flatten_path:
-                    if (projection.get('where') != (where.model_dump() if where else None)
-                            or projection.get('outer_where') != (outer_where.model_dump() if outer_where else None)
+                    if (projection.get('where') != (where.model_dump(mode="json") if where else None)
+                            or projection.get('outer_where') != (outer_where.model_dump(mode="json") if outer_where else None)
                             or tuple(projection.get('item_fields', ())) != item_fields
                             or tuple(projection.get('item_names', ())) != item_names):
                         continue
@@ -570,8 +585,8 @@ class SelfExtensionWork:
                 continue
             if arrays:
                 if projection.get('each') == 'map' and projection['field'] == column:
-                    if (projection.get('where') != (where.model_dump() if where else None)
-                            or projection.get('outer_where') != (outer_where.model_dump() if outer_where else None)
+                    if (projection.get('where') != (where.model_dump(mode="json") if where else None)
+                            or projection.get('outer_where') != (outer_where.model_dump(mode="json") if outer_where else None)
                             or tuple(projection.get('item_fields', ())) != item_fields
                             or tuple(projection.get('item_names', ())) != item_names
                             or not all(type(c.data) is list for c in previous)):
@@ -672,7 +687,7 @@ class SelfExtensionWork:
             projection = original.get('input_field')
             if projection and projection.get('each'):
                 if (not column_kind or projection['each'] != each or projection['field'] != column
-                        or projection.get('where') != (where.model_dump() if where else None)):
+                        or projection.get('where') != (where.model_dump(mode="json") if where else None)):
                     continue
                 old_vectors = [project_rows(c.data) for c in previous]
                 if (scalar_kind(v for vector in old_vectors for v in vector) is not column_kind
