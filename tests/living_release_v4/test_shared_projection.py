@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -532,8 +532,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     corrected = recovery == 'corrected'
     repeated = recovery in ('quiet-repeat', 'quiet-retracted')
     retract_return = recovery == 'quiet-retracted'
-    quiet_return = repeated or recovery in ('quiet-return', 'quiet-forgotten')
-    quiet_forgotten = recovery == 'quiet-forgotten'
+    series = recovery in ('quiet-series', 'quiet-series-forgotten')
+    quiet_return = series or repeated or recovery in ('quiet-return', 'quiet-forgotten')
+    quiet_forgotten = recovery in ('quiet-forgotten', 'quiet-series-forgotten')
     recovery = recovery is True or quiet_return or qq_direct or quiet_http
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
     from nana_core.continuity.world_loop.harness import provider_harness
@@ -1185,12 +1186,35 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert calls[-1]['role_input']['dialogue']['video_reference'] == 'CHOSE_SILENCE'
             if quiet_forgotten:
                 app.forget(first['message_memory_id'])
+            if series:
+                # A different reading with its own summary and decision by C.
+                bvid = 'BV1t55v6DE3a'
+                clock.advance(6 * SECOND)
+                adapter = BilibiliSourceAdapter(app)
+                mid2 = adapter.ingest(PublicReading(bvid, 'VIDEO_READING', clock.utc_now_us(),
+                    {'bvid':bvid, 'subtitle_segments':[{'text':'Another passage'}],
+                     'coverage':'SUBTITLE_EXCERPT_NOT_VISUAL_VIEWING'}, 'SYNTHETIC_FIXTURE'))
+                with provider_harness(proposer=propose) as (transport, _):
+                    session = CognitionSession(app.runtime, transport, app.policy)
+                    proposal = session.execute(session.prepare('video.series', 'INTERPRET', (mid2,), pinned_only=True))
+                    interpreted = adapter.apply_proposal(mid2, session, proposal['record_id'])['derived_memory_id']
+                app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='series-clip',
+                    topic=topic, text='另一段', approved_summary=f'我们讨论了 {bvid} 的片尾字幕。',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+                clock.advance(6 * SECOND)
+                offer = app.shared.opportunity()
+                for _ in range(8):
+                    app.runtime.step()
+                    if app.runtime.store.one('runtime_queue', offer['queue_id'])['state'] == 'DONE':
+                        break
+                app.shared.reconcile()
             app.close()
             clock.advance(86401 * SECOND)
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 reply = follow('returned', retain=True)
                 assert reply['text'] == ('这是先前字幕片段的解读。' if quiet_forgotten
+                                         else '接着聊夜空吧。这次我想说的是片尾那段字幕。' if series
                                          else '接着上次的字幕聊，这次可以看看那道光的轨迹。')
                 dialogue = calls[-1]['role_input']['dialogue']
                 assert dialogue['video_reference'] == 'CHOSE_SILENCE'

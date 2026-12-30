@@ -5845,3 +5845,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A S8 支持两次练习中一职同人，需独立换人换位，跨端冷启命中且撤回有效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一人重复担任一职时验证后续换人)
 
 - 2026-12-30｜A 连续两次更正后只用末次明确片名，歧义时停用旧笔记。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-连续改片名后只查最后一版)
+
+- 2026-12-30｜A 隔日换片延续主题并改变同一私聊的选学顺序，首次提问撤回后回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一私聊隔天换片继续话题和选学)

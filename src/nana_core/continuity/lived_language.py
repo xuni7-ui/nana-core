@@ -418,8 +418,14 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
         WHERE h.scope=? AND h.target_id=? AND h.privacy_class='PROJECT' AND h.lifecycle='ACTIVE'
           AND h.record_kind='RELATIONSHIP_EVENT' AND h.created_at_us BETWEEN ? AND ?
           AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
-          AND ((? AND same_reading AND json_extract(CAST(a.payload AS TEXT),'$.quiet_video_reply')=1)
-               OR (? AND same_reading AND json_extract(CAST(a.payload AS TEXT),'$.direct_qq_video_reply')=1)
+          AND ((((? AND json_extract(CAST(a.payload AS TEXT),'$.quiet_video_reply')=1)
+                 OR (? AND json_extract(CAST(a.payload AS TEXT),'$.direct_qq_video_reply')=1))
+                AND (same_reading OR (h.created_at_us<=? AND EXISTS (
+                    SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs') s
+                    JOIN memories m ON m.memory_id=s.value
+                    JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
+                    WHERE m.entity_id=? AND m.scope=? AND m.privacy_class='PROJECT'
+                      AND e.source_namespace='recorded.project.surface-summary'))))
                OR EXISTS (SELECT 1 FROM record_dependencies d WHERE d.record_id=h.record_id
                   AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
                   AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id))
@@ -435,7 +441,8 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                      AND e.source_reference LIKE 'open-life:bilibili-model:%')))
         ORDER BY (same_reading AND h.created_at_us>?),same_reading DESC,h.rowid DESC LIMIT 16""",
         (next(iter(readings)), canonical(sorted(summaries)), scope, topic, now-3*DAY, now, quiet and not qq_discussion_ref,
-         bool(qq_discussion_ref and allow_topic), entity_id, canonical(recipient), qq_discussion_ref,
+         bool(qq_discussion_ref and allow_topic), now-DAY, entity_id, scope,
+         entity_id, canonical(recipient), qq_discussion_ref,
          cutoff, reviewed, allow_topic, entity_id, scope, cutoff))
     for rid, created, same, shared in prior:
         if not records.current_support(rid, read_payload=False):

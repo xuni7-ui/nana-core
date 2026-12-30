@@ -418,21 +418,27 @@ class SharedPresence:
                   FROM replies r JOIN record_dependencies d ON d.record_id=r.rid AND d.parent_id=r.candidate
                  WHERE d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
                 UNION ALL
-                -- A direct visit must return to the same reading AND summary
-                -- on another day. It never pairs with a sharing candidate.
+                -- Each private visit needs both a reading and a summary.
+                -- It never pairs with a sharing candidate.
                 SELECT r.*,NULL,v.reading,s.memory_id
                   FROM replies r JOIN readings v ON v.rid=r.rid JOIN direct s ON s.rid=r.rid
                  WHERE r.candidate IS NULL AND s.kind='recorded.project.surface-summary'
             ), visits AS (
                 SELECT *,first_value(rid) OVER recent AS last_id,
                        first_value(clip) OVER recent AS last_clip,
+                       first_value(reading) OVER recent AS last_reading,
                        first_value(at) OVER recent AS last_at
                   FROM eligible WHERE thread IS NOT NULL AND thread!=''
-                WINDOW recent AS (PARTITION BY topic,binding,platform,thread,audience_ref,reading,summary
+                WINDOW recent AS (PARTITION BY topic,binding,platform,thread,audience_ref,reading IS NULL
                                   ORDER BY at DESC,ordinal DESC)
             )
             SELECT last_id,rid,topic,binding,platform,thread,audience_ref,max(ordinal)
-              FROM visits WHERE clip!=last_clip OR last_at-at>=?
+              FROM visits WHERE clip!=last_clip OR (last_at-at>=? AND (
+                -- A later question about a different reading can also
+                -- establish a return to this topic. For the same reading
+                -- require a common summary as before.
+                clip IS NOT NULL OR reading!=last_reading OR EXISTS (
+                    SELECT 1 FROM direct WHERE rid=visits.last_id AND memory_id=visits.summary)))
              GROUP BY last_id ORDER BY last_at DESC,max(ordinal) DESC LIMIT 8""",
             (include_direct, canonical(bindings), scope, now-3*DAY, now,
              canonical(sorted(topics)), entity, canonical(private), scope, entity, DAY))
