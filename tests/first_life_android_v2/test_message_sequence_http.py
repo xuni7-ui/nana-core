@@ -46,6 +46,41 @@ def bound_api(tmp_path, home, binding, *, roles=tuple(Role), stream_fixture=None
         finally:server.shutdown();thread.join(3);server.server_close()
 
 
+def test_space_can_locate_summary_committed_before_dialogue(tmp_path, monkeypatch):
+    from nana_core.contracts import CoreError
+    from nana_core.life.live_api.ledger import OperationLedger
+
+    with sequence_api(tmp_path) as (server, service, calls):
+        headers = login(server, service)
+        owner = service.fixture_owner
+        def interrupted(*args, **kwargs):
+            raise CoreError('SYNTHETIC_DIALOGUE_INTERRUPTED')
+
+        monkeypatch.setattr(owner['control'].app, 'chat', interrupted)
+        body = dict(client_request_id='same-event', thread_id='reports', topic='visit',
+                    text='临时输入不留存', approved_summary='改去南坪看星星', privacy_class='PROJECT',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY')
+        for key in ('first', 'second'):
+            response = http(server, 'messages', 'POST', {**base(service, key), **body}, headers)[1]['data']
+            assert response['state'] == 'UNKNOWN' and response['no_retry']
+        service.ledger = OperationLedger(service.ledger.document.path)
+
+        def locate(key):
+            receipt = http(server, 'receipts/' + key, headers=headers)[1]['data']
+            assert receipt['state'] == 'UNKNOWN' and receipt['no_retry']
+            return receipt['result']
+
+        assert not locate('second')
+        found = locate('first')
+        assert set(found) == {'summary_memory_ids'}
+        mid, = found['summary_memory_ids']
+        dropped = http(server, 'privacy/withdrawal', 'POST',
+                       {**base(service, 'drop'), 'operation':'WITHDRAW', 'target_id':mid}, headers)[1]
+        assert dropped['data']['state'] == 'VERIFIED' and not locate('first')
+        assert not calls
+    assert owner['surface_events'] == owner['actions'] == 0
+
+
 def test_retained_project_miss_returns_a_correction_handle_only_for_unqualified_lookup(tmp_path, monkeypatch):
     from nana_core.life.live_api.ledger import OperationLedger
     from nana_core.life.control import request

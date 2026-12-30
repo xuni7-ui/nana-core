@@ -1790,6 +1790,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 受控 S10 与 S8。用 /tmp/nra.CQCPRS/install 的 .venv/bin/python -I -B tools/nana_next_experience/qualification/verify_retrieval_switch.py /tmp/nra.CQCPRS/install /tmp/nra.xDHJWr/install /workspace/nana-test-env/lib/python3.12/site-packages --same-order。固定两包清单，隔离 bwrap，停止写入后核源与原请求。两种措辞练习均按展出、领队、讲解顺序。停机副本旧版追问 4.607 秒，故意破坏旧方法的新版虽答对新题，独立未见旧题拒绝 4.727 秒，正常新版兼顾两者 4.711 秒。单主体六次启动分别 1.477/2.335/1.337/2.341/2.153/2.601 秒。升级后人物互换分别东馆、西馆，回退旧版对不支持的方法追问，旧规范化和回程凭证仍可用。重升读到回退时的新便笺和西馆，停机验证历史 25、学习记录 4、问答 14。合成固定模型，无付费和外发，不是生产升级许可或真实跨日。
 
+## 当前 A 有摘要但无对话事件时的管理回执
+
+[实测] 2b3213a 中 Space 摘要已留存但对话事件尚未产生，此时丢失确认只能看到空结果。SurfaceSession.receive 在新授权的 Space 项目摘要证据 retention_consent_ref 绑定原操作、所有者、事件和声明族的本地摘要指纹。不写入记忆正文，未授权原文的指纹也不取聊天文本。原管理者 GET 未知派发，_summary_handle 在无对话事件时仅凭相符凭据和活跃支持读出项目摘要 ID。复用事件号换操作拿不到 ID。冷账本可撤回，之后变空，仍 UNKNOWN、不重派，零模型请求、动作或对话事件。原 HTTP 早中断 1.15 秒，晚丢确认 1.10 秒、正常更正 2.99 秒。以前未写凭据且无事件的记录不能推断归属。无新增费用。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

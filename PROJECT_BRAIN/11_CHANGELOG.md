@@ -5829,3 +5829,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 3ee9b8c 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-中断恢复与两种措辞和观影选学合批安装)
 
 - 2026-12-30｜A 两次实装之间完成停机对照、负控拒绝、回退与重升，旧问题可用且回退期间新增内容保留。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同序双问法的停机切换与旧版回退)
+
+- 2026-12-30｜A Space 摘要写入早于对话事件时，也能按原管理操作冷读撤回，第二个操作不可冒领。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-有摘要但无对话事件时的管理回执)

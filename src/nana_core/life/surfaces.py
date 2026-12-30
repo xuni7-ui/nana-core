@@ -251,6 +251,12 @@ class SurfaceSession:
                 or target['event_time_us'] is None):
             raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
 
+    @staticmethod
+    def summary_consent(owner, event_key, family, receipt_ref):
+        # A local operation proof belongs to the evidence, never the
+        # statement supplied to a model. No chat text or thread is copied.
+        return 'space.summary.' + digest([owner, event_key, family, receipt_ref])
+
     def current_project_summary(self, b, owner, thread, topic, mid):
         """Check local ownership before an authorized platform read spends its reservation."""
         return self._current_summary(self._app.runtime.store, b, owner, thread, topic, mid)
@@ -334,8 +340,9 @@ class SurfaceSession:
             raise CoreError('SURFACE_OBSERVATION_TIME_INVALID')
         now=current if observed_at_us is None else observed_at_us
         reference=('local:shadow:' if b.mode=='DEVELOPMENT_SHADOW_NO_SEND' else 'local:platform:')+key[:40]
-        if (o.approved_summary is not None and o.space_receipt_ref and b.platform=='nana.space'
-                and b.surface=='chat.direct' and b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.privacy_class=='PROJECT'):
+        space_summary = (o.approved_summary is not None and o.space_receipt_ref and b.platform=='nana.space'
+                         and b.surface=='chat.direct' and b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.privacy_class=='PROJECT')
+        if space_summary:
             reference+='.'+o.space_receipt_ref
         envelope=SurfaceEnvelope(domain='LOCAL_INTERACTION',subject_id=r.identity_id,
             platform=b.platform,surface=b.surface,adapter=b.adapter,entity_id=b.entity_id,
@@ -378,9 +385,12 @@ class SurfaceSession:
                     (old['evidence_id'],)).fetchone()
                 if saved and tuple(saved) != (family, o.summary_correction_of):
                     raise CoreError('SURFACE_EVENT_COLLISION')
+            consent = reference if o.privacy_class=='PERSONAL' else None
+            if space_summary and family:
+                consent = self.summary_consent(o.summary_owner_ref, key, family, o.space_receipt_ref)
             eid=memory.capture(EvidenceInput(provenance=Provenance(domain='CONSENTED_INTERACTION' if o.privacy_class=='PERSONAL' else 'DEVELOPMENT_PROJECT' if o.privacy_class=='PROJECT' else 'RECORDED_PUBLIC',
                 source_namespace=namespace,source_reference=reference,source_kind='USER_STATEMENT',coverage='SUMMARY'),
-                retention_consent_ref=reference if o.privacy_class=='PERSONAL' else None,
+                retention_consent_ref=consent,
                 text=body,privacy_class=o.privacy_class,observed_time_us=old['observed_time_us'] if old else now,
                 event_time_us=when))
             summary=(memory.add(MemoryCandidate(entity_id=b.entity_id,scope=b.scope,memory_type=MemoryType.EPISODIC,

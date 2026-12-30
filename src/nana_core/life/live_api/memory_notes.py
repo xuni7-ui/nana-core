@@ -256,7 +256,7 @@ def _question_stage(records, binding, body):
     return None
 
 
-def _summary_handle(records, surface, source_key, event_id, principal_id, key, proof):
+def _summary_handle(records, surface, source_key, event_id, principal_id, key, proof, *, interrupted):
     import hashlib
     from ...storage import digest
     from ..surfaces import SurfaceSession
@@ -268,6 +268,25 @@ def _summary_handle(records, surface, source_key, event_id, principal_id, key, p
         "AND EXISTS (SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.surface-summary' "
         "AND source_reference=? AND state='AVAILABLE')",
         (source_key, surface.entity_id, "summary:" + event_key)).fetchone()
+    owner = hashlib.sha256(principal_id.encode()).hexdigest()
+    summary_ref = fingerprint(["PROJECT_SUMMARY", principal_id, key, event_id])
+    if interrupted and not row:
+        # The owner can commit the approved statement before accepting
+        # a dialogue event. A second operation with the same client event
+        # must not inherit the first operation's withdrawal handle.
+        saved = records.store.db.execute(
+            "SELECT m.memory_id,m.predicate_key,json_extract(CAST(a.payload AS TEXT),'$.retention_consent_ref') "
+            "FROM continuity_evidence e JOIN memories m ON m.source_evidence_id=e.evidence_id "
+            "JOIN artifacts a ON a.artifact_id=e.payload_artifact_id "
+            "WHERE e.source_namespace='recorded.project.surface-summary' AND e.source_reference=? "
+            "AND e.state='AVAILABLE' AND m.lifecycle='ACTIVE' AND m.assessment='CURRENT' "
+            "AND m.entity_id=? AND m.scope=? AND m.privacy_class='PROJECT' AND m.authority='DIRECT' "
+            "AND e.source_kind='USER_STATEMENT' AND json_extract(e.provenance_json,'$.coverage')='SUMMARY'",
+            ("summary:" + event_key, surface.entity_id, surface.scope)).fetchone()
+        if saved and saved[1] and any(saved[2] == SurfaceSession.summary_consent(owner, event_key, saved[1], ref)
+                                      for ref in (proof, summary_ref)):
+            return saved[0]
+        return None
     if not row or not row[0] or not records.current_support(row[0]):
         return None
     event = records.read(row[0])["payload"]["input"]
@@ -275,10 +294,10 @@ def _summary_handle(records, surface, source_key, event_id, principal_id, key, p
     prefix = "local:shadow:" + event_key[:40] + "."
     if (origin.get("session_id") != surface.binding_id or event.get("privacy_class") != "PROJECT"
             or origin.get("source_reference") not in (
-                prefix + proof, prefix + fingerprint(["PROJECT_SUMMARY", principal_id, key, event_id]))):
+                prefix + proof, prefix + summary_ref)):
         return None
     return SurfaceSession.project_summary_id(
-        records.store, surface, hashlib.sha256(principal_id.encode()).hexdigest(),
+        records.store, surface, owner,
         origin["conversation_id"], event_id, event["interaction_signal"]["topic_key"])
 
 
@@ -319,7 +338,8 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
             source_key = "local.surface." + digest([surface.platform, surface.adapter, surface.surface,
                                                     digest([surface.binding_id, event_id])])
             if client_message_id is None:
-                mid = _summary_handle(records, surface, source_key, event_id, principal.principal_id, key, proof)
+                mid = _summary_handle(records, surface, source_key, event_id, principal.principal_id, key, proof,
+                                      interrupted=receipt.state == Completion.UNKNOWN)
                 if mid:
                     view.ensure_privacy_current()
                     receipt = receipt.model_copy(update={"result":{"summary_memory_ids":[mid]}})
