@@ -5863,3 +5863,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 5e67e3a 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分开发问与群里改名和组合分工合批安装)
 
 - 2026-12-30｜A 升级后从旧版已获准资料学习交叉表述，不需重教，验证旧能力和回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-升级后从原更正学会组合分工)
+
+- 2026-12-30｜A 逐份工具可显式预留参数再分批，原四份 CI 报告均经原动作核验。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-逐份报告工具保留调用参数空间)

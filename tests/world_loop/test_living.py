@@ -1175,7 +1175,7 @@ def pair_reports(tmp_path, left, right):
 
 
 def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wrapped, original, key,
-                         pair, new, other, fallback, duplicates, partial_request, *, reader=None, follow_up=None):
+                         pair, new, other, fallback, duplicates, partial_request, *, reader=None, follow_up=None, batch_bytes=None):
     from nana_core.continuity.open_agency.learning import LearningCase
     active, contracts = {}, {}
 
@@ -1279,6 +1279,20 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         else:
             assert choice is None
         requests = [('paired', pair, answer)]
+        if batch_bytes:
+            def prepare(data, parts=2):
+                return skills.codes.plan_report_batches(tool, data, data_privacy='PUBLIC',
+                                                        max_parts=parts, max_bytes=batch_bytes)
+            batches = prepare(pair)
+            assert len(batches) == 2 and [row for batch in batches for row in batch.data] == pair
+            assert all(len(canonical(batch.model_dump()).encode()) <= batch_bytes for batch in batches)
+            with pytest.raises(CoreError, match='SKILL_BATCH_BOUND'):
+                prepare(pair, 1)
+            with pytest.raises(CoreError, match='WORLD_DATA_PRIVACY_DENIED'):
+                prepare([dict(pair[0], privacy_class='PERSONAL')])
+            with pytest.raises(CoreError, match='SKILL_INDEPENDENT_REPORTS_REQUIRED'):
+                skills.codes.plan_report_batches(base, pair, data_privacy='PUBLIC', max_parts=2)
+            requests = [('part-' + str(i), batch.data, oracle(batch.data)) for i, batch in enumerate(batches)]
         if follow_up is not None:
             requests.append(('follow-up', follow_up, oracle(follow_up)))
         receipts = {}
@@ -1308,10 +1322,14 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
             skills.codes.invoke(tool, pair)
         assert skills.codes.invoke(base, fallback) == oracle(fallback)
+    if batch_bytes:
+        combined = [result for results in receipts.values() for result in results]
+        assert combined == answer
+        return combined
     return next(iter(receipts.values())) if follow_up is None else list(receipts.values())
 
 
-def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None):
+def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None, batch_bytes=None):
     """Use an isolated reviewed interval reader on selected job steps."""
     pooled = totals is True
     successful = totals == 'successful-step'
@@ -1408,7 +1426,17 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
         intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'),
-        follow_up=follow_up)
+        follow_up=follow_up, batch_bytes=batch_bytes)
+
+
+def test_independent_reports_keep_their_order_across_bounded_actions(tmp_path):
+    name = 'Run nightly/build@v3'
+    reports = [dict(name='original-core-feedback', steps=[
+        dict(name=name, conclusion='success', started_at='2026-01-01T00:00:00Z',
+             completed_at=f'2026-01-01T00:00:{n:02}Z', description='项目' * 90)])
+        for n in (23, 19, 30, 24)]
+    assert slowest_steps(tmp_path, reports, totals='successful-step', step_name=name, batch_bytes=1800) == [
+        [[name, n]] for n in (23, 19, 30, 24)]
 
 
 def test_reviewed_intervals_select_the_entire_step_name(tmp_path):

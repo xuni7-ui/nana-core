@@ -958,6 +958,45 @@ class CodeSkillService:
         self.require_parents(b)
         return b
 
+    def plan_report_batches(self, rid, data, *, data_privacy, max_parts, max_bytes=8192):
+        """Prepare independent world.skill inputs. Each still needs its own admission."""
+        from .world import LocalWorldRegistry, SkillArgs
+
+        body = self.require_current(rid)
+        if not body.get("input_batch") and body.get("input_field", {}).get("each") != "map":
+            raise CoreError("SKILL_INDEPENDENT_REPORTS_REQUIRED")
+        if (type(data) is not list or not data or type(max_parts) is not int or max_parts < 1
+                or type(max_bytes) is not int or not 1 <= max_bytes <= 8192):
+            raise CoreError("SKILL_BATCH_BOUND")
+        # Never turn a larger source into an admissible one. Reserve space
+        # for the actual argument envelope while keeping whole rows in order.
+        bounded_data(data)
+        if len(canonical(data).encode()) > body["spec"]["input_limit"]:
+            raise CoreError("SKILL_INPUT_BOUND")
+        template = SkillArgs(skill_record_id=rid, data=[], data_privacy=data_privacy)
+        if LocalWorldRegistry.payload_privacy({"data_privacy": data_privacy, "data": data}) != data_privacy:
+            raise CoreError("WORLD_DATA_PRIVACY_DENIED")
+        available = max_bytes - len(canonical(template.model_dump()).encode())
+        batches = []
+        rows = []
+        used = 0
+        for row in data:
+            size = len(canonical(row).encode())
+            if size > available:
+                raise CoreError("SKILL_BATCH_BOUND")
+            if rows and used + 1 + size > available:
+                batches.append(rows)
+                if len(batches) >= max_parts:
+                    raise CoreError("SKILL_BATCH_BOUND")
+                rows = []
+                used = 0
+            used += size + int(bool(rows))
+            rows.append(row)
+        result = tuple(template.model_copy(update={"data": batch}) for batch in (*batches, rows))
+        for args in result:
+            bounded_data(args.model_dump())
+        return result
+
     def invoke(self, rid, data):
         b = self.require_current(rid)
         if len(canonical(data).encode()) > b["spec"]["input_limit"]:
