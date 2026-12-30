@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -526,7 +526,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     disable_qq = recovery == 'qq-disabled'
     mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
-    recovery = recovery is True
+    quiet_return = recovery in ('quiet-return', 'quiet-forgotten')
+    quiet_forgotten = recovery == 'quiet-forgotten'
+    recovery = recovery is True or quiet_return
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
     from nana_core.continuity.world_loop.harness import provider_harness
     from nana_core.life.bilibili import BilibiliSourceAdapter, PublicReading
@@ -539,7 +541,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     space = SurfaceBinding(binding_id='cloud.cli', platform='cloud.local', surface='chat.direct', adapter='shadow.local')
     # Portable installations register the local CLI ahead of Space.
     bindings = (space,)
-    if study or space_http or spaced or revoke_welcome or ((split or titled) and not mixed_qq):
+    if quiet_return or study or space_http or spaced or revoke_welcome or ((split or titled) and not mixed_qq):
         bindings = (space.model_copy(update={'platform':'cloud.cli'}),
                     space.model_copy(update={'platform':'nana.space', 'binding_id':'nana.space'}))
     surface_id = bindings[-1].binding_id
@@ -663,7 +665,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 return '记得你愿意再聊这个话题。'
             if request['role_input']['dialogue'].get('video_discussion_history') == 'PRIOR_TOPIC_EXCHANGE':
                 return '接着聊夜空吧。这次我想说的是片尾那段字幕。'
-            if (revisit or qq_history) and request['role_input']['dialogue'].get('video_discussion_history'):
+            if (quiet_return or revisit or qq_history) and request['role_input']['dialogue'].get('video_discussion_history'):
                 if 'SYNTHETIC_NEW_ROUTE' in request['context_json']:
                     return '沿着上回的字幕解读，留意光尾。'
                 return '接着上次的字幕聊，这次可以看看那道光的轨迹。'
@@ -1123,10 +1125,29 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert follow('still-explicit')['text'] == '这是先前字幕片段的解读。'
             assert not app.runtime.store.all('actions')
             return
-        first = paraphrase('indirect', retain=natural)
+        first = paraphrase('indirect', retain=natural or quiet_return)
         assert first['text'] == '这是先前字幕片段的解读。'
         assert len(calls) == 2 and {shared, interpreted} <= set(calls[-1]['source_context_refs'])
         assert interpreted not in calls[0]['source_context_refs']
+        if quiet_return:
+            assert first['exchange_record_id'] and not first['delivered']
+            assert calls[-1]['role_input']['dialogue']['video_reference'] == 'CHOSE_SILENCE'
+            if quiet_forgotten:
+                app.forget(first['message_memory_id'])
+            app.close()
+            clock.advance(86401 * SECOND)
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                reply = follow('returned', retain=True)
+                assert reply['text'] == ('这是先前字幕片段的解读。' if quiet_forgotten
+                                         else '接着上次的字幕聊，这次可以看看那道光的轨迹。')
+                dialogue = calls[-1]['role_input']['dialogue']
+                assert dialogue['video_reference'] == 'CHOSE_SILENCE'
+                assert not dialogue.get('video_topic_sharing') and not reply['delivered']
+                assert not app.shared.inbox(privacy=('PROJECT',))['items']
+                assert not app.runtime.store.all('actions')
+                assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
+            return
         if not natural:
             prior = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='prior',
                 topic=topic, text=f'那段 {bvid}，当时你想跟我聊吗？'))

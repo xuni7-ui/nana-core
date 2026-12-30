@@ -630,6 +630,7 @@ class CognitionSession:
             if (role == 'SOCIAL' and descriptor.communication_purpose and recipient and not actual.group_message
                     and descriptor.privacy_class == 'PROJECT' and descriptor.context_mode in {'CHAT','SHARE','HELP'}
                     and (descriptor.video_reference == 'SHARE_INTENT_DELIVERY_UNVERIFIED'
+                         or (descriptor.video_reference == 'CHOSE_SILENCE' and descriptor.retain_shared_life)
                          or (qq_discussion_ref and descriptor.retain_shared_life and not descriptor.video_reference))):
                 from ..lived_language import prior_video_exchange
                 video_scope = self.records.memory.metadata(descriptor.message_memory_id)['scope']
@@ -637,6 +638,7 @@ class CognitionSession:
                     prior_video = prior_video_exchange(self.records, video_scope, r.config.entity_id, descriptor.topic,
                                                        recipient.model_dump(mode='json'), source_ids, now,
                                                        qq_discussion_ref=qq_discussion_ref,
+                                                       quiet=descriptor.video_reference == 'CHOSE_SILENCE',
                                                        recent_support=(mid for turn in actual.recent_turns
                                                                        for mid in turn.support_memory_ids),
                                                        allow_topic=bool(descriptor.retain_shared_life

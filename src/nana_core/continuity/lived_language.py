@@ -360,7 +360,7 @@ def _video_choice(store, scope, entity_id, topic, recipient_context, welcome_all
 
 
 def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, now, *,
-                         qq_discussion_ref=None, allow_topic=False, recent_support=()):
+                         qq_discussion_ref=None, allow_topic=False, recent_support=(), quiet=False):
     """Distinguish returning to the same reading from continuing just the topic."""
     from ..presence.contracts import DAY
 
@@ -398,12 +398,13 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
           ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')) AS same_reading
         FROM continuity_records h
         JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
-        JOIN record_dependencies d ON d.record_id=h.record_id
         WHERE h.scope=? AND h.target_id=? AND h.privacy_class='PROJECT' AND h.lifecycle='ACTIVE'
           AND h.record_kind='RELATIONSHIP_EVENT' AND h.created_at_us BETWEEN ? AND ?
-          AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
           AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
-          AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id
+          AND ((? AND same_reading AND json_extract(CAST(a.payload AS TEXT),'$.quiet_video_reply')=1)
+               OR EXISTS (SELECT 1 FROM record_dependencies d WHERE d.record_id=h.record_id
+                  AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
+                  AND json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id')=d.parent_id))
           AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref') IS ?
@@ -417,7 +418,7 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                    WHERE m.entity_id=? AND m.scope=? AND e.source_namespace='recorded.project.material'
                      AND e.source_reference LIKE 'open-life:bilibili-model:%')))
         ORDER BY (same_reading AND h.created_at_us>?),same_reading DESC,h.rowid DESC LIMIT 16""",
-        (next(iter(readings)), scope, topic, now-3*DAY, now, entity_id, canonical(recipient), qq_discussion_ref,
+        (next(iter(readings)), scope, topic, now-3*DAY, now, quiet and not qq_discussion_ref, entity_id, canonical(recipient), qq_discussion_ref,
          cutoff, reviewed, canonical(sorted(summaries)), allow_topic, entity_id, scope, cutoff))
     for rid, created, same in prior:
         if records.current_support(rid, read_payload=False):

@@ -5781,3 +5781,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A QQ 单句中途改口从误答旧片西门修至按已验证分工答南门。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单句中途改片名)
 
 - 2026-12-30｜A 2ed3eb8 合批离线安装，实测同主体切换、QQ 纠错、Space 四段改口与撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-职责换位与改口合批安装)
+
+- 2026-12-30｜A 共同观影时主动保持安静，用户之后开启并保留的问答可在 Space 重启后续聊。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安静后由用户开启的观影续聊)
