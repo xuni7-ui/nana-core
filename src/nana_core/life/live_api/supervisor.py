@@ -507,16 +507,12 @@ class Supervisor:
                 result = request(self.home, {"operation": "control", "command": "stop"}, timeout=3)
                 if result.get("ok") is not True:
                     raise ApiError("CORE_STOP_UNVERIFIED", 503)
-                deadline = time.monotonic() + 10
-                while time.monotonic() < deadline:
-                    if self.child is not None:
-                        self.child.poll()
-                    current = self.status()
-                    if not current["runtime_active"]:
-                        self._wait_owned_exit()
-                        self._record(last_state="STOP_LATCHED")
-                        return self.status()
-                    time.sleep(0.08)
+                # Once STOP is acknowledged, wait for the known process
+                # before reopening its store. It may still be closing the WAL.
+                self._wait_owned_exit()
+                if not self.status()["runtime_active"]:
+                    self._record(last_state="STOP_LATCHED")
+                    return self.status()
             except (OSError, CoreError):
                 raise ApiError("UNKNOWN_NEEDS_RECONCILIATION", 503) from None
             raise ApiError("UNKNOWN_NEEDS_RECONCILIATION", 504)

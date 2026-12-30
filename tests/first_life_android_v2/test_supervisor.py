@@ -124,6 +124,26 @@ def test_durable_unknown_receipt_never_replays_and_never_keeps_wording(tmp_path)
         reopened.read("key", "device.b")
 
 
+def test_status_releases_the_read_snapshot_on_return(tmp_path, monkeypatch):
+    import sqlite3
+    from nana_core.presence.cli import status
+
+    home, _, _ = owned(tmp_path)
+    connect = sqlite3.connect
+    readers = []
+
+    def track(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        readers.append(db)
+        return db
+
+    monkeypatch.setattr(sqlite3, 'connect', track)
+    status(home / 'subject/self.db')
+    reader, = readers
+    with pytest.raises(sqlite3.ProgrammingError, match='closed'):
+        reader.execute('SELECT 1')
+
+
 def test_controlled_release_switch_and_stop_latch_survives_reopen(tmp_path):
     home, binding, release = owned(tmp_path)
     next_release = release.model_copy(update={"release_id": "next-qualified"})

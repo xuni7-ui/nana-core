@@ -1,5 +1,6 @@
 """Foreground synthetic runtime CLI. No production install/daemon/network mode."""
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -17,8 +18,11 @@ from .runtime import NanaRuntime
 
 def status(path):
     if not Path(path).is_file():return {'status':'UNKNOWN','reason':'RUNTIME_NOT_INITIALIZED'}
-    with sqlite3.connect(f'file:{Path(path).resolve()}?mode=ro',uri=True) as db:
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)) as db:
         db.row_factory=sqlite3.Row
+        # Polling must not keep WAL readers alive until cyclic collection.
+        # Read lease, health and queue from the same committed snapshot.
+        db.execute("BEGIN")
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='runtime_lease'").fetchone():
             return {'status':'UNKNOWN','reason':'NOT_A_RUNTIME_STORE'}
         lease=db.execute('SELECT * FROM runtime_lease').fetchone()

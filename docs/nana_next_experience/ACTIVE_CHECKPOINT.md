@@ -1674,6 +1674,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 本地 `/tmp/nra.UQAeIt/build/nana-first-life-portable-v1.tar.gz` 来自 `fb992b7`，SHA256 `0f1731f0e56c0bd7097c696a4bcefff2e3b8bf76bae3092dbacf097a12865b60`。离线解包安装、PREFLIGHT_PASS。安装版私聊改口省前缀、群聊事后更新、S8 和共观续聊 14.73 秒，163 个 Core 模块来自安装目录。`roles.py` 独立 NanaLink 69 模块与 Core 167 模块，一主体顺序重启。回环 OneBot → QQ 私聊纠错 SAVED_NOT_QUALIFIED，另三条获准标注从 HTTP 录入后由 G 验证，原回执 QUALIFIED_PRACTICE。Space HTTP messages/sequence 只给人名提示，三条职责换序从 ASK 255ms 到只答南门 320ms，HTTP WITHDRAW 撤回首个来源后 ASK 273ms。`use.py` 安装版隔离工具核对六份真实 gh 报告共 0.959 秒，含真实 world.skill 本地动作、重启和退役回退。仅合成模型和回环，未连真实账号，无平台发送、设备、实际跨日或新增付费。
 
+## 当前 A 同主体切换释放状态读连接
+
+[实测] 远端 52624897271 在升级成功后回退曾返回 UNKNOWN，784 通过、1 失败。原日志未暴露底层异常，不能确定唯一原因。隔离实进程关闭循环回收，原 Supervisor.start 和四次顺序切换后仍打开的 self.db 描述符分别为 15、34、51、68、85。`presence.cli.status` 改为同一只读快照核租约、健康和队列并及时关闭；`Supervisor.stop` 获停机确认后先等已登记进程退出，再核租约，避免关闭 WAL 时反复打开库。保留原超时、未决拦截和不重发。相同对照均为 0，纪元依次增长，HTTP 升级回退 2.05 秒，含在途、停机和恢复共 10.84 秒。仅隔离源码，无生产切换、模型调用或新增付费。远端后续结果另核。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
