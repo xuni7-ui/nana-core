@@ -1814,6 +1814,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] tools/nana_next_experience/qualification/verify_retrieval_switch.py --sentence，使用 /tmp/nra.xDHJWr/install 的 .venv/bin/python -I -B，依次传该安装、/tmp/nra.bzBUmb/install 和 /workspace/nana-test-env/lib/python3.12/site-packages。旧包 3ee9b8c 先在同一受控主体留下失败、更正与获准材料。三份停机副本按原独立判据实跑，基线 ASK 4.546 秒，故障版能答新题但丢失未见旧能力，4.722 秒拒绝，6dd4cd6 区别两次领队和讲解换位且保住原能力，4.751 秒通过。主路径六次单写停机核对同一身份。旧包回退时新问法追问，旧问法和升级期间便笺仍可读，重新升级后读到回退新增便笺并再次指对西馆。固定替身与隔离 bwrap，未切换现网，无新增费用。
 
+## 当前 A 同一人重复担任一职时验证后续换人
+
+[实测] 基于 a34649b。固定合成解释器下，QQ 私聊与 Space 两次练习都是霜叶开车，旧版只学会规范化，获准后回执仍为 SAVED_NOT_QUALIFIED。现在 _paired_roles 只记重复位置，_bound_clauses 从完整练习抽取两套说法，_order_holdout_split 要求该职在独立评价、迁移各出现一个不同的新名字且有换位。两题同一司机时不采纳。独立 NanaLink 回环进程和 Space HTTP 单主体冷启，首次 ASK 310ms，QQ 追认含问答 130ms，三次明确授权后原 G 通过，回执 QUALIFIED_PRACTICE。重启换人换位、指定记录日、改片名后 609ms 命中南门。重开账本只回 LEARNED_METHOD，撤回请求首段后回执空，撤回首次 QQ 更正后 418ms 回到 ASK。受控源码，未外发，新增付费为零。6dd4cd6 与 a406a16 远端检查成功。连续两次改片名在原文获准模式仍误答西门，接续处理。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

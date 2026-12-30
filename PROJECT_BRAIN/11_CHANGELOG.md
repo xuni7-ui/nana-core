@@ -5841,3 +5841,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 6dd4cd6 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分句改片与回访及工具合批安装)
 
 - 2026-12-30｜A 已用前后两包验证旧版写入的分句更正可在新版独立迁移，旧读者安全回退后再升级。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分句问法的停机升级与旧读者回退)
+
+- 2026-12-30｜A S8 支持两次练习中一职同人，需独立换人换位，跨端冷启命中且撤回有效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一人重复担任一职时验证后续换人)

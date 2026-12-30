@@ -1927,7 +1927,7 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
 @pytest.mark.parametrize("independent", [True, False, "familiar-first", "fixed-title", "fixed-unchecked",
                                            "two-questions", "unchecked-question", "dictated", "suffixes", "suffixes-unchecked",
                                            "suffixes-dictated", "suffixes-one-style", "same-order", "same-unchecked",
-                                           "same-styles", "same-unchecked-style",
+                                           "same-styles", "same-unchecked-style", "returning-driver", "same-driver-checks",
                                            "crew", "crew-unchecked", "crew-two-questions", "crew-unchecked-question"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
@@ -1941,7 +1941,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
 
     sound = {'银河':'清波', '飞雪':'雪峰', '晴天':'云杉', '夜曲':'清泉', '逐风':'听雨'}
     crew = str(independent).startswith('crew')
-    two_styles = independent in ('same-styles', 'same-unchecked-style')
+    returning = independent in ('returning-driver', 'same-driver-checks')
+    two_styles = returning or independent in ('same-styles', 'same-unchecked-style')
 
     def rephrase(cue):
         return (cue.replace('记板的是', '负责记录的').replace('开车的是', '负责驾驶的')
@@ -1986,6 +1987,10 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 examples[1] = ('晴天','绿柳','江南',(0,1,2))
                 if two_styles or independent == 'same-order':
                     examples[3] = ('逐风','蓝桥','云松',(1,2,0))
+            if returning:
+                examples[1] = ('晴天','绿柳','山川',(0,1,2))
+                if independent == 'same-driver-checks':
+                    examples[3] = ('逐风','蓝桥','万里',(1,2,0))
             fixed = independent in ('fixed-title', 'fixed-unchecked')
             if fixed:
                 # The examples swap only people. Check the original leading
@@ -1996,7 +2001,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 examples.insert(2, ('海边', '冬青', '景云', (0,1,2)))
             for i, (film, name, driver, order) in enumerate(examples):
                 cue = question(film, name, driver, order)
-                if two_styles and (i == 1 or (i == 2 and independent == 'same-styles')):
+                if two_styles and (i == 1 or (i == 2 and independent != 'same-unchecked-style')):
                     cue = rephrase(cue)
                 if independent == 'suffixes-unchecked' and i == 3:
                     cue = question(film, name, driver, (2,0,1))
@@ -2023,7 +2028,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(query)
-            if not independent or independent in ('same-unchecked', 'same-unchecked-style', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
+            if not independent or independent in ('same-unchecked', 'same-unchecked-style', 'same-driver-checks', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
                                                    'crew-unchecked', 'crew-unchecked-question', 'suffixes-one-style'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS

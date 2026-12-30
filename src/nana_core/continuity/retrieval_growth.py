@@ -438,11 +438,23 @@ def _paired_roles(first, second):
     if first and second:
         a, left = first
         b, right = second
-        if left.keys() == right.keys() and all(left[k] != right[k] for k in left):
-            # Two complete bindings can agree even when both titles and
-            # names share characters. A string diff would freeze the common
-            # parts as wording. Keep one form, so it has only one reading.
-            return a if a == b else {"forms": (a, b)}
+        if left.keys() != right.keys():
+            return None
+        repeated = tuple(i for i, key in enumerate(left) if left[key] == right[key])
+        if repeated:
+            # A stable name can be a real field, not literal wording. Only
+            # accept complete, named roles with a changing work and at least
+            # one changing person. The rule records positions, never names.
+            if (a['heading'][0] in repeated or len(repeated) >= len(a['labels'])
+                    or any(not heading and (suffix or not (field := _NAMED_FIELD.fullmatch(prefix + value))
+                                               or field[2] != value)
+                           for (heading, (prefix, suffix)), value in left.items())):
+                return None
+            return {'forms': (a, b), 'repeated_roles': repeated}
+        # Two complete bindings can agree even when both titles and
+        # names share characters. A string diff would freeze the common
+        # parts as wording. Keep one form, so it has only one reading.
+        return a if a == b else {"forms": (a, b)}
 
 
 def _question_variants(rule, *, edge):
@@ -926,6 +938,11 @@ def _role_candidates(rule):
     # Keep the older encodings first so already qualified trials replay
     # identically. Only the two practice examples contribute text.
     if rule:
+        if rule.get("repeated_roles"):
+            layout = _bound_clauses(*rule["forms"])
+            if layout and 'layout' in layout:
+                yield dict(layout, repeated_roles=rule["repeated_roles"])
+            return
         if "forms" not in rule:
             if len(rule["labels"]) <= 2:
                 yield rule
@@ -1300,11 +1317,29 @@ def _order_holdout_split(rule, candidates):
     if 'layout' in rule:
         first = tuple(range(len(rule['observed_order'])))
         second = rule['observed_order']
+        repeated = rule.get('repeated_roles', ())
+        practice_names = set()
         orders = []
-        for _, terms in candidates[2:]:
+        for index, (_, terms) in enumerate(candidates):
+            if index < 2 and not repeated:
+                continue
             reading = _read_layout(rule, terms[0])
-            order = reading[0] if reading else None
-            orders.append((order if order not in (first, second) else None, reading and reading[2]))
+            if not reading:
+                return None
+            order, form, style = reading
+            names = ()
+            if repeated:
+                # Only the question spans are visible here. Each recurring
+                # role needs a new occupant in both independent partitions.
+                fields = _cue_fields(form['anchors'], terms[0], form.get('word_counts'))
+                if index < 2:
+                    practice_names.update(map(nfkc_casefold, fields))
+                    continue
+                names = tuple(nfkc_casefold(fields[order.index(role)]) for role in repeated)
+                if not practice_names.isdisjoint(names):
+                    continue
+            if order not in (first, second):
+                orders.append((index, order, style, names))
         def covers_roles(left, right):
             if len(first) == 3 or first == second:
                 # As in held_positions, a role fixed in both practice
@@ -1313,13 +1348,14 @@ def _order_holdout_split(rule, candidates):
                            for role in first if first[role] == second[role])
             return all(len(set(column)) > 1 for column in zip(first, second, left, right))
 
-        for i, (left, style) in enumerate(orders[:8]):
+        for i, (index, left, style, names) in enumerate(orders):
             # An unchanged practice position needs independent evidence
             # it can move. Never inspect the answer to choose the split.
-            if left and any(right and right != left and ('alternate_style' not in rule or style != other)
-                            and covers_roles(left, right)
-                            for right, other in orders[i + 1:]):
-                return i + 3
+            if index < 10 and any(right != left and ('alternate_style' not in rule or style != other)
+                                  and all(a != b for a, b in zip(names, later_names))
+                                  and covers_roles(left, right)
+                                  for _, right, other, later_names in orders[i + 1:]):
+                return index + 1
         return None
     forms = rule["forms"][2:]
     paired = rule.get("paired_markers") or rule.get("paired_questions")
