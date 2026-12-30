@@ -317,6 +317,10 @@ class OpenAIJSONTransport:
                 inner_hint += (' This topic came up here in a previous discussion. Continue the theme if relevant,'
                     ' grounding details only in the current material. Do not assume this clip came up before,'
                     ' invent details of the past discussion or infer viewing, delivery or preferences.')
+            if history == 'REPEATED_EXCHANGE':
+                inner_hint += (' You have discussed this same excerpt here on separate occasions. If useful,'
+                    ' offer a fresh angle grounded in the supplied material or ask what stood out this time.'
+                    ' Do not reconstruct earlier remarks, assume preferences or imply viewing, delivery or feedback.')
             if history == 'PRIOR_EXCHANGE':
                 inner_hint += (' You have discussed this clip here before. Continue from the current question'
                     ' without repeating an introduction. The earlier exchange establishes no delivery, preference,'
@@ -795,7 +799,7 @@ class CognitionSession:
                         if (not surface or surface['surface'] != 'chat.direct' or head['scope'] != video_scope
                                 or descriptor.topic != cycle.context_fit.topic_key):
                             raise CoreError('COMMUNICATION_PURPOSE_BINDING_INVALID')
-                        extra_parents = (*extra_parents, prior_video)
+                        extra_parents = (*extra_parents, *prior_video)
                     if descriptor.video_topic_sharing and not video_proof:
                         from ..lived_language import video_sharing_preference
                         if (not surface or surface['surface']!='chat.direct' or group_message

@@ -410,7 +410,9 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
     # messages in a busy conversation cannot replace the clip discussion.
     prior = store.db.execute("""
         SELECT h.record_id, h.created_at_us,
-          ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')) AS same_reading
+          ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')) AS same_reading,
+          (SELECT json_group_array(value) FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')
+            WHERE value IN (SELECT value FROM json_each(?))) AS shared_summaries
         FROM continuity_records h
         JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
         WHERE h.scope=? AND h.target_id=? AND h.privacy_class='PROJECT' AND h.lifecycle='ACTIVE'
@@ -424,9 +426,7 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
           AND json_extract(CAST(a.payload AS TEXT),'$.entity_id')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context')=?
           AND json_extract(CAST(a.payload AS TEXT),'$.qq_discussion_ref') IS ?
-          AND ((same_reading AND (h.created_at_us<=? OR h.record_id=?) AND EXISTS (
-                   SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')
-                   WHERE value IN (SELECT value FROM json_each(?))))
+          AND ((same_reading AND (h.created_at_us<=? OR h.record_id=?) AND shared_summaries!='[]')
                OR (? AND NOT same_reading AND EXISTS (
                    SELECT 1 FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs') r
                    JOIN memories m ON m.memory_id=r.value
@@ -434,15 +434,24 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                    WHERE m.entity_id=? AND m.scope=? AND e.source_namespace='recorded.project.material'
                      AND e.source_reference LIKE 'open-life:bilibili-model:%')))
         ORDER BY (same_reading AND h.created_at_us>?),same_reading DESC,h.rowid DESC LIMIT 16""",
-        (next(iter(readings)), scope, topic, now-3*DAY, now, quiet and not qq_discussion_ref,
+        (next(iter(readings)), canonical(sorted(summaries)), scope, topic, now-3*DAY, now, quiet and not qq_discussion_ref,
          bool(qq_discussion_ref and allow_topic), entity_id, canonical(recipient), qq_discussion_ref,
-         cutoff, reviewed, canonical(sorted(summaries)), allow_topic, entity_id, scope, cutoff))
-    for rid, created, same in prior:
-        if records.current_support(rid, read_payload=False):
-            history = 'PRIOR_EXCHANGE' if same else 'PRIOR_TOPIC_EXCHANGE'
-            if same and created > cutoff:
-                history = None
-            return rid, history, choice, proof
+         cutoff, reviewed, allow_topic, entity_id, scope, cutoff))
+    for rid, created, same, shared in prior:
+        if not records.current_support(rid, read_payload=False):
+            continue
+        history = 'PRIOR_EXCHANGE' if same else 'PRIOR_TOPIC_EXCHANGE'
+        if same and created > cutoff:
+            history = None
+        elif same and allow_topic and not proof:
+            # Count only supported visits to this reading with at least
+            # one identical approved summary across all three exchanges.
+            current = set(json.loads(shared))
+            for older, at, matching, earlier in prior:
+                if (matching and created - at >= DAY and not current.isdisjoint(json.loads(earlier))
+                        and records.current_support(older, read_payload=False)):
+                    return (rid, older), 'REPEATED_EXCHANGE', choice, proof
+        return (rid,), history, choice, proof
     return None
 
 

@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -523,14 +523,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     qq_choice = {'qq-welcome':'WELCOME', 'qq-welcome-now':'WELCOME', 'qq-pause':'PAUSE'}.get(recovery)
-    qq_direct = recovery in ('qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy')
+    qq_direct = recovery in ('qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy')
     if recovery == 'qq-quiet-pause':
         qq_choice = 'PAUSE'
     qq_history = recovery if qq_direct or qq_choice or recovery in ('qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
     disable_qq = recovery == 'qq-disabled'
     mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
-    quiet_return = recovery in ('quiet-return', 'quiet-forgotten')
+    repeated = recovery in ('quiet-repeat', 'quiet-retracted')
+    retract_return = recovery == 'quiet-retracted'
+    quiet_return = repeated or recovery in ('quiet-return', 'quiet-forgotten')
     quiet_forgotten = recovery == 'quiet-forgotten'
     recovery = recovery is True or quiet_return or qq_direct or quiet_http
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
@@ -667,6 +669,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 return '这次只聊你问的字幕。'
             if sharing == 'WELCOME':
                 return '记得你愿意再聊这个话题。'
+            if request['role_input']['dialogue'].get('video_discussion_history') == 'REPEATED_EXCHANGE':
+                return '这次再聊那道光，你最在意的是字幕里的哪一句？'
             if request['role_input']['dialogue'].get('video_discussion_history') == 'PRIOR_TOPIC_EXCHANGE':
                 return '接着聊夜空吧。这次我想说的是片尾那段字幕。'
             if (quiet_return or revisit or qq_history) and request['role_input']['dialogue'].get('video_discussion_history'):
@@ -873,7 +877,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         kept = n == 41 or qq_history != 'qq-temporary'
                         receipt(n, kept)
                         assert result.get('shared_video_reply') == ('RETAINED_REPLY' if kept else None)
-                        continuing = n == 42 and qq_history in ('qq-quiet', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-welcome')
+                        continuing = n == 42 and qq_history in ('qq-quiet-repeat', 'qq-quiet', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-welcome')
                         choice = qq_choice if n == 42 else None
                         assert calls[-1]['role_input']['dialogue'].get('video_topic_sharing') == choice
                         assert 'video_topic_sharing' not in calls[0]['role_input']['dialogue']
@@ -891,6 +895,17 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                             assert not app.runtime.store.all('actions') and not platform['sent']
                             assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
                             if n == 42:
+                                if qq_history == 'qq-quiet-repeat':
+                                    app.close()
+                                    clock.advance(86401 * SECOND)
+                                    with LifeApplication(home, clock=clock, router=router) as app:
+                                        app.pause()
+                                        third = private_turn(app, 43, '再说说那道光划过的片段？', True)
+                                        assert third['text'] == '这次再聊那道光，你最在意的是字幕里的哪一句？'
+                                        assert not third['delivered'] and not platform['sent']
+                                        assert len(calls) == 4 and result['text'] not in str(calls[-2:])
+                                        assert '这是先前字幕片段的解读。' not in str(calls[-2:])
+                                        assert not calls[-1]['role_input']['dialogue'].get('video_topic_sharing')
                                 if qq_history in ('qq-quiet', 'qq-quiet-forgotten'):
                                     app.close()
                                     _study_after_discussion(home, clock, qq_history,
@@ -1183,6 +1198,26 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert not app.shared.inbox(privacy=('PROJECT',))['items']
                 assert not app.runtime.store.all('actions')
                 assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
+                if retract_return:
+                    app.forget(reply['message_memory_id'])
+            if repeated:
+                clock.advance(86401 * SECOND)
+                with LifeApplication(home, clock=clock, router=router) as app:
+                    app.pause()
+                    returned = paraphrase('third', retain=True)
+                    assert returned['text'] == ('接着上次的字幕聊，这次可以看看那道光的轨迹。' if retract_return
+                                                else '这次再聊那道光，你最在意的是字幕里的哪一句？')
+                    dialogue = calls[-1]['role_input']['dialogue']
+                    assert not dialogue.get('video_topic_sharing') and not returned['delivered']
+                    assert not app.shared.inbox(privacy=('PROJECT',))['items']
+                    assert not app.runtime.store.all('actions')
+                    # Explicitly retained Space speech remains eligible for
+                    # normal personal recall until withdrawn. The history
+                    # signal itself contains no earlier wording.
+                    assert reply['text'] not in str(dialogue)
+                    if retract_return:
+                        assert reply['text'] not in str(calls[-1])
+                return
             # Two self-initiated visits can influence study without
             # implying a share. Hold topic fixed across the two gaps.
             _study_after_discussion(home, clock, 'withdrawn-clip' if quiet_forgotten else 'clips', surface_id)
