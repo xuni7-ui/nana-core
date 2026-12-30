@@ -5851,3 +5851,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 实际 CI 检出耗时按版本名和成功状态共同筛选，隔离复用与退役通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-复用隔离区间工具核对版本化步骤耗时)
 
 - 2026-12-30｜A f38089e 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-连续改片与同职换人及换片选学合批安装)
+
+- 2026-12-30｜A 同职换人方法通过停机副本回归筛选和实装切回，旧包不误用新法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同职换人学习的停机回退和再升级)

@@ -26,6 +26,7 @@ PAIRED_CANDIDATE = "d5e3fde36f8ba9656f8d6f365d7cabf0424a3b2f0eafdae01eaa8ecbb285
 ORDER_BASE = "80018d02bc93999d1fe0a8727a62e83cacc37bf4c7fc435efd900b3e0b377f95"
 ORDER_CANDIDATE = "a31553b595299219c3da9c1f43a85bb6a95a3d4432c6fb37d069c0c54351271f"
 SENTENCE_CANDIDATE = "0fee7f442a3e2d94d1c33a557c3b930ffceaaf3f7f390469f17ea673a17261ea"
+RETURNING_CANDIDATE = "80c409aa3cf6e160ad6804204e19234a306efc90fc4297258295177fb47df870"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
 
@@ -153,7 +154,7 @@ def ask(text, answer=None, *, learned=False, terms=None):
     return "ask", (text, answer, learned), (text, terms)
 
 
-def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False):
+def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False, returning=False):
     def wording(text, *, written=False):
         if same_order:
             if written:
@@ -184,12 +185,13 @@ def phases(old, new, *, paired=False, chronological=False, same_order=False, sen
             for i, word in enumerate(("ＯＲＩＯＮ", "ＡＴＬＡＳ", "ＬＹＲＡ"))]
     familiar = note("familiar", "展览·清风\n队长：秋水\n讲解：溪流\n大厅",
                     wording("展出清风、领队是秋水、解说是溪流，去哪集合？"))
+    leader = "秋山" if returning else "云虹"
     yield old, [*wide, study, note("alpha", first), note("bravo", second)]
     yield old, [
         ask(wording("展出沧海、领队是秋山、解说是南风，去哪集合？")),
         note("one", "展览·沧海\n队长：秋山\n讲解：南风\n大厅", "correct"),
-        note("two", "展览·落日\n队长：云虹\n讲解：秋雨\n大厅", wording(
-            "展出落日、领队是云虹、解说是秋雨，去哪集合？" if same_order else "领队是云虹、解说是秋雨、展出落日，去哪集合？",
+        note("two", f"展览·落日\n队长：{leader}\n讲解：秋雨\n大厅", wording(
+            f"展出落日、领队是{leader}、解说是秋雨，去哪集合？" if same_order else f"领队是{leader}、解说是秋雨、展出落日，去哪集合？",
             written=True)),
         *([familiar] if chronological else []),
         note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", wording("解说是山岩、展出流云、领队是雪松，去哪集合？")),
@@ -275,7 +277,10 @@ def main():
     mode.add_argument("--shadow-check", action="store_true", help="Use the pinned 8f9fdd24 candidate and check stopped copies before switching.")
     mode.add_argument("--same-order", action="store_true", help="Compare 5edee6a with 3ee9b8c on same-order practice.")
     mode.add_argument("--sentence", action="store_true", help="Compare 3ee9b8c with 6dd4cd6 on separate questions.")
+    mode.add_argument("--returning", action="store_true", help="Compare 6dd4cd6 with f38089e when the practice leader recurs.")
     args = parser.parse_args()
+    if args.returning:
+        args.sentence = True
     if args.sentence:
         args.same_order = True
     if args.same_order and args.audit_observer:
@@ -283,7 +288,9 @@ def main():
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.sentence:
+    if args.returning:
+        previous, candidate = SENTENCE_CANDIDATE, RETURNING_CANDIDATE
+    elif args.sentence:
         previous, candidate = ORDER_CANDIDATE, SENTENCE_CANDIDATE
     elif args.same_order:
         previous, candidate = ORDER_BASE, ORDER_CANDIDATE
@@ -313,7 +320,8 @@ def main():
         identity = None
         history, lessons, queries = {}, set(), []
         schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
-                               chronological=args.chronological, same_order=args.same_order, sentence=args.sentence))
+                               chronological=args.chronological, same_order=args.same_order,
+                               sentence=args.sentence, returning=args.returning))
         for i, (bundle, cases) in enumerate(schedule):
             if i == 2 and (args.shadow_check or args.paired_markers or args.chronological or args.same_order):
                 shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)

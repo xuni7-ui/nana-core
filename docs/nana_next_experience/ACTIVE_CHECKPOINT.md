@@ -1834,6 +1834,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] A f38089e24b037c25574808718d9a142ff7d00881，/tmp/nra.GiUdIs/build/nana-first-life-portable-v1.tar.gz，18226287 字节，SHA256 fefb5ce4fbb669bd7342e93883665f6c9c3cee43acd8fd79defd4654c2a1bec7。原 HOST_VAULT、NANALINK、PUBLIC_VIDEO_FRAMES，313 文件，离线安装 preflight 通过，相对 6dd4cd6 改动源码逐个 cmp。twice.log 独立回环 QQ 和 Space HTTP，原问 ASK 374ms，QQ 问与纠正 162ms 待审，Space 三次授权后重启，换人换位连续两次改名 639ms 只答南门，冷查回执只标方法，撤请求首段回执空，撤 QQ 纠正后 ASK 514ms。probe.log 安装内 163 模块，换片延续和撤回选学对照、反证、同人不足共 11.69s。current.log 实际 CI 元数据隔离处理 1.318s。无真实模型、实号外发、真机、真实跨日或新增付费。/tmp 受限，保留旧包及安装原位，仅将 UQAeIt、DXwtfh、d97n52、q8p4X7、6D9hJ9 五份旧临时构建的重复展开目录校验后移至 /dev/shm/nana-stages.CvAKaF 并保留原路径链接。
 
+## 当前 A 同职换人学习的停机回退和再升级
+
+[实测] verify_retrieval_switch.py --returning 固定 /tmp/nra.bzBUmb/install 与 /tmp/nra.GiUdIs/install 清单，两个获准展览练习领队相同，独立题换人、换位、换问法。原 6dd4cd6 停机副本 ASK 4.957s，故意丢掉既有方法的对照虽答对新增题仍被独立留出拒绝 4.738s，f38089e 新旧题都过 5.169s。通过后才在同一合成主体分六次单写切换，新包能区分东西馆，回退旧包新题 ASK 但仍能读旧方法与回程凭证，再升级能读回退期间新增便笺和换位问题。switch.log 记录各轮，隔离离线零付费。尚无生产回退或真实模型验收。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
