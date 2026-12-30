@@ -1423,6 +1423,21 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
         if 'alternate_style' in rule:
             separators.add(rule['alternate_style'][0])
         matches = {q for mark in separators if (q := _join_clauses((), mark, fragments, bound_rule=rule))}
+        # A separate final message can stand for the sentence break in
+        # practice. Only join an entire learned question to the preceding
+        # clause. Still check the full layout and every other message break.
+        for form in rule["forms"]:
+            suffix = form["anchors"][-1]
+            mark = _CLAUSE_MARK.search(suffix)
+            if not mark or not mark[0].startswith('。'):
+                continue
+            tail = suffix[mark.start():]
+            if fragments[-1] not in (tail, suffix[mark.end():]):
+                continue
+            separator = _clause_separator(form["anchors"])
+            parts = (*fragments[:-2], fragments[-2] + tail)
+            if separator and (q := _join_clauses((), separator, parts, bound_rule=rule)):
+                matches.add(q)
         return matches.pop() if len(matches) == 1 else fallback
     families = {}
     for form in rule["forms"]:
