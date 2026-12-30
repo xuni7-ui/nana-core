@@ -424,8 +424,8 @@ def test_review_more_than_the_latest_tool_before_generating(tmp_path, uses_segme
         assert not r.store.all('actions') and not r.store.all('grants')
 
 
-@pytest.mark.parametrize("preview", [False, True])
-def test_reviewed_transform_adapts_the_public_video_reader_input(tmp_path, preview):
+@pytest.mark.parametrize("preview,retire_at", [(False, None), (True, None), (True, 'TEST')])
+def test_reviewed_transform_adapts_the_public_video_reader_input(tmp_path, preview, retire_at):
     from nana_core.continuity.open_agency.learning import LearningCase
     from nana_core.continuity.world_loop.cognition import StructuredProposal
     from nana_core.continuity.world_loop.harness import propose_from_context
@@ -472,6 +472,14 @@ def test_reviewed_transform_adapts_the_public_video_reader_input(tmp_path, previ
             for _ in range(36):
                 r.clock.source.advance(SECOND)
                 r.step()
+                if retire_at and topic == 'subtitle_segments':
+                    work = skills._waiting_problem(task)
+                    if work and work.get('adapted_from') and work['stage'] == retire_at:
+                        skills.codes.retire(parent, authority=r.authority)
+                        assert skills.slice()['next_stage'] == 'GENERATE'
+                        missed = skills._waiting_problem(task)['transfer_check']
+                        assert missed['record_id'] == parent and missed['reason'] == 'TRANSFER_SOURCE_RETIRED'
+                        assert len(attempts) == 1
                 if task in dict(skills.active()):
                     return source, task, dict(skills.active())[task]
             pytest.fail('No reviewed skill for '+topic)
@@ -488,7 +496,10 @@ def test_reviewed_transform_adapts_the_public_video_reader_input(tmp_path, previ
         if preview:
             assert len(attempts) == 2 and 'input_rename' not in skills.codes.require_current(rid)
             assert 'rejected_source' not in attempts[-1].role_input and lines[0]['text'] not in attempts[-1].model_dump_json()
-            assert skills.codes.invoke(parent, first[0].data) == ['example']
+            if retire_at:
+                assert task not in dict(skills.active())
+            else:
+                assert skills.codes.invoke(parent, first[0].data) == ['example']
             assert skills.codes.invoke(rid, dict(time=0.2, subtitle_segments=lines)) == [lines[0]['text']]
             return
         assert len(attempts) == 1 and parent != rid

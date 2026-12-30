@@ -5793,3 +5793,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 修复 Space 四段改口在获准留存后错答旧片地点，撤回更正条同步清空冷查依据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-保留四段改口的逐条回执)
 
 - 2026-12-30｜A 9ccbe2c 受控安装实测 QQ 纠错、Space 留存改口、冷回执和两端撤回，观影与隔离工具通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-保留改口与安静后续聊合批安装)
+
+- 2026-12-30｜A 失效适配退回原选择流程，独立需求保留，父工具不再执行。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-父工具退役后保留独立需求)

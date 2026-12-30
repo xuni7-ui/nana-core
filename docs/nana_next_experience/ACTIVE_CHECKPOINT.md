@@ -1718,6 +1718,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `/tmp/nra.R1wFGY/build/nana-first-life-portable-v1.tar.gz` SHA256 `0bd49c4a354cc5221044c4d184a780c9b172684ecbbd9f1d875017d65cf7db01`。313 文件，原三功能，离线安装和预检通过。`roles.py` 独立 NanaLink 69 模块，单写 Core 167 模块，QQ 纠错 136 ms，学习前 Space ASK 330 ms，重启后授权保留原文，四条独立回执共 593 ms，最后答南门且表达不含西门。管理端新账本实例 GET `receipts/after?client_message_id=after-3` 只返回 LEARNED_METHOD，撤回第 3 条后为空，撤回原 QQ 输入后临时问答 ASK 418 ms。`ownerprobe.py` 四人换述、安静后续聊、观影改口通过，`use.py` 六份实际 GitHub 数据对照、隔离纠错恢复、执行与退役共 1.233 秒。受控模型和虚拟跨日，无真实平台发送、新付费或设备，实际模型等待原授权绑定。包仅本机。
 
+## 当前 A 父工具退役后保留独立需求
+
+[实测] S9/S10 Advanced。cb56cb5 上以六份 GitHub 工单计时资料驱动原 World，父工具退役后冷恢复 TEST 误报 SOURCE_RETIRED 并取消整个需求。SelfExtensionWork._ready_job → slice 现在区分需求失效、父工具待重验与适配失效。后者记入原三次迁移预算，本片不调用提供方，下一片按原授权重选。相同资料到 REVIEW 后退役再重启，原 job 游标 2→3，候选清空转 GENERATE，SKILL 仍两次，共 641 ms。字幕任务在 TEST 退役后得到了独立通过的新实现，可读后续字幕，旧父不可用，440 ms。原测试失败和正常复用也通过。受控提供方，零新付费，未验真实模型和 C05/C06。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

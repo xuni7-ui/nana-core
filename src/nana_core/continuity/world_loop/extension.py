@@ -834,6 +834,15 @@ class SelfExtensionWork:
             work.update(stage='ACTIVE', candidate_record_id=rid, reused_skill=True)
         return True
 
+    @staticmethod
+    def _reject_adapter(work, reason):
+        # Both retirement and failed tests count against the same three
+        # transfer attempts. Keep the candidate only in the local history.
+        work.update(stage='GENERATE', transfer_check={
+            'record_id': work.pop('adapted_from'), 'rejected': True,
+            'rejected_adapter': work['candidate_record_id'], 'reason': reason,
+        }, candidate_record_id=None)
+
     def _ready_job(self):
         # At most one job per bound task. A partially reviewed transfer
         # needs both contracts in this realm. Do not consume its cursor or
@@ -857,7 +866,10 @@ class SelfExtensionWork:
                         continue
                     if exc.code != 'SKILL_NOT_ACTIVE':
                         raise
-                    return row, None
+                    # A retired dependency invalidates the adapter, not the
+                    # separately supported need. Commit the miss before any
+                    # further discovery, without testing or sharing its code.
+                    return row, {**head, 'payload': {**work, 'stage': 'DISCARD_ADAPTER'}}
             trial = work.get('transfer_check')
             if work['stage'] == 'GENERATE' and trial and not trial.get('rejected'):
                 rid = trial['record_id']
@@ -901,7 +913,9 @@ class SelfExtensionWork:
                     current=self.store.db.execute("SELECT record_id FROM continuity_records WHERE record_kind='CODE_SKILL' AND target_id=? AND lifecycle='ACTIVE' ORDER BY rowid DESC LIMIT 1",(old['target_id'],)).fetchone()
                     if current:b['candidate_record_id']=current[0]
 
-            if stage == 'GENERATE' and source and self._try_reuse(b, source, cases, cycle, spec):
+            if stage == 'DISCARD_ADAPTER' and source:
+                self._reject_adapter(b, 'TRANSFER_SOURCE_RETIRED')
+            elif stage == 'GENERATE' and source and self._try_reuse(b, source, cases, cycle, spec):
                 stage = 'ADAPT_INPUT' if b.get('adapted_from') else 'CHECK_TRANSFER'
             elif stage in {'GENERATE','REPAIR'}:
                 if stage=='REPAIR':spec=spec.model_copy(update={'revision':2})
@@ -937,11 +951,7 @@ class SelfExtensionWork:
                 elif body['state']=='REJECTED' and b.get('adapted_from'):
                     # Keep the rejected branch in history, out of the fresh
                     # provider request. A different contract need not invalidate the parent.
-                    parent = b.pop('adapted_from')
-                    # Charge a failed rename to the same three-parent budget
-                    # as a direct transfer. The tested branch stays local.
-                    b.update(stage='GENERATE', candidate_record_id=None, transfer_check={
-                        'record_id': parent, 'rejected': True, 'rejected_adapter': tested})
+                    self._reject_adapter(b, 'ADAPTER_TEST_FAILED')
                 elif body['state']=='REJECTED':
                     if b['diagnostic']:return self._park(row,'BLOCKED','REPAIR_DID_NOT_PASS')
                     b['diagnostic']='Independent cases failed; preserve contract and repair transformation'
