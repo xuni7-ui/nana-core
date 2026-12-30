@@ -716,6 +716,8 @@ def _read_layout(rule, cue):
     alternate = 'alternate_style' in rule and not cue.endswith(separator + question)
     if alternate:
         separator, question = rule['alternate_style']
+        if 'alternate_clauses' in rule:
+            before, after = rule['alternate_clauses']
     parts = cue.split(separator)
     if len(parts) != len(before) + 1 or parts[-1] != question:
         return None
@@ -752,8 +754,11 @@ def _clause_parts(anchors, separator):
     return before, after, question
 
 
-def _opposite_roles(first, second, observed, separator, before, after, question):
-    """Match both spoken directions of the same named roles as two intact styles."""
+def _aligned_clauses(first, second, observed, separator, before, after, question):
+    """Align complete spoken clauses by field identity in the two approved notes."""
+    marks = [_CLAUSE_MARK.findall(a) for a in second['anchors']]
+    if marks[0] or marks[1:] != [[separator]] * len(observed):
+        return None
     left, right, ending = _clause_parts(second['anchors'], separator)
     if ending != question:
         return None
@@ -763,6 +768,15 @@ def _opposite_roles(first, second, observed, separator, before, after, question)
     if ((before[title], after[title]) != (left[title], right[title])
             or _arrange(first, observed, separator, left, right, question) != second):
         return None
+    return left, right
+
+
+def _opposite_roles(first, second, observed, separator, before, after, question):
+    """Match both spoken directions of the same named roles as two intact styles."""
+    aligned = _aligned_clauses(first, second, observed, separator, before, after, question)
+    if not aligned:
+        return None
+    left, right = aligned
     for prefix, suffix, other_prefix, other_suffix in ((before, after, left, right),
                                                         (left, right, before, after)):
         if all((name := _FIELD_WORDS.match(label)) and not tail
@@ -824,10 +838,24 @@ def _bound_clauses(first, second):
             return None
         delimiter, = marks
         ending = tail.partition(delimiter)[2]
-        if (any(c.isalnum() for c in ending)
-                and _arrange(first, observed, delimiter, before, after, ending) == second):
+        if not any(c.isalnum() for c in ending):
+            return None
+        if _arrange(first, observed, delimiter, before, after, ending) == second:
             return dict(rule, alternate_style=(delimiter, ending))
-        return None
+        # A distinct question ending identifies an entire second vocabulary.
+        # Never infer that individual phrases can be interchanged. Each role
+        # must be named in the note and recognizable in both spoken layouts.
+        if tail.endswith(separator + question) or (separator + question).endswith(delimiter + ending):
+            return None
+        aligned = _aligned_clauses(first, second, observed, delimiter, before, after, ending)
+        if not aligned or len(set(zip(*aligned))) != size:
+            return None
+        for i, label, suffix in first['labels']:
+            if (suffix or not _FIELD_WORDS.match(label)
+                    or any(sum(c.isalnum() for c in l[i] + r[i]) < 2
+                           for l, r in ((before, after), aligned))):
+                return None
+        return dict(rule, alternate_style=(delimiter, ending), alternate_clauses=aligned)
 
     # Preserve whole role clauses in each observed style. Later examples
     # can check the two directions but cannot supply new wording.
@@ -835,8 +863,6 @@ def _bound_clauses(first, second):
     forms = [first, second, *map(arrange, alternatives)]
     rule = dict(movable_fields=True, clause_separator=separator)
     if arrange(observed) != second:
-        if [_CLAUSE_MARK.findall(a) for a in second['anchors']] != marks:
-            return None
         other = _opposite_roles(first, second, observed, separator, before, after, question)
         if not other:
             return None

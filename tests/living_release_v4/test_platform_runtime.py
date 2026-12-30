@@ -2037,7 +2037,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("职责后置", "是是是", None), ("后置单人", "是是是", None), ("扩充分工", "是是是", None),
     ("分工换问", "是是是", None), ("后置换问", "是是是", None), ("后置改片", "是是是", None),
     ("姓名在前", "是是是", None), ("职务换位", "是是是", None), ("仅单面", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction"])
+    ("职责转述", "是是是", None), ("全组转述", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2049,9 +2050,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     one_direction = separator == '仅单面'
     directions = one_direction or separator == '职务换位'
     names_first = directions or separator == '姓名在前'
+    retold = separator in ('职责转述', '全组转述')
     retitled = separator == '后置改片'
-    rephrased = retitled or separator in ('分工换问', '后置换问')
-    crew = separator in ('分工换问', '扩充分工')
+    rephrased = retold or retitled or separator in ('分工换问', '后置换问')
+    crew = separator in ('分工换问', '扩充分工', '全组转述')
     suffix_hint = crew or rephrased or names_first or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
     no_terms = separator in ('职责后置', '无检索词')
@@ -2087,10 +2089,15 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         if suffixes:
             import re
             text = re.sub('剧目是([^，]+)', r'放映《\1》', text)
+            if retold and ('海风' in text or '立春' in text or '场记是飞鸟' in text):
+                text = re.sub('([^，]+)打光', r'照明由\1负责', text)
+                return text.replace('收声交给', '录音是').replace('哪里集合？', '碰头地点呢？')
             if directions and ('海风' in text or ('立春' in text and not one_direction) or '场记是飞鸟' in text):
                 return text
             text = re.sub('司机是([^，]+)', r'\1当司机' if names_first else r'\1开车', text)
             text = re.sub('场记是([^，]+)', r'\1当场记' if names_first else r'\1记板', text)
+            if retold:
+                return text
             if rephrased:
                 if '海棠' in text or '星夜' in text:
                     return text.replace('，', '；')
@@ -2252,6 +2259,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
                     if no_terms or three_clauses or suffix_hint:
                         assert ask('broken')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    if retold:
+                        mixed = ask('mixed', question.replace('哪里集合？', '碰头地点呢？'))
+                        assert mixed['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     if retitled:
                         platform['messages'][24] = dict(platform['messages'][22], message_id=24, time=24,
                             message='飞鸟开车，山川记板，放映不是《银河漫游》，是《银河》，碰头地点呢？')
