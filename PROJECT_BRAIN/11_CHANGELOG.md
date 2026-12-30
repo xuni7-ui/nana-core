@@ -5837,3 +5837,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 同一报告内的步骤名和执行结果一起筛选。四次真实 CI 记录分两次复用，独立核对和冷启退役通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-只统计同一步骤成功时的耗时)
 
 - 2026-12-30｜A 第三次问同一片段可换角度，撤回一次退回普通接续。保留 QQ 与 Space 各自的原文授权边界。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一字幕片段的多次主动回访)
+
+- 2026-12-30｜A 6dd4cd6 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分句改片与回访及工具合批安装)
