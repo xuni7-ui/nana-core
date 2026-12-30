@@ -5797,3 +5797,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 失效适配退回原选择流程，独立需求保留，父工具不再执行。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-父工具退役后保留独立需求)
 
 - 2026-12-30｜A 追问紧跟片名更正不再读旧地点，撤回前文后冷查依据清空。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正与追问同条时排除旧片名)
+
+- 2026-12-30｜A 相同问句下两套分工措辞经不同顺序独立验证后可复用，混搭仍追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一问句下按完整分工学习)

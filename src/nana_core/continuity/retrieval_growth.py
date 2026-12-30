@@ -712,12 +712,21 @@ def _read_layout(rule, cue):
     """Resolve only the presented order. Every field must have one reading."""
     separator = rule['clause_separator']
     before, after, question = rule['layout']
-    # Keep punctuation and the complete observed question together.
-    alternate = 'alternate_style' in rule and not cue.endswith(separator + question)
-    if alternate:
+    # Two vocabularies may end in the very same question. Require a
+    # unique reading of the complete input, never a per-clause mixture.
+    matches = []
+    if cue.endswith(separator + question):
+        if first := _layout_match(rule, cue, separator, before, after, question):
+            matches.append((*first, False))
+    if 'alternate_style' in rule:
         separator, question = rule['alternate_style']
-        if 'alternate_clauses' in rule:
-            before, after = rule['alternate_clauses']
+        before, after = rule.get('alternate_clauses', (before, after))
+        if second := _layout_match(rule, cue, separator, before, after, question):
+            matches.append((*second, True))
+    return matches[0] if len(matches) == 1 else None
+
+
+def _layout_match(rule, cue, separator, before, after, question):
     parts = cue.split(separator)
     if len(parts) != len(before) + 1 or parts[-1] != question:
         return None
@@ -733,7 +742,7 @@ def _read_layout(rule, cue):
     values = _cue_fields(form['anchors'], cue, form.get('word_counts'))
     if not values or any(cue.count(value) != 1 for value in values):
         return None
-    return tuple(order), form, alternate
+    return tuple(order), form
 
 
 def _resolved_forms(rule, cue):
@@ -823,7 +832,9 @@ def _bound_clauses(first, second):
     # Preserve the original three-field encoding for an unchanged style.
     # A different ending must travel with its own separator, including
     # when the role is expressed after the name instead of before it.
-    if size > 3 or not second['anchors'][-1].endswith(separator + question):
+    same_ending = second['anchors'][-1].endswith(separator + question)
+    if (size > 3 or not same_ending or (arrange(observed) != second and
+            not _opposite_roles(first, second, observed, separator, before, after, question))):
         # Store the two practice frames, never a factorial list of orders.
         # Each named note field must move together with its own wording.
         rule = dict(forms=(first, second), movable_fields=True, clause_separator=separator,
@@ -842,10 +853,10 @@ def _bound_clauses(first, second):
             return None
         if _arrange(first, observed, delimiter, before, after, ending) == second:
             return dict(rule, alternate_style=(delimiter, ending))
-        # A distinct question ending identifies an entire second vocabulary.
-        # Never infer that individual phrases can be interchanged. Each role
-        # must be named in the note and recognizable in both spoken layouts.
-        if tail.endswith(separator + question) or (separator + question).endswith(delimiter + ending):
+        # A repeated question requires the role wording itself to
+        # distinguish the two complete readings. Partial suffixes do not.
+        if (delimiter, ending) != (separator, question) and (
+                same_ending or (separator + question).endswith(delimiter + ending)):
             return None
         aligned = _aligned_clauses(first, second, observed, delimiter, before, after, ending)
         if not aligned or len(set(zip(*aligned))) != size:
@@ -854,6 +865,11 @@ def _bound_clauses(first, second):
             if (suffix or not _FIELD_WORDS.match(label)
                     or any(sum(c.isalnum() for c in l[i] + r[i]) < 2
                            for l, r in ((before, after), aligned))):
+                return None
+        if same_ending:
+            # A marker cannot describe different people in the two frames.
+            owners = dict(zip(zip(before, after), range(size)))
+            if any(owners.get(pair, i) != i for i, pair in enumerate(zip(*aligned))):
                 return None
         return dict(rule, alternate_style=(delimiter, ending), alternate_clauses=aligned)
 
