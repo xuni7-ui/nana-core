@@ -5777,3 +5777,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 修复 Space 四条改口误答旧片地点，保留职责并只凭已验证问法回答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分工说完再改片名)
 
 - 2026-12-30｜A S8 学习完整的人名与职务前后两种说法，跨端对调与反证撤回已验证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-姓名与职责换位)
+
+- 2026-12-30｜A QQ 单句中途改口从误答旧片西门修至按已验证分工答南门。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-qq-单句中途改片名)

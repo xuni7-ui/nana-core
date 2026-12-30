@@ -978,7 +978,8 @@ class LifeApplication:
                     from .surfaces import single_work_title
                     current_title = single_work_title(revised_question)
                 if revised_question and (len(note_terms) != 1 or note_terms[0].casefold() != current_title
-                        or (pending_text and not standalone_work_title(pending_text[0]))):
+                        or (pending_text and not standalone_work_title(pending_text[0]))
+                        or (not pending_text and not text.endswith(revised_question[0]))):
                     # The interpreter may have kept the retracted title.
                     # Only a qualified whole-question method can answer.
                     recall_query_terms = ()

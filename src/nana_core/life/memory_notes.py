@@ -204,8 +204,6 @@ def revised_note_question(statement, earlier):
     if full.count('《') != 2 or not general_recall_cue((full,), full):
         return ()
     from .surfaces import single_work_title, work_request_fragments
-    if not earlier and not statement.startswith('不是《'):
-        return ()
     live = work_request_fragments(parts[::-1])
     if earlier and not standalone_work_title(earlier[0]):
         # A stand-alone edit can replace the title in the immediately

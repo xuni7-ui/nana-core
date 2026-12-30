@@ -2105,8 +2105,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         if suffix_hint:
-            if retitled and any('银河漫游' in t['text'] for t in dialogue.get('recent_turns', ())
-                               if t['message_memory_id'] in dialogue.get('unanswered_memory_ids', ())):
+            if retitled and ('银河漫游' in dialogue['text'] or any(
+                    '银河漫游' in t['text'] for t in dialogue.get('recent_turns', ())
+                    if t['message_memory_id'] in dialogue.get('unanswered_memory_ids', ()))):
                 return {'recall_saved_note': True, 'recall_query_terms': ['银河漫游']}
             hint = '林青' if '海棠' in dialogue['text'] else '山川'
             return {'recall_saved_note': True, 'recall_query_terms': [hint]}
@@ -2251,6 +2252,16 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
                     if no_terms or three_clauses or suffix_hint:
                         assert ask('broken')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    if retitled:
+                        platform['messages'][24] = dict(platform['messages'][22], message_id=24, time=24,
+                            message='飞鸟开车，山川记板，放映不是《银河漫游》，是《银河》，碰头地点呢？')
+                        inline = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
+                            message_id='24', retain_shared_life=True, configuration_revision=app.config.revision))
+                        assert '南门' in inline['text'] and '西门' not in str(calls[-1])
+                        fit = records.read(inline['cycle_record_id'])['payload']['context_fit']
+                        assert learned_map()[0] in fit['source_record_ids']
+                        # The corrected wording is not one contiguous span in the message.
+                        assert 'recall_basis' not in inline
                     if aliases == 'intact':
                         mixed = ask('mixed', '司机是飞鸟，记录员是山川，剧目是银河，哪里集合？')
                         assert mixed['judgment'] == 'ASK' and not supplied_notes(calls[-1])

@@ -287,7 +287,7 @@ def inline_work_replacement(text):
         r'([^《》\n]*?)不是\s*《[^《》\n]{1,64}》\s*[,，]\s*(?:而?是|改成)\s*'
         r'(《[^《》\n]{1,64}》[^《》\n]*)', text)
     if match:
-        return (match[1] + ' ' + match[2]).strip()
+        return (match[1] + match[2]).strip()
 
 
 def _inline_question(text, cue):

@@ -1686,6 +1686,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] QQ 私聊明确纠错后，原先“林青当场记”会在 `_role_fields` 被拒，单独放行后遇到第二份“场记是林夏”仍 ASK。现在 `retrieval_growth._bound_clauses` 按获准笔记字段对齐两次练习，只搬动完整分句。两个未见顺序须各验证一种方向，只覆盖一面继续 ASK。`test_private_qq_correction_teaches_explicit_labels_to_space[role-direction]` 固定受控解释和表达，基线 0，独立评价与迁移通过，虚拟次日重启 Space 分条答南门、对调人名北门、截断人名追问，QQ 复用后反证撤回。该场景 3.34 秒含学习与重启，未新增付费。源码与隔离 Store，未验真实模型、平台、自然跨日。
 
+## 当前 A QQ 单句中途改片名
+
+[实测] `qq-private-project-message` 实测“飞鸟开车，山川记板，放映不是《银河漫游》，是《银河》，碰头地点呢？”解释仍给旧名时原答西门。`person_self.inline_work_replacement` 保留字面间距，`memory_notes.revised_note_question` 接受前面有分工的明确改口，`LifeApplication.chat` 将非连续问法交整句方法，不按单一片名检索。修后答南门，表达未见西门，决策来源含合格方法。非连续原文不授予纠错跨度。`retitled-pair` 含重启与撤回 3.66 秒，QQ 与 Space 摘要改口对照通过。受控解释与传输，无真实账号或新增付费。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
