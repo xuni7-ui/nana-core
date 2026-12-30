@@ -245,6 +245,10 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id,
                 return {'shared_video_reply': 'RETAINED_REPLY'}
             continue
         if data.get('qq_recall_ref') != ref:
+            lesson = data.get('recall_lesson_record_id')
+            if (data.get('qq_withdrawal_ref') == ref and data.get('judgment') == 'WATCH'
+                    and not data.get('recall_span') and lesson and records.current_support(lesson)):
+                return {'recall_basis': 'LEARNED_METHOD'}
             continue
         if link := data.get('qq_confirmed_link'):
             if data.get('judgment') == 'WATCH' and records.current_support(link):

@@ -1706,6 +1706,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] QQ 明确更正的“林青记板、霜叶开车”与另一份获准“场记是林夏、司机是秋林”连问尾一起变时，旧代码无法选学。`retrieval_growth._aligned_clauses → _read_layout` 从两次练习按命名字段还原整套措辞，仅在独立问尾可区分时绑定。未见顺序分别检验两套，混搭继续追问。`role-retold / crew-retold` 修前均无来源，修后重启 Space 答南门，互换职责答北门，QQ 后续复用，反证撤回。双人和含录音照明的四人路径各 4.27、3.84 秒，虚拟跨日、固定受控模型与隔离 Store，无新增付费，真实模型泛化待验。
 
+## 当前 A 改口与冷启动的查找依据
+
+[实测] `LifeApplication.chat → retain_exchange` 在 C 选定、表达确实使用单一 PROJECT 笔记并有同一学习记录时，为获准保留的改口回答标记方法。QQ 单句重组改口由无依据到即时与再次查询均 LEARNED_METHOD，不生成 recall_span、预测或更正入口。`live_api.memory_notes` 在 Space 受权管理者冷查下区分 SAVED_NOTE、LEARNED_METHOD、CONFIRMED_LINK，普通读者不获得该字段，原更正后失效回执不重放。`retitled-pair` 4.13 秒，HTTP 冷查与撤回 3.71 秒，均含初始化，未新增付费。受控源码，真实平台未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

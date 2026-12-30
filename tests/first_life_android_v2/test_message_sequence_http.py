@@ -245,6 +245,7 @@ def test_retained_sequence_keeps_each_correction_with_its_own_question(tmp_path,
         monkeypatch.setattr(service, "receipt_scopes", {})
         before = ledger.document.read()
         assert review("room-query", restored) == {"exchange_record_id":first["exchange_record_id"],
+                                                  "recall_basis":"SAVED_NOTE",
                                                   "recall_review":"LINK_DIFFERENT_EXISTING_NOTE"}
         assert review("project-query", restored) == review("unrelated", restored) == {}
         assert http(server, "receipts/sequence", headers=restored)[1]["data"]["result"] == {}
@@ -433,6 +434,7 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
             cold.setattr(service, "receipt_scopes", {})
             handle = get("new")
             assert handle == {"exchange_record_id":hit["exchange_record_id"],
+                              "recall_basis":"LEARNED_METHOD",
                               "recall_review":"LINK_DIFFERENT_EXISTING_NOTE"}
         redirect = {**base(service, "redirect"), "existing_note_id": target, "privacy_class": "PROJECT",
                     "consent": True, "recall_exchange_id": handle["exchange_record_id"]}

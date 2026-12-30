@@ -344,11 +344,15 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
             elif link := data.get("space_confirmed_link"):
                 if data.get("judgment") == "WATCH" and records.current_support(link):
                     result = {"recall_basis": "CONFIRMED_LINK"}
+            elif (not data.get("recall_span") and data.get("judgment") == "WATCH"
+                  and (lesson := data.get("recall_lesson_record_id")) and records.current_support(lesson)):
+                result = {"recall_basis": "LEARNED_METHOD"}
             elif data.get("recall_span") and not correction_receipts(view, binding.scope, data["user_memory_id"]):
                 if data.get("judgment") == "ASK":
                     result = {"recall_exchange_id":rid}
                 elif data.get("judgment") == "WATCH" and data.get("recall_prediction_id"):
-                    result = {"exchange_record_id":rid, "recall_review":"LINK_DIFFERENT_EXISTING_NOTE"}
+                    result = {"exchange_record_id":rid, "recall_review":"LINK_DIFFERENT_EXISTING_NOTE",
+                              "recall_basis":"LEARNED_METHOD" if data.get("recall_lesson_record_id") else "SAVED_NOTE"}
             view.ensure_privacy_current()
             return receipt.model_copy(update={"result":{**receipt.result, **result}})
     except (CoreError, OSError, sqlite3.Error, ValueError):

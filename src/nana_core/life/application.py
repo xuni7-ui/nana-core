@@ -1290,7 +1290,8 @@ class LifeApplication:
                         qq_shared_summary=_qq_shared_summary)
             predicted_note=None
             recall_lesson=None
-            if (feedback_terms and wording_generated and not feedback_ref
+            if (wording_generated and saved_note_selection and not feedback_ref
+                    and (feedback_terms or (revised_question and saved_note_selection[1]))
                     and len(saved_note_selection[0])==1 and len(notes)==1
                     and notes[0]['privacy_class']=='PROJECT'):
                 # A literal hit can be as misleading as a learned association.
@@ -1317,11 +1318,13 @@ class LifeApplication:
                     and (recipient_context.platform == 'nana.space'
                          or (_qq_discussion_ref and _qq_recall_ref and _qq_shared_summary and _qq_shared_notes))):
                 recall_feedback={'shared_video_reply':'RETAINED_REPLY'}
-            elif feedback_terms and wording_generated:
+            elif (feedback_terms or recall_lesson) and wording_generated:
                 retained=RecordService(r.store).read(exchange_id)['payload']
                 if retained.get('recall_prediction_id'):
                     recall_feedback={'recall_review':'LINK_DIFFERENT_EXISTING_NOTE',
                         'recall_basis':'LEARNED_METHOD' if retained.get('recall_lesson_record_id') else 'SAVED_NOTE'}
+                elif retained.get('recall_lesson_record_id'):
+                    recall_feedback={'recall_basis':'LEARNED_METHOD'}
                 elif confirmed_link:
                     recall_feedback={'recall_basis':'CONFIRMED_LINK'}
                 elif retained.get('recall_span'):

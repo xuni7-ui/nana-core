@@ -2271,7 +2271,12 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                         fit = records.read(inline['cycle_record_id'])['payload']['context_fit']
                         assert learned_map()[0] in fit['source_record_ids']
                         # The corrected wording is not one contiguous span in the message.
-                        assert 'recall_basis' not in inline
+                        assert inline['recall_basis'] == 'LEARNED_METHOD'
+                        receipt = dispatch(app, dict(operation='qq-private-project-receipt', channel_id='other',
+                            message_id='24', configuration_revision=app.config.revision))
+                        assert receipt['recall_basis'] == 'LEARNED_METHOD'
+                        assert all(not {'recall_review','recall_exchange_id'}.intersection(r) for r in (inline, receipt))
+                        assert 'recall_span' not in records.read(inline['exchange_record_id'])['payload']
                     if aliases == 'intact':
                         mixed = ask('mixed', '司机是飞鸟，记录员是山川，剧目是银河，哪里集合？')
                         assert mixed['judgment'] == 'ASK' and not supplied_notes(calls[-1])

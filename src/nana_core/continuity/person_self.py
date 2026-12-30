@@ -430,15 +430,15 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
     # Only a literal, unambiguous span from an opted-in question. No model
     # paraphrase, reply text or ordinary dialogue becomes a training label.
     gap = {}
+    prediction = (cycle.judgment.stance == 'WATCH' and predicted_note_id
+                  and predicted_note_id in (render_memory_refs or ())
+                  and predicted_note_id in cycle.context_fit.source_memory_ids)
     if qq_recall_ref and confirmed_link:
         # Recover only the basis of a retained no-send reply. No new
         # question span, prediction, training label or correction handle.
         gap = {'qq_recall_ref': qq_recall_ref, 'qq_confirmed_link': confirmed_link}
     elif len(recall_terms) == 1 and statement.count(recall_terms[0]) == 1:
         miss = cycle.judgment.stance == 'ASK' and cycle.context_fit.saved_note_recall in {'AMBIGUOUS', 'UNCERTAIN'}
-        prediction = (cycle.judgment.stance == 'WATCH' and predicted_note_id
-                      and predicted_note_id in (render_memory_refs or ())
-                      and predicted_note_id in cycle.context_fit.source_memory_ids)
         if miss or prediction:
             start = statement.index(recall_terms[0])
             gap['recall_span'] = [start, start + len(recall_terms[0])]
@@ -446,8 +446,10 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
                 gap['qq_recall_ref'] = qq_recall_ref
             if prediction:
                 gap['recall_prediction_id'] = predicted_note_id
-                if recall_lesson_id and recall_lesson_id in cycle.context_fit.source_record_ids:
-                    gap['recall_lesson_record_id'] = recall_lesson_id
+    # A reconstructed correction has no contiguous source span. Preserve
+    # the verified basis alone, without a prediction or a correction handle.
+    if prediction and recall_lesson_id and recall_lesson_id in cycle.context_fit.source_record_ids:
+        gap['recall_lesson_record_id'] = recall_lesson_id
     if qq_withdrawal_ref:
         # Host confirmed this exact raw turn without granting note access.
         gap['qq_withdrawal_ref'] = qq_withdrawal_ref
@@ -459,7 +461,7 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
         # A manager can recover why this retained answer was selected.
         # Do not turn it into a second prediction or a new correction handle.
         gap.update(space_receipt_ref=space_receipt_ref, space_confirmed_link=confirmed_link)
-    elif space_receipt_ref and (shared_candidate_id or 'recall_span' in gap):
+    elif space_receipt_ref and (shared_candidate_id or 'recall_span' in gap or 'recall_lesson_record_id' in gap):
         gap['space_receipt_ref'] = space_receipt_ref
     if qq_discussion_ref and (shared_candidate_id or (qq_recall_ref and 'recall_span' in gap)):
         gap['qq_discussion_ref'] = qq_discussion_ref
