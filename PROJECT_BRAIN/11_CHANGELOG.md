@@ -5833,3 +5833,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A Space 摘要写入早于对话事件时，也能按原管理操作冷读撤回，第二个操作不可冒领。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-有摘要但无对话事件时的管理回执)
 
 - 2026-12-30｜A 修正另起一句问地点时误答已改片名。先追问，独立迁移后只取正确分工，撤回停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改片后另起一句的跨端选学)
+
+- 2026-12-30｜A 同一报告内的步骤名和执行结果一起筛选。四次真实 CI 记录分两次复用，独立核对和冷启退役通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-只统计同一步骤成功时的耗时)

@@ -246,12 +246,13 @@ class SelfExtensionWork:
         wanted = _problem_terms(problem)
         # Take the predicate only from the approved request. Never infer a
         # filter, field name or literal from a hidden oracle or its output.
-        where = outer_where = None
+        where = outer_where = item_and = None
         condition = r'(?:\bwhere\b|筛选(?=\s))'
         if isinstance(problem, str) and re.search(condition, problem, re.I):
             label = rf'"{ROW_LABEL}"'
             equality = rf'([\w.]+)(\s*==\s*{label}|\s+in\s+\[\s*{label}(?:\s*,\s*{label}){{1,3}}\s*\])'
-            match = re.search(rf'{condition}\s+{equality}(?:\s+(?:and|且)\s+{equality})?\s*[.。]?\s*$', problem, re.I)
+            extra = rf'(?:\s+(?:and|且)\s+{equality})?'
+            match = re.search(rf'{condition}\s+{equality}{extra}{extra}\s*[.。]?\s*$', problem, re.I)
             if not match or re.search(condition, problem[:match.start()], re.I):
                 return None
             def predicate(field, expression):
@@ -264,6 +265,8 @@ class SelfExtensionWork:
                 where = predicate(match[1], match[2])
                 if match[3]:
                     outer_where = predicate(match[3], match[4])
+                if match[5]:
+                    item_and = predicate(match[5], match[6])
             except ValueError:
                 return None
             problem = problem[:match.start()].rstrip().removesuffix('，')
@@ -399,10 +402,15 @@ class SelfExtensionWork:
                 if outer_where:
                     # Bind the report and its elements independently. Never
                     # drop a conjunct or use a sibling path as a fallback.
-                    if outer_where.item_field(column):
-                        where, outer_where = outer_where, where
-                    if not where.item_field(column) or outer_where.item_field(column):
+                    criteria = [m for m in (where, outer_where, item_and) if m]
+                    inner = [m for m in criteria if m.item_field(column)]
+                    outer = [m for m in criteria if not m.item_field(column)]
+                    if (len(outer) > 1 or len(inner) > 2
+                            or len({m.field for m in criteria}) != len(criteria)):
                         return None
+                    where = inner[0]
+                    item_and = inner[1] if len(inner) == 2 else None
+                    outer_where = outer[0] if outer else None
                 if where and (flatten_requested or per_row):
                     item_field = where.item_field(column)
                 row_filter = outer_where if item_field else where
@@ -436,7 +444,29 @@ class SelfExtensionWork:
                     or not set(row_filter.choices).issubset(labels)):
                 return None
 
-        if item_field and len(where.choices) > 1:
+        if item_and:
+            # Each condition must change the result while the other holds.
+            # Check alternatives within the intersection, not across rows.
+            filters = ((item_field, where.choices), (item_and.item_field(column), item_and.choices))
+            matched = [set(), set()]
+            negative = set()
+            for vector in vectors:
+                for group in vector:
+                    if type(group) is not list:
+                        return None
+                    for item in group:
+                        values = [project(item, path, missing) for path, _ in filters]
+                        if any(v is not None and type(v) is not str for v in values):
+                            return None
+                        absent = [i for i, (_, choices) in enumerate(filters) if values[i] not in choices]
+                        if len(absent) == 1:
+                            negative.add(absent[0])
+                        elif not absent:
+                            for seen, value in zip(matched, values):
+                                seen.add(value)
+            if len(negative) != 2 or any(set(f[1]) != seen for f, seen in zip(filters, matched)):
+                return None
+        elif item_field and len(where.choices) > 1:
             # Each requested alternative must occur in the independent inputs.
             observed = {value for vector in vectors for group in vector if type(group) is list
                         for item in group if type(value := project(item, item_field)) is str}
@@ -451,10 +481,14 @@ class SelfExtensionWork:
                 if type(group) is not list:
                     return None
                 if item_field:
-                    labels = [project(item, item_field, missing) for item in group]
-                    if not all(label is None or type(label) is str for label in labels):
-                        return None
-                    group = [item for item, label in zip(group, labels) if label in where.choices]
+                    for match in (where, item_and):
+                        if not match:
+                            continue
+                        path = match.item_field(column)
+                        labels = [project(item, path, missing) for item in group]
+                        if not all(label is None or type(label) is str for label in labels):
+                            return None
+                        group = [item for item, label in zip(group, labels) if label in match.choices]
                 if item_fields:
                     if not all(type(item) is dict and item.keys() >= set(item_fields) for item in group):
                         return None
@@ -533,6 +567,12 @@ class SelfExtensionWork:
         paths = list(projections(str)) if type(first) is dict and not where else []
         text_path, texts = paths[0] if len(paths) == 1 else (None, None)
         text_inputs = {digest(t) for t in texts} if text_path else inputs if first is str else set()
+        def matches_projection(projection):
+            return (tuple(projection.get('item_fields', ())) == item_fields
+                    and tuple(projection.get('item_names', ())) == item_names
+                    and all(projection.get(key) == (match.model_dump(mode="json") if match else None)
+                            for key, match in (('where', where), ('outer_where', outer_where), ('item_and', item_and))))
+
         seen_pairs = set()
         for job, rid in self._reviewed():
             if not job.get('problem_source') or job.get('reused_skill') or job['task'] not in self.specs:
@@ -562,10 +602,7 @@ class SelfExtensionWork:
             projection = original.get('input_field', {})
             if flatten_path:
                 if projection.get('each') == 'flatten' and projection['field'] == flatten_path:
-                    if (projection.get('where') != (where.model_dump(mode="json") if where else None)
-                            or projection.get('outer_where') != (outer_where.model_dump(mode="json") if outer_where else None)
-                            or tuple(projection.get('item_fields', ())) != item_fields
-                            or tuple(projection.get('item_names', ())) != item_names):
+                    if not matches_projection(projection):
                         continue
                     prior = combined(previous)
                     if not prior or {digest(v) for v in prior} & {digest(v) for v in joined}:
@@ -576,7 +613,7 @@ class SelfExtensionWork:
                     if not independent(joined, previous):
                         return None
                     candidate = InputField(parent=rid, field=flatten_path, each='flatten',
-                                           where=where, outer_where=outer_where,
+                                           where=where, outer_where=outer_where, item_and=item_and,
                                            item_fields=item_fields, item_names=item_names)
                 else:
                     continue
@@ -585,11 +622,7 @@ class SelfExtensionWork:
                 continue
             if arrays:
                 if projection.get('each') == 'map' and projection['field'] == column:
-                    if (projection.get('where') != (where.model_dump(mode="json") if where else None)
-                            or projection.get('outer_where') != (outer_where.model_dump(mode="json") if outer_where else None)
-                            or tuple(projection.get('item_fields', ())) != item_fields
-                            or tuple(projection.get('item_names', ())) != item_names
-                            or not all(type(c.data) is list for c in previous)):
+                    if not matches_projection(projection) or not all(type(c.data) is list for c in previous):
                         continue
                     prior = [v for c in previous for v in project_rows(c.data)]
                     if item_field or item_fields:
@@ -604,7 +637,8 @@ class SelfExtensionWork:
                     if not samples.isdisjoint(digest(c.data) for c in previous):
                         return None
                     candidate = InputField(parent=rid, field=column, each='map', where=where,
-                                           outer_where=outer_where, item_fields=item_fields, item_names=item_names)
+                                           outer_where=outer_where, item_and=item_and,
+                                           item_fields=item_fields, item_names=item_names)
                 else:
                     continue
                 if rid not in excluded:

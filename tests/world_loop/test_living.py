@@ -1175,7 +1175,7 @@ def pair_reports(tmp_path, left, right):
 
 
 def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wrapped, original, key,
-                         pair, new, other, fallback, duplicates, partial_request, *, reader=None):
+                         pair, new, other, fallback, duplicates, partial_request, *, reader=None, follow_up=None):
     from nana_core.continuity.open_agency.learning import LearningCase
     active, contracts = {}, {}
 
@@ -1226,6 +1226,8 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                     expected.update(field='steps', item_fields=['name','started_at','completed_at'],
                         where=dict(field='steps.name', equals=wrapped.split('steps.name == "')[1].split('"')[0]),
                         outer_where=dict(field='name', equals='original-core-feedback'))
+                    if 'steps.conclusion' in wrapped:
+                        expected['item_and'] = dict(field='steps.conclusion', equals='success')
                 if 'jobs.conclusion' in wrapped:
                     expected['where'] = dict(field='jobs.conclusion', equals='success')
                 if 'startedAt as started_at' in wrapped:
@@ -1241,6 +1243,16 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         checks = tuple(LearningCase(case_id=f'next-{i}', context='transfer', data=v, expected=oracle(v))
                        for i, v in enumerate((pair, new)))
         assert skills._reuse_candidate(transfer, checks, []) == tool
+        if 'steps.name ==' in wrapped and 'steps.conclusion' in wrapped:
+            # Each predicate needs a distinguishing negative within the
+            # selected reports, even when the approved reader already exists.
+            import copy
+            positives = copy.deepcopy(checks)
+            for case in positives:
+                for report in case.data:
+                    for step in report['steps']:
+                        step['conclusion'] = 'success'
+            assert skills._reuse_candidate(transfer, positives, []) is None
         if 'steps.conclusion in' in wrapped:
             unchecked = wrapped.replace('"failure"', '"failure", "cancelled"')
             source = capture(r, 'unchecked', {'problem': unchecked})
@@ -1266,16 +1278,26 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
             assert choice != tool
         else:
             assert choice is None
-        use = capture(r, 'paired', {'opportunities':[{'topic':'paired','value':'HIGH',
-            'resource':resource,'skill_record_id':tool,'data':pair,'expected':answer}]})
-        r.work.world.observe(use)
-        for _ in range(36):
-            r.clock.source.advance(SECOND)
-            r.step()
-            if any(g['state']=='COMPLETED' for g in r.store.all('goals')):
-                break
-        assert [(a['capability'],a['state']) for a in r.store.all('actions')] == [('world.skill','SUCCEEDED')]
-        assert any(g['state']=='COMPLETED' for g in r.store.all('goals'))
+        requests = [('paired', pair, answer)]
+        if follow_up is not None:
+            requests.append(('follow-up', follow_up, oracle(follow_up)))
+        receipts = {}
+        for count, (topic, data, expected) in enumerate(requests, 1):
+            use = capture(r, topic, {'opportunities':[{'topic':topic,'value':'HIGH',
+                'resource':resource,'skill_record_id':tool,'data':data,'expected':expected}]})
+            r.work.world.observe(use)
+            for _ in range(36):
+                r.clock.source.advance(SECOND)
+                r.step()
+                if sum(g['state']=='COMPLETED' for g in r.store.all('goals')) == count:
+                    break
+            else:
+                pytest.fail(f'Unfinished request {topic}')
+            action, = [a for a in r.store.all('actions') if a['action_id'] not in receipts]
+            assert (action['capability'], action['state']) == ('world.skill', 'SUCCEEDED')
+            result = json.loads(r.work.agency.realization.kernel.payload(action, 'result_json'))
+            assert result['skill_record_id'] == tool and result['data'] == expected
+            receipts[action['action_id']] = result['data']
         clock = r.clock.source
     with fresh(path, clock) as r, provider_harness(proposer=propose) as (transport, _):
         configure(r, tmp_path, transport, (resource,), grant=False)
@@ -1286,12 +1308,13 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
             skills.codes.invoke(tool, pair)
         assert skills.codes.invoke(base, fallback) == oracle(fallback)
-    return answer
+    return next(iter(receipts.values())) if follow_up is None else list(receipts.values())
 
 
-def slowest_steps(tmp_path, reports, *, totals=False, step_name=None):
+def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None):
     """Use an isolated reviewed interval reader on selected job steps."""
     pooled = totals is True
+    successful = totals == 'successful-step'
     outcomes = ('success', 'failure') if totals == 'terminal' else ('success',)
     from datetime import datetime
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -1325,7 +1348,8 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None):
                             for j in row['jobs'] if j['conclusion'] == 'success']) for row in rows]
         if any('steps' in row for row in rows):
             groups = [[{k:v[k] for k in keys} for v in row['steps']
-                       if (v['name'] == step_name if step_name else v['conclusion'] in outcomes)]
+                       if (v['name'] == step_name if step_name else v['conclusion'] in outcomes)
+                       and (not successful or v['conclusion'] == 'success')]
                       for row in rows if row['name'] == 'original-core-feedback']
             return oracle(sum(groups, [])) if pooled else [oracle(group) for group in groups]
         if totals:
@@ -1349,7 +1373,8 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None):
             sample[1]['name'] = step_name + ' extra'
         return dict(name='original-core-feedback', steps=[
             *[dict(v, conclusion=outcomes[i % len(outcomes)], number=i) for i, v in enumerate(sample)],
-            dict(intervals(59)[0], conclusion='skipped', number=5)])
+            dict(intervals(59)[0], conclusion='skipped', number=5),
+            *([dict(sample[0], conclusion='failure', number=6)] if successful else [])])
 
     def examples(n):
         return [group(n), dict(group(55), name='other'), group(n + 1)]
@@ -1374,12 +1399,16 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None):
     if totals == 'terminal':
         wrapped = wrapped.replace('== "success"', 'in ["success", "failure"]')
     if step_name:
-        wrapped = wrapped.replace('steps.conclusion == "success"', f'steps.name == "{step_name}"')
+        predicate = f'steps.name == "{step_name}"'
+        if successful:
+            predicate += ' 且 steps.conclusion == "success"'
+        wrapped = wrapped.replace('steps.conclusion == "success"', predicate)
     meta = group(2)
     meta['steps'][0]['number'] = 100
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
-        intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'))
+        intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'),
+        follow_up=follow_up)
 
 
 def test_reviewed_intervals_select_the_entire_step_name(tmp_path):
@@ -1390,6 +1419,17 @@ def test_reviewed_intervals_select_the_entire_step_name(tmp_path):
     other = dict(report, steps=[dict(check, conclusion='success', completed_at='2026-01-01T00:03:54Z')])
     assert slowest_steps(tmp_path, [report, other], totals='per-report',
                          step_name=name) == [[[name, 396]], [[name, 234]]]
+
+
+def test_reviewed_intervals_require_both_step_and_outcome(tmp_path):
+    name = 'Review compiled sources'
+    check = dict(name=name, started_at='2026-01-01T00:00:00Z', completed_at='2026-01-01T00:06:36Z')
+    report = dict(name='original-core-feedback', steps=[dict(check, conclusion='failure'),
+                  dict(check, name=name + ' extra', conclusion='success'),
+                  dict(name=name, conclusion=None, completed_at=None)])
+    other = dict(report, steps=[dict(check, conclusion='success', completed_at='2026-01-01T00:03:54Z')])
+    assert slowest_steps(tmp_path, [report, other], totals='successful-step',
+                         step_name=name, follow_up=[other]) == [[[], [[name, 234]]], [[[name, 234]]]]
 
 
 def test_reviewed_intervals_can_read_explicit_job_aliases(tmp_path):

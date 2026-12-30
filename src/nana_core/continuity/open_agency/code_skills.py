@@ -102,6 +102,7 @@ class InputField(DTO):
     field: str = Field(pattern=_PATH)
     where: RowMatch | None = None
     outer_where: RowMatch | None = None
+    item_and: RowMatch | None = None
     item_fields: tuple[str, ...] = Field(default=(), max_length=8)
     item_names: tuple[str, ...] = Field(default=(), max_length=8)
 
@@ -134,6 +135,10 @@ class InputField(DTO):
             if (each not in ("flatten", "map") or self.outer_where.item_field(self.field)
                     or (not where and each != "map") or (where and not where.item_field(self.field))):
                 raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+        if self.item_and and (each not in ("flatten", "map") or not where
+                or not where.item_field(self.field) or not self.item_and.item_field(self.field)
+                or where.field == self.item_and.field):
+            raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if where and not each:
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if each in ("flatten", "map"):
@@ -145,7 +150,7 @@ class InputField(DTO):
             # List concatenation also rejects a string or mapping on a
             # later call, instead of silently iterating characters or keys.
             outer = inner = ""
-            for match in (self.outer_where, where):
+            for match in (self.outer_where, where, self.item_and):
                 if not match:
                     continue
                 field = match.item_field(self.field)
@@ -154,7 +159,7 @@ class InputField(DTO):
                     test = ast.Subscript(value=test, slice=ast.Constant(key), ctx=ast.Load())
                 condition = f" if {ast.unparse(match.predicate(test))}"
                 if field:
-                    inner = condition
+                    inner += condition
                 else:
                     outer = condition
             # Filter on source metadata before passing only the requested
@@ -289,6 +294,8 @@ def adapted_parents(body):
 def reviewed_source_digest(source, lineage):
     """Older hosts must not enable a pipeline as a standalone program."""
     sha = static_check(source)
+    if lineage.get("input_field", {}).get("item_and"):
+        return digest(["INPUT_ITEM_CONJUNCTION_V1", sha, lineage["input_field"]])
     if lineage.get("input_field", {}).get("each") == "map":
         version = "INPUT_MAP_V2" if lineage["input_field"].get("outer_where") else "INPUT_MAP_V1"
         return digest([version, sha, lineage["input_field"]])
