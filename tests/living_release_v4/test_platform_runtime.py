@@ -2056,8 +2056,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("分工换问", "是是是", None), ("后置换问", "是是是", None), ("后置改片", "是是是", None),
     ("姓名在前", "是是是", None), ("职务换位", "是是是", None), ("仅单面", "是是是", None),
     ("职责转述", "是是是", None), ("全组转述", "是是是", None), ("留存改片", "是是是", None),
-    ("同问转述", "是是是", None), ("日期改片", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision"])
+    ("同问转述", "是是是", None), ("日期改片", "是是是", None), ("分句改片", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2071,7 +2071,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     names_first = directions or separator == '姓名在前'
     shared_ending = separator == '同问转述'
     retold = shared_ending or separator in ('职责转述', '全组转述')
-    dated_edit = separator == '日期改片'
+    separate_question = separator == '分句改片'
+    dated_edit = separate_question or separator == '日期改片'
     retained_edit = dated_edit or separator == '留存改片'
     retitled = retained_edit or separator == '后置改片'
     rephrased = retold or retitled or separator in ('分工换问', '后置换问')
@@ -2123,6 +2124,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             if retold:
                 return text
             if rephrased:
+                if separate_question:
+                    text = text.replace('，哪里集合？', '。哪里集合？')
                 if '海棠' in text or '星夜' in text:
                     return text.replace('，', '；')
                 return text.replace('哪里集合？', '碰头地点呢？')
@@ -2183,10 +2186,11 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
             if key == 'broken':
                 parts = [parts[0][:-1], parts[0][-1] + '，' + parts[1], parts[2]]
-            if retitled and key in ('before', 'after', 'refuted'):
+            if retitled and key in ('before', 'after', 'refuted', 'aside'):
                 parts = ['飞鸟开车，山川记板', '放映《银河漫游》', '更正一下，改成《银河》', '碰头地点呢？']
                 if dated_edit or (key == 'after') == retained_edit:
-                    parts[2:] = ['，'.join(parts[2:])]
+                    mark = '。另说一件事。' if key == 'aside' else '。' if separate_question else '，'
+                    parts[2:] = [mark.join(parts[2:])]
                 if dated_edit:
                     parts.insert(0, '今天记下的' if key == 'before' else '昨天记下的')
             if person_only and key != 'broken':
@@ -2276,6 +2280,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     return
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
                 assert '西门' not in str(calls[-1])
+                if separate_question:
+                    assert ask('aside')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
                 if aliases or three_clauses or suffixes:

@@ -221,7 +221,9 @@ def revised_note_question(statement, earlier, *, dated=False):
         index = len(parts) - len(live)
         if (not index or not live[-1].startswith('《')
                 or not single_work_title((parts[index - 1],))
-                or any(mark in full.rstrip()[:-1] for mark in '？?。！!')):
+                or any(mark in full.rstrip()[:-1] for mark in '？?！!')
+                or ('。' in full and (full.count('。') != 1 or index != len(parts) - 1
+                                     or '》。' not in live[-1]))):
             return ()
         left, _, rest = parts[index - 1].partition('《')
         title, _, continuation = live[-1].partition('》')

@@ -986,6 +986,7 @@ class LifeApplication:
             own_project=(privacy=='PROJECT' and privacy in allowed and not _group_message
                          and tuple(earlier)==lookup_context)
             revised_question = unhinted = ()
+            unresolved_edit = False
             if own_project:
                 revised_question = revised_note_question(text, pending_text, dated=window is not None)
                 if revised_question:
@@ -1000,7 +1001,13 @@ class LifeApplication:
                     recall_query_terms = ()
                     unhinted = revised_question
                     note_terms = (''.join(revised_question),)
-                elif window is None:
+                if not revised_question and pending_text and '《' in ''.join(pending_text):
+                    # A rejected join must not fall back to a retracted title,
+                    # even if the interpreter saw it in the pending messages.
+                    from .surfaces import work_request_fragments
+                    fragments = (text, *reversed(pending_text))
+                    unresolved_edit = work_request_fragments(fragments) != fragments
+                if not unhinted and not unresolved_edit and window is None:
                     note_terms=explicit_note_terms(note_terms,text,earlier=pending_text)
             # A verified note request can arrive without search words.
             # Use only the complete current question, never the last topic
@@ -1018,7 +1025,7 @@ class LifeApplication:
             dated_parts=()
             if window is not None and literal_terms and not unhinted and own_project:
                 dated_parts=unhinted_question(text,pending_text,dated=True)
-            unsupported_join=bool(_respond_to and not unhinted and privacy=='PROJECT'
+            unsupported_join=unresolved_edit or bool(_respond_to and not unhinted and privacy=='PROJECT'
                                   and (window is None or len(dated_parts)>1)
                                   and literal_terms and not grounded_terms)
             if unsupported_join:
