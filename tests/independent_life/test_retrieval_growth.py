@@ -1926,7 +1926,7 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
 
 @pytest.mark.parametrize("independent", [True, False, "familiar-first", "fixed-title", "fixed-unchecked",
                                            "two-questions", "unchecked-question", "dictated", "suffixes", "suffixes-unchecked",
-                                           "suffixes-dictated", "suffixes-one-style",
+                                           "suffixes-dictated", "suffixes-one-style", "same-order", "same-unchecked",
                                            "crew", "crew-unchecked", "crew-two-questions", "crew-unchecked-question"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
@@ -1974,6 +1974,12 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             assert ask(query)['judgment'] == 'ASK'
             examples = [('飞雪','飞鸟','山川',(0,1,2)), ('晴天','绿柳','江南',(1,2,0)),
                         ('夜曲','辰星','万里',(2,0,1)), ('逐风','蓝桥','云松',(0,2,1) if independent else (2,0,1))]
+            if independent in ('same-order', 'same-unchecked'):
+                # Both spoken examples start with the film. Only independent
+                # checks rotate each role through all three positions.
+                examples[1] = ('晴天','绿柳','江南',(0,1,2))
+                if independent == 'same-order':
+                    examples[3] = ('逐风','蓝桥','云松',(1,2,0))
             fixed = independent in ('fixed-title', 'fixed-unchecked')
             if fixed:
                 # The examples swap only people. Check the original leading
@@ -2009,7 +2015,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(query)
-            if not independent or independent in ('fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
+            if not independent or independent in ('same-unchecked', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
                                                    'crew-unchecked', 'crew-unchecked-question', 'suffixes-one-style'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS

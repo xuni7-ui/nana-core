@@ -1750,6 +1750,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] QQ/Space 与 S8 Advanced。aaecab6 前置“今天记下的”时，固定解释仍提取旧片名，误引西门。现在 receive_sequence → LifeApplication.chat 分别核原 note_recording_window 和 _recording_question_parts，revised_note_question 仅整理完整日期后的显式更正。原 G 同时验证未改动的日期范围和完整分工，不开放拼接或带日期问题的纠错写入。独立进程和本机 HTTP 四段问答，学习前 ASK 349 ms，获准学习后答南门 599 ms，撤回日期条冷查空，撤回 QQ 来源后 ASK 404 ms。虚拟次日“昨天记下的”及后续反证 3.83 秒，原纯日期和相对日期通过。受控模型，无新增费用，真实跨日未验。
 
+## 当前 A 同语序练习后按角色迁移
+
+[实测] 998932f 仅凭同序练习无法迁移到换序问法。retrieval_growth 现在用两个练习中有名称、互异且完整的分句提议可移动布局，仍由原评价比较独立留出，两条均须让每个角色换到不同的新位置。少一次换位不通过，原编码优先。源码同序、固定角色和反证等 7 项 10.32 秒。隔离 NanaLink 与单主体 HTTP，QQ 私聊 ASK 更正 145 ms，另三笔获准标注 18/7/9 ms。固定合成渲染下 Space 今天记下的加改片名并换序，ASK 369 ms → 重启 WATCH 南门 546 ms，冷回执 LEARNED_METHOD。撤回分句回执为空，撤回 QQ 来源后 ASK 382 ms。未接真实模型平台，无外发或新增付费。bf34885 的 CI 52702916127 中独立的 summary-revised 曾 UNKNOWN，当前源码原用例 5.62 秒通过，原因未确定，不重派消息。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

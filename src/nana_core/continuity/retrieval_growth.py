@@ -810,7 +810,7 @@ def _bound_clauses(first, second):
         return None
     separator, = marks[1]
     before, after, question = _clause_parts(anchors, separator)
-    if (size == 3 and not any(after)) or not any(c.isalnum() for c in question):
+    if (first != second and size == 3 and not any(after)) or not any(c.isalnum() for c in question):
         return None
     clauses = set(zip(before, after))
     if len(clauses) != size or ('', '') in clauses:
@@ -827,6 +827,14 @@ def _bound_clauses(first, second):
     original = fields(first)
     observed = tuple(original.index(f) for f in fields(second))
     if observed == tuple(range(size)):
+        # Two distinct practice examples can have identical syntax. Test a
+        # movable reading only for explicitly named, intact clauses.
+        # Neither example shows that order can change, so both holdouts
+        # must move *every* field to different positions.
+        if first == second and all(_FIELD_WORDS.match(label) and not tail
+                                   for _, label, tail in first['labels']):
+            return dict(forms=(first,), movable_fields=True, clause_separator=separator,
+                        layout=(before, after, question), observed_order=observed)
         return None
 
     # Preserve the original three-field encoding for an unchanged style.
@@ -895,13 +903,17 @@ def _role_candidates(rule):
     # Keep the older encodings first so already qualified trials replay
     # identically. Only the two practice examples contribute text.
     if rule:
-        if len(rule.get("forms", (rule,))[0]["labels"]) > 2:
-            if "forms" in rule and (layout := _bound_clauses(*rule["forms"])):
+        if "forms" not in rule:
+            if len(rule["labels"]) <= 2:
+                yield rule
+            if layout := _bound_clauses(rule, rule):
+                yield layout
+            return
+        if len(rule["forms"][0]["labels"]) > 2:
+            if layout := _bound_clauses(*rule["forms"]):
                 yield layout
             return
         yield rule
-        if "forms" not in rule:
-            return
         for edge in ("mark", "tail", "prefix"):
             candidate = _question_variants(rule, edge=edge)
             if candidate:
@@ -1273,9 +1285,9 @@ def _order_holdout_split(rule, candidates):
             order = reading[0] if reading else None
             orders.append((order if order not in (first, second) else None, reading and reading[2]))
         def covers_roles(left, right):
-            if len(first) == 3:
+            if len(first) == 3 or first == second:
                 # As in held_positions, a role fixed in both practice
-                # orders has to move to each of the other two positions.
+                # orders has to move to two different unseen positions.
                 return all(len({order.index(role) for order in (first, second, left, right)}) == 3
                            for role in first if first[role] == second[role])
             return all(len(set(column)) > 1 for column in zip(first, second, left, right))
