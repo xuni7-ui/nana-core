@@ -25,6 +25,7 @@ CHRONOLOGICAL_CANDIDATE = "4ba7ee780ee3d51095a7439532ddccfd8a299bb528c7d76ffb768
 PAIRED_CANDIDATE = "d5e3fde36f8ba9656f8d6f365d7cabf0424a3b2f0eafdae01eaa8ecbb2857966"
 ORDER_BASE = "80018d02bc93999d1fe0a8727a62e83cacc37bf4c7fc435efd900b3e0b377f95"
 ORDER_CANDIDATE = "a31553b595299219c3da9c1f43a85bb6a95a3d4432c6fb37d069c0c54351271f"
+SENTENCE_CANDIDATE = "0fee7f442a3e2d94d1c33a557c3b930ffceaaf3f7f390469f17ea673a17261ea"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
 
@@ -152,12 +153,15 @@ def ask(text, answer=None, *, learned=False, terms=None):
     return "ask", (text, answer, learned), (text, terms)
 
 
-def phases(old, new, *, paired=False, chronological=False, same_order=False):
+def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False):
     def wording(text, *, written=False):
         if same_order:
             if written:
-                return (text.replace("领队是", "负责带队的").replace("解说是", "负责讲解的")
+                text = (text.replace("领队是", "负责带队的").replace("解说是", "负责讲解的")
                         .replace("、", "；").replace("，去哪集合？", "；碰头地点呢？"))
+                return text.replace("；碰头", "。碰头") if sentence else text
+            if sentence:
+                text = text.replace("，去哪", "。去哪")
             return text.replace("、", "，")
         if not paired:
             return text
@@ -270,13 +274,18 @@ def main():
     mode.add_argument("--paired-markers", action="store_true", help="Compare 8f9fdd24 with 452e6037 on spoken and written cues.")
     mode.add_argument("--shadow-check", action="store_true", help="Use the pinned 8f9fdd24 candidate and check stopped copies before switching.")
     mode.add_argument("--same-order", action="store_true", help="Compare 5edee6a with 3ee9b8c on same-order practice.")
+    mode.add_argument("--sentence", action="store_true", help="Compare 3ee9b8c with 6dd4cd6 on separate questions.")
     args = parser.parse_args()
+    if args.sentence:
+        args.same_order = True
     if args.same_order and args.audit_observer:
         parser.error("The historical observer has no same-order fixtures")
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.same_order:
+    if args.sentence:
+        previous, candidate = ORDER_CANDIDATE, SENTENCE_CANDIDATE
+    elif args.same_order:
         previous, candidate = ORDER_BASE, ORDER_CANDIDATE
     elif args.chronological:
         previous, candidate = PAIRED_CANDIDATE, CHRONOLOGICAL_CANDIDATE
@@ -304,7 +313,7 @@ def main():
         identity = None
         history, lessons, queries = {}, set(), []
         schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
-                               chronological=args.chronological, same_order=args.same_order))
+                               chronological=args.chronological, same_order=args.same_order, sentence=args.sentence))
         for i, (bundle, cases) in enumerate(schedule):
             if i == 2 and (args.shadow_check or args.paired_markers or args.chronological or args.same_order):
                 shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)

@@ -1810,6 +1810,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] A 源码 6dd4cd6b965c03499d8fe6f756e3012b6c6e2cf0 单次构建 313 文件，原锁与三特性不变。/tmp/nra.bzBUmb/build/nana-first-life-portable-v1.tar.gz，18225334 字节，SHA256 496f595637f86b401ddeb5aad029210ee8a36daf3bda1115bab80c3ceb82f6e0。离线安装首次预检仅磁盘不合格。五个历史包的临时展开目录经校验移到 /dev/shm/nana-stages.CvAKaF 并保留链接，原压缩包、安装和 Store 未移动，91 MiB 可用后原 64 MiB 门槛通过。空 home 预检 bwrap 可用。与 3ee9b8c 间变化的十个运行文件逐字核对。安装路径下 punct.py 经独立 NanaLink 与 Space HTTP，ASK 322 ms、QQ 更正 134 ms、冷启南门 547 ms、撤回空回执和 ASK 416 ms。selected.py 四份 CI 分两批同技能回执与 jq 一致，1.235 秒。ownerprobe.py 169 模块均来自安装，早中断撤回、角色反证和两端回访 11.03 秒。临时目录受环境生命周期限制，无真实模型、真实平台、跨日或真机结论，无新增费用。
 
+## 当前 A 分句问法的停机升级与旧读者回退
+
+[实测] tools/nana_next_experience/qualification/verify_retrieval_switch.py --sentence，使用 /tmp/nra.xDHJWr/install 的 .venv/bin/python -I -B，依次传该安装、/tmp/nra.bzBUmb/install 和 /workspace/nana-test-env/lib/python3.12/site-packages。旧包 3ee9b8c 先在同一受控主体留下失败、更正与获准材料。三份停机副本按原独立判据实跑，基线 ASK 4.546 秒，故障版能答新题但丢失未见旧能力，4.722 秒拒绝，6dd4cd6 区别两次领队和讲解换位且保住原能力，4.751 秒通过。主路径六次单写停机核对同一身份。旧包回退时新问法追问，旧问法和升级期间便笺仍可读，重新升级后读到回退新增便笺并再次指对西馆。固定替身与隔离 bwrap，未切换现网，无新增费用。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
