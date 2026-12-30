@@ -1287,7 +1287,7 @@ class LifeApplication:
             from ..continuity.person_self import retain_exchange
             visible_memory_refs=session.dialogue_memory_refs(render_rid) if wording_generated else ()
             candidate_id=_shared_video[0] if discussion else None
-            quiet_reply=False
+            quiet_reply=direct_qq_reply=False
             if (not candidate_id and discussion and wording_generated and privacy=='PROJECT'
                     and _group_message is None and not support_memory_ids and not _respond_to
                     and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
@@ -1299,6 +1299,12 @@ class LifeApplication:
                 else:
                     candidate_id=self.shared.discussed_candidate(recipient_context,topic,discussion,
                         qq_shared_summary=_qq_shared_summary)
+                    # A direct question may follow a clip with no inbox item.
+                    # Bind only the reply, never the prior private decision.
+                    direct_qq_reply=bool(not candidate_id and self.config.shared_presence
+                        and _qq_shared_summary and _qq_shared_notes and _qq_discussion_ref and _qq_recall_ref
+                        and video_reference is None and recipient_context
+                        and recipient_context.platform in {'qq.onebot','qq.official'})
             predicted_note=None
             recall_lesson=None
             if (wording_generated and saved_note_selection and not feedback_ref
@@ -1320,12 +1326,13 @@ class LifeApplication:
                 user_memory_id=mid,text=draft,cycle=cycle,source_memory_ids=supports,
                 recipient_context=recipient_context,render_memory_refs=visible_memory_refs,
                 shared_candidate_id=candidate_id,space_receipt_ref=_space_receipt_ref,quiet_video_reply=quiet_reply,
+                direct_qq_video_reply=direct_qq_reply,
                 recall_terms=feedback_terms if wording_generated else (),predicted_note_id=predicted_note,
                 recall_lesson_id=recall_lesson,confirmed_link=confirmed_link,
                 qq_recall_ref=_qq_recall_ref if _qq_shared_notes else None,
                 qq_withdrawal_ref=_qq_recall_ref if not _qq_shared_notes else None,
                 qq_discussion_ref=_qq_discussion_ref if _qq_shared_summary and (candidate_id or _qq_shared_notes) else None)
-            if (candidate_id and wording_generated and recipient_context
+            if ((candidate_id or direct_qq_reply) and wording_generated and recipient_context
                     and (recipient_context.platform == 'nana.space'
                          or (_qq_discussion_ref and _qq_recall_ref and _qq_shared_summary and _qq_shared_notes))):
                 recall_feedback={'shared_video_reply':'RETAINED_REPLY'}

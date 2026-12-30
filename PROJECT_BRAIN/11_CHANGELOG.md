@@ -5799,3 +5799,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 追问紧跟片名更正不再读旧地点，撤回前文后冷查依据清空。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正与追问同条时排除旧片名)
 
 - 2026-12-30｜A 相同问句下两套分工措辞经不同顺序独立验证后可复用，混搭仍追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一问句下按完整分工学习)
+
+- 2026-12-30｜A QQ 主动问起未推送的片段时，获准保留的同人问答可冷查与续聊，撤回即失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-用户主动发起的私聊观影续聊)

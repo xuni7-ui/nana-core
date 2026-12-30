@@ -237,7 +237,8 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id,
                     (cycle_record_id, mid, binding.scope, binding.entity_id)).fetchone():
                 return {'message_memory_id': mid}
             return {}
-        if data.get('shared_candidate_id') and data.get('qq_discussion_ref'):
+        direct_reply = data.get('direct_qq_video_reply') and data.get('qq_withdrawal_ref') == ref
+        if (data.get('shared_candidate_id') or direct_reply) and data.get('qq_discussion_ref'):
             from .config import load_config
             if (app.config.shared_presence and data.get('topic') == channel.shared_summary_topic
                     and data['qq_discussion_ref'] == channel.discussion_audience(app.config, binding)

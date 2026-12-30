@@ -95,6 +95,7 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
             # via PERSON_SELF. prior_video_exchange verifies the private
             # audience separately and supplies only a continuation hint.
             sql += f" AND json_type({payload},'$.shared_candidate_id') IS NULL"
+            sql += f" AND json_type({payload},'$.direct_qq_video_reply') IS NULL"
         if exchange_cue is not None:
             # Filter before truncation so later small talk cannot evict a correction.
             sql += f""" AND json_extract({payload},'$.judgment') IN ('ASK','WATCH')
@@ -423,7 +424,7 @@ def _current_note_links(store, scope, questions, *, sparse_only=False):
 def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cycle, source_memory_ids=(),
                     recipient_context=None, render_memory_refs=None, recall_terms=(), shared_candidate_id=None,
                     predicted_note_id=None, recall_lesson_id=None, qq_recall_ref=None, confirmed_link=None, qq_discussion_ref=None, space_receipt_ref=None,
-                    qq_withdrawal_ref=None, quiet_video_reply=False):
+                    qq_withdrawal_ref=None, quiet_video_reply=False, direct_qq_video_reply=False):
     """Speech occurrence, never proof of the contents of the utterance."""
     records = RecordService(store)
     statement = records.memory.read(user_memory_id)['text']
@@ -463,7 +464,9 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
         gap.update(space_receipt_ref=space_receipt_ref, space_confirmed_link=confirmed_link)
     elif space_receipt_ref and (shared_candidate_id or 'recall_span' in gap or 'recall_lesson_record_id' in gap):
         gap['space_receipt_ref'] = space_receipt_ref
-    if qq_discussion_ref and (shared_candidate_id or (qq_recall_ref and 'recall_span' in gap)):
+    if direct_qq_video_reply and qq_discussion_ref and qq_recall_ref and not shared_candidate_id:
+        gap.update(qq_discussion_ref=qq_discussion_ref, direct_qq_video_reply=True)
+    elif qq_discussion_ref and (shared_candidate_id or (qq_recall_ref and 'recall_span' in gap)):
         gap['qq_discussion_ref'] = qq_discussion_ref
     with store.transaction('subject.conversation_retained') as tx:
         return records.create(tx, kind='RELATIONSHIP_EVENT', scope=scope, target_id=topic,
