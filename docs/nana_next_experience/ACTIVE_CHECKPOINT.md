@@ -1862,6 +1862,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 已复用 gh、jq、原隔离区间工具。四份真实 CI 作业最小字段正文 8149 字节，工具直调可算，但整批附上 world.skill 参数后 Unfinished request paired。CodeSkillService.plan_report_batches 要求当前有效且来源可核的 map 或 input_batch，显式给定隐私级别与最大批数，整份输入仍受 8192 和原工具限制，按 UTF-8 留足调用参数空间。原控制器在隔离测试按建议拆成两次独立 C 与 Kernel 动作，各经原授权和预算，全部成功才按序合并。/dev/shm/checkout.UKwWNu/chunk.py 原四份得 28、32、28、29 秒，与独立 jq 一致，全程 1.298s 含重启反序再用、退役回退。中文独立样本、拒低隐私级别和批数不足、非逐份计算拒拆已验。当前为显式 API 和受控调用者，未开自动分批或额外授权。无生产、真实模型或新增付费。bc04fa1 和 cb58b64 远端通过。
 
+## 当前 A 更正人名后找回窗口外的获准摘要
+
+[实测] 原 LifeApplication._model 在 INTERPRET 和 RENDER 都经过 recent_summaries。私聊短问句用原 dialogue_fragments 按各条消息从新到旧重排，再看推断词。绑定 QQ 仅提取人名时从 Unknown 到 Glasshouse，Space 小梅改林青后再问 ORCHID，提示漏掉新名字时由追问到南厅，无提示也可命中。两边均先重开主体，有十条更新的干扰，撤回后不再注入。只调同主题获准摘要排序，群、原文与外发权限不变。源码 test_platform_runtime 定向 18.13 秒含初始化，受控解释与渲染，无真实模型、平台或新增付费。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

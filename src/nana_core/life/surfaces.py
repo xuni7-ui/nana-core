@@ -131,26 +131,39 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
         title_score = "nana_summary_title(json_extract(CAST(a.payload AS TEXT),'$.summary'))"
         title_filter = f"AND {title_score}>=0"
         focus_order += f"{title_score} DESC,"
+    # Use the same lexical clues as group dialogue for short questions.
+    # Rank each fragment before older ones, even when INTERPRET kept
+    # only a superseded name. Never join words across message boundaries.
+    from ..continuity.person_self import dialogue_fragments
+
+    def strong(words):
+        return len(words) > 1 or any(len(w) >= 4 for w in words)
+
+    short_question = (query_fragments and query_fragments[0].rstrip().endswith(('?', '？'))
+                      and sum(map(len, query_fragments)) <= 128)
+    tiers = []
+    for fragment in query_fragments[:4]:
+        wording = nfkc_casefold(fragment)
+        direct = {term for term in hints if term in wording}
+        hints -= direct
+        words = dialogue_fragments(wording) if short_question else set()
+        if direct or strong(words):
+            tiers.append((direct, words if strong(words) else set()))
     if hints:
-        # Prefer literal terms in the newest fragment, then earlier pending
-        # fragments, then inferred hints. Each term gets one vote, in its
-        # most recent tier. Normalize only for ranking, never authorization.
-        remaining = hints.copy()
-        tiers = []
-        for fragment in query_fragments[:4]:
-            wording = nfkc_casefold(fragment)
-            direct = {term for term in remaining if term in wording}
-            if direct:
-                tiers.append(direct)
-                remaining -= direct
-        if remaining:
-            tiers.append(remaining)
+        tiers.append((hints, set()))
+    if tiers:
+        use_words = any(words for _, words in tiers)
 
         def hits(summary):
             folded = nfkc_casefold(summary)
+            tokens = dialogue_fragments(folded) if use_words else set()
             score = 0
-            for terms in tiers:
+            for terms, words in tiers:
                 score = score * (len(terms) + 1) + sum(term in folded for term in terms)
+                if words:
+                    common = words & tokens
+                    # Reserve a digit per fragment. A lone bigram is weak.
+                    score = score * 9 + (min(len(common), 8) if strong(common) else 0)
             return score
 
         focus_order += "nana_summary_hits(json_extract(CAST(a.payload AS TEXT),'$.summary')) DESC,"
@@ -175,13 +188,13 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
     try:
         if work_title:
             store.db.create_function('nana_summary_title', 1, title_rank, deterministic=True)
-        if hints:
+        if tiers:
             store.db.create_function('nana_summary_hits', 1, hits, deterministic=True)
         rows = store.db.execute(sql, args).fetchall()
     finally:
         if work_title:
             store.db.create_function('nana_summary_title', 1, None)
-        if hints:
+        if tiers:
             store.db.create_function('nana_summary_hits', 1, None)
     memory=MemoryService(store);out=[]
     for row in rows:

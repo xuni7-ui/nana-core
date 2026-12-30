@@ -5865,3 +5865,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 升级后从旧版已获准资料学习交叉表述，不需重教，验证旧能力和回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-升级后从原更正学会组合分工)
 
 - 2026-12-30｜A 逐份工具可显式预留参数再分批，原四份 CI 报告均经原动作核验。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-逐份报告工具保留调用参数空间)
+
+- 2026-12-30｜A QQ 提示不全及 Space 更正后仍带旧提示时可取回窗口外的获准摘要，撤回生效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正人名后找回窗口外的获准摘要)

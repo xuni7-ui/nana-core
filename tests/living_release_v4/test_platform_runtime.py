@@ -1050,7 +1050,7 @@ def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path
                 assert '南坪' not in str(calls[-2:]) and '北坡' not in str(calls[-2:])
 
 
-@pytest.mark.parametrize('busy', [False, True])
+@pytest.mark.parametrize('busy', [False, True, 'partial'])
 def test_bound_private_qq_reads_only_configured_space_topic(tmp_path, busy):
     with counterpart() as (url, platform):
         home = tmp_path / "home"
@@ -1070,7 +1070,7 @@ def test_bound_private_qq_reads_only_configured_space_topic(tmp_path, busy):
             for topic, room in (("daily", "Lighthouse"), ("night-sky", "Glasshouse")):
                 source, = app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id,
                     topic=topic, event_id=topic, text="Transient input",
-                    approved_summary=("林青 ＯＲＣＨＩＤ" if busy else "ORCHID") + " room " + room,
+                    approved_summary=("林青的蝴蝶兰" if busy == 'partial' else "林青 ＯＲＣＨＩＤ" if busy else "ORCHID") + " room " + room,
                     summary_authorization="EXPLICIT_PROJECT_SUMMARY"))["summary_memory_ids"]
             if busy:
                 for i in range(10):
@@ -1081,14 +1081,15 @@ def test_bound_private_qq_reads_only_configured_space_topic(tmp_path, busy):
         def render(request):
             return "Glasshouse" if "Glasshouse" in request["context_json"] else "Unknown"
 
-        terms = ('林青', 'ORCHID') if busy else ('ORCHID',)
+        terms = ('林青',) if busy == 'partial' else ('林青', 'ORCHID') if busy else ('ORCHID',)
         with relay(home, "CHAT", renderer=render, recall_query_terms=terms) as (router, requests):
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 flow = equip(app, app.config.qq_channels[0], url, with_grant=False)
                 for sequence, expected in ((41, "Glasshouse"), (42, "Unknown")):
                     platform["messages"][sequence] = {"message_id": sequence, "message_type": "private",
-                        "time": sequence, "sender": {"user_id": "43"}, "message": "林青那盆兰花在哪儿？" if busy else "那盆兰花在哪儿？",
+                        "time": sequence, "sender": {"user_id": "43"}, "message": ("蝴蝶兰是林青放在哪儿的？" if busy == 'partial'
+                            else "林青那盆兰花在哪儿？" if busy else "那盆兰花在哪儿？"),
                         "topic": "daily", "retain_shared_life": True}
                     reply = flow.receive(sequence)
                     assert reply["text"] == expected
@@ -2486,7 +2487,9 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             assert not platform['sent']
 
 
-def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path):
+@pytest.mark.parametrize('terms', [('小梅', '林青', 'ORCHID', '兰花'), (), ('小梅', 'ORCHID')],
+                         ids=['hints', 'no-hints', 'stale-hint'])
+def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path, terms):
     home = tmp_path / "home"
     initialize(home)
     cfg = load_config(home)
@@ -2511,7 +2514,7 @@ def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(t
     def render(request):
         return "南厅" if "南厅" in request["context_json"] else "请再说说？"
 
-    with relay(home, "CHAT", renderer=render, recall_query_terms=("小梅", "林青", "ORCHID", "兰花")) as (router, calls):
+    with relay(home, "CHAT", renderer=render, recall_query_terms=terms) as (router, calls):
         for n, expected in enumerate(("南厅", "请再说说？")):
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
