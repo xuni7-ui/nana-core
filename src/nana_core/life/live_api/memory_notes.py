@@ -285,6 +285,7 @@ def _summary_handle(records, surface, source_key, event_id, principal_id, key, p
 def current_review_handle(service, key, principal, receipt, *, client_message_id=None):
     """Recover a supported manager action or basis. Never replay retained wording."""
     import sqlite3
+    from .contracts import Completion
     from ...continuity.records import RecordService
     from ...contracts import CoreError
     from ...storage import digest
@@ -322,6 +323,10 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
                 if mid:
                     view.ensure_privacy_current()
                     receipt = receipt.model_copy(update={"result":{"summary_memory_ids":[mid]}})
+            # A live summary proves only its own retention. Do not issue
+            # feedback handles or infer how an unacknowledged turn ended.
+            if receipt.state != Completion.VERIFIED:
+                return receipt
             row = db.execute(
                 "SELECT r.record_id FROM subject_events e JOIN subject_cycles c USING(subject_event_id) "
                 "JOIN record_dependencies d ON d.parent_id=c.record_id "

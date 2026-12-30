@@ -1171,7 +1171,12 @@ class GatewayService:
             message = (receipt.operation == "MESSAGE" and not receipt.result and Role.CONVERSATION in principal.roles)
         video = (client_message_id is None and receipt.operation == 'LANGUAGE_FEEDBACK'
                  and receipt.result.get('state') != 'BODY_WITHHELD_SOURCE_CHANGED')
-        if ((note or message or video) and receipt.state == Completion.VERIFIED
+        # Even if the reply was lost, a manager may need to withdraw
+        # a committed summary. Keep the dispatch state and no-retry flag.
+        summary_lookup = (message and client_message_id is None and receipt.dispatch_happened
+                          and receipt.state == Completion.UNKNOWN)
+        verified_lookup = (note or message or video) and receipt.state == Completion.VERIFIED
+        if ((verified_lookup or summary_lookup)
                 and Role.MANAGER in principal.roles and "PROJECT" in self.privacy_for(principal)):
             # GET only. Preserve the original write result on idempotent POST.
             from .memory_notes import current_feedback, current_review_handle

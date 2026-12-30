@@ -187,6 +187,51 @@ def test_project_summary_cold_receipt_is_bound_to_original_operation(running, mo
     assert receipt('summary-revised') == {} and receipt('summary-project') == {}
 
 
+def test_lost_message_ack_exposes_only_its_live_project_summary(running, monkeypatch):
+    from nana_core.life.live_api import bridge
+    from nana_core.life.live_api.ledger import OperationLedger
+
+    server, service = running
+    headers = login(server, service)
+    request = dict(text='先不聊这个话题', privacy_class='PROJECT',
+                   approved_summary='周末约在南门。', summary_authorization='EXPLICIT_PROJECT_SUMMARY')
+    first = http(server, 'messages', 'POST', {**base(service, 'first'), **request}, headers)[1]['data']
+    old, = first['result']['summary_memory_ids']
+    original, stored = bridge.core_request, []
+
+    def disconnect(home, command, **kwargs):
+        result = original(home, command, **kwargs)
+        if command.get('operation') == 'surface':
+            stored.append(result['result'].get('summary_memory_ids', []))
+            raise TimeoutError('lost response after Core commit')
+        return result
+
+    monkeypatch.setattr(bridge, 'core_request', disconnect)
+    body = {**base(service, 'lost'), **request, 'summary_correction_of':old,
+            'approved_summary':'改到北门。', 'retain_shared_life':True}
+    for _ in range(2):
+        response = http(server, 'messages', 'POST', body, headers)[1]['data']
+        assert response['state'] == 'UNKNOWN' and not response['result']
+    [mid], = stored
+    duplicate = {**body, **base(service, 'another-key'), 'client_request_id':'lost'}
+    assert http(server, 'messages', 'POST', duplicate, headers)[1]['data']['state'] == 'UNKNOWN'
+    service.supervisor.restart()
+    service.ledger = OperationLedger(service.ledger.document.path)
+
+    def lookup(key):
+        result = http(server, 'receipts/' + key, headers=headers)[1]['data']
+        assert result['state'] == 'UNKNOWN' and result['no_retry']
+        return result['result']
+
+    assert not lookup('another-key')
+    assert lookup('lost') == {'summary_memory_ids':[mid]}
+    removed = http(server, 'privacy/withdrawal', 'POST',
+                   {**base(service, 'remove'), 'operation':'WITHDRAW', 'target_id':mid}, headers)[1]
+    assert removed['data']['state'] == 'VERIFIED'
+    assert not lookup('lost') and not service.ledger.volatile.get('lost')
+    assert len(stored) == 2
+
+
 def test_space_stale_project_binding_stops_summary_and_raw_retention(running):
     server, service = running
     headers = login(server, service)

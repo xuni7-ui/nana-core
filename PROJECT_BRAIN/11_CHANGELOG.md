@@ -5817,3 +5817,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 5edee6a 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同序迁移与观影反馈和多次改期合批安装)
 
 - 2026-12-30｜A S9 集成检查按完整步骤名过滤后实际复用，保留失败时长和退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按完整步骤名复用隔离计时工具)
+
+- 2026-12-30｜A Space 确认丢失后仍可定位原项目摘要并撤回，未知状态不升级为成功。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-确认丢失后仍可定位获准摘要)
