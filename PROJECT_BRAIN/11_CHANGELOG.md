@@ -5857,3 +5857,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 末句单独发来时保留练习中的句界，跨端冷启可答，夹话不拼。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改片后单独发问仍使用已学的完整问句)
 
 - 2026-12-30｜A QQ 点名可按原作者后来补的新名称定位历史承诺，改期仍需确认。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群里按更正后的新名称找到原答应者)
+
+- 2026-12-30｜A S8 从获准分工生成可组合问法，要求两次独立换位换说法并保留反证撤法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨入口学会组合不同的角色说法)

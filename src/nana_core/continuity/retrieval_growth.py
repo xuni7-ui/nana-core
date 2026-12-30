@@ -744,16 +744,18 @@ def _read_layout(rule, cue):
     """Resolve only the presented order. Every field must have one reading."""
     separator = rule['clause_separator']
     before, after, question = rule['layout']
-    # Two vocabularies may end in the very same question. Require a
-    # unique reading of the complete input, never a per-clause mixture.
+    # Two vocabularies may end in the very same question. A separately
+    # tested composition may exchange whole roles, never part of a label.
     matches = []
-    if first := _layout_match(rule, cue, separator, before, after, question):
-        matches.append((*first, False))
+    styles = [(separator, before, after, question)]
     if 'alternate_style' in rule:
         separator, question = rule['alternate_style']
         before, after = rule.get('alternate_clauses', (before, after))
-        if second := _layout_match(rule, cue, separator, before, after, question):
-            matches.append((*second, True))
+        styles.append((separator, before, after, question))
+    for style, args in enumerate(styles):
+        if hit := _layout_match(rule, cue, *args):
+            order, form, variant = hit
+            matches.append((order, form, (style, variant) if variant else style))
     return matches[0] if len(matches) == 1 else None
 
 
@@ -764,19 +766,27 @@ def _layout_match(rule, cue, separator, before, after, question):
     parts = cue[:-len(tail)].split(separator)
     if len(parts) != len(before):
         return None
-    order = []
     widths = rule['forms'][0].get('word_counts')
+    roles = rule.get('combine_roles') or tuple((pair,) for pair in zip(before, after))
+    selected = {}
     for part in parts:
-        choices = [i for i, pair in enumerate(zip(before, after))
+        choices = [(i, j) for i, alternatives in enumerate(roles) for j, pair in enumerate(alternatives)
                    if _cue_fields(pair, part, (widths[i],) if widths else None)]
-        if len(choices) != 1 or choices[0] in order:
+        if len(choices) != 1 or choices[0][0] in selected:
             return None
-        order.append(choices[0])
+        i, j = choices[0]
+        selected[i] = j
+    order = tuple(selected)
+    variant = ()
+    if rule.get('combine_roles'):
+        # Reconstruct anchors in canonical role order before moving them.
+        before, after = zip(*(options[selected[i]] for i, options in enumerate(roles)))
+        variant = tuple(selected[i] for i, options in enumerate(roles) if len(options) > 1)
     form = _arrange(rule['forms'][0], order, separator, before, after, question)
     values = _cue_fields(form['anchors'], cue, form.get('word_counts'))
     if not values or any(cue.count(value) != 1 for value in values):
         return None
-    return tuple(order), form
+    return order, form, variant
 
 
 def _resolved_forms(rule, cue):
@@ -934,6 +944,19 @@ def _bound_clauses(first, second):
     return rule
 
 
+def _role_layout_candidates(layout):
+    yield layout
+    if 'alternate_clauses' not in layout:
+        return
+    base = zip(*layout['layout'][:2])
+    alternate = zip(*layout['alternate_clauses'])
+    roles = tuple((a,) if a == b else (a, b) for a, b in zip(base, alternate))
+    # Each expression must have a unique owner in both practice frames.
+    markers = [pair for options in roles for pair in options]
+    if len(markers) >= len(roles) + 2 and len(set(markers)) == len(markers):
+        yield dict(layout, combine_roles=roles)
+
+
 def _role_candidates(rule):
     # Keep the older encodings first so already qualified trials replay
     # identically. Only the two practice examples contribute text.
@@ -941,7 +964,7 @@ def _role_candidates(rule):
         if rule.get("repeated_roles"):
             layout = _bound_clauses(*rule["forms"])
             if layout and 'layout' in layout:
-                yield dict(layout, repeated_roles=rule["repeated_roles"])
+                yield from _role_layout_candidates(dict(layout, repeated_roles=rule["repeated_roles"]))
             return
         if "forms" not in rule:
             if len(rule["labels"]) <= 2:
@@ -951,7 +974,7 @@ def _role_candidates(rule):
             return
         if len(rule["forms"][0]["labels"]) > 2:
             if layout := _bound_clauses(*rule["forms"]):
-                yield layout
+                yield from _role_layout_candidates(layout)
             return
         yield rule
         for edge in ("mark", "tail", "prefix"):
@@ -974,7 +997,7 @@ def _role_candidates(rule):
         yield from _movable_field_rules(*rule["forms"])
         clauses = _bound_clauses(*rule["forms"])
         if clauses:
-            yield clauses
+            yield from _role_layout_candidates(clauses)
         marked = _title_style_variant(*rule["forms"])
         if marked:
             yield marked
@@ -1215,7 +1238,8 @@ def _cue_method(rule):
 
 
 def _cue_fields(anchors, cue, word_counts=None):
-    if len(anchors) >= 5:
+    if len(anchors) >= 5 or (len(anchors) == 4 and _CLAUSE_MARK.fullmatch(anchors[1])
+                             and anchors[1] in anchors[2]):
         # A prefix-only clause followed by a suffix-only clause has
         # just a comma between the two values. Split the *whole* layout
         # first so that later commas cannot be mistaken for that one.
@@ -1348,10 +1372,18 @@ def _order_holdout_split(rule, candidates):
                            for role in first if first[role] == second[role])
             return all(len(set(column)) > 1 for column in zip(first, second, left, right))
 
+        def covers_wording(style, other):
+            if rule.get('combine_roles'):
+                # Both held-out questions must mix the two vocabularies.
+                # Every varying role must change wording between them.
+                return (style[0] != other[0] and len(set(style[1])) > 1
+                        and all(a != b for a, b in zip(style[1], other[1])))
+            return 'alternate_style' not in rule or style != other
+
         for i, (index, left, style, names) in enumerate(orders):
             # An unchanged practice position needs independent evidence
             # it can move. Never inspect the answer to choose the split.
-            if index < 10 and any(right != left and ('alternate_style' not in rule or style != other)
+            if index < 10 and any(right != left and covers_wording(style, other)
                                   and all(a != b for a, b in zip(names, later_names))
                                   and covers_roles(left, right)
                                   for _, right, other, later_names in orders[i + 1:]):
