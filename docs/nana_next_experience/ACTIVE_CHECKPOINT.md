@@ -1786,6 +1786,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 3ee9b8cae6930da5ea84384fe6a0a2bde78bc4ba 本地 `/tmp/nra.xDHJWr/build/nana-first-life-portable-v1.tar.gz` SHA256 `40b09a2fb137a4a6a645f610b0218e903db6616526d82c6306daca340bd8828d` 313 文件，离线预检通过。styles.py 单主体 167 模块、独立 NanaLink 69 模块，QQ 更正 132 ms、三次标注 17/8/8 ms，Space 换说法 ASK 323 ms → 重启南门 557 ms，冷回执已学，撤回后 ASK 389 ms。measure.py 安装版用真实作业元数据复核 396/234/285 秒，隔离执行、复用与回退 1.084 秒。ownerprobe.py 核对 171 安装模块，QQ 与 Space 中断后摘要定位撤回、同序异措辞反证、安静观影后改变选学及遗忘对照共 18.69 秒。仅合成模型、受控入口和虚拟跨日，无新付费和真实外发。工作区可用空间为零，/tmp 余约 102 MiB，后续构建换用可用空间，保留原安装。
 
+## 当前 A 同序双问法的停机切换与旧版回退
+
+[实测] 受控 S10 与 S8。用 /tmp/nra.CQCPRS/install 的 .venv/bin/python -I -B tools/nana_next_experience/qualification/verify_retrieval_switch.py /tmp/nra.CQCPRS/install /tmp/nra.xDHJWr/install /workspace/nana-test-env/lib/python3.12/site-packages --same-order。固定两包清单，隔离 bwrap，停止写入后核源与原请求。两种措辞练习均按展出、领队、讲解顺序。停机副本旧版追问 4.607 秒，故意破坏旧方法的新版虽答对新题，独立未见旧题拒绝 4.727 秒，正常新版兼顾两者 4.711 秒。单主体六次启动分别 1.477/2.335/1.337/2.341/2.153/2.601 秒。升级后人物互换分别东馆、西馆，回退旧版对不支持的方法追问，旧规范化和回程凭证仍可用。重升读到回退时的新便笺和西馆，停机验证历史 25、学习记录 4、问答 14。合成固定模型，无付费和外发，不是生产升级许可或真实跨日。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

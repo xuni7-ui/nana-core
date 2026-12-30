@@ -23,6 +23,8 @@ CANDIDATE = "1a66159edf9937c2cb02fb8dbc94e972530e04f9747989aa571b62d516417a0c"
 
 CHRONOLOGICAL_CANDIDATE = "4ba7ee780ee3d51095a7439532ddccfd8a299bb528c7d76ffb768a51726f1333"
 PAIRED_CANDIDATE = "d5e3fde36f8ba9656f8d6f365d7cabf0424a3b2f0eafdae01eaa8ecbb2857966"
+ORDER_BASE = "80018d02bc93999d1fe0a8727a62e83cacc37bf4c7fc435efd900b3e0b377f95"
+ORDER_CANDIDATE = "a31553b595299219c3da9c1f43a85bb6a95a3d4432c6fb37d069c0c54351271f"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
 
@@ -150,8 +152,13 @@ def ask(text, answer=None, *, learned=False, terms=None):
     return "ask", (text, answer, learned), (text, terms)
 
 
-def phases(old, new, *, paired=False, chronological=False):
+def phases(old, new, *, paired=False, chronological=False, same_order=False):
     def wording(text, *, written=False):
+        if same_order:
+            if written:
+                return (text.replace("领队是", "负责带队的").replace("解说是", "负责讲解的")
+                        .replace("、", "；").replace("，去哪集合？", "；碰头地点呢？"))
+            return text.replace("、", "，")
         if not paired:
             return text
         marked = text.replace("展出", "展出是")
@@ -177,10 +184,14 @@ def phases(old, new, *, paired=False, chronological=False):
     yield old, [
         ask(wording("展出沧海、领队是秋山、解说是南风，去哪集合？")),
         note("one", "展览·沧海\n队长：秋山\n讲解：南风\n大厅", "correct"),
-        note("two", "展览·落日\n队长：云虹\n讲解：秋雨\n大厅", wording("领队是云虹、解说是秋雨、展出落日，去哪集合？", written=True)),
+        note("two", "展览·落日\n队长：云虹\n讲解：秋雨\n大厅", wording(
+            "展出落日、领队是云虹、解说是秋雨，去哪集合？" if same_order else "领队是云虹、解说是秋雨、展出落日，去哪集合？",
+            written=True)),
         *([familiar] if chronological else []),
         note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", wording("解说是山岩、展出流云、领队是雪松，去哪集合？")),
-        note("four", "展览·月色\n队长：飞雪\n讲解：小白\n大厅", wording("展出月色、解说是小白、领队是飞雪，去哪集合？", written=True)),
+        note("four", "展览·月色\n队长：飞雪\n讲解：小白\n大厅", wording(
+            "领队是飞雪、解说是小白、展出月色，去哪集合？" if same_order else "展出月色、解说是小白、领队是飞雪，去哪集合？",
+            written=True)),
         study, gap, legacy,
     ]
     yield new, [study]
@@ -202,6 +213,8 @@ def shadow_check(old, new, deps, fixtures, work, identity, queries, history, les
     source = (new / "src/nana_core/continuity/retrieval_growth.py").read_text()
     # A candidate that only consults its new cue rules loses older methods.
     before = "if (role_terms or literal or normalized_checked or cue_result) and not is_cue:"
+    if before not in source:
+        before = before.replace("role_terms or", "whole_question or role_terms or")
     check(source.count(before) == 1, "UNEXPECTED_METHOD_FILTER")
     fault = work.parent / "cues_only.py"
     fault.write_text(source.replace(before, "if not is_cue:"))
@@ -256,11 +269,16 @@ def main():
     mode.add_argument("--chronological", action="store_true", help="Compare 452e6037 with 3a292615 after a familiar example.")
     mode.add_argument("--paired-markers", action="store_true", help="Compare 8f9fdd24 with 452e6037 on spoken and written cues.")
     mode.add_argument("--shadow-check", action="store_true", help="Use the pinned 8f9fdd24 candidate and check stopped copies before switching.")
+    mode.add_argument("--same-order", action="store_true", help="Compare 5edee6a with 3ee9b8c on same-order practice.")
     args = parser.parse_args()
+    if args.same_order and args.audit_observer:
+        parser.error("The historical observer has no same-order fixtures")
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.chronological:
+    if args.same_order:
+        previous, candidate = ORDER_BASE, ORDER_CANDIDATE
+    elif args.chronological:
         previous, candidate = PAIRED_CANDIDATE, CHRONOLOGICAL_CANDIDATE
     elif args.paired_markers:
         previous, candidate = SHADOW_CANDIDATE, PAIRED_CANDIDATE
@@ -286,9 +304,9 @@ def main():
         identity = None
         history, lessons, queries = {}, set(), []
         schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
-                               chronological=args.chronological))
+                               chronological=args.chronological, same_order=args.same_order))
         for i, (bundle, cases) in enumerate(schedule):
-            if i == 2 and (args.shadow_check or args.paired_markers or args.chronological):
+            if i == 2 and (args.shadow_check or args.paired_markers or args.chronological or args.same_order):
                 shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)
             inputs = [(op, None if op == "ask" else key, data) for op, key, data in cases]
             answers = [key for op, key, _ in cases if op == "ask"]
