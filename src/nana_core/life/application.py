@@ -947,7 +947,7 @@ class LifeApplication:
             from ..continuity.world_loop.cognition import allowed_for_request
             from .memory_notes import (note_recording_window, general_recall_cue, unhinted_question,
                                        segmented_recall_question, role_lookup, explicit_note_terms, field_question_cue,
-                                       revised_note_question)
+                                       revised_note_question, standalone_work_title)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             earlier=self._pending_fragments(_respond_to,recipient_context,topic,privacy)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
@@ -977,7 +977,8 @@ class LifeApplication:
                 if revised_question:
                     from .surfaces import single_work_title
                     current_title = single_work_title(revised_question)
-                if revised_question and (len(note_terms) != 1 or note_terms[0].casefold() != current_title):
+                if revised_question and (len(note_terms) != 1 or note_terms[0].casefold() != current_title
+                        or (pending_text and not standalone_work_title(pending_text[0]))):
                     # The interpreter may have kept the retracted title.
                     # Only a qualified whole-question method can answer.
                     recall_query_terms = ()

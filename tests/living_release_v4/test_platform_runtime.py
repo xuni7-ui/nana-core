@@ -2035,8 +2035,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("单人提示", "是是是", None), ("是", "是是是", "single"), ("是", "是是是", "unconfirmed"),
     ("双人提示", "是是是", None), ("无检索词", "是是是", "single"), ("三句人名", "是是是", None),
     ("职责后置", "是是是", None), ("后置单人", "是是是", None), ("扩充分工", "是是是", None),
-    ("分工换问", "是是是", None), ("后置换问", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair"])
+    ("分工换问", "是是是", None), ("后置换问", "是是是", None), ("后置改片", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2045,7 +2045,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     from tests.independent_life.test_note_recall import render_from_supplied_sources, supplied_notes
     from tests.independent_life.test_retrieval_growth import advance
 
-    rephrased = separator in ('分工换问', '后置换问')
+    retitled = separator == '后置改片'
+    rephrased = retitled or separator in ('分工换问', '后置换问')
     crew = separator in ('分工换问', '扩充分工')
     suffix_hint = crew or rephrased or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
@@ -2098,6 +2099,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         if suffix_hint:
+            if retitled and any('银河漫游' in t['text'] for t in dialogue.get('recent_turns', ())
+                               if t['message_memory_id'] in dialogue.get('unanswered_memory_ids', ())):
+                return {'recall_saved_note': True, 'recall_query_terms': ['银河漫游']}
             hint = '林青' if '海棠' in dialogue['text'] else '山川'
             return {'recall_saved_note': True, 'recall_query_terms': [hint]}
         if no_terms:
@@ -2141,9 +2145,11 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
             parts = text.replace('是', labels[0] if key == 'swapped' else separator).split("，", 2)
             if key == 'broken':
                 parts = [parts[0][:-1], parts[0][-1] + '，' + parts[1], parts[2]]
+            if retitled and key in ('before', 'after', 'refuted'):
+                parts = ['飞鸟开车，山川记板', '放映《银河漫游》', '更正一下，改成《银河》', '碰头地点呢？']
             if person_only and key != 'broken':
                 parts[2:] = parts[2].split('，')
-            if (no_terms or three_clauses or suffix_hint) and key in ('after', 'broken'):
+            if (no_terms or three_clauses or suffix_hint) and key in ('after', 'broken') and not retitled:
                 parts.insert(0, '昨天记下的')
             if labels == '：是：':
                 # A pasted clause keeps its punctuation. The final question

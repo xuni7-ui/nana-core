@@ -191,6 +191,10 @@ def unhinted_question(statement, earlier, *, dated):
     return parts if general_recall_cue((joined,), joined) else ()
 
 
+def standalone_work_title(text):
+    return bool(re.fullmatch(r"《[^《》]+》", text))
+
+
 def revised_note_question(statement, earlier):
     """Return active wording only. A multi-message join stays read-only."""
     if not statement.rstrip().endswith(("?", "？")):
@@ -199,15 +203,22 @@ def revised_note_question(statement, earlier):
     full = ''.join(parts)
     if full.count('《') != 2 or not general_recall_cue((full,), full):
         return ()
-    # Preserve every qualifier. Only discard an entire superseded
-    # standalone title or the explicit negative half of a replacement.
-    if earlier:
-        if not re.fullmatch(r"《[^《》]+》", earlier[0]):
-            return ()
-    elif not statement.startswith('不是《'):
-        return ()
     from .surfaces import single_work_title, work_request_fragments
+    if not earlier and not statement.startswith('不是《'):
+        return ()
     live = work_request_fragments(parts[::-1])
+    if earlier and not standalone_work_title(earlier[0]):
+        # A stand-alone edit can replace the title in the immediately
+        # preceding clause. Keep all other words and message boundaries.
+        # Never attach the qualifiers to a second, independent question.
+        index = len(parts) - len(live)
+        if (not index or not standalone_work_title(live[-1])
+                or not single_work_title((parts[index - 1],))
+                or any(mark in ''.join(parts[:index]) for mark in '？?。！!')):
+            return ()
+        left, _, rest = parts[index - 1].partition('《')
+        revised = left + live[-1] + rest.partition('》')[2]
+        live = (*live[:-1], revised, *reversed(parts[:index - 1]))
     title = single_work_title(live)
     if not title or live == parts[::-1] or (earlier and len(live) != len(parts) - 1):
         return ()
