@@ -5811,3 +5811,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 指定记录日期后改片名，仍按获准日期和更正后的完整分工检索。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-记录日期和片名更正同时生效)
 
 - 2026-12-30｜A S8 同序练习经独立双换位再迁移，QQ 更正到 Space 重启答对，撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同语序练习后按角色迁移)
+
+- 2026-12-30｜A 旧版 QQ 观影交流不再经普通历史回放原文，保留原撤回定位。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧版私聊字幕不再进入普通历史)

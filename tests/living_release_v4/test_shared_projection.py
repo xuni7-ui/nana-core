@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -523,7 +523,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     qq_choice = {'qq-welcome':'WELCOME', 'qq-welcome-now':'WELCOME', 'qq-pause':'PAUSE'}.get(recovery)
-    qq_direct = recovery in ('qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause')
+    qq_direct = recovery in ('qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy')
     if recovery == 'qq-quiet-pause':
         qq_choice = 'PAUSE'
     qq_history = recovery if qq_direct or qq_choice or recovery in ('qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
@@ -830,7 +830,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         else:
                             assert target == status
                     assert counts == (len(calls), len(platform['calls']), app.runtime.store.db.total_changes)
-                    if retained:
+                    if retained and not (number == 41 and qq_history == 'qq-quiet-legacy'):
                         assert status == dict(receipt='CURRENT', shared_video_reply='RETAINED_REPLY',
                                               external_delivery=False)
                         assert '共同观影' in private_qq_receipt(status)
@@ -841,6 +841,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     platform['messages'][n] = {'message_id':n, 'time':n, 'sender':{'user_id':'43'},
                         'message_type':'private', 'message':text}
                     flow = QQReplyWorkflow(app, app.config.qq_channels[0], transport(url))
+                    if n == 41 and qq_history == 'qq-quiet-legacy':
+                        # Store a real exchange in the pre-marker format.
+                        from nana_core.continuity import person_self
+                        original = person_self.retain_exchange
+                        def legacy(*args, **kwargs):
+                            assert kwargs.pop('direct_qq_video_reply')
+                            return original(*args, **kwargs)
+                        with pytest.MonkeyPatch.context() as patch:
+                            patch.setattr(person_self, 'retain_exchange', legacy)
+                            return flow.ingress.receive(n, retain_shared_life=retain)
                     return flow.ingress.receive(n, retain_shared_life=retain)
 
                 for n in (41, 42):

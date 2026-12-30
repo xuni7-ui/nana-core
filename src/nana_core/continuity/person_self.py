@@ -96,6 +96,15 @@ def rows(store, kind, scope, privacy, *, limit=32, target=None, sample_provenanc
             # audience separately and supplies only a continuation hint.
             sql += f" AND json_type({payload},'$.shared_candidate_id') IS NULL"
             sql += f" AND json_type({payload},'$.direct_qq_video_reply') IS NULL"
+            # Older retained replies have no discussion marker. Check
+            # just their rendered sources, without loading any clip text
+            # or granting these exchanges a new continuation proof.
+            sql += f""" AND NOT EXISTS (
+                SELECT 1 FROM json_each({payload},'$.render_memory_refs') ref
+                CROSS JOIN memories m ON m.memory_id=ref.value
+                JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
+                WHERE e.source_namespace='recorded.project.material'
+                  AND e.source_reference LIKE 'open-life:bilibili-model:%')"""
         if exchange_cue is not None:
             # Filter before truncation so later small talk cannot evict a correction.
             sql += f""" AND json_extract({payload},'$.judgment') IN ('ASK','WATCH')
