@@ -5807,3 +5807,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A QQ 群聊点名能找回乙实际答应的旧安排，不把再次改期当成新承诺。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊先应允再二次改期)
 
 - 2026-12-30｜A 用户可以对主动问起且获准保留的观影答复明确暂停分享，撤回原提问后失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-安静后由用户明确调整观影分享)
+
+- 2026-12-30｜A 指定记录日期后改片名，仍按获准日期和更正后的完整分工检索。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-记录日期和片名更正同时生效)

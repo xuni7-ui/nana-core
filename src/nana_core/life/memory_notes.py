@@ -195,11 +195,17 @@ def standalone_work_title(text):
     return bool(re.fullmatch(r"《[^《》]+》", text))
 
 
-def revised_note_question(statement, earlier):
+def revised_note_question(statement, earlier, *, dated=False):
     """Return active wording only. A multi-message join stays read-only."""
     if not statement.rstrip().endswith(("?", "？")):
         return ()
-    parts = (*earlier, statement)
+    if dated:
+        parts = _recording_question_parts(statement, earlier)
+        if not parts:
+            return ()
+        earlier = parts[:-1]
+    else:
+        parts = (*earlier, statement)
     full = ''.join(parts)
     if full.count('《') != 2 or not general_recall_cue((full,), full):
         return ()

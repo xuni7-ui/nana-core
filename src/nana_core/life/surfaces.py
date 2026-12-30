@@ -444,8 +444,9 @@ class SurfaceSession:
                 and not any(o.shared_video_candidate_id for o,_ in checked)):
             from .memory_notes import revised_note_question
             preceding=tuple(o.text for o,_ in checked[:-1])
+            last = checked[-1][0].text
             revised=not any(c in ''.join(preceding) for c in '？?。！!') and bool(
-                revised_note_question(checked[-1][0].text, preceding))
+                revised_note_question(last, preceding) or revised_note_question(last, preceding, dated=True))
         results=[];unanswered=();deferred_ids=set();completed=False;observed_at_us=r.clock.utc_now_us()
         try:
             for i,(o,_) in enumerate(checked):

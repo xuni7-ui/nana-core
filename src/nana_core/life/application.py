@@ -986,12 +986,13 @@ class LifeApplication:
             own_project=(privacy=='PROJECT' and privacy in allowed and not _group_message
                          and tuple(earlier)==lookup_context)
             revised_question = unhinted = ()
-            if own_project and window is None:
-                revised_question = revised_note_question(text, pending_text)
+            if own_project:
+                revised_question = revised_note_question(text, pending_text, dated=window is not None)
                 if revised_question:
                     from .surfaces import single_work_title
                     current_title = single_work_title(revised_question)
-                if revised_question and (len(note_terms) != 1 or note_terms[0].casefold() != current_title
+                if revised_question and (window is not None or len(note_terms) != 1
+                        or note_terms[0].casefold() != current_title
                         or (pending_text and not standalone_work_title(pending_text[0]))
                         or (not pending_text and not text.endswith(revised_question[0]))):
                     # The interpreter may have kept the retracted title.
@@ -999,7 +1000,7 @@ class LifeApplication:
                     recall_query_terms = ()
                     unhinted = revised_question
                     note_terms = (''.join(revised_question),)
-                else:
+                elif window is None:
                     note_terms=explicit_note_terms(note_terms,text,earlier=pending_text)
             # A verified note request can arrive without search words.
             # Use only the complete current question, never the last topic
@@ -1130,7 +1131,7 @@ class LifeApplication:
                     feedback_terms=(whole,)
             # A self-correction in one retained turn has a verifiable
             # contiguous suffix. Never offer feedback on a reconstructed join.
-            if (revised_question and not _respond_to and not saved_note_selection[2]
+            if (revised_question and window is None and not lookup_context and not saved_note_selection[2]
                     and text.endswith(revised_question[0]) and text.count(revised_question[0]) == 1):
                 from ..continuity.person_self import confirmed_note_link
                 cue = revised_question[0]

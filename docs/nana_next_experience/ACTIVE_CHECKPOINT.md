@@ -1746,6 +1746,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] S3/S5/S6/S7 Advanced。934c5d0 同一安静场景 QQ 提交 PAUSE 报 VIDEO_REVIEW_BINDING_REQUIRED，Space 已留存答复没有观影标记。现在原 retain_exchange 绑定 Space 管理回执，reviewable_video_reply 同时供原 LanguageReview、Space 反馈与冷读使用，限有依据的留存答复，Web 复查本端绑定，不接受 QQ 私聊编号。QQ /platforms 区分消息回执和收件箱。Space 本机 HTTP 经 owner 1.92 秒，临时问答无标志，授权保留后明确暂停令下次只谈当前问题，改为欢迎后旧反馈失效，撤回原提问再查为空。QQ 原受众重启暂停对照 2.70 秒，未出现收件箱项、发送动作或送达证明。普通问候反馈仍拒绝观影选择，降权无标记。原配置与预算，虚拟时钟，受控提供方，无新增付费。
 
+## 当前 A 记录日期和片名更正同时生效
+
+[实测] QQ/Space 与 S8 Advanced。aaecab6 前置“今天记下的”时，固定解释仍提取旧片名，误引西门。现在 receive_sequence → LifeApplication.chat 分别核原 note_recording_window 和 _recording_question_parts，revised_note_question 仅整理完整日期后的显式更正。原 G 同时验证未改动的日期范围和完整分工，不开放拼接或带日期问题的纠错写入。独立进程和本机 HTTP 四段问答，学习前 ASK 349 ms，获准学习后答南门 599 ms，撤回日期条冷查空，撤回 QQ 来源后 ASK 404 ms。虚拟次日“昨天记下的”及后续反证 3.83 秒，原纯日期和相对日期通过。受控模型，无新增费用，真实跨日未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
