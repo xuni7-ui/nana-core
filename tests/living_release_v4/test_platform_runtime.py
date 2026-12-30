@@ -943,7 +943,8 @@ def test_private_raw_withdrawal_without_note_access(tmp_path, monkeypatch):
             assert not platform['sent']
 
 
-def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path, monkeypatch):
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path, monkeypatch, interrupted):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
 
@@ -985,12 +986,24 @@ def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path
             with pytest.raises(CoreError, match='SURFACE_SUMMARY_TARGET_DENIED'):
                 dispatch(app, dict(correction, summary_correction_of='unavailable'))
             assert len(platform['calls']) == 4
-            revised = dispatch(app, correction)
-            current, = revised['summary_memory_ids']
+            if interrupted:
+                # Admission and the summary commit precede the dialogue cycle.
+                def stop_before_dialogue(*args, **kwargs):
+                    raise TimeoutError('no dialogue cycle')
+                with monkeypatch.context() as cut:
+                    cut.setattr(app, 'chat', stop_before_dialogue)
+                    with pytest.raises(TimeoutError):
+                        dispatch(app, correction)
+                current, = app.runtime.store.db.execute(
+                    "SELECT memory_id FROM memories WHERE correction_of=?", (old,)).fetchone()
+                revised = {}
+            else:
+                revised = dispatch(app, correction)
+                current, = revised['summary_memory_ids']
             assert 'summary_memory_ids' not in dispatch(app, dict(req, message_id='32'))
             assert 'summary_memory_ids' not in dispatch(app, dict(correction, approved_summary='不同的摘要'))
             assert 'summary_memory_ids' not in dispatch(app, dict(req, message_id='33', approved_summary='观星改在南坪'))
-            for result in (initial, revised):
+            for result in ([initial] if interrupted else [initial, revised]):
                 assert not result['raw_body_persisted'] and not result['exchange_record_id']
                 assert not result['external_delivery']
             assert len(platform['calls']) == 6 and not platform['sent']
@@ -1008,8 +1021,12 @@ def test_private_owner_can_share_only_an_approved_qq_summary_with_space(tmp_path
                     return dispatch(app, dict(operation='surface', observation=dict(binding_id=space.binding_id,
                         event_id=event, text='仰头看星星要去哪里？', topic=topic)))['text']
                 recovered = dispatch(app, correction)
-                assert recovered['summary_memory_ids'] == [current] and not recovered['external_delivery']
-                assert recovered['retention'] == 'ALREADY_REVIEWED_NO_REPLAY'
+                if interrupted:
+                    assert recovered == dict(platform='qq', delivery='UNKNOWN_INPUT_ADMISSION_NO_AUTORETRY',
+                                             external_delivery=False)
+                else:
+                    assert recovered['summary_memory_ids'] == [current] and not recovered['external_delivery']
+                    assert recovered['retention'] == 'ALREADY_REVIEWED_NO_REPLAY'
                 assert '南坪' not in str(recovered) and not calls and len(platform['calls']) == 6
                 lookup = dict(operation='qq-private-project-receipt', purpose='LOCATE_SUMMARY',
                               channel_id='primary', message_id='33', configuration_revision=app.config.revision)

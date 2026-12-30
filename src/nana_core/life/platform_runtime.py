@@ -297,6 +297,12 @@ def _retained_qq_binding(app, channel, *, summary=False, locate=False):
     return binding, ingress
 
 
+def _qq_admitted(store, reservation):
+    return store.db.execute(
+        "SELECT 1 FROM events WHERE source_namespace='platform.qq.ingress' AND source_key=?", (reservation,)
+    ).fetchone() is not None
+
+
 def retained_qq_receipt(app, channel, message_id, *, purpose=None):
     """Lookup only. An absent or withdrawn turn must never start an ingress."""
     from .official_transport import qq_event_id
@@ -306,7 +312,10 @@ def retained_qq_receipt(app, channel, message_id, *, purpose=None):
     binding, ingress = _retained_qq_binding(app, channel, summary=summary, locate=locate)
     prior = _prior_qq_cycle(app.runtime.store, binding, ingress.transport, message_id)
     info = {}
-    if prior and summary:
+    # The approved summary can commit before the dialogue cycle starts.
+    # Admission permits only a lookup under the exact owner, topic and event.
+    # No inference about the reply or authority to replay the input.
+    if summary and (prior or _qq_admitted(app.runtime.store, digest([channel.channel_id, str(message_id)]))):
         mid = app.surfaces.locate_project_summary(
             binding, ingress.summary_owner(channel), ingress.thread_id(),
             qq_event_id(ingress.transport, message_id), channel.shared_summary_topic)
@@ -462,9 +471,7 @@ class QQReplyWorkflow:
         # Body-free original admission journal survives source erasure; deletion
         # is not a quota refund and a crash is not permission to replay input.
         reservation = digest([self.channel.channel_id, str(message_id)])
-        if self.store.db.execute(
-            "SELECT 1 FROM events WHERE source_namespace='platform.qq.ingress' AND source_key=?", (reservation,)
-        ).fetchone():
+        if _qq_admitted(self.store, reservation):
             return {"platform": "qq", "delivery": "UNKNOWN_INPUT_ADMISSION_NO_AUTORETRY", "external_delivery": False}
         if summary is not None and summary.summary_correction_of:
             self.app.surfaces.current_project_summary(binding, self.ingress.summary_owner(self.channel),
