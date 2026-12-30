@@ -1854,6 +1854,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] A 5e67e3ac9e8e1698b78adb647daba57beddcb92d，/tmp/nra.K52S4L/build/nana-first-life-portable-v1.tar.gz，18227016 字节，SHA256 2e29552e09fbca9be783498c4c35b6311687c28436cca5f0835f65d93be2e26b。313 文件，原三特性离线安装预检成功，与 f38089e 之间改动的运行源码逐个 cmp。mixed.log 隔离 QQ 回环侧车与 Space HTTP，首次 ASK 486ms，QQ 问加纠正 185ms 待审，三次获准后冷启，混说并独立发问 550ms 只答南门，冷回执仅方法，撤请求首段回执空，撤 QQ 纠正 400ms 回 ASK。probe.log 160 个安装内模块，群更名且改期未确认、分开发问、换位混说、未见另一组合拒学共 9.33s。4453e9d 的 original-core-feedback 成功。无实号、真实模型、真机或跨日，未新增付费。仅将 MeHDb3、psJOr6、kG0bXn、vywdlv、fnLf11、P7BmWW 旧构建重复展开目录校验后移到 /dev/shm/nana-stages.CvAKaF，保留原位置链接、旧安装与压缩包。
 
+## 当前 A 升级后从原更正学会组合分工
+
+[实测] verify_retrieval_switch.py --combined 先在 f38089e 原安装写入两次同一领队的展览练习和独立换位混说例，后续不补示范。停止写入后固定 /tmp/nra.GiUdIs/install 和 /tmp/nra.K52S4L/install 两清单复核。停机副本旧版 ASK 4.551s，故意仅保留新方法的对照虽答对混说仍被独立留出拒绝 4.809s，5e67e3a 新旧题通过 4.805s。合成主体实际切换后只做原学习步骤即可区分东西馆。旧包回退新问法 ASK 且能继续记便笺，再升级可读便笺和换位题。switch.log 六段单写，未接真实账号或生产，新增费用零。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

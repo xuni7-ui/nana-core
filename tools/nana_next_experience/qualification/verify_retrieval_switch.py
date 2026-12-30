@@ -27,6 +27,7 @@ ORDER_BASE = "80018d02bc93999d1fe0a8727a62e83cacc37bf4c7fc435efd900b3e0b377f95"
 ORDER_CANDIDATE = "a31553b595299219c3da9c1f43a85bb6a95a3d4432c6fb37d069c0c54351271f"
 SENTENCE_CANDIDATE = "0fee7f442a3e2d94d1c33a557c3b930ffceaaf3f7f390469f17ea673a17261ea"
 RETURNING_CANDIDATE = "80c409aa3cf6e160ad6804204e19234a306efc90fc4297258295177fb47df870"
+COMBINED_CANDIDATE = "03a8a1bf24365339d7fec9e523d27d861ff2a2a959a3ef300924e9425ec1e826"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
 
@@ -154,11 +155,13 @@ def ask(text, answer=None, *, learned=False, terms=None):
     return "ask", (text, answer, learned), (text, terms)
 
 
-def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False, returning=False):
-    def wording(text, *, written=False):
+def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False, returning=False, combined=False):
+    def wording(text, *, written=False, exchange=False):
         if same_order:
+            if written != (combined and exchange):
+                text = text.replace("领队是", "负责带队的")
             if written:
-                text = (text.replace("领队是", "负责带队的").replace("解说是", "负责讲解的")
+                text = (text.replace("解说是", "负责讲解的")
                         .replace("、", "；").replace("，去哪集合？", "；碰头地点呢？"))
                 return text.replace("；碰头", "。碰头") if sentence else text
             if sentence:
@@ -174,8 +177,8 @@ def phases(old, new, *, paired=False, chronological=False, same_order=False, sen
     first = "展览·北辰\n队长：青田\n讲解：青山\n东馆"
     second = "展览·北辰\n队长：青山\n讲解：青田\n西馆"
     terms = ["青田", "北辰", "青山"]
-    east = wording("解说是青山、领队是青田、展出北辰，去哪集合？")
-    west = wording("领队是青山、展出北辰、解说是青田，去哪集合？", written=True)
+    east = wording("解说是青山、领队是青田、展出北辰，去哪集合？", exchange=True)
+    west = wording("领队是青山、展出北辰、解说是青田，去哪集合？", written=True, exchange=True)
     gap = ask(east, terms=terms)
     swapped = ask(west, second, learned=True, terms=terms)
     receipt = "回程凭证\n约在红楼"
@@ -194,10 +197,10 @@ def phases(old, new, *, paired=False, chronological=False, same_order=False, sen
             f"展出落日、领队是{leader}、解说是秋雨，去哪集合？" if same_order else f"领队是{leader}、解说是秋雨、展出落日，去哪集合？",
             written=True)),
         *([familiar] if chronological else []),
-        note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", wording("解说是山岩、展出流云、领队是雪松，去哪集合？")),
+        note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", wording("解说是山岩、展出流云、领队是雪松，去哪集合？", exchange=True)),
         note("four", "展览·月色\n队长：飞雪\n讲解：小白\n大厅", wording(
             "领队是飞雪、解说是小白、展出月色，去哪集合？" if same_order else "展出月色、解说是小白、领队是飞雪，去哪集合？",
-            written=True)),
+            written=True, exchange=True)),
         study, gap, legacy,
     ]
     yield new, [study]
@@ -278,7 +281,10 @@ def main():
     mode.add_argument("--same-order", action="store_true", help="Compare 5edee6a with 3ee9b8c on same-order practice.")
     mode.add_argument("--sentence", action="store_true", help="Compare 3ee9b8c with 6dd4cd6 on separate questions.")
     mode.add_argument("--returning", action="store_true", help="Compare 6dd4cd6 with f38089e when the practice leader recurs.")
+    mode.add_argument("--combined", action="store_true", help="Reuse old approved examples for mixed wording from f38089e to 5e67e3a.")
     args = parser.parse_args()
+    if args.combined:
+        args.returning = True
     if args.returning:
         args.sentence = True
     if args.sentence:
@@ -288,7 +294,9 @@ def main():
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.returning:
+    if args.combined:
+        previous, candidate = RETURNING_CANDIDATE, COMBINED_CANDIDATE
+    elif args.returning:
         previous, candidate = SENTENCE_CANDIDATE, RETURNING_CANDIDATE
     elif args.sentence:
         previous, candidate = ORDER_CANDIDATE, SENTENCE_CANDIDATE
@@ -321,7 +329,7 @@ def main():
         history, lessons, queries = {}, set(), []
         schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
                                chronological=args.chronological, same_order=args.same_order,
-                               sentence=args.sentence, returning=args.returning))
+                               sentence=args.sentence, returning=args.returning, combined=args.combined))
         for i, (bundle, cases) in enumerate(schedule):
             if i == 2 and (args.shadow_check or args.paired_markers or args.chronological or args.same_order):
                 shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)
