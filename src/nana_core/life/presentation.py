@@ -101,8 +101,9 @@ def _platform_status(runtime):
         elif video == 'TOPIC_SUMMARY_REQUIRED':
             rows.append('  共同观影回复回执未启用，缺少指定话题的摘要读取授权。')
         elif video in {'INBOX_ONLY', 'INBOX_AND_MESSAGE_RECEIPT'}:
-            where = '仅可在共享收件箱查看' if video == 'INBOX_ONLY' else '也可在共享收件箱查看'
-            rows.append(f'  共同观影回复的留存状态{where}，不证明送达或用户同意继续分享。')
+            rows.append('  共享收件箱仅显示关联到主动分享候选的共同观影回复状态，不证明送达或用户同意继续分享。')
+            if video == 'INBOX_AND_MESSAGE_RECEIPT':
+                rows.append('  没有主动分享候选时，已保留的同片私聊回复可凭原消息回执查询。')
     if not runtime['channels']:
         rows.append('未配置平台通道。')
     return '\n'.join(rows)

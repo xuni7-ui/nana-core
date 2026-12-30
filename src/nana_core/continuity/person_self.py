@@ -462,7 +462,7 @@ def retain_exchange(store, *, entity_id, scope, topic, user_memory_id, text, cyc
         # A manager can recover why this retained answer was selected.
         # Do not turn it into a second prediction or a new correction handle.
         gap.update(space_receipt_ref=space_receipt_ref, space_confirmed_link=confirmed_link)
-    elif space_receipt_ref and (shared_candidate_id or 'recall_span' in gap or 'recall_lesson_record_id' in gap):
+    elif space_receipt_ref and (shared_candidate_id or quiet_video_reply or 'recall_span' in gap or 'recall_lesson_record_id' in gap):
         gap['space_receipt_ref'] = space_receipt_ref
     if direct_qq_video_reply and qq_discussion_ref and qq_recall_ref and not shared_candidate_id:
         gap.update(qq_discussion_ref=qq_discussion_ref, direct_qq_video_reply=True)

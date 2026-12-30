@@ -339,7 +339,8 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
                     or (data.get("recipient_context") or {}).get("binding_id") != surface.binding_id):
                 return receipt
             result = {}
-            if data.get("shared_candidate_id"):
+            from ...continuity.lived_language import reviewable_video_reply
+            if reviewable_video_reply(data, space_binding=surface.binding_id):
                 result = {"exchange_record_id":rid, "shared_video_reply":"RETAINED_REPLY"}
             elif link := data.get("space_confirmed_link"):
                 if data.get("judgment") == "WATCH" and records.current_support(link):

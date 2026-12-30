@@ -1294,6 +1294,7 @@ def test_foreground_shows_qq_configuration_separately_from_effects(tmp_path, mon
                 shown = display(view)
                 assert 'qq-private-project-receipt' in shown and 'purpose=LOCATE_SUMMARY' in shown
                 assert ('查找或共同观影回复' in shown) == (channel == authorized)
+                assert ('凭原消息回执查询' in shown) == (channel == authorized)
                 assert '共同观影回复' in shown and '不证明送达' in shown and 'night-sky' not in shown
             update_config(home, cfg.model_copy(update={"revision":cfg.revision+8, "shared_presence":False,
                           "qq_channels":(authorized,)}), expected_revision=cfg.revision+7)

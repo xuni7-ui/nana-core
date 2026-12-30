@@ -1336,7 +1336,8 @@ class LifeApplication:
                 qq_recall_ref=_qq_recall_ref if _qq_shared_notes else None,
                 qq_withdrawal_ref=_qq_recall_ref if not _qq_shared_notes else None,
                 qq_discussion_ref=_qq_discussion_ref if _qq_shared_summary and (candidate_id or _qq_shared_notes) else None)
-            if ((candidate_id or direct_qq_reply) and wording_generated and recipient_context
+            if ((candidate_id or direct_qq_reply or (quiet_reply and _space_receipt_ref))
+                    and wording_generated and recipient_context
                     and (recipient_context.platform == 'nana.space'
                          or (_qq_discussion_ref and _qq_recall_ref and _qq_shared_summary and _qq_shared_notes))):
                 recall_feedback={'shared_video_reply':'RETAINED_REPLY'}

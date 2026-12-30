@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'qq-quiet', 'qq-quiet-forgotten', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -481,7 +481,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
     if same_day:
         recovery = 'ordinary'
-    space_http = recovery == 'space-http'
+    quiet_http = recovery == 'space-quiet-http'
+    space_http = quiet_http or recovery == 'space-http'
     title_alone = recovery in ('space-title-alone', 'qq-title-alone')
     if title_alone:
         recovery = recovery.removesuffix('-alone')
@@ -522,14 +523,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     qq_choice = {'qq-welcome':'WELCOME', 'qq-welcome-now':'WELCOME', 'qq-pause':'PAUSE'}.get(recovery)
-    qq_direct = recovery in ('qq-quiet', 'qq-quiet-forgotten')
+    qq_direct = recovery in ('qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause')
+    if recovery == 'qq-quiet-pause':
+        qq_choice = 'PAUSE'
     qq_history = recovery if qq_direct or qq_choice or recovery in ('qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
     disable_qq = recovery == 'qq-disabled'
     mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
     quiet_return = recovery in ('quiet-return', 'quiet-forgotten')
     quiet_forgotten = recovery == 'quiet-forgotten'
-    recovery = recovery is True or quiet_return or qq_direct
+    recovery = recovery is True or quiet_return or qq_direct or quiet_http
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
     from nana_core.continuity.world_loop.harness import provider_harness
     from nana_core.life.bilibili import BilibiliSourceAdapter, PublicReading
@@ -879,9 +882,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                             assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
                             if n == 42:
                                 return
+                            if qq_choice:
+                                exchange = result['exchange_record_id']
+                                dispatch(app, dict(operation='language-feedback', exchange_record_id=exchange,
+                                    sample=dict(sample_id='direct-review', review_target=exchange, mode='CASUAL',
+                                        context='SYNTHETIC', candidate_response=result['text'],
+                                        provenance='USER_PROVIDED_REVIEW', human_judgment='PARTIAL',
+                                        observed_at_us=clock.utc_now_us(), video_topic_sharing=qq_choice)))
                             if qq_history == 'qq-quiet-forgotten':
                                 app.forget(message_ids[n])
-                            clock.advance(86401 * SECOND)
+                            clock.advance((3601 if qq_choice else 86401) * SECOND)
                             continue
                         if n == 42 and (qq_choice or qq_history == 'qq-switched'):
                             assert 'qq-feedback' not in str(calls)

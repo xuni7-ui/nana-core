@@ -718,11 +718,10 @@ class GatewayService:
                 if exchange['payload'].get('entity_id')!=self.binding.entity_id:
                     return None
                 if video:
-                    from ...continuity.lived_language import current_video_review
+                    from ...continuity.lived_language import current_video_review, reviewable_video_reply
                     turn = exchange['payload']
-                    if (exchange['privacy_class'] != 'PROJECT' or not turn.get('shared_candidate_id')
-                            or not payload.get('video_topic_sharing')
-                            or (turn.get('recipient_context') or {}).get('binding_id') != self.binding.surface_binding_id
+                    if (exchange['privacy_class'] != 'PROJECT' or not payload.get('video_topic_sharing')
+                            or not reviewable_video_reply(turn, space_binding=self.binding.surface_binding_id)
                             or not records.current_support(sample['review_target'])):
                         return None
                     result = current_video_review(view, self.binding.scope, self.binding.entity_id,
@@ -752,7 +751,7 @@ class GatewayService:
         """Retain an explicit review through the original owner, not delivery proof."""
         import sqlite3
         from ...continuity.records import RecordService
-        from ...continuity.lived_language import LanguageSample, response_matches
+        from ...continuity.lived_language import LanguageSample, response_matches, reviewable_video_reply
         from ...storage import canonical, digest
         from ..inspector import _ReadView
 
@@ -779,7 +778,8 @@ class GatewayService:
             except CoreError:
                 raise ApiError('FEEDBACK_SOURCE_UNAVAILABLE',409) from None
             payload=exchange['payload']
-            if sample.video_topic_sharing and (exchange['privacy_class']!='PROJECT' or not payload.get('shared_candidate_id')):
+            if sample.video_topic_sharing and (exchange['privacy_class']!='PROJECT'
+                    or not reviewable_video_reply(payload, space_binding=self.binding.surface_binding_id)):
                 raise ApiError('VIDEO_REVIEW_BINDING_REQUIRED',409)
             if (sample.provenance!='USER_PROVIDED_REVIEW' or sample.human_judgment=='UNREVIEWED'
                     or sample.review_target!=body.exchange_record_id

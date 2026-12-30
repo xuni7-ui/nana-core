@@ -320,6 +320,21 @@ def _video_key(store, scope, entity_id, topic):
     return 'video-sharing.' + digest([store.identity['identity_id'], scope, entity_id, topic])
 
 
+def reviewable_video_reply(turn, *, space_binding=None):
+    """A retained, grounded reply can receive a choice without a prior invitation."""
+    recipient = turn.get('recipient_context') or {}
+    if space_binding is not None and (recipient.get('binding_id') != space_binding
+                                      or recipient.get('platform') != 'nana.space'):
+        return False
+    if turn.get('shared_candidate_id'):
+        return True
+    if recipient.get('platform') == 'nana.space':
+        return bool(turn.get('quiet_video_reply') and turn.get('space_receipt_ref'))
+    return bool(recipient.get('platform') in {'qq.onebot', 'qq.official'}
+                and turn.get('direct_qq_video_reply') and turn.get('qq_discussion_ref')
+                and turn.get('qq_withdrawal_ref'))
+
+
 def current_video_review(store, scope, entity_id, topic, review_id):
     """Report only this review's standing, never the contents of a later review."""
     current = _latest_method_review(store, scope, _video_key(store, scope, entity_id, topic), ('PROJECT',))
@@ -562,7 +577,7 @@ class LanguageService:
                 raise CoreError('LANGUAGE_REVIEW_TURN_MISMATCH')
             if sample.observed_at_us < exchange['payload']['as_of_us']:
                 raise CoreError('LANGUAGE_REVIEW_TIME_INVALID')
-            if sharing and (exchange['privacy_class']!='PROJECT' or not exchange['payload'].get('shared_candidate_id')
+            if sharing and (exchange['privacy_class']!='PROJECT' or not reviewable_video_reply(exchange['payload'])
                             or not self.records.current_support(exchange_record_id)):
                 raise CoreError('VIDEO_REVIEW_BINDING_REQUIRED')
             parents = (exchange_record_id,)
