@@ -5789,3 +5789,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A S8 由获准笔记对齐两套分工与问尾，双人四人跨端复用并可撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端整套分工换说法)
 
 - 2026-12-30｜A QQ 改口保留只读学习依据，Space 管理端冷查恢复笔记与方法区别，权限不变。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-改口与冷启动的查找依据)
+
+- 2026-12-30｜A 修复 Space 四段改口在获准留存后错答旧片地点，撤回更正条同步清空冷查依据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-保留四段改口的逐条回执)

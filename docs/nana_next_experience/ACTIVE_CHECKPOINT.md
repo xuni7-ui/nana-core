@@ -1710,6 +1710,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] `LifeApplication.chat → retain_exchange` 在 C 选定、表达确实使用单一 PROJECT 笔记并有同一学习记录时，为获准保留的改口回答标记方法。QQ 单句重组改口由无依据到即时与再次查询均 LEARNED_METHOD，不生成 recall_span、预测或更正入口。`live_api.memory_notes` 在 Space 受权管理者冷查下区分 SAVED_NOTE、LEARNED_METHOD、CONFIRMED_LINK，普通读者不获得该字段，原更正后失效回执不重放。`retitled-pair` 4.13 秒，HTTP 冷查与撤回 3.71 秒，均含初始化，未新增付费。受控源码，真实平台未验。
 
+## 当前 A 保留四段改口的逐条回执
+
+[实测] 1c78057 离线预检和观影、换述、隔离工具通过，但 `roles.py` 切为显式留存后复现误答西门。留存模式逐条回应，尾问丢失前面的更正，补齐来源后又发现重复元数据挤掉 C 已选笔记。`SurfaceSession.receive_sequence → LifeApplication.chat → ContextAssembler` 限同组同线程 PROJECT Space 私聊明确改口，中间不凭已撤销提示查笔记，末条只读使用仍生效的前文，保留逐条原 C、独立回执与撤回依赖。沿用摘要压缩方式共享相同元数据，保留逐条文字、时钟、来源。`retained-revision` 3.78 秒，源码接隔离 NanaLink＋HTTP 实测尾问答南门 545 ms，冷查只见 LEARNED_METHOD，撤回第三条后冷查为空，撤回 QQ 后追问 424 ms。原预算与默认留存不变，固定解释表达、无新付费，真实模型与平台未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

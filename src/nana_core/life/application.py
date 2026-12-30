@@ -440,7 +440,7 @@ class LifeApplication:
                     earlier[turn.message_memory_id]=(turn.text,source['observed_time_us'] if stated_at is None else stated_at)
         return earlier
 
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None,question_allowed=None):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None,question_allowed=None,revision_context=()):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -451,6 +451,7 @@ class LifeApplication:
             if event['record_id']:
                 original=RecordService(self.runtime.store).read(event['record_id'])['payload']['input']
                 reply_sources=tuple(original['source_memory_ids'])
+        context_sources=(*reply_sources,*revision_context)
         session=self._session(privacy)
         from .surfaces import recent_summaries, single_work_title, work_request_fragments
         continuity=()
@@ -458,7 +459,7 @@ class LifeApplication:
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
-            pending=tuple(source for source in reply_sources if source!=mid)
+            pending=tuple(source for source in context_sources if source!=mid)
             earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
             fragments=(text,*(fragment for fragment,_ in reversed(earlier.values())))
             if len(earlier) == len(pending):
@@ -729,7 +730,8 @@ class LifeApplication:
         quote_sources={turn.message_memory_id for turn in quote_path}
 
         def pinned(turn):
-            return turn.message_memory_id in reply_sources or turn.message_memory_id in quote_sources
+            return (turn.message_memory_id in reply_sources or turn.message_memory_id in quote_sources
+                    or (turn.speaker=='USER' and turn.message_memory_id in revision_context))
 
         picked=[];history_sources=set();truncated=False
         for index,turn in sorted(candidates,key=lambda item:(not pinned(item[1]),
@@ -751,7 +753,7 @@ class LifeApplication:
             history_sources.update(sources)
             picked.append((index,turn))
         recent=[turn for _,turn in sorted(picked)]
-        pending=set(reply_sources)-{mid}
+        pending=set(context_sources)-{mid}
         if not pending<={turn.message_memory_id for turn in recent if turn.speaker=='USER'}:
             raise CoreError('DIALOGUE_CONTINUATION_CONTEXT_UNAVAILABLE')
         if cycle and cycle.context_fit.mode=='PROJECT_STATUS':
@@ -791,7 +793,7 @@ class LifeApplication:
             # Keep the focused (otherwise newest) approved summary and all
             # pending turns. Other summaries compete for remaining context.
             focused = () if discussion else continuity[:1]
-            sources=tuple(dict.fromkeys((mid,*reply_sources,*discussion,*facts,*focused,*(t.message_memory_id for t in turns))))
+            sources=tuple(dict.fromkeys((mid,*context_sources,*discussion,*facts,*focused,*(t.message_memory_id for t in turns))))
             optional = continuity[len(focused):][:max(0,16-len(sources))]
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
@@ -800,7 +802,7 @@ class LifeApplication:
                 qq_discussion_ref=(qq_discussion_ref if qq and discussion and retain_shared_life
                     and allow_summaries and allow_notes and not project_status_query
                     and not cycle.context_fit.saved_note_recall else None),
-                dialogue_source_allowed=current_source if (question_allowed or work_title or discussion or clarify_video or role_note_ids is not None or video_reviews
+                dialogue_source_allowed=current_source if (not allow_notes or question_allowed or work_title or discussion or clarify_video or role_note_ids is not None or video_reviews
                     or (qq and not (allow_notes and allow_summaries))) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
@@ -865,7 +867,7 @@ class LifeApplication:
             first-=1
         del self._recent[:first]
 
-    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,()),_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None,_space_receipt_ref=None):
+    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,()),_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None,_space_receipt_ref=None,_revision_context=None):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
             raise CoreError('DIALOGUE_SEQUENCE_BOUND')
         if type(text) is not str or not 1<=len(text)<=2048:raise CoreError('LOCAL_MESSAGE_BOUND')
@@ -905,6 +907,13 @@ class LifeApplication:
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         allow_notes=(not recipient_context or recipient_context.platform not in {'qq.onebot','qq.official'}
                      or (_qq_shared_notes and _group_message is None and privacy=='PROJECT'))
+        revision_context=_revision_context or ()
+        if _revision_context is not None:
+            if (not retain_shared_life or not recipient_context or recipient_context.platform!='nana.space'
+                    or _respond_to or _group_message or privacy!='PROJECT' or len(revision_context)>3):
+                raise CoreError('DIALOGUE_SEQUENCE_BOUND')
+            # Never search on an intermediate hint that has already been corrected.
+            allow_notes=bool(revision_context)
         question_allowed = None
         if (recipient_context and recipient_context.platform in {'qq.onebot','qq.official'}
                 and _group_message is None and privacy == 'PROJECT'):
@@ -930,7 +939,7 @@ class LifeApplication:
                 else:
                     discussion,video_reference=self.shared.discussion_context(text,topic,privacy,recipient_context,
                         qq_shared_summary=_qq_shared_summary)
-            session,rid,_,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion,question_allowed=question_allowed)
+            session,rid,_,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion,question_allowed=question_allowed,revision_context=revision_context)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None
@@ -949,7 +958,8 @@ class LifeApplication:
                                        segmented_recall_question, role_lookup, explicit_note_terms, field_question_cue,
                                        revised_note_question, standalone_work_title)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
-            earlier=self._pending_fragments(_respond_to,recipient_context,topic,privacy)
+            lookup_context=revision_context or _respond_to
+            earlier=self._pending_fragments(lookup_context,recipient_context,topic,privacy)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
             window=note_recording_window(text,self.config.timezone,observed_at_us=stated_at)
             if window is None and earlier:
@@ -970,7 +980,7 @@ class LifeApplication:
             note_terms=recall_query_terms
             pending_text=tuple(t for t,_ in earlier.values())
             own_project=(privacy=='PROJECT' and privacy in allowed and not _group_message
-                         and tuple(earlier)==_respond_to)
+                         and tuple(earlier)==lookup_context)
             revised_question = unhinted = ()
             if own_project and window is None:
                 revised_question = revised_note_question(text, pending_text)
@@ -1240,7 +1250,8 @@ class LifeApplication:
                     saved_note_selection=saved_note_selection if cycle.context_fit.saved_note_recall else None,
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
                     private_observations=_qq_private_observations,discussion=discussion,video_reference=video_reference,
-                    role_note_ids=role_note_ids,qq_discussion_ref=_qq_discussion_ref,question_allowed=question_allowed)
+                    role_note_ids=role_note_ids,qq_discussion_ref=_qq_discussion_ref,question_allowed=question_allowed,
+                    revision_context=revision_context)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

@@ -322,7 +322,7 @@ class SurfaceSession:
             raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
         return target['predicate_key']
 
-    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None):
+    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None,_revision_context=None):
         o,b=self.validate_observation(observation,reply_target=reply_target)
         if _group_message is not None:
             from .dialogue_contracts import GroupMessage
@@ -388,6 +388,7 @@ class SurfaceSession:
                 predicate_key=family,correction_of=o.summary_correction_of)),)
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
+            _revision_context=_revision_context,
             reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message,
             _space_receipt_ref=(o.space_receipt_ref if b.platform=='nana.space' and b.surface=='chat.direct'
                 and b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.privacy_class=='PROJECT' and o.retain_shared_life else None),
@@ -431,16 +432,33 @@ class SurfaceSession:
         boundaries={'DECLINE_DEPTH','DECLINE_DELIVERY','REOPEN','REOPEN_DELIVERY'}
         # Preserve retained history/feedback semantics instead of dropping a
         # saved exchange or claiming one draft was sent for several contacts.
-        coalesce=not any(seen) and not first.retain_shared_life and all(o.approved_summary is None
+        ordinary=not any(seen) and all(o.approved_summary is None
             and LiteralSpanInterpreter().interpret(o.text).kind not in boundaries for o,_ in checked)
+        coalesce=ordinary and not first.retain_shared_life
+        # Keep retained replies independent. In an already admitted sequence
+        # an explicit title correction can qualify the final lookup, without
+        # treating earlier replies as unanswered or replaying their speech.
+        revised=False
+        if (ordinary and first.retain_shared_life and first.privacy_class=='PROJECT'
+                and binding.platform=='nana.space' and binding.surface=='chat.direct'
+                and not any(o.shared_video_candidate_id for o,_ in checked)):
+            from .memory_notes import revised_note_question
+            preceding=tuple(o.text for o,_ in checked[:-1])
+            revised=not any(c in ''.join(preceding) for c in '？?。！!') and bool(
+                revised_note_question(checked[-1][0].text, preceding))
         results=[];unanswered=();deferred_ids=set();completed=False;observed_at_us=r.clock.utc_now_us()
         try:
             for i,(o,_) in enumerate(checked):
                 if r.stop_requested:raise CoreError('SURFACE_SEQUENCE_INTERRUPTED_NO_REPLAY')
                 for mid in unanswered:
                     MemoryService(r.store).read(mid)  # Withdrawal wins before a later model call.
+                revision_context=None
+                if revised:
+                    revision_context=()
+                    if i==len(checked)-1 and all(row.get('exchange_record_id') for row in results):
+                        revision_context=tuple(row['message_memory_id'] for row in results)
                 result=self.receive(o,observed_at_us=observed_at_us,_defer_render=coalesce and i<len(checked)-1,
-                    _respond_to=unanswered if coalesce else ())
+                    _respond_to=unanswered if coalesce else (),_revision_context=revision_context)
                 result={**result,'respond_to_memory_ids':list((*unanswered,result['message_memory_id']))
                     if result.get('text') and result.get('message_memory_id') else []}
                 results.append(result)

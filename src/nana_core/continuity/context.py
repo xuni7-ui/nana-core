@@ -599,22 +599,35 @@ class ContextAssembler:
                          and m['source_provenance']['source_namespace'] == 'recorded.project.surface-summary'
                          and m['source_provenance'].get('coverage') == 'SUMMARY']
             common = ('memory_type', 'epistemic_kind', 'authority', 'assessment', 'confidence')
-            # With pending turns, even a pair (clip and title) can
-            # displace PERSON_SELF. Compare actual serialized costs.
-            if len(summaries) >= (2 if recent_turns else 3) and len({tuple(m[k] for k in common) for m in summaries}) == 1:
-                originals = [literal(m) for m in summaries]
-                body = {k: summaries[0][k] for k in common}
-                body['individual_summaries'] = [
-                    {k: m[k] for k in ('memory_id', 'text', 'event_time_us', 'observed_time_us', 'ingested_time_us')}
-                    for m in summaries]
+            def group_statements(items, key):
+                if len({tuple(m[k] for k in common) for m in items}) != 1:
+                    return
+                originals = [literal(m) for m in items]
+                body = {k: items[0][k] for k in common}
+                body[key] = [
+                    {k: v for k, v in json.loads(block.data_json).items() if k not in common}
+                    for block in originals]
                 block = originals[0].model_copy(update={
                     'data_json': canonical(body),
-                    'source_memory_ids': tuple(m['memory_id'] for m in summaries),
-                    'source_evidence_ids': tuple(m['source_evidence_id'] for m in summaries),
-                    'source_event_ids': tuple(m['event_id'] for m in summaries)})
+                    'source_memory_ids': tuple(m['memory_id'] for m in items),
+                    'source_evidence_ids': tuple(m['source_evidence_id'] for m in items),
+                    'source_event_ids': tuple(m['event_id'] for m in items)})
                 if prefer_compact(block, originals):
                     indexed.update(block.source_memory_ids)
-                    candidates.append((max(map(memory_score, summaries)), block))
+                    candidates.append((max(map(memory_score, items)), block))
+
+            # Multiple retained turns can displace the single note selected
+            # by C. Keep their text, clocks and individual source links intact.
+            if len(note_ids) == 1 and recent_turns:
+                inputs_for_recall = [m for m in memories if m['memory_id'] in protected
+                                     and m['privacy_class'] == 'PROJECT'
+                                     and m['source_provenance']['source_namespace'] == 'recorded.conversation.input']
+                if len(inputs_for_recall) >= 3:
+                    group_statements(inputs_for_recall, 'individual_statements')
+            # With pending turns, even a pair (clip and title) can
+            # displace PERSON_SELF. Compare actual serialized costs.
+            if len(summaries) >= (2 if recent_turns else 3):
+                group_statements(summaries, 'individual_summaries')
         if recent_turns and conversation_topic and pinned_only and not source_only:
             # These local receipts repeat a fixed metadata notice. The actual
             # speech and speaker bindings stay in the scoped dialogue turns.
