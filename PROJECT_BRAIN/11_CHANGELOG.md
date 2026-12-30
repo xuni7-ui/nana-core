@@ -5803,3 +5803,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A QQ 主动问起未推送的片段时，获准保留的同人问答可冷查与续聊，撤回即失效。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-用户主动发起的私聊观影续聊)
 
 - 2026-12-30｜A 38c31ed 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同问换述与私聊续聊合批安装)
+
+- 2026-12-30｜A QQ 群聊点名能找回乙实际答应的旧安排，不把再次改期当成新承诺。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊先应允再二次改期)

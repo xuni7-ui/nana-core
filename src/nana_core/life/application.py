@@ -109,7 +109,7 @@ def _quoted_context(index, message, by_ref, current_turn):
     return ()
 
 
-def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous):
+def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous, excluded):
     """Rank live remarks by topic within the mentioned speakers' scoped window."""
     focus = dialogue_fragments(text)
     matched = {}
@@ -120,6 +120,10 @@ def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous):
         message = turn.group_message
         if message.message_ref not in ambiguous:
             earlier[message.message_ref] = (index, turn)
+        # A superseded edit is not the author's current answer. It can
+        # still be the exact parent another participant replied to.
+        if turn.message_memory_id in excluded:
+            continue
         if message.author_ref not in wanted or _plain_group_acknowledgement(message, turn.text):
             continue
         if not current_turn(turn):
@@ -674,8 +678,8 @@ class LifeApplication:
             # can still supply their own correction in the remaining slots.
             wanted = set(group_message.mentioned_refs) - {t.group_message.author_ref for t in quote_path}
             links = []
-            eligible = ((i, t) for i, t in candidates if t.message_memory_id not in unrelated)
-            mentioned, off_topic, topic_parents = _mentioned_turns(eligible, wanted, text, current_turn, ambiguous)
+            mentioned, off_topic, topic_parents = _mentioned_turns(
+                candidates, wanted, text, current_turn, ambiguous, unrelated)
             unrelated.update(off_topic)
             # Rank before hiding tied branches. Otherwise an @ mention
             # can silently switch to a different topic by this speaker.
