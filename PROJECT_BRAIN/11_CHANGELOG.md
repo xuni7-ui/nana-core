@@ -5873,3 +5873,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 换片段可接续反复讨论的主题，撤回后降级，分享和反馈仍独立。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-新片段也能接续多次讨论的主题)
 
 - 2026-12-30｜A 7f1a784 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更正摘要与整组分工和主题回访合批安装)
+
+- 2026-12-30｜A 团队更正能从旧安装直接迁移并回退，受控隔离评价拒绝牺牲旧能力的改法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-原班分工升级与旧版接回)

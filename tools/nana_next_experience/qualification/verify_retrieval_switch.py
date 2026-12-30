@@ -28,6 +28,7 @@ ORDER_CANDIDATE = "a31553b595299219c3da9c1f43a85bb6a95a3d4432c6fb37d069c0c543512
 SENTENCE_CANDIDATE = "0fee7f442a3e2d94d1c33a557c3b930ffceaaf3f7f390469f17ea673a17261ea"
 RETURNING_CANDIDATE = "80c409aa3cf6e160ad6804204e19234a306efc90fc4297258295177fb47df870"
 COMBINED_CANDIDATE = "03a8a1bf24365339d7fec9e523d27d861ff2a2a959a3ef300924e9425ec1e826"
+TEAM_CANDIDATE = "edb6fe0a2dc8138a440d0eb743b87643fe6aa1051fa9992a2baa58afcb99727b"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
 
@@ -155,7 +156,7 @@ def ask(text, answer=None, *, learned=False, terms=None):
     return "ask", (text, answer, learned), (text, terms)
 
 
-def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False, returning=False, combined=False):
+def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False, returning=False, combined=False, team=False):
     def wording(text, *, written=False, exchange=False):
         if same_order:
             if written != (combined and exchange):
@@ -189,12 +190,13 @@ def phases(old, new, *, paired=False, chronological=False, same_order=False, sen
     familiar = note("familiar", "展览·清风\n队长：秋水\n讲解：溪流\n大厅",
                     wording("展出清风、领队是秋水、解说是溪流，去哪集合？"))
     leader = "秋山" if returning else "云虹"
+    guide = "南风" if team else "秋雨"
     yield old, [*wide, study, note("alpha", first), note("bravo", second)]
     yield old, [
         ask(wording("展出沧海、领队是秋山、解说是南风，去哪集合？")),
         note("one", "展览·沧海\n队长：秋山\n讲解：南风\n大厅", "correct"),
-        note("two", f"展览·落日\n队长：{leader}\n讲解：秋雨\n大厅", wording(
-            f"展出落日、领队是{leader}、解说是秋雨，去哪集合？" if same_order else f"领队是{leader}、解说是秋雨、展出落日，去哪集合？",
+        note("two", f"展览·落日\n队长：{leader}\n讲解：{guide}\n大厅", wording(
+            f"展出落日、领队是{leader}、解说是{guide}，去哪集合？" if same_order else f"领队是{leader}、解说是{guide}、展出落日，去哪集合？",
             written=True)),
         *([familiar] if chronological else []),
         note("three", "展览·流云\n队长：雪松\n讲解：山岩\n大厅", wording("解说是山岩、展出流云、领队是雪松，去哪集合？", exchange=True)),
@@ -282,7 +284,10 @@ def main():
     mode.add_argument("--sentence", action="store_true", help="Compare 3ee9b8c with 6dd4cd6 on separate questions.")
     mode.add_argument("--returning", action="store_true", help="Compare 6dd4cd6 with f38089e when the practice leader recurs.")
     mode.add_argument("--combined", action="store_true", help="Reuse old approved examples for mixed wording from f38089e to 5e67e3a.")
+    mode.add_argument("--team", action="store_true", help="Upgrade 5e67e3a to 7f1a784 with both original roles recurring.")
     args = parser.parse_args()
+    if args.team:
+        args.combined = True
     if args.combined:
         args.returning = True
     if args.returning:
@@ -294,7 +299,9 @@ def main():
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.combined:
+    if args.team:
+        previous, candidate = COMBINED_CANDIDATE, TEAM_CANDIDATE
+    elif args.combined:
         previous, candidate = RETURNING_CANDIDATE, COMBINED_CANDIDATE
     elif args.returning:
         previous, candidate = SENTENCE_CANDIDATE, RETURNING_CANDIDATE
@@ -329,7 +336,7 @@ def main():
         history, lessons, queries = {}, set(), []
         schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
                                chronological=args.chronological, same_order=args.same_order,
-                               sentence=args.sentence, returning=args.returning, combined=args.combined))
+                               sentence=args.sentence, returning=args.returning, combined=args.combined, team=args.team))
         for i, (bundle, cases) in enumerate(schedule):
             if i == 2 and (args.shadow_check or args.paired_markers or args.chronological or args.same_order):
                 shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)

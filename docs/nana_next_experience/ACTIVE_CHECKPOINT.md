@@ -1878,6 +1878,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 本地 /tmp/nra.nF38aT/build/nana-first-life-portable-v1.tar.gz 对应 7f1a78430831080aefd0f3fd517afc47e33dabf1，18227730 字节，SHA256 de2b3a3c2642dd0ae3fb5115e2ad8f6e10acaf180bb2e8819539a6bdd3b82290。313 文件，离线安装 PREFLIGHT_PASS，六处运行文件逐字相同。team.py 经隔离 NanaLink 回环与 Space HTTP 同一主体，固定合成解释和渲染。先 ASK 343 ms，QQ 误解并更正 130 ms 仍未合格。第二次作品换而两人不变，另两组独立检验后重开，改片分句 608 ms 仅南门，冷读回执 LEARNED_METHOD，撤回分句后回执空，撤回 QQ 练习后 ASK 412 ms。无外发。probe.log 7.80 秒复核摘要与主题回访对照，chunk.log 原四份 CI 元数据逐份 28、32、28、29 秒，运行 1.217 秒。无新付费或真实模型、真平台、真机、真实跨日。盘紧，仅本任务旧构建重复展开目录 C3EQYY DqnOt1 LYXAaG chMUML eiOH9U jsC68c 校验后移至 /dev/shm/nana-stages.CvAKaF 并回链再验，旧安装与归档未改。
 
+## 当前 A 原班分工升级与旧版接回
+
+[实测] verify_retrieval_switch.py --team 对照 5e67e3a 与 7f1a784，清单已锁定，离线安装为 /tmp/nra.K52S4L 和 /tmp/nra.nF38aT。原版保存的团队更正不再教学。停写副本按序隔离运行，原版 ASK 4.509 秒，破坏旧能力的版本虽改答仍被独立保留题拒绝 4.760 秒，新版改答且保留旧能力 4.763 秒。原合成主体六段顺序执行，回旧版不猜新题，可读回程凭证，新版读到回退期便笺并再次区分相反分工。switch.log 共 25 项历史、14 问。无真实模型付费，人工实现候选，未验 C05/C06。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
