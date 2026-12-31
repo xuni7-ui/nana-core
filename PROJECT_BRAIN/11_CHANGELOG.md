@@ -5893,3 +5893,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 短名只在问题匹配后参与摘要重排，避免同名前缀挤掉获准记录。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分条更正短名与同名前缀)
 
 - 2026-12-31｜A 前置问题与后续片名更正可联合取回已学角色记录，反证后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-前置问题后更正末条片名)
+
+- 2026-12-31｜A 975d840 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-前置更正与短名及撤回确认合批安装)
