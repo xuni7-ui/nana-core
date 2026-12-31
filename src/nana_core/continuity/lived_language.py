@@ -457,10 +457,19 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
             # Count only supported visits to this reading with at least
             # one identical approved summary across all three exchanges.
             current = set(json.loads(shared))
+            other_visit = None
             for older, at, matching, earlier in prior:
                 if (matching and created - at >= DAY and not current.isdisjoint(json.loads(earlier))
                         and records.current_support(older, read_payload=False)):
                     return (rid, older), 'REPEATED_EXCHANGE', choice, proof
+                # The exact excerpt is ranked first even when the person
+                # discussed a different clip more recently. Count those
+                # separate visits only for the topic, never as replays.
+                if (not matching and other_visit is None and now - max(created, at) >= DAY
+                        and abs(created - at) >= DAY and records.current_support(older, read_payload=False)):
+                    other_visit = older
+            if other_visit:
+                return (rid, other_visit), 'REPEATED_TOPIC_EXCHANGE', choice, proof
         elif not same and allow_topic and not proof and now - created >= DAY:
             # A new reading can continue a recurring subject. Neither
             # earlier exchange is evidence about this particular reading.

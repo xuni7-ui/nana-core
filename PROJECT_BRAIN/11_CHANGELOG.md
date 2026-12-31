@@ -5927,3 +5927,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A Space 已授权逐条留存时也按改口后的所属查摘要，撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-逐条留存的所属更正只查当前人的获准摘要)
 
 - 2026-12-31｜A S8 前缀角色随问句前后换位可迁移，未独立验证两种说法时保留追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-S8 角色前缀与问句位置一起变化时迁移)
+
+- 2026-12-31｜A 同话题隔日换片后回到原片可延续讨论，撤回中间问题后消除其影响。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-回到原片时也能接续其间另一次共同讨论)

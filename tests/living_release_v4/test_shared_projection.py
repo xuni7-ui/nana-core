@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -531,11 +531,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
     next_clip = recovery in ('quiet-next', 'quiet-next-retracted')
-    repeated = next_clip or recovery in ('quiet-repeat', 'quiet-retracted')
-    retract_return = recovery in ('quiet-retracted', 'quiet-next-retracted')
+    back_to_first = recovery in ('back-to-first', 'middle-withdrawn')
+    repeated = back_to_first or next_clip or recovery in ('quiet-repeat', 'quiet-retracted')
+    retract_return = recovery in ('quiet-retracted', 'quiet-next-retracted', 'middle-withdrawn')
     mixed_visits = recovery in ('offered-then-quiet', 'offered-then-withdrawn')
     recovered = recovery in ('quiet-then-offered', 'quiet-then-withdrawn')
-    series = mixed_visits or recovered or recovery in ('quiet-series', 'quiet-series-forgotten')
+    series = back_to_first or mixed_visits or recovered or recovery in ('quiet-series', 'quiet-series-forgotten')
     quiet_return = series or repeated or recovery in ('quiet-return', 'quiet-forgotten')
     quiet_forgotten = recovery in ('quiet-then-withdrawn', 'quiet-forgotten', 'quiet-series-forgotten', 'offered-then-withdrawn')
     recovery = recovery is True or (quiet_return and not mixed_visits) or qq_direct or quiet_http
@@ -1224,6 +1225,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             if recovered:
                 need_rest(app.runtime, 'COUNTER')
             if series:
+                initial = bvid, interpreted
                 add_clip()
             app.close()
             clock.advance(86401 * SECOND)
@@ -1254,7 +1256,14 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 clock.advance(86401 * SECOND)
                 with LifeApplication(home, clock=clock, router=router) as app:
                     app.pause()
-                    if next_clip:
+                    if back_to_first:
+                        middle = interpreted
+                        bvid, interpreted = initial
+                        returned = follow('third', retain=True)
+                        assert returned['text'] == ('接着上次的字幕聊，这次可以看看那道光的轨迹。' if retract_return
+                                                    else '几次聊到夜空，这段字幕里有什么让你停下来的地方？')
+                        assert middle not in calls[-1]['source_context_refs']
+                    elif next_clip:
                         returned = follow('third', retain=True)
                         assert returned['text'] == ('接着聊夜空吧。这次我想说的是片尾那段字幕。' if retract_return
                                                     else '几次聊到夜空，这段字幕里有什么让你停下来的地方？')
