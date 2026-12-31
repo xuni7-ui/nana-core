@@ -310,8 +310,10 @@ def corrected_role_question(statement, hint, note):
         return False
     # Only the confirmed heading may carry a pair of work-title marks.
     # Validate the prose separately and retain both marks in the actual frame.
-    opening = _OPENING_QUESTION.match(statement)
     marked = statement.endswith(("?", "？"))
+    # A final question mark belongs to the full utterance. Strip an
+    # opening question only when there are role clauses after it.
+    opening = None if marked else _OPENING_QUESTION.match(statement)
     prose = statement[opening.end():] if opening else statement[:-1] if marked else statement
     prose = prose.replace(f"《{work}》", work, 1)
     clauses = _CLAUSE_MARK.split(prose)
