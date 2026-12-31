@@ -255,13 +255,19 @@ def _role_heading(title):
 
 
 _CLAUSE_MARK = re.compile(r"[,，;；、。] ?")
+_OPENING_QUESTION = re.compile(r"[^\W_]+(?: [^\W_]+)*[？?] ?")
 
 
 def named_role_hint(hint, statement, notes):
     """A named body field alone cannot identify a work in another clause."""
+    opening = _OPENING_QUESTION.match(statement)
+    if opening:
+        if hint in opening[0]:
+            return False
+        statement = statement[opening.end():]
     clauses = _CLAUSE_MARK.split(statement)
-    if len(clauses) >= 4:
-        # Wider layouts always end with a separate question. Its words
+    if len(clauses) >= 4 and not opening:
+        # Without an opening, wide layouts need a final question. Its words
         # cannot count as a field or as the interpreter's one hint.
         if not clauses[-1].endswith(('?', '？')) or hint in clauses[-1]:
             return False
@@ -304,8 +310,10 @@ def corrected_role_question(statement, hint, note):
         return False
     # Only the confirmed heading may carry a pair of work-title marks.
     # Validate the prose separately and retain both marks in the actual frame.
+    opening = _OPENING_QUESTION.match(statement)
     marked = statement.endswith(("?", "？"))
-    prose = (statement[:-1] if marked else statement).replace(f"《{work}》", work, 1)
+    prose = statement[opening.end():] if opening else statement[:-1] if marked else statement
+    prose = prose.replace(f"《{work}》", work, 1)
     clauses = _CLAUSE_MARK.split(prose)
     if '。' in prose and (not marked or len(clauses) < 4 or prose.count('。') != 1
                            or clauses[-1] != prose.partition('。')[2].lstrip(' ')):
@@ -318,8 +326,12 @@ def corrected_role_question(statement, hint, note):
     # Keep the original punctuation. A separate aside cannot become
     # part of the learned wording merely by preceding a real question.
     form, values = bound
-    if len(values) > 3 or hint != work or '。' in prose:
-        if len(clauses) >= 4 and marked and not any(v in clauses[-1] for v in values.values()):
+    if opening or len(values) > 3 or hint != work or '。' in prose:
+        if opening:
+            if (len(clauses) < 3 or hint not in values.values()
+                    or any(v in opening[0] for v in values.values())):
+                return False
+        elif len(clauses) >= 4 and marked and not any(v in clauses[-1] for v in values.values()):
             # Ignore only for counting. The original question stays in
             # the practice frame and must also match on later turns.
             clauses.pop()
@@ -336,7 +348,7 @@ def corrected_role_question(statement, hint, note):
     # The retained ASK and explicit correction establish the intent. In
     # plain chat without a question mark, require words between the fields
     # and after the last one. A list of names is not a reusable wording.
-    if not marked and not all(any(ch.isalnum() for ch in part) for part in form["anchors"][1:]):
+    if not (marked or opening) and not all(any(ch.isalnum() for ch in part) for part in form["anchors"][1:]):
         return False
     for value in values.values():
         if value.isascii() and not re.search(rf"\b{re.escape(value)}\b", statement):
@@ -362,7 +374,7 @@ def _role_form(example, snapshot):
         return None
     body = snapshot["cue_bodies"][mid]
     original = _role_fields(cue, title, body)
-    if original or len(_CLAUSE_MARK.findall(cue)) < 4:
+    if original or len(_CLAUSE_MARK.findall(cue)) < (3 if _OPENING_QUESTION.match(cue) else 4):
         return original
     # Wider layouts require explicit field names in the corrected note.
     wider = _role_fields(cue, title, body, named_only=True, max_fields=8)
@@ -710,20 +722,32 @@ def _movable_field_rules(first, second):
         return
 
 
-def _question_tail(separator, question):
+def _question_edges(separator, question):
+    # An initial question is fixed outside all movable roles. Existing
+    # trailing questions keep their original string representation.
+    if isinstance(question, tuple):
+        return question
     # A sentence boundary belongs to the question. Keep it verbatim,
     # without changing the encoding of existing comma-only methods.
-    return question if question.startswith('。') else separator + question
+    return '', question if question.startswith('。') else separator + question
+
+
+def _layout_parts(cue, separator, question):
+    head, tail = _question_edges(separator, question)
+    if not cue.startswith(head) or not cue.endswith(tail):
+        return []
+    return cue.removeprefix(head).removesuffix(tail).split(separator)
 
 
 def _clause_separator(anchors):
     marks = [_CLAUSE_MARK.findall(a) for a in anchors]
-    if marks[0] or len(marks[1]) != 1 or len(marks[-1]) != 1:
+    opening = _OPENING_QUESTION.match(anchors[0])
+    if marks[0] or len(marks[1]) != 1 or len(marks[-1]) != (0 if opening else 1):
         return None
     separator, = marks[1]
     if separator.startswith('。') or any(m != marks[1] for m in marks[2:-1]):
         return None
-    if marks[-1] == marks[1] or marks[-1][0].startswith('。'):
+    if opening or marks[-1] == marks[1] or marks[-1][0].startswith('。'):
         return separator
 
 
@@ -731,9 +755,10 @@ def _arrange(first, order, separator, before, after, question):
     def move(field):
         return (order.index(field[0]), *field[1:])
 
-    parts = [before[order[0]]]
+    head, tail = _question_edges(separator, question)
+    parts = [head + before[order[0]]]
     parts.extend(after[i] + separator + before[j] for i, j in zip(order, order[1:]))
-    parts.append(after[order[-1]] + _question_tail(separator, question))
+    parts.append(after[order[-1]] + tail)
     form = dict(anchors=parts, heading=move(first['heading']), labels=sorted(map(move, first['labels'])))
     if 'word_counts' in first:
         form['word_counts'] = tuple(first['word_counts'][i] for i in order)
@@ -760,10 +785,7 @@ def _read_layout(rule, cue):
 
 
 def _layout_match(rule, cue, separator, before, after, question):
-    tail = _question_tail(separator, question)
-    if not cue.endswith(tail):
-        return None
-    parts = cue[:-len(tail)].split(separator)
+    parts = _layout_parts(cue, separator, question)
     if len(parts) != len(before):
         return None
     widths = rule['forms'][0].get('word_counts')
@@ -808,6 +830,9 @@ def _clause_parts(anchors, separator):
         after.append(end)
         before.append(start)
     question = before.pop()
+    if opening := _OPENING_QUESTION.match(before[0]):
+        before[0] = before[0][opening.end():]
+        question = (opening[0], '')
     return before, after, question
 
 
@@ -851,12 +876,13 @@ def _bound_clauses(first, second):
         return None
     anchors = first['anchors']
     # Infer a common clause boundary, including any following space.
-    # The final question must be separate from the last qualification.
+    # The question must be separate from the qualifications.
     separator = _clause_separator(anchors)
     if not separator:
         return None
     before, after, question = _clause_parts(anchors, separator)
-    if not any(c.isalnum() for c in question):
+    head, tail = _question_edges(separator, question)
+    if not any(c.isalnum() for c in head + tail):
         return None
     clauses = set(zip(before, after))
     if len(clauses) != size or ('', '') in clauses:
@@ -885,9 +911,8 @@ def _bound_clauses(first, second):
     # Preserve the original three-field encoding for an unchanged style.
     # A different ending must travel with its own separator, including
     # when the role is expressed after the name instead of before it.
-    tail = _question_tail(separator, question)
-    same_ending = second['anchors'][-1].endswith(tail)
-    if (same_order or size > 3 or not same_ending or (arrange(observed) != second and
+    same_ending = second['anchors'][0].startswith(head) and second['anchors'][-1].endswith(tail)
+    if (head or same_order or size > 3 or not same_ending or (arrange(observed) != second and
             not _opposite_roles(first, second, observed, separator, before, after, question))):
         # Store the two practice frames, never a factorial list of orders.
         # Each named note field must move together with its own wording.
@@ -902,13 +927,15 @@ def _bound_clauses(first, second):
         if not delimiter:
             return None
         ending = _clause_parts(second['anchors'], delimiter)[2]
-        if not any(c.isalnum() for c in ending):
+        other_head, other_tail = _question_edges(delimiter, ending)
+        if not any(c.isalnum() for c in other_head + other_tail):
             return None
         if _arrange(first, observed, delimiter, before, after, ending) == second:
             return dict(rule, alternate_style=(delimiter, ending))
         # A repeated question requires the role wording itself to
         # distinguish the two complete readings. Partial suffixes do not.
-        other_tail = _question_tail(delimiter, ending)
+        if bool(head) != bool(other_head):
+            return None
         if other_tail != tail and (same_ending or tail.endswith(other_tail)):
             return None
         aligned = _aligned_clauses(first, second, observed, delimiter, before, after, ending)
@@ -1247,9 +1274,8 @@ def _cue_fields(anchors, cue, word_counts=None):
         if not separator:
             return None
         before, after, question = _clause_parts(anchors, separator)
-        tail = _question_tail(separator, question)
-        parts = cue.removesuffix(tail).split(separator)
-        if not cue.endswith(tail) or len(parts) != len(before):
+        parts = _layout_parts(cue, separator, question)
+        if len(parts) != len(before):
             return None
         values = []
         for i, (part, pair) in enumerate(zip(parts, zip(before, after))):
@@ -1458,10 +1484,16 @@ def _framed_question(rule, cue, fragments, *, require_boundaries=False):
         if 'alternate_style' in rule:
             separators.add(rule['alternate_style'][0])
         matches = {q for mark in separators if (q := _join_clauses((), mark, fragments, bound_rule=rule))}
-        # A separate final message can stand for the sentence break in
-        # practice. Only join an entire learned question to the preceding
-        # clause. Still check the full layout and every other message break.
+        # Only join an entire learned question to its adjacent clause.
+        # Still check the full layout and every other message break.
         for form in rule["forms"]:
+            if opening := _OPENING_QUESTION.match(form["anchors"][0]):
+                if fragments[0] == opening[0].rstrip():
+                    parts = (opening[0] + fragments[1], *fragments[2:])
+                    mark = _clause_separator(form['anchors'])
+                    if mark and (q := _join_clauses((), mark, parts, bound_rule=rule)):
+                        matches.add(q)
+                continue
             suffix = form["anchors"][-1]
             mark = _CLAUSE_MARK.search(suffix)
             if not mark or not mark[0].startswith('。'):

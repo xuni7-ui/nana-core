@@ -2058,8 +2058,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("姓名在前", "是是是", None), ("职务换位", "是是是", None), ("仅单面", "是是是", None),
     ("职责转述", "是是是", None), ("全组转述", "是是是", None), ("留存改片", "是是是", None),
     ("同问转述", "是是是", None), ("日期改片", "是是是", None), ("分句改片", "是是是", None),
-    ("连续改片", "是是是", None), ("独立问句", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message"])
+    ("连续改片", "是是是", None), ("独立问句", "是是是", None), ("先提问", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2081,7 +2081,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     retitled = retained_edit or separator == '后置改片'
     rephrased = retold or retitled or separator in ('分工换问', '后置换问')
     crew = separator in ('分工换问', '扩充分工', '全组转述')
-    suffix_hint = crew or rephrased or names_first or separator == '后置单人'
+    opening = separator == '先提问'
+    suffix_hint = opening or crew or rephrased or names_first or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
     no_terms = separator in ('职责后置', '无检索词')
     if no_terms or suffix_hint:
@@ -2125,6 +2126,11 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 return text
             text = re.sub('司机是([^，]+)', r'\1当司机' if names_first else r'\1开车', text)
             text = re.sub('场记是([^，]+)', r'\1当场记' if names_first else r'\1记板', text)
+            if opening:
+                body, _, question = text.rpartition('，')
+                if '海风' in body or '立春' in body:
+                    return '碰头地点呢？' + body
+                return question + body
             if retold:
                 return text
             if rephrased:
@@ -2203,6 +2209,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     parts.insert(2, '说错了，是《海市蜃楼》' + ('或《星夜》' if key == 'aside' else ''))
                 if dated_edit:
                     parts.insert(0, '今天记下的' if key == 'before' else '昨天记下的')
+            if opening and key == 'swapped':
+                head, mark, rest = parts[0].partition('？')
+                parts[:1] = [head + mark, rest]
             if person_only and key != 'broken':
                 parts[2:] = parts[2].split('，')
             if (no_terms or three_clauses or suffix_hint) and key in ('after', 'broken') and not retitled:
@@ -2290,6 +2299,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     return
                 assert '南门' in ask('after')['text'] and '北门' not in str(calls[-1])
                 assert '西门' not in str(calls[-1])
+                if opening:
+                    changed = question.replace('哪里集合？', '谁去接人？')
+                    assert ask('only', changed)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 if separate_question:
                     assert ask('aside')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
