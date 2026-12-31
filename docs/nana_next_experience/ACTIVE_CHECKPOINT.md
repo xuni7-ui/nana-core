@@ -1922,6 +1922,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 975d8407b5a3154ba192eacaa1ff5aa4824749d6，/tmp/nra.tyr2dg/build/nana-first-life-portable-v1.tar.gz，18228877 字节，SHA256 83cadc57cc5db613acb847a661925631d9c0b3876c91ede1cb24087a5928e01a，313 文件。原归档校验、离线依赖和改动源码逐一核对通过。首次默认预检磁盘 54 MiB 未达 64 MiB。04:51 UTC 恢复工作区，沿用同包，以 /dev/shm/nana975.9QNw22 隔离测试，Git 本地对象重打包后余 169 MiB，默认路径预检也通过。原 4Ofget、5jZLbp、McHOUx 构建展开副本经双重校验移至 /dev/shm/nana-stages.CvAKaF 并留软链，原包、安装和 Store 未动。ownerprobe.py 从安装载入 168 模块，受控 QQ→Space 前置问后更正 3.84 秒、日期拆分和多条纠错 3.09 和 3.04 秒，短名 1.19 和 1.18 秒，HTTP 撤回后隐私不可读 0.11 秒，原更正回执到反证 3.87 秒，均含相应用例过程。远端 52868296815、52868464031、52868715142、52868930242 依次通过。无真实模型费用，未接触实际账号、真机、生产或自然跨日。
 
+## 当前 A 切换前验证新纠错仍可学
+
+[实测] 上一次升级只检查已保存更正，未发现新输入回归。verify_retrieval_switch.py /tmp/nra.nF38aT/install /tmp/nra.tyr2dg/install /workspace/nana-test-env/lib/python3.12/site-packages --repair /tmp/nra.WDly90/install，以旧安装隔离 Python -I -B 运行。从停机副本在各版本分别触发一次新误解与授权纠正，学习结束后再引入未见作品。旧版 3.373 秒通过，曾经漏判的实际包 c2312ef 3.325 秒因只有 ASK 被拒，975d840 3.424 秒通过。原升级对照 4.769 秒 ASK、故意损坏 4.816 秒拒绝、修复候选 4.915 秒取回且保住旧方法。六段单主体停机切换与回退再升级，25 条记录、14 个问题，独立读取模型输入与原证据。/tmp/nra.tyr2dg/repair.log。无收费、生产切换或开放自改声明。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

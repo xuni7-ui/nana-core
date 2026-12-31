@@ -30,6 +30,7 @@ RETURNING_CANDIDATE = "80c409aa3cf6e160ad6804204e19234a306efc90fc4297258295177fb
 COMBINED_CANDIDATE = "03a8a1bf24365339d7fec9e523d27d861ff2a2a959a3ef300924e9425ec1e826"
 TEAM_CANDIDATE = "edb6fe0a2dc8138a440d0eb743b87643fe6aa1051fa9992a2baa58afcb99727b"
 OPENING_CANDIDATE = "eef99aafe36bea07fe3a50ea44c45fc1a68456bbde94ef50fae13f912407c12a"
+REPAIRED_CANDIDATE = "1187c557c5bb2059aafeae34942f60455fbcc9c7ad92977c2015743a96a4fbbc"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
 
@@ -278,6 +279,48 @@ def shadow_check(old, new, deps, fixtures, work, identity, queries, history, les
     check(initial == history and learned == lessons, "SHADOW_CHANGED_ORIGINAL")
 
 
+def check_correction_transfer(old, rejected, new, deps, fixtures, work, identity, history, lessons):
+    """Compare acquisition after the switch, not only use of pre-switch labels."""
+    from nana_core.life.live_api.supervisor import existing_identity
+
+    # The first annotation is derived from a real retained miss in this
+    # branch. Supplying the question as an annotation would mask the defect.
+    training = [
+        ask("海棠散场后林青走哪里？", terms=["海棠"]),
+        note("fix", "剧目·海棠\n场记：林青\n后台", "correct"),
+        note("practice", "剧目·海风\n场记：林夏\n后台", "林夏跟海风走哪边"),
+        note("review", "剧目·立春\n场记：白芷\n后台", "立春散场后白芷走哪里"),
+        note("transfer", "剧目·星夜\n场记：云松\n后台", "云松跟星夜走哪边？"),
+        ("study", None, None),
+    ]
+    # The unseen assignment enters a later process, after study is closed.
+    answer = "剧目·初雪\n场记：远山\n东门"
+    unseen = [note("fresh", answer), ask("远山跟初雪走哪边？", answer, learned=True)]
+    for name, bundle in (("previous", old), ("rejected", rejected), ("replacement", new)):
+        branch = work.parent / name
+        shutil.copytree(work, branch, ignore=shutil.ignore_patterns("self.db-shm"))
+        records, skills, expected = dict(history), set(lessons), []
+        started = time.monotonic()
+        for epoch, cases in enumerate((training, unseen), 1):
+            inputs = [(op, None if op == "ask" else key, data) for op, key, data in cases]
+            run(bundle, deps, fixtures, branch, inputs, epoch)
+            with stopped_copy(branch) as home:
+                check(existing_identity(home) == identity, "CORRECTION_LINEAGE_OR_OPEN_REQUEST")
+                expected.extend(key for op, key, _ in cases if op == "ask")
+                db = home / "subject/self.db"
+                try:
+                    observe(db, epoch + 1, expected, records, skills, 2)
+                except ValueError as exc:
+                    if bundle != rejected or epoch != 2 or str(exc) != "BAD_TRANSFER":
+                        raise
+                    observe(db, 3, [expected[0], ask(expected[-1][0])[1]], records, skills, 2)
+                else:
+                    check(bundle != rejected or epoch != 2, "LOST_CORRECTION_NOT_CAUGHT")
+        print(name, "CORRECTION_REJECTED" if bundle == rejected else "CORRECTION_PASS",
+              round(time.monotonic() - started, 3), flush=True)
+        shutil.rmtree(branch)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("previous", "candidate", "test_packages"):
@@ -294,7 +337,11 @@ def main():
     mode.add_argument("--combined", action="store_true", help="Reuse old approved examples for mixed wording from f38089e to 5e67e3a.")
     mode.add_argument("--team", action="store_true", help="Upgrade 5e67e3a to 7f1a784 with both original roles recurring.")
     mode.add_argument("--opening", action="store_true", help="Carry question-first corrections from 7f1a784 to c2312ef.")
+    mode.add_argument("--repair", type=Path, metavar="REJECTED_INSTALL",
+                      help="Gate 7f1a784 to 975d840 against the confirmed c2312ef correction regression.")
     args = parser.parse_args()
+    if args.repair:
+        args.opening = True
     if args.opening:
         args.team = True
     if args.team:
@@ -328,6 +375,9 @@ def main():
         previous, candidate = SHADOW_CANDIDATE, PAIRED_CANDIDATE
     elif args.shadow_check:
         candidate = SHADOW_CANDIDATE
+    if args.repair:
+        verify_install(args.repair.resolve(), OPENING_CANDIDATE)
+        candidate = REPAIRED_CANDIDATE
     verify_install(old, previous)
     verify_install(new, candidate)
     sys.path.insert(0, str(old / "src"))
@@ -352,6 +402,9 @@ def main():
                                sentence=args.sentence, returning=args.returning, combined=args.combined,
                                team=args.team, opening=args.opening))
         for i, (bundle, cases) in enumerate(schedule):
+            if i == 1 and args.repair:
+                check_correction_transfer(old, args.repair.resolve(), new, args.test_packages.resolve(),
+                                          fixtures, work, identity, history, lessons)
             if i == 2 and (args.shadow_check or args.paired_markers or args.chronological or args.same_order):
                 shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)
             inputs = [(op, None if op == "ask" else key, data) for op, key, data in cases]
