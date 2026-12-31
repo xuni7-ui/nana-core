@@ -2499,9 +2499,14 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             assert not platform['sent']
 
 
-@pytest.mark.parametrize('terms', [('小梅', '林青', 'ORCHID', '兰花'), (), ('小梅', 'ORCHID')],
-                         ids=['hints', 'no-hints', 'stale-hint'])
-def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path, terms):
+@pytest.mark.parametrize('terms, correction, short_label', [
+    (('小梅', '林青', 'ORCHID', '兰花'), '说错了，是林青的', False),
+    ((), '说错了，是林青的', False),
+    (('小梅', 'ORCHID'), '说错了，是林青的', False),
+    (('小梅', 'ORCHID'), '说错了，是林青的', True),
+    ((), '林青', True),
+], ids=['hints', 'no-hints', 'stale-hint', 'corrected-label', 'separate-label'])
+def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path, terms, correction, short_label):
     home = tmp_path / "home"
     initialize(home)
     cfg = load_config(home)
@@ -2518,6 +2523,8 @@ def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(t
         app.pause()
         for i in range(11):
             summary = "林青的 ＯＲＣＨＩＤ 放在南厅" if not i else f"小梅的 ORCHID 兰花在北厅 {i}"
+            if short_label:
+                summary = "林青 ＯＲＣＨＩＤ 放在南厅" if not i else f"小梅 林青山 ORCHID 在北厅 {i}"
             result = app.surfaces.receive(observation(f"summary-{i}", "临时原话",
                 approved_summary=summary, summary_authorization="EXPLICIT_PROJECT_SUMMARY"))
             if not i:
@@ -2531,7 +2538,7 @@ def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(t
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 seq = app.surfaces.receive_sequence(tuple(observation(f"part-{n}-{i}", text)
-                    for i, text in enumerate(("小梅那盆", "说错了，是林青的", "ORCHID 在哪儿？"))))
+                    for i, text in enumerate(("小梅那盆", correction, "ORCHID 在哪儿？"))))
                 assert seq["coalesced"] and not seq["delivered"]
                 assert seq["results"][-1]["text"] == expected
                 if not n:

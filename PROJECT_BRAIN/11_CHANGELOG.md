@@ -5889,3 +5889,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 复现并修复句末问号导致的 QQ 学习回归，原分段与前置问题均通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-保留句末问号前的角色证据)
 
 - 2026-12-31｜A 隐私版本失读时保留已确认撤回且不缓存正文，丢确认继续走原对账。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-已验证的撤回在隐私读取失败时隐藏正文)
+
+- 2026-12-31｜A 短名只在问题匹配后参与摘要重排，避免同名前缀挤掉获准记录。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分条更正短名与同名前缀)

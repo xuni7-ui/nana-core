@@ -78,7 +78,9 @@ def single_work_title(fragments):
     return next(iter(titles)) if len(titles) == 1 else None
 
 
-_WORK_EDIT = re.compile(r'^\s*(?:(?:我?说错了|更正一下)\s*[,，:：]?\s*(?:是|改成)?|改成)\s*(?=《)')
+_EDIT_START = r'^\s*(?:(?:我?说错了|更正一下)\s*[,，:：]?\s*(?:是|改成)?|改成)\s*'
+_WORK_EDIT = re.compile(_EDIT_START + r'(?=《)')
+_SHORT_LABEL = re.compile(r'(?:' + _EDIT_START + r')?([^\W_]{2})的?')
 
 
 def pending_work_edit(earlier, last):
@@ -142,28 +144,40 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
     short_question = (query_fragments and query_fragments[0].rstrip().endswith(('?', '？'))
                       and sum(map(len, query_fragments)) <= 128)
     tiers = []
-    for fragment in query_fragments[:4]:
+    has_question_clue = False
+    for index, fragment in enumerate(query_fragments[:4]):
         wording = nfkc_casefold(fragment)
         direct = {term for term in hints if term in wording}
         hints -= direct
         words = dialogue_fragments(wording) if short_question else set()
-        if direct or strong(words):
-            tiers.append((direct, words if strong(words) else set()))
+        # A short name in a separate message can distinguish summaries
+        # already about the question. Require a whole label in the summary.
+        if index == 0:
+            has_question_clue = short_question and (bool(direct) or strong(words))
+        label = _SHORT_LABEL.fullmatch(wording.strip()) if index and has_question_clue else None
+        if direct or strong(words) or label:
+            tiers.append((direct, words if strong(words) else set(), label[1] if label else None))
     if hints:
-        tiers.append((hints, set()))
+        tiers.append((hints, set(), None))
     if tiers:
-        use_words = any(words for _, words in tiers)
+        use_words = any(words for _, words, _ in tiers)
 
         def hits(summary):
             folded = nfkc_casefold(summary)
             tokens = dialogue_fragments(folded) if use_words else set()
             score = 0
-            for terms, words in tiers:
+            question_match = False
+            for index, (terms, words, label) in enumerate(tiers):
                 score = score * (len(terms) + 1) + sum(term in folded for term in terms)
                 if words:
                     common = words & tokens
                     # Reserve a digit per fragment. A lone bigram is weak.
                     score = score * 9 + (min(len(common), 8) if strong(common) else 0)
+                if not index:
+                    question_match = score > 0
+                if label:
+                    exact = question_match and label in re.findall(r'[^\W_]+', folded)
+                    score = score * 2 + exact
             return score
 
         focus_order += "nana_summary_hits(json_extract(CAST(a.payload AS TEXT),'$.summary')) DESC,"
