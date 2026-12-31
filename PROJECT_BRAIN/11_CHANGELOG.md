@@ -5933,3 +5933,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 六次真实 CI 采样区分在途、失败与成功，隔离工具复用后退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按已结束任务和成功步骤核算真实集成耗时)
 
 - 2026-12-31｜A 3be8504 合批离线安装，Space 改口、S8 双向学习、观影接续和真实 CI 耗时复用通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-留存改口与双向学习和隔片接续合批安装)
+
+- 2026-12-31｜A S10 换位学习可逆受控升级，原有能力丢失时独立未见题拒绝切换。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-S10 换位学习的停写升级和回退)

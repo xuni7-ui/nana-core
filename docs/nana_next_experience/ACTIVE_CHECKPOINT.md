@@ -1998,6 +1998,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 3be8504a9b6d611ed8395907515d417fccbf724d，/dev/shm/nra.OUetRu/build/nana-first-life-portable-v1.tar.gz，18231410 字节，SHA256 a89fb7109e26d55ddcc2b10ed2e850e58cccac5419a6f2af8c34e8a7ed2244b9。新临时目录 /dev/shm/nra.OUetRu/install 离线安装、预检、差异文件与 161 模块导入核对通过。Space 所属改口及撤回 1.45 秒，S8 双向换位与反证 1.60/1.56 秒，隔片接续与撤回 1.41/1.36 秒。另用 119 个安装模块处理同一批实测 CI 计时，两次 world.skill 结果与全量 jq 一致，含恢复和退役共 1.571 秒。无真实模型、平台发信、真机、自然跨日、新增付费或生产变更。
 
+## 当前 A S10 换位学习的停写升级和回退
+
+[实测] verify_retrieval_switch.py --moved-roles 固定 /dev/shm/nra.AB4IoY/install 到 /dev/shm/nra.OUetRu/install，前者解释器 -I -B 和 /workspace/nana-test-env/lib/python3.12/site-packages。旧端原问未解，获准更正跨版本。停写副本旧端追问 5.068 秒，只顾新课导致旧能力丢失的注入版被未见题拦下 5.278 秒，候选答对并保持旧课 5.149 秒。隔离同一合成主体依次升级、回退旧版追问但能读写、再升可分清换人后的东西馆，25 条历史、4 课、14 次询问核对通过。无生产切换、真实账号、模型计费或跨日验收，S10-C05/C06 仍开放。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
