@@ -936,9 +936,10 @@ def _bound_clauses(first, second):
             return dict(rule, alternate_style=(delimiter, ending))
         # A repeated question requires the role wording itself to
         # distinguish the two complete readings. Partial suffixes do not.
-        if bool(head) != bool(other_head):
-            return None
-        if other_tail != tail and (same_ending or tail.endswith(other_tail)):
+        # Opposite question positions have no shared tail to trim.
+        # Require the entire other frame, including all its role markers.
+        moved_question = bool(head) != bool(other_head)
+        if not moved_question and other_tail != tail and (same_ending or tail.endswith(other_tail)):
             return None
         aligned = _aligned_clauses(first, second, observed, delimiter, before, after, ending)
         if not aligned or len(set(zip(*aligned))) != size:
@@ -948,7 +949,7 @@ def _bound_clauses(first, second):
                     or any(sum(c.isalnum() for c in l[i] + r[i]) < 2
                            for l, r in ((before, after), aligned))):
                 return None
-        if same_ending:
+        if same_ending or moved_question:
             # A marker cannot describe different people in the two frames.
             owners = dict(zip(zip(before, after), range(size)))
             if any(owners.get(pair, i) != i for i, pair in enumerate(zip(*aligned))):
@@ -976,6 +977,10 @@ def _bound_clauses(first, second):
 def _role_layout_candidates(layout):
     yield layout
     if 'alternate_clauses' not in layout:
+        return
+    if isinstance(layout['layout'][2], tuple) != isinstance(layout['alternate_style'][1], tuple):
+        # A change of question position is evidence for two intact styles,
+        # not for interchanging their individual role phrases.
         return
     base = zip(*layout['layout'][:2])
     alternate = zip(*layout['alternate_clauses'])

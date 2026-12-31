@@ -1928,7 +1928,7 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
                                            "two-questions", "unchecked-question", "dictated", "suffixes", "suffixes-unchecked",
                                            "suffixes-dictated", "suffixes-one-style", "same-order", "same-unchecked",
                                            "same-styles", "same-unchecked-style", "returning-driver", "same-driver-checks", "same-team", "team-recycled",
-                                           "mixed-roles", "one-mix", "mixed-directions",
+                                           "mixed-roles", "one-mix", "mixed-directions", "opening-closing", "opening-unchecked",
                                            "crew", "crew-unchecked", "crew-two-questions", "crew-unchecked-question"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
@@ -1946,11 +1946,12 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
     team = independent in ('same-team', 'team-recycled')
     returning = team or directions or independent in ('returning-driver', 'same-driver-checks')
     combined = directions or independent in ('mixed-roles', 'one-mix')
-    two_styles = returning or combined or independent in ('same-styles', 'same-unchecked-style')
+    front = independent in ('opening-closing', 'opening-unchecked')
+    two_styles = front or returning or combined or independent in ('same-styles', 'same-unchecked-style')
 
     def question(film, name, driver, order, *, written=False, alternate=()):
         parts = (f'放映{film}', f'记板的是{name}', f'开车的是{driver}')
-        if directions or crew or str(independent).startswith('suffixes'):
+        if front or directions or crew or str(independent).startswith('suffixes'):
             parts = (f'放映《{film}》', f'{name}记板', f'{driver}开车')
         if alternate:
             title, recorder, chauffeur = parts
@@ -1958,6 +1959,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                      f'负责驾驶的{driver}' if 2 in alternate else chauffeur)
         if written:
             return '；'.join(parts[i] for i in order) + '；碰头地点呢？'
+        if front:
+            return '在哪集合？' + '，'.join(parts[i] for i in order)
         if crew:
             parts += (f'收声交给{sound[film]}',)
             index = {'飞雪':3, '晴天':0, '夜曲':1, '逐风':2, '银河':0}[film]
@@ -2010,7 +2013,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             if independent == 'familiar-first':
                 examples.insert(2, ('海边', '冬青', '景云', (0,1,2)))
             for i, (film, name, driver, order) in enumerate(examples):
-                written = two_styles and (i == 1 or (i == 2 and independent != 'same-unchecked-style'))
+                written = two_styles and (i == 1 or (i == 2 and independent not in ('same-unchecked-style', 'opening-unchecked')))
                 alternate = (1, 2) if written else ()
                 if combined and i >= 2:
                     # Independent questions must exercise opposite mixtures.
@@ -2041,7 +2044,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(query)
-            if not independent or independent in ('same-unchecked', 'same-unchecked-style', 'same-driver-checks', 'team-recycled', 'one-mix', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
+            if not independent or independent in ('opening-unchecked', 'same-unchecked', 'same-unchecked-style', 'same-driver-checks', 'team-recycled', 'one-mix', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
                                                    'crew-unchecked', 'crew-unchecked-question', 'suffixes-one-style'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS

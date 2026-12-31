@@ -5901,3 +5901,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 两次有依据的观影讨论可改变选学，主动重访不计送达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-受邀回应与主动重访共同影响选学)
 
 - 2026-12-31｜A 获准留存的首问改片可复用 QQ 所学并保留各条独立回执。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-留存序列中的独立首问和片名更正)
+
+- 2026-12-31｜A 首问与末问的分工说法可共同受训，未见顺序要分别通过才复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-同时学习先问和后问的两种分工表达)
