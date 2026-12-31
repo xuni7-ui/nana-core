@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -534,9 +534,10 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     repeated = next_clip or recovery in ('quiet-repeat', 'quiet-retracted')
     retract_return = recovery in ('quiet-retracted', 'quiet-next-retracted')
     mixed_visits = recovery in ('offered-then-quiet', 'offered-then-withdrawn')
-    series = mixed_visits or recovery in ('quiet-series', 'quiet-series-forgotten')
+    recovered = recovery in ('quiet-then-offered', 'quiet-then-withdrawn')
+    series = mixed_visits or recovered or recovery in ('quiet-series', 'quiet-series-forgotten')
     quiet_return = series or repeated or recovery in ('quiet-return', 'quiet-forgotten')
-    quiet_forgotten = recovery in ('quiet-forgotten', 'quiet-series-forgotten', 'offered-then-withdrawn')
+    quiet_forgotten = recovery in ('quiet-then-withdrawn', 'quiet-forgotten', 'quiet-series-forgotten', 'offered-then-withdrawn')
     recovery = recovery is True or (quiet_return and not mixed_visits) or qq_direct or quiet_http
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
     from nana_core.continuity.world_loop.harness import provider_harness
@@ -560,14 +561,15 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
-    def need_rest(r):
+    def need_rest(r, direction='SUPPORT'):
         from nana_core.continuity.subject import PreferenceSignal, SubjectInput
         for n in range(2):
-            r.subject.run(SubjectInput(source_key=f'synthetic.video-rest.{n}',
+            r.subject.run(SubjectInput(source_key=f'synthetic.video-rest.{direction}.{n}',
                 kind='PLAY', origin='ENVIRONMENT', entity_id=r.config.entity_id, scope=r.config.scopes[0],
                 privacy_class='PROJECT', observed_at_us=clock.utc_now_us(), text='SYNTHETIC rest after activity',
-                preference_signal=PreferenceSignal(topic='social_recovery_needed', direction='SUPPORT',
-                    interpretation='SYNTHETIC ongoing need for social recovery')))
+                preference_signal=PreferenceSignal(topic='social_recovery_needed', direction=direction,
+                    interpretation='SYNTHETIC ongoing need for social recovery' if direction == 'SUPPORT'
+                    else 'SYNTHETIC recovered after rest')))
 
     def propose(request):
         return StructuredProposal(interpretation='Compare the observed subtitles only.',
@@ -1219,6 +1221,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 app.shared.reconcile()
             if mixed_visits:
                 need_rest(app.runtime)
+            if recovered:
+                need_rest(app.runtime, 'COUNTER')
             if series:
                 add_clip()
             app.close()
@@ -1230,12 +1234,13 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                                          else '接着聊夜空吧。这次我想说的是片尾那段字幕。' if series
                                          else '接着上次的字幕聊，这次可以看看那道光的轨迹。')
                 dialogue = calls[-1]['role_input']['dialogue']
-                assert dialogue['video_reference'] == 'CHOSE_SILENCE'
+                assert dialogue['video_reference'] == ('SHARE_INTENT_DELIVERY_UNVERIFIED' if recovered else 'CHOSE_SILENCE')
                 assert not dialogue.get('video_topic_sharing') and not reply['delivered']
                 items = app.shared.inbox(privacy=('PROJECT',))['items']
-                if mixed_visits:
+                if mixed_visits or recovered:
                     assert len(items) == 1 and items[0]['delivery'] == 'NONE'
-                    assert items[0]['shared_video_reply'] == ('NO_RETAINED_REPLY' if quiet_forgotten else 'RETAINED_REPLY')
+                    assert items[0]['shared_video_reply'] == (
+                        'NO_RETAINED_REPLY' if mixed_visits and quiet_forgotten else 'RETAINED_REPLY')
                 else:
                     assert not items
                 assert not app.runtime.store.all('actions')

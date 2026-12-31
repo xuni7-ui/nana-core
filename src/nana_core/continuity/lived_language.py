@@ -408,6 +408,9 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
     # eligible discussions first so a recent review cannot hide a return.
     # Filter on the rendered parents before the history window. Other
     # messages in a busy conversation cannot replace the clip discussion.
+    # A current wish to share can follow a user-led discussion after
+    # silence. Only the opt-in topic path can cross that change of intent.
+    include_quiet = (quiet or allow_topic) and not qq_discussion_ref
     prior = store.db.execute("""
         SELECT h.record_id, h.created_at_us,
           ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')) AS same_reading,
@@ -440,7 +443,7 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                    WHERE m.entity_id=? AND m.scope=? AND e.source_namespace='recorded.project.material'
                      AND e.source_reference LIKE 'open-life:bilibili-model:%')))
         ORDER BY (same_reading AND h.created_at_us>?),same_reading DESC,h.rowid DESC LIMIT 16""",
-        (next(iter(readings)), canonical(sorted(summaries)), scope, topic, now-3*DAY, now, quiet and not qq_discussion_ref,
+        (next(iter(readings)), canonical(sorted(summaries)), scope, topic, now-3*DAY, now, include_quiet,
          bool(qq_discussion_ref and allow_topic), now-DAY, entity_id, scope,
          entity_id, canonical(recipient), qq_discussion_ref,
          cutoff, reviewed, allow_topic, entity_id, scope, cutoff))
