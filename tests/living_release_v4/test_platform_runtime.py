@@ -2458,7 +2458,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert not platform['sent']
 
 
-@pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename'])
+@pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename', 'qq-contrast'])
 def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
     home = tmp_path/'home'
     clock = VirtualClock()
@@ -2480,6 +2480,8 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                 summary = '林青看《银河》在南厅集合。' if not i else f'林青看《银河漫游》在东厅，第{i}次。'
                 if via_qq == 'qq-rename':
                     summary = '林青的票在南厅。' if not i else f'林青山的票在东厅，第{i}次。'
+                if via_qq == 'qq-contrast':
+                    summary = '林青山的票在南厅。' if not i else f'林青的票在东厅，第{i}次。'
                 saved = app.surfaces.receive(part(f'summary-{i}', 'transient body', approved_summary=summary,
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
                 if not i:
@@ -2493,15 +2495,17 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             for i, expected in enumerate(('南厅', '能再给点线索吗？')):
                 with LifeApplication(home, clock=clock, router=router) as app:
                     app.pause()
-                    if via_qq in (True, 'qq-correction', 'qq-rename'):
+                    if via_qq in (True, 'qq-correction', 'qq-rename', 'qq-contrast'):
                         correction = '不是《银河漫游》，是' if via_qq == 'qq-correction' else ''
                         platform['messages'][41+i] = dict(message_id=41+i, message_type='private',
                             time=41+i, sender={'user_id':'43'}, message=correction+'《银河》散场以后林青去哪里等？')
                         flow = equip(app, channel, url, with_grant=False)
-                        if via_qq == 'qq-rename':
-                            platform['messages'][41+i]['message'] = '更正一下，是林青的，票去哪儿拿？'
+                        if via_qq in ('qq-rename', 'qq-contrast'):
+                            prior = '林青山' if via_qq == 'qq-rename' else '林青'
+                            platform['messages'][41+i]['message'] = ('更正一下，是林青的，票去哪儿拿？'
+                                if via_qq == 'qq-rename' else '不是林青的，是林青山的，票去哪儿拿？')
                             platform['messages'][51+i] = dict(platform['messages'][41+i], message_id=51+i,
-                                time=39+i, message='林青山的票去哪儿拿？')
+                                time=39+i, message=prior+'的票去哪儿拿？')
                             assert flow.receive(51+i)['text'] == '东厅'
                         if via_qq == 'qq-correction':
                             platform['messages'][51+i] = dict(platform['messages'][41+i], message_id=51+i,
@@ -2529,7 +2533,8 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
     (('小梅', 'ORCHID'), '说错了，是林青的', False),
     (('小梅', 'ORCHID'), '说错了，是林青的', True),
     ((), '林青', True),
-], ids=['hints', 'no-hints', 'stale-hint', 'corrected-label', 'separate-label'])
+    (('小梅', 'ORCHID'), '不是小梅的，是林青的', True),
+], ids=['hints', 'no-hints', 'stale-hint', 'corrected-label', 'separate-label', 'contrast'])
 def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path, terms, correction, short_label):
     home = tmp_path / "home"
     initialize(home)
@@ -2565,7 +2570,7 @@ def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(t
                     for i, text in enumerate(("小梅那盆", correction, "ORCHID 在哪儿？"))))
                 assert seq["coalesced"] and not seq["delivered"]
                 assert seq["results"][-1]["text"] == expected
-                if correction.startswith('说错了'):
+                if correction.startswith(('说错了', '不是')):
                     # A superseded person's location cannot serve as backup,
                     # even after the intended person's summary disappears.
                     assert '北厅' not in str(calls[-2:])

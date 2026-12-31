@@ -83,6 +83,12 @@ _WORK_EDIT = re.compile(_EDIT_START + r'(?=《)')
 _SHORT_LABEL = re.compile(r'(?:' + _EDIT_START + r')?([^\W_]{2})的?')
 
 
+_OWNER_CHANGE = re.compile(
+    r'(?:' + _EDIT_START + r'|^不是[^\W\d_]{2,8}的\s*,\s*(?:而?是|改成)\s*)'
+    r'([^\W\d_]{2,8})的'
+)
+
+
 def corrected_summary_label(fragments):
     """The latest explicit, complete label in this question can narrow its sources."""
     from ..continuity.open_agency.world import nfkc_casefold
@@ -90,12 +96,12 @@ def corrected_summary_label(fragments):
             or sum(map(len, fragments)) > 128):
         return None
     question = nfkc_casefold(fragments[0].strip())
-    inline = re.fullmatch(_EDIT_START + r'([^\W\d_]{2})的[,，:：]\s*[^!?。！？]+[?？]', question)
-    if inline:
+    inline = _OWNER_CHANGE.match(question)
+    if inline and re.fullmatch(r'[:,]\s*[^!?。,:]+[?]', question[inline.end():]):
         return inline[1]
-    if len(fragments) > 1 and not re.match(_EDIT_START, question):
+    if len(fragments) > 1 and not (inline or re.match(_EDIT_START, question) or question.startswith('不是')):
         previous = nfkc_casefold(fragments[1].strip())
-        edit = re.fullmatch(_EDIT_START + r'([^\W\d_]{2})的?', previous)
+        edit = _OWNER_CHANGE.fullmatch(previous) or re.fullmatch(_EDIT_START + r'([^\W\d_]{2})', previous)
         if edit:
             return edit[1]
     return None

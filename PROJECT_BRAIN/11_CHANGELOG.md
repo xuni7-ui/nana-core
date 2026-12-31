@@ -5919,3 +5919,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A Space 可从纠错回执核验同一管理者后续留存回复的采用证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-在-space-原更正回执核验同一管理者后续采用)
 
 - 2026-12-31｜A 先沉默后愿分享时可延续用户问过的观影话题，撤回后回应和选学同时改变。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-休息后恢复分享意愿仍能接续用户先前主动聊过的话题)
+
+- 2026-12-31｜A 短名改成长名及对照式改口也能排除旧人地点，撤回后不再引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨入口完整所属更正与长短近名消歧)
