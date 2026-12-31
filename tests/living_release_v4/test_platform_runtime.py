@@ -2527,15 +2527,16 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             assert not platform['sent']
 
 
-@pytest.mark.parametrize('terms, correction, short_label', [
-    (('小梅', '林青', 'ORCHID', '兰花'), '说错了，是林青的', False),
-    ((), '说错了，是林青的', False),
-    (('小梅', 'ORCHID'), '说错了，是林青的', False),
-    (('小梅', 'ORCHID'), '说错了，是林青的', True),
-    ((), '林青', True),
-    (('小梅', 'ORCHID'), '不是小梅的，是林青的', True),
-], ids=['hints', 'no-hints', 'stale-hint', 'corrected-label', 'separate-label', 'contrast'])
-def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path, terms, correction, short_label):
+@pytest.mark.parametrize('terms, correction, short_label, retained', [
+    (('小梅', '林青', 'ORCHID', '兰花'), '说错了，是林青的', False, False),
+    ((), '说错了，是林青的', False, False),
+    (('小梅', 'ORCHID'), '说错了，是林青的', False, False),
+    (('小梅', 'ORCHID'), '说错了，是林青的', True, False),
+    ((), '林青', True, False),
+    (('小梅', 'ORCHID'), '不是小梅的，是林青的', True, False),
+    (('小梅', 'ORCHID'), '不是小梅的，是林青的', True, True),
+], ids=['hints', 'no-hints', 'stale-hint', 'corrected-label', 'separate-label', 'contrast', 'retained-contrast'])
+def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(tmp_path, terms, correction, short_label, retained):
     home = tmp_path / "home"
     initialize(home)
     cfg = load_config(home)
@@ -2566,9 +2567,13 @@ def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(t
         for n, expected in enumerate(("南厅", "请再说说？")):
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
-                seq = app.surfaces.receive_sequence(tuple(observation(f"part-{n}-{i}", text)
+                start = len(calls)
+                seq = app.surfaces.receive_sequence(tuple(observation(f"part-{n}-{i}", text, retain_shared_life=retained)
                     for i, text in enumerate(("小梅那盆", correction, "ORCHID 在哪儿？"))))
-                assert seq["coalesced"] and not seq["delivered"]
+                assert seq["coalesced"] is not retained and not seq["delivered"]
+                if retained:
+                    assert all(row["respond_to_memory_ids"] == [row["message_memory_id"]] for row in seq["results"])
+                    assert "北厅" not in str(calls[start:])
                 assert seq["results"][-1]["text"] == expected
                 if correction.startswith(('说错了', '不是')):
                     # A superseded person's location cannot serve as backup,
@@ -2576,7 +2581,7 @@ def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(t
                     assert '北厅' not in str(calls[-2:])
                 if not n:
                     app.forget(source)
-        assert "临时原话" not in str(calls) and "南厅" not in str(calls[4:])
+        assert "临时原话" not in str(calls) and "南厅" not in str(calls[start:])
 
 
 def test_portable_private_receipts_use_running_owner_without_echoing_content(tmp_path, monkeypatch, capsys):

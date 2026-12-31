@@ -511,7 +511,7 @@ class SurfaceSession:
             and LiteralSpanInterpreter().interpret(o.text).kind not in boundaries for o,_ in checked)
         coalesce=ordinary and not first.retain_shared_life
         # Keep retained replies independent. In an already admitted sequence
-        # an explicit title correction can qualify the final lookup, without
+        # an explicit title or owner correction can qualify the final lookup, without
         # treating earlier replies as unanswered or replaying their speech.
         revised=editing=False
         if (ordinary and first.retain_shared_life and first.privacy_class=='PROJECT'
@@ -530,6 +530,11 @@ class SurfaceSession:
             if not any(c in ''.join(body) for c in '？?。！!'):
                 revised=bool(revised_note_question(last, preceding)
                              or revised_note_question(last, preceding, dated=True))
+                # Use only the adjacent, unambiguous change of owner. An
+                # inline correction already scopes its own independent reply.
+                if (not revised and not corrected_summary_label((last,))
+                        and corrected_summary_label((last, *reversed(preceding)))):
+                    revised=True
                 # An ambiguous edit still invalidates the earlier title.
                 # Withhold note lookup throughout this pending correction.
                 editing=revised or bool(opening_edit) or pending_work_edit(preceding, last)

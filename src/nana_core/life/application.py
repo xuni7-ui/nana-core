@@ -455,7 +455,7 @@ class LifeApplication:
                     earlier[turn.message_memory_id]=(turn.text,source['observed_time_us'] if stated_at is None else stated_at)
         return earlier
 
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None,question_allowed=None,revision_context=()):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None,question_allowed=None,revision_context=None):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -466,13 +466,17 @@ class LifeApplication:
             if event['record_id']:
                 original=RecordService(self.runtime.store).read(event['record_id'])['payload']['input']
                 reply_sources=tuple(original['source_memory_ids'])
+        # None is ordinary dialogue. An empty revision is an admitted
+        # sequence waiting for its correction, with no lookup yet.
+        pending_edit = revision_context == ()
+        revision_context = revision_context or ()
         context_sources=(*reply_sources,*revision_context)
         session=self._session(privacy)
         from .surfaces import corrected_summary_label, recent_summaries, single_work_title, work_request_fragments
         continuity=()
         work_title=corrected_label=None
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
-        allow_summaries = group_message is None and (not qq or qq_shared_summary)
+        allow_summaries = not pending_edit and group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
             pending=tuple(source for source in context_sources if source!=mid)
             earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
@@ -928,7 +932,16 @@ class LifeApplication:
                     or _respond_to or _group_message or privacy!='PROJECT' or len(revision_context)>3):
                 raise CoreError('DIALOGUE_SEQUENCE_BOUND')
             # Never search on an intermediate hint that has already been corrected.
-            allow_notes=bool(revision_context)
+            allow_notes=False
+            if revision_context:
+                from .surfaces import corrected_summary_label
+                current=self._pending_fragments(revision_context,recipient_context,topic,privacy)
+                if tuple(current)!=revision_context:
+                    raise CoreError('SURFACE_SEQUENCE_INTERRUPTED_NO_REPLAY')
+                # An owner correction narrows approved summaries only. Do
+                # not use the old person's name as a saved-note search cue.
+                fragments=(text, *(part for part,_ in reversed(current.values())))
+                allow_notes=not corrected_summary_label(fragments)
         question_allowed = None
         if (recipient_context and recipient_context.platform in {'qq.onebot','qq.official'}
                 and _group_message is None and privacy == 'PROJECT'):
@@ -954,7 +967,7 @@ class LifeApplication:
                 else:
                     discussion,video_reference=self.shared.discussion_context(text,topic,privacy,recipient_context,
                         qq_shared_summary=_qq_shared_summary)
-            session,rid,_,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion,question_allowed=question_allowed,revision_context=revision_context)
+            session,rid,_,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion,question_allowed=question_allowed,revision_context=_revision_context)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None
@@ -1274,7 +1287,7 @@ class LifeApplication:
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
                     private_observations=_qq_private_observations,discussion=discussion,video_reference=video_reference,
                     role_note_ids=role_note_ids,qq_discussion_ref=_qq_discussion_ref,question_allowed=question_allowed,
-                    revision_context=revision_context)
+                    revision_context=_revision_context)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

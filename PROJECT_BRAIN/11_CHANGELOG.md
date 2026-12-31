@@ -5923,3 +5923,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 短名改成长名及对照式改口也能排除旧人地点，撤回后不再引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨入口完整所属更正与长短近名消歧)
 
 - 2026-12-31｜A 0c8e446 受控安装通过，原回执、跨端改口与观影选学差异可核。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端采用与恢复观影合批安装)
+
+- 2026-12-31｜A Space 已授权逐条留存时也按改口后的所属查摘要，撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-逐条留存的所属更正只查当前人的获准摘要)
