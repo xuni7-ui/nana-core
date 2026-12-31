@@ -2059,8 +2059,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("职责转述", "是是是", None), ("全组转述", "是是是", None), ("留存改片", "是是是", None),
     ("同问转述", "是是是", None), ("日期改片", "是是是", None), ("分句改片", "是是是", None),
     ("连续改片", "是是是", None), ("独立问句", "是是是", None), ("先提问", "是是是", None),
-    ("先问改片", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "opening-revision"])
+    ("先问改片", "是是是", None), ("留存先问改片", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "opening-revision", "retained-opening-revision"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2082,7 +2082,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     retitled = retained_edit or separator == '后置改片'
     rephrased = retold or retitled or separator in ('分工换问', '后置换问')
     crew = separator in ('分工换问', '扩充分工', '全组转述')
-    opening_edit = separator == '先问改片'
+    retained_opening = separator == '留存先问改片'
+    opening_edit = retained_opening or separator == '先问改片'
     opening = opening_edit or separator == '先提问'
     suffix_hint = opening or crew or rephrased or names_first or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
@@ -2151,7 +2152,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         if suffix_hint:
-            if retitled and ((retained_edit and dialogue['text'].startswith('更正一下')) or '银河漫游' in dialogue['text'] or any(
+            final_edit = (retained_edit or retained_opening) and dialogue['text'].startswith('更正一下')
+            if (retitled or retained_opening) and (final_edit or '银河漫游' in dialogue['text'] or any(
                     '银河漫游' in t['text'] for t in dialogue.get('recent_turns', ())
                     if t['message_memory_id'] in dialogue.get('unanswered_memory_ids', ()))):
                 return {'recall_saved_note': True, 'recall_query_terms': ['银河漫游']}
@@ -2225,7 +2227,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 # arrives alone, without any of the three search values.
                 parts[1] = '，' + parts[1]
                 parts[2:] = parts[2].split('，')
-            keep = retained_edit and key == 'after'
+            keep = (retained_edit or retained_opening) and key == 'after'
             seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(binding_id="test.space",
                 event_id=f"{key}-{i}", text=part, retain_shared_life=keep) for i, part in enumerate(parts)))
             assert seq["coalesced"] != keep and not seq["delivered"]
@@ -2247,7 +2249,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         space = SurfaceBinding(binding_id='test.space', platform='nana.space',
                                surface='chat.direct', adapter='shadow.local')
         update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
-                      'surface_bindings':(*cfg.surface_bindings, space)}), expected_revision=cfg.revision)
+                      'surface_bindings':(*cfg.surface_bindings, space),
+                      **({'provider_calls_per_hour':32, 'per_provider_calls_per_day':32,
+                          'provider_calls_per_day':32} if retained_opening else {})}), expected_revision=cfg.revision)
         monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
         platform['messages'][22] = {'message_id':22, 'message_type':'private', 'time':22,
             'sender':{'user_id':'44'}, 'message':wording('剧目是海棠，场记是林青，司机是霜叶，哪里集合？').replace('是', separator)}

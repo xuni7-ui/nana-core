@@ -5899,3 +5899,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 切换前在停机副本中校验新纠错可学，独立拦下有回归的实际旧包。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-切换前验证新纠错仍可学)
 
 - 2026-12-31｜A 两次有依据的观影讨论可改变选学，主动重访不计送达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-受邀回应与主动重访共同影响选学)
+
+- 2026-12-31｜A 获准留存的首问改片可复用 QQ 所学并保留各条独立回执。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-留存序列中的独立首问和片名更正)

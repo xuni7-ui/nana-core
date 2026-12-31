@@ -490,12 +490,19 @@ class SurfaceSession:
             from .memory_notes import revised_note_question
             preceding=tuple(o.text for o,_ in checked[:-1])
             last = checked[-1][0].text
-            if not any(c in ''.join(preceding) for c in '？?。！!'):
+            # A standalone opening question may be followed by details and
+            # a title-only edit. Keep the other sentence boundaries intact.
+            from ..continuity.retrieval_growth import _OPENING_QUESTION
+            opening_edit = (len(preceding) >= 2 and _OPENING_QUESTION.fullmatch(preceding[0])
+                            and _WORK_EDIT.match(last) and last.endswith('》')
+                            and '《' in preceding[-1])
+            body = preceding[1:] if opening_edit else preceding
+            if not any(c in ''.join(body) for c in '？?。！!'):
                 revised=bool(revised_note_question(last, preceding)
                              or revised_note_question(last, preceding, dated=True))
                 # An ambiguous edit still invalidates the earlier title.
                 # Withhold note lookup throughout this pending correction.
-                editing=revised or pending_work_edit(preceding, last)
+                editing=revised or bool(opening_edit) or pending_work_edit(preceding, last)
         results=[];unanswered=();deferred_ids=set();completed=False;observed_at_us=r.clock.utc_now_us()
         try:
             for i,(o,_) in enumerate(checked):
