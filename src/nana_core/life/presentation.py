@@ -150,7 +150,11 @@ def private_qq_receipt(result):
     elif feedback == 'LEARNED_PREDICTION_CORRECTED':
         rows.append('本次已学方法选错了笔记。已按你的更正关联另一条已有笔记，原笔记内容未变。')
     elif feedback in stages:
-        rows.append(f'本次更正用于{stages[feedback]}。相关方法已通过独立评价与迁移验证。实际使用情况请查看后续查找回执。')
+        rows.append(f'本次更正用于{stages[feedback]}。相关方法已通过独立评价与迁移验证。')
+        if result.get('recall_reuse') == 'RETAINED_QQ_REPLY':
+            rows.append('本地记录显示，该方法已用于后续私聊回复。送达情况和回答是否正确仍需确认。')
+        else:
+            rows.append('实际使用情况请查看后续查找回执。')
     if result.get('recall_exchange_id'):
         rows.append('可直接指定已有项目笔记，也可以明确保存新笔记。')
     if result.get('recall_exchange_id') or result.get('recall_review') == 'LINK_DIFFERENT_EXISTING_NOTE':

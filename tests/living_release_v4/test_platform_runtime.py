@@ -257,7 +257,15 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 assert not reply['raw_body_persisted'] and not reply['delivered']
                 assert lesson in RecordService(store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
                 if scenario == 'qq-rebut':
+                    from nana_core.life.presentation import private_qq_receipt
+                    original = dict(lookup, operation='qq-private-project-receipt')
+                    assert 'recall_reuse' not in dispatch(app, original)
                     hit = ask('review', retain=True)
+                    counts = len(calls), len(platform['calls'])
+                    reused = dispatch(app, original)
+                    assert reused == dict(stage, recall_reuse='RETAINED_QQ_REPLY')
+                    assert '已用于后续私聊回复' in private_qq_receipt(reused)
+                    assert counts == (len(calls), len(platform['calls']))
                     assert hit['recall_basis'] == 'LEARNED_METHOD'
                     row = RecordService(store).read(hit['exchange_record_id'])['payload']
                     start, end = row['recall_span']
@@ -265,6 +273,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                     check = dict(lookup, message_id='54')
                     dispatch(app, dict(check, operation='qq-private-project-correction',
                         exchange_record_id=hit['exchange_record_id'], existing_note_id=target['memory_id']))
+                    assert 'recall_reuse' not in dispatch(app, original)
                     app.pause(False)
                     app.runtime.work.note_retrieval_growth.slice('project-work', feedback_only=True)
                     app.pause()

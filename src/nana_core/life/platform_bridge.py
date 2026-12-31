@@ -484,7 +484,7 @@ def _recall_receipt_ref(owner, binding_id, revision, event_id):
     return digest([owner, binding_id, revision, event_id])
 
 
-def private_correction_guard(store, owner, binding_id, revision, *, discussion_ref=None):
+def private_correction_guard(store, owner, binding_id, revision, *, discussion_ref=None, require_receipt=False):
     """Check this turn's private audience against retained exchange receipts."""
     from functools import lru_cache
 
@@ -510,12 +510,12 @@ def private_correction_guard(store, owner, binding_id, revision, *, discussion_r
                AND json_extract(CAST(a.payload AS TEXT),'$.person_kind')='CONVERSATION_EXCHANGE'
              LIMIT 1""", (memory_id,)).fetchone()
         if not row:
-            return True  # Ordinary dialogue keeps its own source checks.
+            return not require_receipt  # Ordinary dialogue keeps its own source checks.
         ref, event_id, audience = row
         if audience and audience != discussion_ref:
             return False
         if not ref:
-            return True
+            return not require_receipt
         return bool(owner and event_id and ref == _recall_receipt_ref(owner, binding_id, revision, event_id))
 
     return allowed

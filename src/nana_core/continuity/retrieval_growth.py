@@ -1893,12 +1893,16 @@ def _verified_methods(records, entity_id, strategies):
 
 
 def qualified_correction_stage(records, entity_id, scope, receipt, exchange_id, exchange):
-    """Report a verified trial role or direct correction of a rendered prediction."""
+    return correction_evidence(records, entity_id, scope, receipt, exchange_id, exchange)[0]
+
+
+def correction_evidence(records, entity_id, scope, receipt, exchange_id, exchange):
+    """Return the verified stage and its supporting lesson, if any."""
     from .open_agency.learning import method_strategies
 
     store = records.store
     if store.schema_target < 13:
-        return "SAVED_NOT_QUALIFIED"
+        return "SAVED_NOT_QUALIFIED", None
     statement = exchange["user_statement"]
     cue = _feedback_cue(receipt, statement)
     strategies = method_strategies(records, DOMAIN, scope, ("PROJECT",))
@@ -1924,7 +1928,7 @@ def qualified_correction_stage(records, entity_id, scope, receipt, exchange_id, 
         for stage, cases in (("QUALIFIED_PRACTICE", spec.practice), ("QUALIFIED_EVALUATION", spec.evaluation),
                              ("QUALIFIED_TRANSFER", spec.transfer)):
             if any(case.data["terms"] == [cue] and case.expected == [receipt["memory_id"]] for case in cases):
-                return stage
+                return stage, lesson
     # The write path checked both sources. Show historical use only while
     # the rendered prediction and the explicit alternate link are supported.
     prediction = exchange.get("recall_prediction_id")
@@ -1933,9 +1937,9 @@ def qualified_correction_stage(records, entity_id, scope, receipt, exchange_id, 
             and prediction in exchange.get("render_memory_refs", ()) and prediction in records.support(exchange_id)):
         if _suspended_after_prediction(records, scope, exchange["recall_lesson_record_id"], receipt,
                                        cue, prediction):
-            return "CORRECTED_METHOD_SUSPENDED"
-        return "LEARNED_PREDICTION_CORRECTED"
-    return "SAVED_NOT_QUALIFIED"
+            return "CORRECTED_METHOD_SUSPENDED", None
+        return "LEARNED_PREDICTION_CORRECTED", None
+    return "SAVED_NOT_QUALIFIED", None
 
 
 def _suspended_after_prediction(records, scope, lesson, receipt, cue, prediction):

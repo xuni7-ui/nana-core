@@ -5911,3 +5911,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 停机切换实测跨问句位置学习和回退，独立旧法回读拒绝错误升级。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s10-跨问句位置升级和回退)
 
 - 2026-12-31｜A QQ 与 Space 明确更正短标签后排除旧人摘要，撤回后不以旧地点补答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更名后排除上一个人的摘要和地点)
+
+- 2026-12-31｜A 私聊查原更正回执可见同课本地实际采用，临时回复与已纠错回复不充数。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-从原-qq-更正回执查到后续实际采用)
