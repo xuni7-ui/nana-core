@@ -1906,6 +1906,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] ea815dc 远端任务 52866721586 两例失败，本地复现。更正后只选到 NFKC_CASEFOLD，原因是 corrected_role_question 将整句以问号结束的短问题当成了前置问句，剥掉了全部角色字段。现在只有问题后还有分工时才拆前缀。原有 date-split-title、receipts 重新通过原 C/D/G，重启分段日期与多次 QQ 反馈分别 3.09 和 3.07 秒，opening-question 3.86 秒，含全用例。仅新授权更正适用，未重写旧回执。c2312ef 安装仍含此回归，须合批替换。无模型调用费用。
 
+## 当前 A 已验证的撤回在隐私读取失败时隐藏正文
+
+[实测] 真实本地 Core 与 HTTP，受控项目摘要。注入原 forget 已确认、紧接着平台隐私版本不可读，原 _call 在 VERIFIED 后再写 UNKNOWN，HTTP 409 RECEIPT_TERMINAL。现在 _record_verified 先决定能否缓存，只落一次已验证状态，返回 200 VERIFIED 与 BODY_WITHHELD_SOURCE_CHANGED，不留正文。相同请求两次只执行一次，记忆和语言反馈原证据对账也复用该路径。丢确认、原证据恢复和独立反证测试合计 16.72 秒，其中 188fbd6 CI 52867078022 里未能晋级的 Space 纠正回执在 c52c260 后 3.80 秒通过。本故障不能解释此前 1d18b02 的 UNKNOWN，保留未明记录。仅本地模拟，无新费用。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

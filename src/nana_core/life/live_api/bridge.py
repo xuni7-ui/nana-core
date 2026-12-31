@@ -651,6 +651,18 @@ class GatewayService:
         )
         return None
 
+    def _record_verified(self, key, principal, result, *, privacy_before=None):
+        # Verification belongs to the owner. Losing the privacy view after
+        # that point can only withhold the body, never undo the terminal state.
+        scopes = self.privacy_for(principal)
+        try:
+            watermark = privacy_before if privacy_before is not None else self._privacy_watermark()
+        except (ApiError, CoreError, OSError):
+            watermark = None
+        self.ledger.transition(key, Completion.VERIFIED, result=result if watermark is not None else None)
+        self.receipt_privacy[key] = watermark
+        self.receipt_scopes[key] = scopes
+
     def _call(self, principal, body, operation, role, call, verify, before=None, *, priority=False, dispatch_lock=None, bind_privacy_before=False):
         # Receipt metadata CAS is independently locked. Only existing restrictive
         # controls may bypass the long conversational dispatch lock; the original
@@ -677,17 +689,16 @@ class GatewayService:
                 result = call()
                 if not verify(result):
                     raise ApiError("RESULT_UNVERIFIED", 503)
-                self.ledger.transition(key, Completion.VERIFIED, result=result)
-                self.receipt_privacy[key] = privacy_before if bind_privacy_before else self._privacy_watermark()
-                self.receipt_scopes[key] = self.privacy_for(principal)
             except Exception as exc:
                 # An observation about the source cannot settle the command.
                 error = "UNKNOWN_NEEDS_RECONCILIATION"
                 if operation == "WITHDRAW" and isinstance(exc, ApiError) and exc.code == _WITHDRAWAL_OBSERVED:
                     error = exc.code
                 self.ledger.transition(key, Completion.UNKNOWN, error=error)
+            else:
+                self._record_verified(key, principal, result, privacy_before=privacy_before)
             self._prune_receipt_cache()
-            receipt=(self._receipt(key,principal) if bind_privacy_before
+            receipt=(self._receipt(key,principal) if bind_privacy_before or self.receipt_privacy.get(key, "") is None
                 else self.ledger.read(key,principal.principal_id))
             return self.envelope(
                 receipt.model_dump(mode="json"), principal=principal
@@ -750,11 +761,9 @@ class GatewayService:
                 return receipt
             current=self.ledger.read(key,principal.principal_id)
             if current.state!=Completion.UNKNOWN:return current
-            self.ledger.transition(key,Completion.VERIFIED,result={'state':'EXPLICIT_FEEDBACK_SAVED',
+            self._record_verified(key,principal,{'state':'EXPLICIT_FEEDBACK_SAVED',
                 'sample_record_id':rid,'delivery_proven':False,'human_naturalness_qualified':False,
                 'learning_state':'NOT_RECONCILED','reconciled_from_original_commit':True})
-            self.receipt_privacy[key]=self._privacy_watermark()
-            self.receipt_scopes[key]=self.privacy_for(principal)
             self._prune_receipt_cache()
             return self.ledger.read(key,principal.principal_id)
 

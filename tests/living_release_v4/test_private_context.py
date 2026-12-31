@@ -232,6 +232,37 @@ def test_lost_message_ack_exposes_only_its_live_project_summary(running, monkeyp
     assert len(stored) == 2
 
 
+def test_verified_withdrawal_hides_result_if_privacy_read_fails_after_commit(running, monkeypatch):
+    from nana_core.life.live_api import bridge
+
+    server, service = running
+    headers = login(server, service)
+    message = {**base(service, 'summary'), 'text':'只留摘要', 'privacy_class':'PROJECT',
+               'approved_summary':'相约剧院。', 'summary_authorization':'EXPLICIT_PROJECT_SUMMARY'}
+    mid, = http(server, 'messages', 'POST', message, headers)[1]['data']['result']['summary_memory_ids']
+    original, attempts = bridge.core_request, []
+
+    def unavailable():
+        raise ApiError('PLATFORM_SOURCE_FENCE_UNAVAILABLE', 503)
+
+    def forget(home, command, **kwargs):
+        result = original(home, command, **kwargs)
+        if command.get('operation') == 'forget':
+            attempts.append(result['ok'])
+            monkeypatch.setattr(service, '_privacy_watermark', unavailable)
+        return result
+
+    monkeypatch.setattr(bridge, 'core_request', forget)
+    body = {**base(service, 'erase'), 'operation':'WITHDRAW', 'target_id':mid}
+    for _ in range(2):
+        status, result, _ = http(server, 'privacy/withdrawal', 'POST', body, headers)
+        assert status == 200, result
+        assert result['data']['state'] == 'VERIFIED'
+        assert result['data']['result'] == {'state':'BODY_WITHHELD_SOURCE_CHANGED'}
+        assert 'erase' not in service.ledger.volatile
+    assert attempts == [True]
+
+
 def test_unknown_withdrawal_distinguishes_observed_erasure_without_replay(running, monkeypatch):
     from nana_core.life.live_api import bridge
     from nana_core.life.live_api.ledger import OperationLedger

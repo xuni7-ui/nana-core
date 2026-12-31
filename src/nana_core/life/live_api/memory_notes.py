@@ -419,13 +419,11 @@ def reconcile(service, key, principal, receipt):
         current = service.ledger.read(key, principal.principal_id)
         if current.state != Completion.UNKNOWN:
             return current
-        service.ledger.transition(
-            key, Completion.VERIFIED, result=_receipt(
+        service._record_verified(
+            key, principal, _receipt(
                 body["memory_id"], body.get("correction_of"), body.get("recall_cue") or body.get("recall_question_id"),
                 unchanged=body.get("note_unchanged", False),
             )
         )
-        service.receipt_privacy[key] = service._privacy_watermark()
-        service.receipt_scopes[key] = service.privacy_for(principal)
         service._prune_receipt_cache()
         return service.ledger.read(key, principal.principal_id)
