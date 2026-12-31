@@ -30,6 +30,7 @@ RETURNING_CANDIDATE = "80c409aa3cf6e160ad6804204e19234a306efc90fc4297258295177fb
 COMBINED_CANDIDATE = "03a8a1bf24365339d7fec9e523d27d861ff2a2a959a3ef300924e9425ec1e826"
 TEAM_CANDIDATE = "edb6fe0a2dc8138a440d0eb743b87643fe6aa1051fa9992a2baa58afcb99727b"
 OPENING_CANDIDATE = "eef99aafe36bea07fe3a50ea44c45fc1a68456bbde94ef50fae13f912407c12a"
+POSITION_CANDIDATE = "2e0c5cd87520c3f34b4b896504b066d5f6012ec764a72168752a22dd4d888f00"
 REPAIRED_CANDIDATE = "1187c557c5bb2059aafeae34942f60455fbcc9c7ad92977c2015743a96a4fbbc"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
@@ -158,10 +159,10 @@ def ask(text, answer=None, *, learned=False, terms=None):
     return "ask", (text, answer, learned), (text, terms)
 
 
-def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False, returning=False, combined=False, team=False, opening=False):
+def phases(old, new, *, paired=False, chronological=False, same_order=False, sentence=False, returning=False, combined=False, team=False, opening=False, position=False):
     def wording(text, *, written=False, exchange=False):
         rendered = format_roles(text, written=written, exchange=exchange)
-        if opening:
+        if opening or (position and not written):
             roles, question = rendered.rsplit("。", 1)
             return question + roles
         return rendered
@@ -337,14 +338,18 @@ def main():
     mode.add_argument("--combined", action="store_true", help="Reuse old approved examples for mixed wording from f38089e to 5e67e3a.")
     mode.add_argument("--team", action="store_true", help="Upgrade 5e67e3a to 7f1a784 with both original roles recurring.")
     mode.add_argument("--opening", action="store_true", help="Carry question-first corrections from 7f1a784 to c2312ef.")
+    mode.add_argument("--question-position", action="store_true",
+                      help="Carry distinct initial and final question styles from 975d840 to 81d5166.")
     mode.add_argument("--repair", type=Path, metavar="REJECTED_INSTALL",
                       help="Gate 7f1a784 to 975d840 against the confirmed c2312ef correction regression.")
     args = parser.parse_args()
     if args.repair:
         args.opening = True
-    if args.opening:
+    if args.opening or args.question_position:
         args.team = True
-    if args.team:
+    if args.question_position:
+        args.returning = True  # Preserve both styles intact, including their role wording.
+    elif args.team:
         args.combined = True
     if args.combined:
         args.returning = True
@@ -357,7 +362,9 @@ def main():
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.opening:
+    if args.question_position:
+        previous, candidate = REPAIRED_CANDIDATE, POSITION_CANDIDATE
+    elif args.opening:
         previous, candidate = TEAM_CANDIDATE, OPENING_CANDIDATE
     elif args.team:
         previous, candidate = COMBINED_CANDIDATE, TEAM_CANDIDATE
@@ -400,7 +407,7 @@ def main():
         schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
                                chronological=args.chronological, same_order=args.same_order,
                                sentence=args.sentence, returning=args.returning, combined=args.combined,
-                               team=args.team, opening=args.opening))
+                               team=args.team, opening=args.opening, position=args.question_position))
         for i, (bundle, cases) in enumerate(schedule):
             if i == 1 and args.repair:
                 check_correction_transfer(old, args.repair.resolve(), new, args.test_packages.resolve(),
