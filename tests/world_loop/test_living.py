@@ -745,6 +745,66 @@ def test_switch_usage_repair_keeps_iteration_outside_sandbox(tmp_path):
             skills.codes.invoke(rid, sample.data)
 
 
+def capacity_checks(tmp_path, reports, later):
+    """Feed measurements only. Generated code has no filesystem access."""
+    from collections import Counter
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    attempts = []
+
+    def propose(request):
+        if request.cognitive_role != 'SKILL':
+            return propose_from_context(request)
+        assert 'held-out' not in request.model_dump_json() and 'rejected_source' not in request.role_input
+        attempts.append(request)
+        condition = ("(row['run'] <= row['executable'] and "
+                     "sum(job['size'] for job in data if job['volume']==row['volume']) <= row['free'])")
+        expression = f'all({condition} for row in data)'
+        if len(attempts) == 2:
+            assert 'SKILL_QUANTIFIER_REJECTED' in request.role_input['diagnostic']
+            expression = f'sum(1 for row in data if {condition}) == len(data)'
+        return StructuredProposal(interpretation='Check aggregate placement and execution requirements.',
+            source_refs=request.source_context_refs, skill_source='def transform(data): return ' + expression)
+
+    def oracle(rows):
+        if rows and 'jobs' in rows[0]:
+            return [oracle(row['jobs']) for row in rows]
+        required = Counter()
+        for job in rows:
+            required[job['volume']] += job['size']
+        for job in rows:
+            if job['run'] and not job['executable']:
+                return False
+            if job['free'] < required[job['volume']]:
+                return False
+        return True
+
+    def row(size, volume=1, run=False, executable=True):
+        return dict(volume=volume, free=18, size=size, run=run, executable=executable)
+
+    problem = ('Check whether every job fits. Sum size per volume before comparing to free bytes. '
+               'A job with run true requires executable true. Return a boolean. ')
+    training = [[row(11), row(8)], [row(15), row(9, 2)], [row(8, run=True, executable=False)]]
+    grouped = [[dict(jobs=[row(7), row(11)]), dict(jobs=[row(17), row(4)])],
+               [dict(jobs=[row(4, 2, True, False)])]]
+    return _exercise_adaptation(tmp_path, propose, attempts, oracle, problem, training,
+        problem + 'Use jobs for each report.', grouped, 'input_field', reports,
+        [dict(jobs=[row(9, 2), row(13)])], reports[::-1], training[1],
+        [[dict(jobs=training[0])]], problem + 'Use other for each report.', follow_up=later)
+
+
+def test_capacity_checks_share_mounts_without_sharing_permission(tmp_path):
+    from nana_core.continuity.open_agency.code_skills import static_check
+    with pytest.raises(CoreError, match='SKILL_STATIC_REJECTED'):
+        static_check('def transform(data): return all(unknown(v) for v in data)')
+    archive = dict(volume=3, free=90, size=21, executable=False, run=False)
+    install = dict(volume=4, free=100, size=85, executable=True, run=True)
+    reports = [dict(jobs=[archive, install]), dict(jobs=[install, dict(install, size=20)])]
+    later = [dict(jobs=[dict(archive, run=True)]), dict(jobs=[install])]
+    assert capacity_checks(tmp_path, reports, later) == [[True, False], [False, True]]
+
+
 def test_install_command_median_repairs_index_arithmetic_without_expanding_sandbox(tmp_path):
     from nana_core.continuity.open_agency.code_skills import static_check
 

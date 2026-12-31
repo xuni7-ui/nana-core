@@ -403,6 +403,7 @@ def static_check(source):
     membership = False
     floor_division = False
     unsupported_iteration = False
+    unsupported_quantifier = False
     for n in ast.walk(tree):
         if isinstance(n, ast.FloorDiv):
             # Report only after all operands have passed static inspection.
@@ -420,6 +421,12 @@ def static_check(source):
             raise CoreError("SKILL_STATIC_REJECTED")
         if isinstance(n, ast.Attribute) and n.attr not in TRANSFORM_METHODS:
             raise CoreError("SKILL_STATIC_REJECTED")
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"all", "any"}
+                and len(n.args) == 1 and isinstance(n.args[0], (ast.GeneratorExp, ast.ListComp))):
+            # Inspect every operand first. Only an otherwise allowed expression
+            # may receive a diagnostic, and the rejected source never runs.
+            unsupported_quantifier = True
+            continue
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"zip", "range"}:
             # No execution or disclosure of this source. Finish checking the
             # rest of the tree before classifying a replaceable iterator.
@@ -435,6 +442,8 @@ def static_check(source):
             raise CoreError("SKILL_STATIC_REJECTED")
     if unsupported_iteration:
         raise CoreError("SKILL_ITERATION_REJECTED")
+    if unsupported_quantifier:
+        raise CoreError("SKILL_QUANTIFIER_REJECTED")
     if membership:
         raise CoreError("SKILL_MEMBERSHIP_REJECTED")
     if floor_division:

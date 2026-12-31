@@ -1942,6 +1942,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 81d51668d6c54fac43626d0d8768c338ee29d310 合批，/dev/shm/nana-build.GrzZhf/build/nana-first-life-portable-v1.tar.gz，18229245 字节，SHA256 0ebbc179dfce152093aacc23089b18930d9235cf0b17fc91f12b8c1f0c6d7c26。/tmp/nra.g9SIJi/install 离线安装、校验、默认预检通过。open.py 实体路径校验通过（Core 167 模块，独立本机 NanaLink 69 模块，单主体）。Space HTTP 首问 ASK 348ms，本地模拟 QQ 私聊错误与更正 153ms 仅保存，追加练习和两组独立新成员后经原 C/D/G，冷启四条留存消息更正片名只答南门 560ms。重载回执仅 LEARNED_METHOD，撤回首问后为空，再撤回 QQ 首条学习来源后 ASK 391ms。原文留存开关按请求，平台 0 外发。另在安装版核缺证不学、观影回应后重访与撤回选学差异，8.04 秒。固定替身 20 次无新增付费。未验真实模型、QQ 平台、真机与自然跨日。临时盘余 75 MB，不足以并存再一份同规格解包安装，尚可进行离线源码和隔离验证。
 
+## 当前 A S9 同盘空间核算与隔离纠错
+
+[实测] 本机 /workspace 可用 0，/tmp 74551296 B，现有安装 du -B1 为 97710080 B，归档分配 18231296 B，运行预留 67108864 B。复用 du、statvfs、原预检和 SelfExtensionWork._try_reuse，原预检仅看单目录，需按卷累计且核执行条件。固定提议器初稿 all 推导式原本直接失败。static_check 逐节点检查后仅返回量词诊断，一次 REPAIR 改用计数，未放开 all、any、文件或网络权限。独立判据用 Counter，原隔离评审后适配每组 jobs，world.skill 两次实际消费脱敏卷号和容量，原盘新装、共享内存新装、根盘归档结果为否/是/否，沿用安装并归档到共享内存或临时盘为是/否。重启复用、退役适配和父实现回退通过。/dev/shm/nana-qq-probe.hjSKDx/capacity.py 受控源码 1.154 秒，共享内存另用 true 验证可执行。未读私人数据或触发外发、新付费。固定提议非真模型开放开发验收。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

@@ -974,6 +974,7 @@ class SelfExtensionWork:
                     # turn. Never forward unvalidated code or independent cases.
                     hints = {
                         'SKILL_SYNTAX_REJECTED': 'Regenerate valid Python from the cited problem.',
+                        'SKILL_QUANTIFIER_REJECTED': 'Replace all or any with a count of violations equal to zero or a count of matches greater than zero. Use sum over a comprehension.',
                         'SKILL_ITERATION_REJECTED': 'Replace zip or range with enumerate on an input list and indexed access.',
                         'SKILL_FLOOR_DIVISION_REJECTED': 'Floor division is unavailable. For small nonnegative indices use int(a / b) with positive b.',
                         'SKILL_MEMBERSHIP_REJECTED': 'Replace membership comparisons with equality checks in a comprehension.',
