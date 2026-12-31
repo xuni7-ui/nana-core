@@ -5879,3 +5879,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 前置问句可由 QQ 纠错学到 Space，改问或反证后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先提问再说分工)
 
 - 2026-12-31｜A Space 撤回丢确认时按原授权区分观察到的删除，保持未知且不重发。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-撤回确认中断时区分已观察到的删除)
+
+- 2026-12-31｜A 复用计时工具按两个作业条件和一个步骤条件过滤在途 CI，实际快照与 jq 一致。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-运行中排除未完作业再统计指定步骤)

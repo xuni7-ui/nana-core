@@ -102,6 +102,7 @@ class InputField(DTO):
     field: str = Field(pattern=_PATH)
     where: RowMatch | None = None
     outer_where: RowMatch | None = None
+    outer_and: RowMatch | None = None
     item_and: RowMatch | None = None
     item_fields: tuple[str, ...] = Field(default=(), max_length=8)
     item_names: tuple[str, ...] = Field(default=(), max_length=8)
@@ -135,6 +136,9 @@ class InputField(DTO):
             if (each not in ("flatten", "map") or self.outer_where.item_field(self.field)
                     or (not where and each != "map") or (where and not where.item_field(self.field))):
                 raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
+        if self.outer_and and (not self.outer_where or self.outer_and.item_field(self.field)
+                or self.outer_and.field == self.outer_where.field or not where or self.item_and):
+            raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if self.item_and and (each not in ("flatten", "map") or not where
                 or not where.item_field(self.field) or not self.item_and.item_field(self.field)
                 or where.field == self.item_and.field):
@@ -150,7 +154,7 @@ class InputField(DTO):
             # List concatenation also rejects a string or mapping on a
             # later call, instead of silently iterating characters or keys.
             outer = inner = ""
-            for match in (self.outer_where, where, self.item_and):
+            for match in (self.outer_where, self.outer_and, where, self.item_and):
                 if not match:
                     continue
                 field = match.item_field(self.field)
@@ -161,7 +165,7 @@ class InputField(DTO):
                 if field:
                     inner += condition
                 else:
-                    outer = condition
+                    outer += condition
             # Filter on source metadata before passing only the requested
             # columns to the reviewed parent, in either grouping mode.
             output = "item"
@@ -294,6 +298,8 @@ def adapted_parents(body):
 def reviewed_source_digest(source, lineage):
     """Older hosts must not enable a pipeline as a standalone program."""
     sha = static_check(source)
+    if lineage.get("input_field", {}).get("outer_and"):
+        return digest(["INPUT_ROW_CONJUNCTION_V1", sha, lineage["input_field"]])
     if lineage.get("input_field", {}).get("item_and"):
         return digest(["INPUT_ITEM_CONJUNCTION_V1", sha, lineage["input_field"]])
     if lineage.get("input_field", {}).get("each") == "map":

@@ -1234,7 +1234,8 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                     expected.update(item_fields=['name', 'startedAt', 'completedAt'],
                                     item_names=['name', 'started_at', 'completed_at'])
                 if 'status ==' in wrapped:
-                    expected['outer_where'] = dict(field='status', equals='completed')
+                    guard = 'outer_and' if 'steps.name ==' in wrapped else 'outer_where'
+                    expected[guard] = dict(field='status', equals='completed')
                 assert manifest[key] == expected
                 assert manifest['review_digest'] != manifest['source_digest']
         answer = oracle(pair)
@@ -1243,6 +1244,11 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         checks = tuple(LearningCase(case_id=f'next-{i}', context='transfer', data=v, expected=oracle(v))
                        for i, v in enumerate((pair, new)))
         assert skills._reuse_candidate(transfer, checks, []) == tool
+        if 'steps.name ==' in wrapped and 'status ==' in wrapped:
+            # A different job cannot prove that an unfinished target job is ignored.
+            missing = tuple(case.model_copy(update={'data': [row for row in case.data
+                            if row['status'] == 'completed']}) for case in checks)
+            assert skills._reuse_candidate(transfer, missing, []) is None
         if 'steps.name ==' in wrapped and 'steps.conclusion' in wrapped:
             # Each predicate needs a distinguishing negative within the
             # selected reports, even when the approved reader already exists.
@@ -1332,6 +1338,7 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
 def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None, batch_bytes=None):
     """Use an isolated reviewed interval reader on selected job steps."""
     pooled = totals is True
+    completed = totals == 'completed-job'
     successful = totals == 'successful-step'
     outcomes = ('success', 'failure') if totals == 'terminal' else ('success',)
     from datetime import datetime
@@ -1368,7 +1375,8 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
             groups = [[{k:v[k] for k in keys} for v in row['steps']
                        if (v['name'] == step_name if step_name else v['conclusion'] in outcomes)
                        and (not successful or v['conclusion'] == 'success')]
-                      for row in rows if row['name'] == 'original-core-feedback']
+                      for row in rows if row['name'] == 'original-core-feedback'
+                      and (not completed or row['status'] == 'completed')]
             return oracle(sum(groups, [])) if pooled else [oracle(group) for group in groups]
         if totals:
             from collections import Counter
@@ -1395,7 +1403,11 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
             *([dict(sample[0], conclusion='failure', number=6)] if successful else [])])
 
     def examples(n):
-        return [group(n), dict(group(55), name='other'), group(n + 1)]
+        jobs = [group(n), dict(group(55), name='other'), group(n + 1)]
+        if completed:
+            jobs = [dict(row, status='completed') for row in jobs]
+            jobs.insert(1, dict(group(56), status='in_progress'))
+        return jobs
 
     problem = ('Sum seconds by name, return [name, seconds] pairs sorted by name. ' if totals else
                'Choose the first longest interval by completed_at minus started_at in seconds, or null if empty. ')
@@ -1421,12 +1433,25 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
         if successful:
             predicate += ' 且 steps.conclusion == "success"'
         wrapped = wrapped.replace('steps.conclusion == "success"', predicate)
+    if completed:
+        wrapped += ' 且 status == "completed"'
     meta = group(2)
     meta['steps'][0]['number'] = 100
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
         intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'),
         follow_up=follow_up, batch_bytes=batch_bytes)
+
+
+def test_completed_job_and_step_are_selected_before_reading_timestamps(tmp_path):
+    name = 'Integration test'
+    step = dict(name=name, started_at='2026-12-30T23:59:59Z', completed_at='2026-12-31T00:00:10Z')
+    report = dict(name='original-core-feedback', status='completed', steps=[step, dict(step, name='setup')])
+    partial = dict(report, status='in_progress', steps=[dict(step, completed_at=None)])
+    reports = [dict(report, name='other'), partial, report,
+               dict(report, steps=[dict(step, completed_at='2026-12-31T00:00:11Z')])]
+    assert slowest_steps(tmp_path, reports, totals='completed-job', step_name=name,
+                         follow_up=[partial, report]) == [[[[name, 11]], [[name, 12]]], [[[name, 11]]]]
 
 
 def test_independent_reports_keep_their_order_across_bounded_actions(tmp_path):
