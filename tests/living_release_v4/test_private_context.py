@@ -232,6 +232,49 @@ def test_lost_message_ack_exposes_only_its_live_project_summary(running, monkeyp
     assert len(stored) == 2
 
 
+def test_unknown_withdrawal_distinguishes_observed_erasure_without_replay(running, monkeypatch):
+    from nana_core.life.live_api import bridge
+    from nana_core.life.live_api.ledger import OperationLedger
+
+    server, service = running
+    headers = login(server, service)
+    message = {**base(service, 'project'), 'text':'留摘要', 'privacy_class':'PROJECT',
+               'approved_summary':'约在南门。', 'summary_authorization':'EXPLICIT_PROJECT_SUMMARY'}
+    mid, = http(server, 'messages', 'POST', message, headers)[1]['data']['result']['summary_memory_ids']
+    original, attempts = bridge.core_request, []
+
+    def disconnect(home, command, **kwargs):
+        if command.get('operation') != 'forget':
+            return original(home, command, **kwargs)
+        attempts.append(command["memory_id"])
+        if len(attempts) == 2:
+            assert original(home, command, **kwargs)['ok']
+        raise TimeoutError()
+
+    monkeypatch.setattr(bridge, 'core_request', disconnect)
+    unknown = 'UNKNOWN_NEEDS_RECONCILIATION'
+    observed = 'WITHDRAWAL_OBSERVED_ACK_UNKNOWN'
+    for key, expected in (('no-confirmation', unknown), ('lost-confirmation', observed),
+                          ('already-deleted', unknown)):
+        body = {**base(service, key), 'operation':'WITHDRAW', 'target_id':mid}
+        for _ in range(2):
+            result = http(server, 'privacy/withdrawal', 'POST', body, headers)[1]['data']
+            assert result['state'] == 'UNKNOWN' and result['no_retry'] and not result['result']
+            assert result['error'] == expected
+    service.ledger = OperationLedger(service.ledger.document.path)
+    assert attempts == [mid] * 3
+    assert mid not in str(service.ledger.document.read())
+    owner = service.ledger.entry('lost-confirmation')['principal']
+    reader = Principal(owner, (Role.READER,), 'WEB', None, service.auth.generation)
+    for selection in (None, 'other-message'):
+        projected = service.receipt(reader, 'lost-confirmation', client_message_id=selection)
+        assert projected['data']['error'] == unknown
+    for key, expected in (('no-confirmation', unknown), ('lost-confirmation', observed)):
+        receipt = http(server, 'receipts/' + key, headers=headers)[1]['data']
+        assert receipt['error'] == expected and receipt['state'] == 'UNKNOWN'
+        assert mid not in str(receipt) and '南门' not in str(receipt)
+
+
 def test_space_stale_project_binding_stops_summary_and_raw_retention(running):
     server, service = running
     headers = login(server, service)

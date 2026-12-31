@@ -1886,6 +1886,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 25f78ed 上固定解释器只给人名，先问再列人物与作品时，获准纠错后依然无笔记。现 corrected_role_question 保留完整前置问句，_bound_clauses 从两条练习学习两种问法与完整分工，_framed_question 要求独立消息的开头、字段边界都能还原。test_platform_runtime[opening-question] 受控 QQ 误解、更正、未见顺序评价和迁移、重启 Space 分条答南门，互换人物答北门，改问接人或拆断字段时 ASK。QQ 再用，收到反证后 Space 回到 ASK。单场 4.33 秒，未增调用预算。无真实付费模型。远端 1d18b02 作业 163658617891 在 test_lost_message_ack_exposes_only_its_live_project_summary 撤回时一次 UNKNOWN，本地原用例通过，待核。
 
+## 当前 A 撤回确认中断时区分已观察到的删除
+
+[实测] ea815dc 后受控 Space HTTP 注入三种确认丢失。原先全是 UNKNOWN_NEEDS_RECONCILIATION。现在 GatewayService.command 在原主体调用异常时通过只读 _ReadView 检查相同主体、范围、目标和来源。仅 PROJECT 从未删变为直接撤回且原隐私日志和库状态一致时，经理可见 WITHDRAWAL_OBSERVED_ACK_UNKNOWN。状态仍为 UNKNOWN，无重发，不推断因果或备份清除成功。未执行及事先已删仍普通未知。每个请求重复提交只调用原主体一次，冷账本可查，角色缩减后隐藏，账本不存目标编号与正文。test_private_context 实际 HTTP 受控故障场景 2.89 秒含启停，原丢消息确认后正常撤回用例通过，远端 1d18b02 单次异常根因仍未证实。没有新模型或外发费用。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

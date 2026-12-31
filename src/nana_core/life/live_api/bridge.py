@@ -18,6 +18,8 @@ from ..inspector import inspect
 from .contracts import ApiError, Completion, Envelope, Page, Role
 from .ledger import OperationLedger, fingerprint
 
+_WITHDRAWAL_OBSERVED = "WITHDRAWAL_OBSERVED_ACK_UNKNOWN"
+
 PAGE_SECTIONS = {
     Page.HOME: ("activities", "concerns", "needs", "affect", "interests", "relationship", "goals"),
     Page.CHAT: ("decisions", "experience", "source_lifecycle"),
@@ -106,8 +108,15 @@ class GatewayService:
                 if key not in hot:
                     cache.pop(key, None)
 
-    def _receipt(self, key, principal):
+    def _scoped_receipt(self, key, principal):
         receipt = self.ledger.read(key, principal.principal_id)
+        if (receipt.error == _WITHDRAWAL_OBSERVED
+                and (Role.MANAGER not in principal.roles or "PROJECT" not in self.privacy_for(principal))):
+            return receipt.model_copy(update={"error": "UNKNOWN_NEEDS_RECONCILIATION"})
+        return receipt
+
+    def _receipt(self, key, principal):
+        receipt = self._scoped_receipt(key, principal)
         if receipt.state==Completion.UNKNOWN and receipt.operation=='MEMORY_NOTE':
             from .memory_notes import reconcile
             receipt=reconcile(self,key,principal,receipt)
@@ -671,10 +680,12 @@ class GatewayService:
                 self.ledger.transition(key, Completion.VERIFIED, result=result)
                 self.receipt_privacy[key] = privacy_before if bind_privacy_before else self._privacy_watermark()
                 self.receipt_scopes[key] = self.privacy_for(principal)
-            except Exception:
-                # No retry/fallback. The underlying original Core receipt remains
-                # authoritative. Never turn a missing result into fake failure.
-                self.ledger.transition(key, Completion.UNKNOWN, error="UNKNOWN_NEEDS_RECONCILIATION")
+            except Exception as exc:
+                # An observation about the source cannot settle the command.
+                error = "UNKNOWN_NEEDS_RECONCILIATION"
+                if operation == "WITHDRAW" and isinstance(exc, ApiError) and exc.code == _WITHDRAWAL_OBSERVED:
+                    error = exc.code
+                self.ledger.transition(key, Completion.UNKNOWN, error=error)
             self._prune_receipt_cache()
             receipt=(self._receipt(key,principal) if bind_privacy_before
                 else self.ledger.read(key,principal.principal_id))
@@ -1097,7 +1108,7 @@ class GatewayService:
         if op in {"PAUSE", "RESUME", "BUSY", "AVAILABLE", "REVOKE"}:
             command = {"operation": "control", "command": op.lower()}
         elif op == "WITHDRAW" and body.target_id:
-            self._assert_memory_scope(body.target_id, principal)
+            prior = self._withdrawal_source(body.target_id, principal)
             command = {"operation": "forget", "memory_id": body.target_id}
         elif op == "SET_SURFACE" and body.target_id and body.target_revision is not None and body.enabled is not None:
             command = {
@@ -1110,7 +1121,16 @@ class GatewayService:
             raise ApiError("COMMAND_ARGUMENT_REQUIRED")
 
         def call():
-            r = core_request(self.supervisor.home, command, timeout=6)
+            try:
+                r = core_request(self.supervisor.home, command, timeout=6)
+            except (OSError, CoreError):
+                if op == "WITHDRAW" and prior == "LIVE_PROJECT":
+                    # Inspect only a newly withdrawn root in the original
+                    # journal. A cascade, a previous deletion or a missing
+                    # source cannot confirm even this limited observation.
+                    if self._withdrawal_source(body.target_id, principal) == "WITHDRAWN_PROJECT":
+                        raise ApiError(_WITHDRAWAL_OBSERVED, 503) from None
+                raise
             if r.get("ok") is not True:
                 raise ApiError("CORE_COMMAND_REJECTED", 409)
             result = r["result"]
@@ -1161,7 +1181,7 @@ class GatewayService:
         if client_message_id is not None:
             # Selecting one question is an action lookup, never a replay of
             # cached text or a reason to reconcile an unrelated operation.
-            receipt = self.ledger.read(key, principal.principal_id).model_copy(update={"result": {}})
+            receipt = self._scoped_receipt(key, principal).model_copy(update={"result": {}})
             message = receipt.operation == "MESSAGE_SEQUENCE" and Role.CONVERSATION in principal.roles
             note = False
         else:
@@ -1202,7 +1222,7 @@ class GatewayService:
                     receipt = self._receipt(key, principal)
         return self.envelope(receipt.model_dump(mode="json"), principal=principal)
 
-    def _assert_memory_scope(self, memory_id, principal=None):
+    def _withdrawal_source(self, memory_id, principal):
         import sqlite3
         from ..inspector import _ReadView
 
@@ -1213,8 +1233,19 @@ class GatewayService:
             db.execute("BEGIN")
             view = _ReadView(db, path, self.binding.scope, self.privacy_for(principal))
             row = view.one("memories", memory_id)
-            if not row or row["entity_id"] != self.binding.entity_id:
+            if (not row or row["entity_id"] != self.binding.entity_id
+                    or view.identity["identity_id"] != self.binding.subject_id):
                 raise ApiError("SCOPE_DENIED", 403)
+            if row["privacy_class"] != "PROJECT":
+                return None
+            if row["lifecycle"] != "DELETED":
+                return "LIVE_PROJECT"
+            if any(intent["memory_ids"] == [memory_id]
+                   and intent["evidence_ids"] == [row["source_evidence_id"]]
+                   for intent in view.privacy.read()["intents"]):
+                view.ensure_privacy_current()
+                return "WITHDRAWN_PROJECT"
+            return None
 
     def search_memories(self, principal, query):
         principal.require(Role.READER)

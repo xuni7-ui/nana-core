@@ -5877,3 +5877,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-30｜A 团队更正能从旧安装直接迁移并回退，受控隔离评价拒绝牺牲旧能力的改法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-原班分工升级与旧版接回)
 
 - 2026-12-31｜A 前置问句可由 QQ 纠错学到 Space，改问或反证后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-先提问再说分工)
+
+- 2026-12-31｜A Space 撤回丢确认时按原授权区分观察到的删除，保持未知且不重发。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-撤回确认中断时区分已观察到的删除)
