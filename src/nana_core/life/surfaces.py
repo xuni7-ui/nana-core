@@ -83,6 +83,24 @@ _WORK_EDIT = re.compile(_EDIT_START + r'(?=《)')
 _SHORT_LABEL = re.compile(r'(?:' + _EDIT_START + r')?([^\W_]{2})的?')
 
 
+def corrected_summary_label(fragments):
+    """The latest explicit, complete label in this question can narrow its sources."""
+    from ..continuity.open_agency.world import nfkc_casefold
+    if (not fragments or not fragments[0].rstrip().endswith(('？', '?'))
+            or sum(map(len, fragments)) > 128):
+        return None
+    question = nfkc_casefold(fragments[0].strip())
+    inline = re.fullmatch(_EDIT_START + r'([^\W\d_]{2})的[,，:：]\s*[^!?。！？]+[?？]', question)
+    if inline:
+        return inline[1]
+    if len(fragments) > 1 and not re.match(_EDIT_START, question):
+        previous = nfkc_casefold(fragments[1].strip())
+        edit = re.fullmatch(_EDIT_START + r'([^\W\d_]{2})的?', previous)
+        if edit:
+            return edit[1]
+    return None
+
+
 def pending_work_edit(earlier, last):
     return ('《' in ''.join(earlier) and last.rstrip().endswith(('?', '？'))
             and any(_WORK_EDIT.match(t) for t in (*earlier[1:], last)))
@@ -107,7 +125,7 @@ def work_request_fragments(fragments):
 
 
 def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus=None, related_terms=(),
-                     after_ordinal=0, query_fragments=(), work_title=None):
+                     after_ordinal=0, query_fragments=(), work_title=None, corrected_label=None):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()
@@ -159,11 +177,14 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
             tiers.append((direct, words if strong(words) else set(), label[1] if label else None))
     if hints:
         tiers.append((hints, set(), None))
-    if tiers:
+    if tiers or corrected_label:
         use_words = any(words for _, words, _ in tiers)
 
         def hits(summary):
             folded = nfkc_casefold(summary)
+            if corrected_label and not any(word == corrected_label or word.startswith(corrected_label + '的')
+                                           for word in re.findall(r'[^\W_]+', folded)):
+                return -1
             tokens = dialogue_fragments(folded) if use_words else set()
             score = 0
             question_match = False
@@ -180,7 +201,10 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
                     score = score * 2 + exact
             return score
 
-        focus_order += "nana_summary_hits(json_extract(CAST(a.payload AS TEXT),'$.summary')) DESC,"
+        score_sql = "nana_summary_hits(json_extract(CAST(a.payload AS TEXT),'$.summary'))"
+        if corrected_label:
+            title_filter += f" AND {score_sql}>=0"
+        focus_order += f"{score_sql} DESC,"
     sql = f"""WITH eligible AS MATERIALIZED (
             SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal,
                    coalesce(m.event_time_us,m.observed_time_us,m.created_at_us) AS topic_time_us
@@ -202,13 +226,13 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
     try:
         if work_title:
             store.db.create_function('nana_summary_title', 1, title_rank, deterministic=True)
-        if tiers:
+        if tiers or corrected_label:
             store.db.create_function('nana_summary_hits', 1, hits, deterministic=True)
         rows = store.db.execute(sql, args).fetchall()
     finally:
         if work_title:
             store.db.create_function('nana_summary_title', 1, None)
-        if tiers:
+        if tiers or corrected_label:
             store.db.create_function('nana_summary_hits', 1, None)
     memory=MemoryService(store);out=[]
     for row in rows:

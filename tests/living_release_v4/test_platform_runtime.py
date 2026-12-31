@@ -2449,7 +2449,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert not platform['sent']
 
 
-@pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction'])
+@pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename'])
 def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
     home = tmp_path/'home'
     clock = VirtualClock()
@@ -2469,6 +2469,8 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             app.pause()
             for i in range(11):
                 summary = '林青看《银河》在南厅集合。' if not i else f'林青看《银河漫游》在东厅，第{i}次。'
+                if via_qq == 'qq-rename':
+                    summary = '林青的票在南厅。' if not i else f'林青山的票在东厅，第{i}次。'
                 saved = app.surfaces.receive(part(f'summary-{i}', 'transient body', approved_summary=summary,
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
                 if not i:
@@ -2482,11 +2484,16 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             for i, expected in enumerate(('南厅', '能再给点线索吗？')):
                 with LifeApplication(home, clock=clock, router=router) as app:
                     app.pause()
-                    if via_qq in (True, 'qq-correction'):
+                    if via_qq in (True, 'qq-correction', 'qq-rename'):
                         correction = '不是《银河漫游》，是' if via_qq == 'qq-correction' else ''
                         platform['messages'][41+i] = dict(message_id=41+i, message_type='private',
                             time=41+i, sender={'user_id':'43'}, message=correction+'《银河》散场以后林青去哪里等？')
                         flow = equip(app, channel, url, with_grant=False)
+                        if via_qq == 'qq-rename':
+                            platform['messages'][41+i]['message'] = '更正一下，是林青的，票去哪儿拿？'
+                            platform['messages'][51+i] = dict(platform['messages'][41+i], message_id=51+i,
+                                time=39+i, message='林青山的票去哪儿拿？')
+                            assert flow.receive(51+i)['text'] == '东厅'
                         if via_qq == 'qq-correction':
                             platform['messages'][51+i] = dict(platform['messages'][41+i], message_id=51+i,
                                 time=39+i, message='《银河漫游》散场以后林青去哪里等？')
@@ -2549,6 +2556,10 @@ def test_space_pending_correction_ranks_approved_summary_before_inferred_hints(t
                     for i, text in enumerate(("小梅那盆", correction, "ORCHID 在哪儿？"))))
                 assert seq["coalesced"] and not seq["delivered"]
                 assert seq["results"][-1]["text"] == expected
+                if correction.startswith('说错了'):
+                    # A superseded person's location cannot serve as backup,
+                    # even after the intended person's summary disappears.
+                    assert '北厅' not in str(calls[-2:])
                 if not n:
                     app.forget(source)
         assert "临时原话" not in str(calls) and "南厅" not in str(calls[4:])

@@ -468,9 +468,9 @@ class LifeApplication:
                 reply_sources=tuple(original['source_memory_ids'])
         context_sources=(*reply_sources,*revision_context)
         session=self._session(privacy)
-        from .surfaces import recent_summaries, single_work_title, work_request_fragments
+        from .surfaces import corrected_summary_label, recent_summaries, single_work_title, work_request_fragments
         continuity=()
-        work_title=None
+        work_title=corrected_label=None
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
@@ -480,8 +480,9 @@ class LifeApplication:
             if len(earlier) == len(pending):
                 fragments = work_request_fragments(fragments)
                 work_title = single_work_title(fragments)
+                corrected_label = corrected_summary_label(fragments)
             summaries=recent_summaries(self,topic,privacy,query_fragments=fragments,work_title=work_title,
-                                        related_terms=recall_query_terms if phase=='RENDER' else ())
+                                        corrected_label=corrected_label,related_terms=recall_query_terms if phase=='RENDER' else ())
             continuity=tuple(source for source, _ in summaries)
             if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
                     and not project_status_query and not cycle.context_fit.saved_note_recall
@@ -500,7 +501,7 @@ class LifeApplication:
                 if video_terms:
                     discussion,video_reference=self.shared.related_discussion(summaries,video_terms,topic,privacy,
                         recipient_context,qq_shared_summary=qq_shared_summary,work_title=work_title,
-                        question_text=fragments[0], pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
+                        corrected_label=corrected_label,question_text=fragments[0], pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
         clarify_video = video_reference == 'MULTIPLE_MATCHES_CLARIFY'
         if clarify_video:
             # Keep all pending questions, but don't answer the ambiguity by
@@ -575,10 +576,9 @@ class LifeApplication:
                              or (allow_notes and (role_note_ids is None or source in role_note_ids)))
                         and (provenance.get('coverage') != 'SUMMARY'
                              or (allow_summaries and (not discussion or source in discussion))))
-                    # A previous answer may repeat a different work's
-                    # arrangement. Apply the same title-scoped selection
-                    # to its supporting summaries, without reading them again.
-                    if (work_title and provenance.get('coverage')=='SUMMARY'
+                    # Previous answers also depend on their supporting
+                    # summaries matching the current title and corrected label.
+                    if ((work_title or corrected_label) and provenance.get('coverage')=='SUMMARY'
                             and source not in continuity and source not in discussion):
                         checked[source]=False
                     # A prior answer may carry the clip interpretation even
@@ -817,7 +817,7 @@ class LifeApplication:
                 qq_discussion_ref=(qq_discussion_ref if qq and discussion and retain_shared_life
                     and allow_summaries and allow_notes and not project_status_query
                     and not cycle.context_fit.saved_note_recall else None),
-                dialogue_source_allowed=current_source if (not allow_notes or question_allowed or work_title or discussion or clarify_video or role_note_ids is not None or video_reviews
+                dialogue_source_allowed=current_source if (not allow_notes or question_allowed or work_title or corrected_label or discussion or clarify_video or role_note_ids is not None or video_reviews
                     or (qq and not (allow_notes and allow_summaries))) else None,
                 platform_query_terms=recall_query_terms if private_observations and phase=='RENDER' else ())
         focused_recall=saved_note_selection is not None and len(saved_note_selection[0])==1
