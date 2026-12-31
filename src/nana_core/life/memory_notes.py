@@ -426,6 +426,32 @@ def correction_receipts(store, scope, question_id):
         "AND r.target_id LIKE 'user-note-request:%' LIMIT 2", (question_id, scope)).fetchall()
 
 
+def retained_lesson_reply(records, binding, lesson, allowed):
+    """Require a current reply from this surface and its own audience proof."""
+    rows = records.store.db.execute("""
+        SELECT h.record_id,json_extract(CAST(a.payload AS TEXT),'$.user_memory_id'),
+               json_extract(CAST(a.payload AS TEXT),'$.space_receipt_ref')
+          FROM record_dependencies p
+          JOIN record_dependencies d ON d.parent_id=p.record_id
+          JOIN continuity_records h ON h.record_id=d.record_id
+          JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
+         WHERE p.parent_kind='RECORD' AND p.parent_id=? AND p.relation_kind='SUPPORT'
+           AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
+           AND h.record_kind='RELATIONSHIP_EVENT' AND h.lifecycle='ACTIVE'
+           AND h.scope=? AND h.privacy_class='PROJECT'
+           AND json_extract(CAST(a.payload AS TEXT),'$.recall_lesson_record_id')=?
+           AND json_extract(CAST(a.payload AS TEXT),'$.judgment')='WATCH'
+           AND json_extract(CAST(a.payload AS TEXT),'$.recipient_context.binding_id')=?
+           AND (json_type(CAST(a.payload AS TEXT),'$.space_receipt_ref')='text'
+                OR json_type(CAST(a.payload AS TEXT),'$.qq_recall_ref')='text'
+                OR json_type(CAST(a.payload AS TEXT),'$.qq_withdrawal_ref')='text')
+         ORDER BY h.rowid DESC LIMIT 32""", (lesson, binding.scope, lesson, binding.binding_id))
+    # retain_exchange binds the lesson only when the renderer saw C's choice.
+    # A subsequent dispute invalidates this proof even before the next review.
+    return any(allowed(mid, proof) and records.current_support(rid)
+               and not correction_receipts(records.store, binding.scope, mid) for rid, mid, proof in rows)
+
+
 def _recall_source(runtime, exchange_id, scope, binding, text, target_id, request_id):
     from ..continuity.records import RecordService
 

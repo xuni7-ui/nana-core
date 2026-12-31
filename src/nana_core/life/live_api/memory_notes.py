@@ -223,16 +223,46 @@ def _committed_note(service, key, principal, saved, *, feedback_receipt=None):
             if ((warm and body["memory_id"] != warm.get("memory_id")) or note["privacy_class"] != "PROJECT"
                     or not body.get("recall_question_id") or body["recall_question_id"] not in records.support(row[0])):
                 return None
-            stage = _question_stage(records, service.binding, body)
+            evidence = _question_stage(records, service.binding, body)
+            if not evidence:
+                return None
+            stage, lesson = evidence
+            result = {"recall_feedback": stage}
+            if lesson and _has_reply(service, principal, records, lesson):
+                result["recall_reuse"] = "RETAINED_SPACE_REPLY"
             view.ensure_privacy_current()
-            return stage
+            return result
         view.ensure_privacy_current()
         return body
 
 
+def _retained_surface(service):
+    from ..config import load_config
+
+    binding = service.binding
+    return next((s for s in load_config(service.supervisor.home).surface_bindings
+                 if s.binding_id == binding.surface_binding_id and s.platform == "nana.space"
+                 and s.mode == "DEVELOPMENT_SHADOW_NO_SEND" and s.surface == "chat.direct"
+                 and s.scope == binding.scope and s.entity_id == binding.entity_id
+                 and "PROJECT" in s.retention_classes()), None)
+
+
+def _has_reply(service, principal, records, lesson):
+    from ..memory_notes import retained_lesson_reply
+    from .contracts import Role
+
+    if Role.CONVERSATION not in principal.roles:
+        return False
+    surface = _retained_surface(service)
+    if not surface or not surface.enabled:
+        return False
+    proofs = service.ledger.verified_message_proofs(principal.principal_id)
+    return retained_lesson_reply(records, surface, lesson, lambda mid, proof: proof in proofs)
+
+
 def _question_stage(records, binding, body):
     """Check the original surface and question before disclosing any participation."""
-    from ...continuity.retrieval_growth import qualified_correction_stage
+    from ...continuity.retrieval_growth import correction_evidence
 
     mid = body["recall_question_id"]
     question = records.memory.read(mid)
@@ -252,7 +282,7 @@ def _question_stage(records, binding, body):
                 and data.get("entity_id") == binding.entity_id and data.get("user_statement") == question["text"]
                 and data.get("recall_span") == body.get("recall_span")
                 and (data.get("recipient_context") or {}).get("binding_id") == binding.surface_binding_id):
-            return qualified_correction_stage(records, binding.entity_id, binding.scope, body, rid, data)
+            return correction_evidence(records, binding.entity_id, binding.scope, body, rid, data)
     return None
 
 
@@ -308,7 +338,6 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
     from ...continuity.records import RecordService
     from ...contracts import CoreError
     from ...storage import digest
-    from ..config import load_config
     from ..inspector import _ReadView
     from ..memory_notes import correction_receipts
     from .ledger import fingerprint
@@ -320,11 +349,7 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
     binding = service.binding
     home = service.supervisor.home
     try:
-        surface = next((s for s in load_config(home).surface_bindings
-                        if s.binding_id == binding.surface_binding_id and s.platform == "nana.space"
-                        and s.mode == "DEVELOPMENT_SHADOW_NO_SEND" and s.surface == "chat.direct"
-                        and s.scope == binding.scope and s.entity_id == binding.entity_id
-                        and "PROJECT" in s.retention_classes()), None)
+        surface = _retained_surface(service)
         if not surface:
             return receipt
         path = home / "subject/self.db"
@@ -386,17 +411,17 @@ def current_review_handle(service, key, principal, receipt, *, client_message_id
 
 
 def current_feedback(service, key, principal, receipt):
-    """Recheck the stage only. Never rehydrate a cold result or modify the ledger."""
+    """Recheck the stage and reuse evidence without recovering text or changing the ledger."""
     saved = service.ledger.entry(key)
     if not saved or saved["principal"] != principal.principal_id:
         return receipt
     try:
-        stage = _committed_note(service, key, principal, saved, feedback_receipt=receipt)
+        feedback = _committed_note(service, key, principal, saved, feedback_receipt=receipt)
     except Exception:
         return receipt
-    if not stage:
+    if not feedback:
         return receipt
-    return receipt.model_copy(update={"result": {**receipt.result, "recall_feedback": stage}})
+    return receipt.model_copy(update={"result": {**receipt.result, **feedback}})
 
 
 def reconcile(service, key, principal, receipt):

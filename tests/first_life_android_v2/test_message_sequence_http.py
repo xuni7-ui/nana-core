@@ -467,6 +467,13 @@ def test_project_correction_receipts_follow_current_learning_without_replaying_w
             cold.setattr(service, "ledger", OperationLedger(service.ledger.document.path))
             cold.setattr(service, "receipt_privacy", {})
             cold.setattr(service, "receipt_scopes", {})
+            assert get("label-0") == {"recall_feedback": "QUALIFIED_PRACTICE",
+                                      "recall_reuse": "RETAINED_SPACE_REPLY"}
+            service.auth.roles = (Role.READER, Role.MANAGER)
+            headers = login(server, service)
+            assert get("label-0") == {"recall_feedback": "QUALIFIED_PRACTICE"}
+            service.auth.roles = tuple(Role)
+            headers = login(server, service)
             handle = get("new")
             assert handle == {"exchange_record_id":hit["exchange_record_id"],
                               "recall_basis":"LEARNED_METHOD",

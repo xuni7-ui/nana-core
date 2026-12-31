@@ -1962,6 +1962,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] b936db3980214c690636405b90b93fb1aa9cd541，/dev/shm/nra.i3qIyj/build/nana-first-life-portable-v1.tar.gz，18230426 字节，SHA256 a318cda08331a93ecadf8478f123eacb683594efc5764622a44b5b80fe3e07f1。新临时独立目录 /dev/shm/nra.i3qIyj/install 离线校验并默认预检通过。核源码差异与实际导入路径后 QQ 留存复用与反证、QQ 更名、Space 旧提示分别 2.59、1.65、1.26 秒。S9 使用实测容量跑原隔离 world.skill 两次 1.271 秒，现有 /tmp 71557120 B 无法容纳完整安装，/dev/shm 成功。零真实调用费用、零外发，未验真实模型、平台、真机与自然跨日。临时目录不作持久发布。
 
+## 当前 A S8 在 Space 原更正回执核验同一管理者后续采用
+
+[实测] Space GET receipts 先核原纠错的学习阶段，再沿与 QQ 共用的 retained_lesson_reply 查询同课最近 32 个当前回复。仅当前 PROJECT 私聊留存绑定且同时有管理与会话角色，原操作账本仍有同一 principal 的 VERIFIED 消息或序列指纹时，返回 recall_reuse=RETAINED_SPACE_REPLY。已归档操作不扫描，缺标记不推断未使用。受控 HTTP 重载账本后仅见阶段与复用标记，去掉会话角色只见阶段，改正错误回复立即撤标，再复审可见暂停。无正文补发、无额外留存，账本与固定替身 12 次调用总数不变。源码 4.17 秒，同课 QQ 复查 2.40 秒。未改 B 端，真实模型、客户端、平台和自然跨日未验。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

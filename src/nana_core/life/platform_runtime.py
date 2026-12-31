@@ -195,30 +195,12 @@ def _prior_qq_cycle(store, binding, transport, message_id):
 def _retained_qq_reuse(app, channel, ingress, binding, records, lesson):
     """Follow the lesson through judgment and rendering within this private binding."""
     from .platform_bridge import private_correction_guard
-    from .memory_notes import correction_receipts
+    from .memory_notes import retained_lesson_reply
 
     current = private_correction_guard(records.store, ingress.summary_owner(channel),
         binding.binding_id, app.config.revision, discussion_ref=channel.discussion_audience(app.config, binding),
         require_receipt=True)
-    rows = records.store.db.execute("""
-        SELECT h.record_id,json_extract(CAST(a.payload AS TEXT),'$.user_memory_id')
-          FROM record_dependencies p
-          JOIN record_dependencies d ON d.parent_id=p.record_id
-          JOIN continuity_records h ON h.record_id=d.record_id
-          JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
-         WHERE p.parent_kind='RECORD' AND p.parent_id=? AND p.relation_kind='SUPPORT'
-           AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
-           AND h.record_kind='RELATIONSHIP_EVENT' AND h.lifecycle='ACTIVE'
-           AND h.scope=? AND h.privacy_class='PROJECT'
-           AND json_extract(CAST(a.payload AS TEXT),'$.recall_lesson_record_id')=?
-           AND json_extract(CAST(a.payload AS TEXT),'$.judgment')='WATCH'
-           AND (json_type(CAST(a.payload AS TEXT),'$.qq_recall_ref')='text'
-                OR json_type(CAST(a.payload AS TEXT),'$.qq_withdrawal_ref')='text')
-         ORDER BY h.rowid DESC LIMIT 32""", (lesson, binding.scope, lesson))
-    # retain_exchange sets recall_lesson_record_id only when the renderer
-    # saw the note chosen by C. A subsequently disputed reply is not proof.
-    return any(current(mid) and records.current_support(rid)
-               and not correction_receipts(records.store, binding.scope, mid) for rid, mid in rows)
+    return retained_lesson_reply(records, binding, lesson, lambda mid, proof: current(mid))
 
 
 def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id, *, locate=False):

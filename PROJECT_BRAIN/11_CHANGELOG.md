@@ -5915,3 +5915,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 私聊查原更正回执可见同课本地实际采用，临时回复与已纠错回复不充数。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-从原-qq-更正回执查到后续实际采用)
 
 - 2026-12-31｜A b936db3 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-更名隔离和本地复用回执合批安装)
+
+- 2026-12-31｜A Space 可从纠错回执核验同一管理者后续留存回复的采用证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-在-space-原更正回执核验同一管理者后续采用)

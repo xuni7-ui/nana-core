@@ -170,6 +170,14 @@ class OperationLedger:
         with self.document.locked():
             return self.document.read()["receipts"].get(key) or self._archived(key)
 
+    def verified_message_proofs(self, principal):
+        """Bounded to the live ledger. Never scan the archive or load cached text."""
+        with self.document.locked():
+            rows = self.document.read()["receipts"]
+        return {fingerprint([principal, key, row["digest"]]) for key, row in rows.items()
+                if row["principal"] == principal and row["receipt"]["state"] == "VERIFIED"
+                and row["receipt"]["operation"] in ("MESSAGE", "MESSAGE_SEQUENCE")}
+
     def prior(self, key, principal, payload):
         row = self.entry(key)
         if row is None:
