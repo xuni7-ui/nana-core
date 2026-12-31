@@ -908,7 +908,10 @@ def _bound_clauses(first, second):
         if not all(_FIELD_WORDS.match(label) and not tail for _, label, tail in first['labels']):
             return None
     elif size == 3 and not any(after):
-        return None
+        # Keep the established prefix-only encoding unless the question
+        # itself moved. In that case validate both complete frames below.
+        if bool(head) == bool(_OPENING_QUESTION.match(second['anchors'][0])):
+            return None
 
     # Preserve the original three-field encoding for an unchanged style.
     # A different ending must travel with its own separator, including
