@@ -1398,8 +1398,8 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
 def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None, batch_bytes=None):
     """Use an isolated reviewed interval reader on selected job steps."""
     pooled = totals is True
-    completed = totals == 'completed-job'
-    successful = totals == 'successful-step'
+    completed = totals in ('completed-job', 'completed-success')
+    successful = totals in ('successful-step', 'completed-success')
     outcomes = ('success', 'failure') if totals == 'terminal' else ('success',)
     from datetime import datetime
     from nana_core.continuity.world_loop.cognition import StructuredProposal
@@ -1512,6 +1512,17 @@ def test_completed_job_and_step_are_selected_before_reading_timestamps(tmp_path)
                dict(report, steps=[dict(step, completed_at='2026-12-31T00:00:11Z')])]
     assert slowest_steps(tmp_path, reports, totals='completed-job', step_name=name,
                          follow_up=[partial, report]) == [[[[name, 11]], [[name, 12]]], [[[name, 11]]]]
+
+
+def test_successful_steps_of_completed_jobs_keep_empty_reports(tmp_path):
+    name = 'Integration test'
+    check = dict(name=name, started_at='2026-12-31T01:00:00Z', completed_at='2026-12-31T01:06:50Z')
+    job = dict(name='original-core-feedback', status='completed', steps=[dict(check, conclusion='success')])
+    failed = dict(job, steps=[dict(check, conclusion='failure')])
+    pending = dict(job, status='in_progress', steps=[dict(check, conclusion=None, completed_at=None)])
+    reports = [pending, job, failed, dict(job, name='other')]
+    assert slowest_steps(tmp_path, reports, totals='completed-success', step_name=name,
+                         follow_up=[failed, job]) == [[[[name, 410]], []], [[], [[name, 410]]]]
 
 
 def test_independent_reports_keep_their_order_across_bounded_actions(tmp_path):

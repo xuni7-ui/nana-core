@@ -137,7 +137,7 @@ class InputField(DTO):
                     or (not where and each != "map") or (where and not where.item_field(self.field))):
                 raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if self.outer_and and (not self.outer_where or self.outer_and.item_field(self.field)
-                or self.outer_and.field == self.outer_where.field or not where or self.item_and):
+                or self.outer_and.field == self.outer_where.field or not where):
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if self.item_and and (each not in ("flatten", "map") or not where
                 or not where.item_field(self.field) or not self.item_and.item_field(self.field)

@@ -252,7 +252,7 @@ class SelfExtensionWork:
             label = rf'"{ROW_LABEL}"'
             equality = rf'([\w.]+)(\s*==\s*{label}|\s+in\s+\[\s*{label}(?:\s*,\s*{label}){{1,3}}\s*\])'
             extra = rf'(?:\s+(?:and|且)\s+{equality})?'
-            match = re.search(rf'{condition}\s+{equality}{extra}{extra}\s*[.。]?\s*$', problem, re.I)
+            match = re.search(rf'{condition}\s+{equality}{extra}{extra}{extra}\s*[.。]?\s*$', problem, re.I)
             if not match or re.search(condition, problem[:match.start()], re.I):
                 return None
             def predicate(field, expression):
@@ -267,6 +267,8 @@ class SelfExtensionWork:
                     outer_where = predicate(match[3], match[4])
                 if match[5]:
                     item_and = predicate(match[5], match[6])
+                if match[7]:
+                    outer_and = predicate(match[7], match[8])
             except ValueError:
                 return None
             problem = problem[:match.start()].rstrip().removesuffix('，')
@@ -402,7 +404,7 @@ class SelfExtensionWork:
                 if outer_where:
                     # Bind the report and its elements independently. Never
                     # drop a conjunct or use a sibling path as a fallback.
-                    criteria = [m for m in (where, outer_where, item_and) if m]
+                    criteria = [m for m in (where, outer_where, item_and, outer_and) if m]
                     inner = [m for m in criteria if m.item_field(column)]
                     outer = [m for m in criteria if not m.item_field(column)]
                     if (not inner or len(outer) > 2 or len(inner) > 2
