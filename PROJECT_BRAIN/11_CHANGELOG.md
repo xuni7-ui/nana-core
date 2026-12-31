@@ -5891,3 +5891,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 隐私版本失读时保留已确认撤回且不缓存正文，丢确认继续走原对账。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-已验证的撤回在隐私读取失败时隐藏正文)
 
 - 2026-12-31｜A 短名只在问题匹配后参与摘要重排，避免同名前缀挤掉获准记录。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分条更正短名与同名前缀)
+
+- 2026-12-31｜A 前置问题与后续片名更正可联合取回已学角色记录，反证后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-前置问题后更正末条片名)

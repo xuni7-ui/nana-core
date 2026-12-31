@@ -197,7 +197,8 @@ def standalone_work_title(text):
 
 def revised_note_question(statement, earlier, *, dated=False):
     """Return active wording only. A multi-message join stays read-only."""
-    if not statement.rstrip().endswith(("?", "？")):
+    trailing = statement.rstrip().endswith(("?", "？"))
+    if not trailing and (len(earlier) < 2 or not statement.endswith('》')):
         return ()
     if dated:
         parts = _recording_question_parts(statement, earlier)
@@ -210,6 +211,15 @@ def revised_note_question(statement, earlier, *, dated=False):
     if full.count('《') < 2 or not general_recall_cue((full,), full):
         return ()
     from .surfaces import _WORK_EDIT, single_work_title, work_request_fragments
+    if not trailing:
+        # An unanswered question may arrive first. The final message must
+        # only correct the preceding title. Preserve every role and leave
+        # the original question intact for the qualified method to check.
+        from ..continuity.retrieval_growth import _OPENING_QUESTION
+        edit = _WORK_EDIT.match(statement)
+        if (len(parts) < 3 or not _OPENING_QUESTION.fullmatch(parts[0])
+                or not edit or not standalone_work_title(statement[edit.end():])):
+            return ()
     # Discard an intermediate title only when it is a complete correction
     # of the adjacent work and immediately superseded by another edit.
     if full.count('《') > 2:
@@ -233,9 +243,10 @@ def revised_note_question(statement, earlier, *, dated=False):
         # edit in that same message. Preserve the old clause's suffix
         # before any continuation and let the whole-question rule check it.
         index = len(parts) - len(live)
+        body = full.rstrip()[:-1] if trailing else full[len(parts[0]):]
         if (not index or not live[-1].startswith('《')
                 or not single_work_title((parts[index - 1],))
-                or any(mark in full.rstrip()[:-1] for mark in '？?！!')
+                or any(mark in body for mark in '？?！!')
                 or ('。' in full and (full.count('。') != 1 or index != len(parts) - 1
                                      or '》。' not in live[-1]))):
             return ()

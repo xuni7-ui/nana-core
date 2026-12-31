@@ -2059,7 +2059,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("职责转述", "是是是", None), ("全组转述", "是是是", None), ("留存改片", "是是是", None),
     ("同问转述", "是是是", None), ("日期改片", "是是是", None), ("分句改片", "是是是", None),
     ("连续改片", "是是是", None), ("独立问句", "是是是", None), ("先提问", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question"])
+    ("先问改片", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "opening-revision"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2081,7 +2082,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     retitled = retained_edit or separator == '后置改片'
     rephrased = retold or retitled or separator in ('分工换问', '后置换问')
     crew = separator in ('分工换问', '扩充分工', '全组转述')
-    opening = separator == '先提问'
+    opening_edit = separator == '先问改片'
+    opening = opening_edit or separator == '先提问'
     suffix_hint = opening or crew or rephrased or names_first or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
     no_terms = separator in ('职责后置', '无检索词')
@@ -2216,6 +2218,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 parts[2:] = parts[2].split('，')
             if (no_terms or three_clauses or suffix_hint) and key in ('after', 'broken') and not retitled:
                 parts.insert(0, '昨天记下的')
+            if opening_edit and key in ('before', 'after', 'refuted'):
+                parts = ['哪里集合？', '飞鸟开车，山川记板', '放映《银河漫游》', '更正一下，改成《银河》']
             if labels == '：是：':
                 # A pasted clause keeps its punctuation. The final question
                 # arrives alone, without any of the three search values.
