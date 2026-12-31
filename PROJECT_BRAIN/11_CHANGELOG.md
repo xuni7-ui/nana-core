@@ -5883,3 +5883,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 复用计时工具按两个作业条件和一个步骤条件过滤在途 CI，实际快照与 jq 一致。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-运行中排除未完作业再统计指定步骤)
 
 - 2026-12-31｜A c2312ef 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-前置问句与撤回观察及作业筛选合批安装)
+
+- 2026-12-31｜A 旧版前置问题更正跨安装迁移，回退后再启仍可用，保留 CI 选学异常。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-旧版前置问句升级与回退)

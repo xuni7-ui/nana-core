@@ -1898,6 +1898,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] c2312ef3e17e610a88af6f958cbf9763186d8fab，/tmp/nra.WDly90/build/nana-first-life-portable-v1.tar.gz，18228440 字节，SHA256 b1a303cf1e3b094d8b89ab464a3602d903fc2abeea83d1e8e259840828dc445e。313 文件，离线安装、预检、变更源码比对通过。ownerprobe.py 从安装载入 167 个 Core 模块，受控 QQ 前置问句到 Space 冷启动换角色、反证撤回 4.14 秒，丢撤回确认观察 0.19 秒，丢消息确认后摘要与撤回 1.05 秒。真实 CI 快照 finished.py 隔离复用与退役 1.213 秒，计时与 jq 一致。1d18b02 远端一次丢消息用例撤回得到 UNKNOWN，安装未复现，尚不能据此认定原因。为腾出临时构建空间，仅将 nWZFkb rhUtfx sNRbKI tShgfX tgN7sW wMEHoD 原构建展开副本校验后移至 /dev/shm/nana-stages.CvAKaF 并保留原路径软链，原压缩包及安装未动。无新增模型费用，未验真实模型、平台、真机或自然跨日。
 
+## 当前 A 旧版前置问句升级与回退
+
+[实测] verify_retrieval_switch.py --opening 从 /tmp/nra.nF38aT/install 到 /tmp/nra.WDly90/install，核两份清单。旧版保存前置问题的实际失败和已授权更正。停止后复制的三路对照中，旧版 ASK 4.611 秒，故障版虽改善但遗忘既有方法而被独立拒绝 4.711 秒，候选通过 4.656 秒。单主体六段停启 25 条记录、4 个学习记录、14 个问题，升级取回两种分工正确场馆，回退追问，再升级可用且保留回退期间新资料。switch.log 为受控固定替身，无模型费用，无生产切换。ea815dc 的 CI 52866721586 在日期拆分和票据用例期望 NOTE_MAP 时返回 NFKC_CASEFOLD，另查。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
