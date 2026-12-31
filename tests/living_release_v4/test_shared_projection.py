@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -533,10 +533,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     next_clip = recovery in ('quiet-next', 'quiet-next-retracted')
     repeated = next_clip or recovery in ('quiet-repeat', 'quiet-retracted')
     retract_return = recovery in ('quiet-retracted', 'quiet-next-retracted')
-    series = recovery in ('quiet-series', 'quiet-series-forgotten')
+    mixed_visits = recovery in ('offered-then-quiet', 'offered-then-withdrawn')
+    series = mixed_visits or recovery in ('quiet-series', 'quiet-series-forgotten')
     quiet_return = series or repeated or recovery in ('quiet-return', 'quiet-forgotten')
-    quiet_forgotten = recovery in ('quiet-forgotten', 'quiet-series-forgotten')
-    recovery = recovery is True or quiet_return or qq_direct or quiet_http
+    quiet_forgotten = recovery in ('quiet-forgotten', 'quiet-series-forgotten', 'offered-then-withdrawn')
+    recovery = recovery is True or (quiet_return and not mixed_visits) or qq_direct or quiet_http
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
     from nana_core.continuity.world_loop.harness import provider_harness
     from nana_core.life.bilibili import BilibiliSourceAdapter, PublicReading
@@ -558,6 +559,15 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                   else {'provider_calls_per_day':24} if same_day or pair_name or revised or study == 'study-recent' or qq_history == 'qq-recent' else {}),
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
+
+    def need_rest(r):
+        from nana_core.continuity.subject import PreferenceSignal, SubjectInput
+        for n in range(2):
+            r.subject.run(SubjectInput(source_key=f'synthetic.video-rest.{n}',
+                kind='PLAY', origin='ENVIRONMENT', entity_id=r.config.entity_id, scope=r.config.scopes[0],
+                privacy_class='PROJECT', observed_at_us=clock.utc_now_us(), text='SYNTHETIC rest after activity',
+                preference_signal=PreferenceSignal(topic='social_recovery_needed', direction='SUPPORT',
+                    interpretation='SYNTHETIC ongoing need for social recovery')))
 
     def propose(request):
         return StructuredProposal(interpretation='Compare the observed subtitles only.',
@@ -595,13 +605,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             offer = app.shared.opportunity()
             assert offer['video_discussion_opportunity'] == topic and not offer['watched']
             if recovery and choice == 'SOCIALIZE':
-                from nana_core.continuity.subject import PreferenceSignal, SubjectInput
-                for n in range(2):
-                    r.subject.run(SubjectInput(source_key=f'synthetic.video-rest.{n}',
-                        kind='PLAY', origin='ENVIRONMENT', entity_id=r.config.entity_id, scope=r.config.scopes[0],
-                        privacy_class='PROJECT', observed_at_us=clock.utc_now_us(), text='SYNTHETIC rest after activity',
-                        preference_signal=PreferenceSignal(topic='social_recovery_needed', direction='SUPPORT',
-                            interpretation='SYNTHETIC ongoing need for social recovery')))
+                need_rest(r)
             for _ in range(8):
                 r.step()
                 q = r.store.one('runtime_queue', offer['queue_id'])
@@ -1186,7 +1190,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert interpreted not in calls[0]['source_context_refs']
         if quiet_return:
             assert first['exchange_record_id'] and not first['delivered']
-            assert calls[-1]['role_input']['dialogue']['video_reference'] == 'CHOSE_SILENCE'
+            expected = 'SHARE_INTENT_DELIVERY_UNVERIFIED' if mixed_visits else 'CHOSE_SILENCE'
+            assert calls[-1]['role_input']['dialogue']['video_reference'] == expected
             if quiet_forgotten:
                 app.forget(first['message_memory_id'])
             def add_clip():
@@ -1212,6 +1217,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     if app.runtime.store.one('runtime_queue', offer['queue_id'])['state'] == 'DONE':
                         break
                 app.shared.reconcile()
+            if mixed_visits:
+                need_rest(app.runtime)
             if series:
                 add_clip()
             app.close()
@@ -1225,7 +1232,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 dialogue = calls[-1]['role_input']['dialogue']
                 assert dialogue['video_reference'] == 'CHOSE_SILENCE'
                 assert not dialogue.get('video_topic_sharing') and not reply['delivered']
-                assert not app.shared.inbox(privacy=('PROJECT',))['items']
+                items = app.shared.inbox(privacy=('PROJECT',))['items']
+                if mixed_visits:
+                    assert len(items) == 1 and items[0]['delivery'] == 'NONE'
+                    assert items[0]['shared_video_reply'] == ('NO_RETAINED_REPLY' if quiet_forgotten else 'RETAINED_REPLY')
+                else:
+                    assert not items
                 assert not app.runtime.store.all('actions')
                 assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
                 if retract_return:

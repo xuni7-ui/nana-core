@@ -381,6 +381,7 @@ class SharedPresence:
                    b.key AS binding,b.value AS platform,
                    json_extract(CAST(a.payload AS TEXT),'$.shared_candidate_id') AS candidate,
                    CASE WHEN ? AND (
+                       json_type(CAST(a.payload AS TEXT),'$.shared_candidate_id')='text' OR
                        json_extract(CAST(a.payload AS TEXT),'$.quiet_video_reply')=1 OR
                        json_extract(CAST(a.payload AS TEXT),'$.direct_qq_video_reply')=1)
                        THEN json_extract(CAST(a.payload AS TEXT),'$.render_memory_refs') END AS sources,
@@ -418,11 +419,15 @@ class SharedPresence:
                   FROM replies r JOIN record_dependencies d ON d.record_id=r.rid AND d.parent_id=r.candidate
                  WHERE d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'
                 UNION ALL
-                -- Each private visit needs both a reading and a summary.
-                -- It never pairs with a sharing candidate.
+                -- Only the study path sees reading-backed visits. A reply
+                -- to an offer can pair with a later direct question here,
+                -- without making that question a reply to a share.
                 SELECT r.*,NULL,v.reading,s.memory_id
                   FROM replies r JOIN readings v ON v.rid=r.rid JOIN direct s ON s.rid=r.rid
-                 WHERE r.candidate IS NULL AND s.kind='recorded.project.surface-summary'
+                 WHERE s.kind='recorded.project.surface-summary'
+                   AND (r.candidate IS NULL OR EXISTS (
+                       SELECT 1 FROM record_dependencies d WHERE d.record_id=r.rid
+                         AND d.parent_id=r.candidate AND d.parent_kind='RECORD' AND d.relation_kind='SUPPORT'))
             ), visits AS (
                 SELECT *,first_value(rid) OVER recent AS last_id,
                        first_value(clip) OVER recent AS last_clip,

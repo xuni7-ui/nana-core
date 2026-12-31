@@ -5897,3 +5897,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2026-12-31｜A 975d840 离线安装与单主体受控实测通过，详见分项证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-前置更正与短名及撤回确认合批安装)
 
 - 2026-12-31｜A 切换前在停机副本中校验新纠错可学，独立拦下有回归的实际旧包。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-切换前验证新纠错仍可学)
+
+- 2026-12-31｜A 两次有依据的观影讨论可改变选学，主动重访不计送达。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-受邀回应与主动重访共同影响选学)
