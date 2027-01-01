@@ -421,6 +421,23 @@ class OpenAgencyService(AgencyService):
     def recover_report_results(self, skill_id, resource, reports, *, max_bytes=8192):
         """Resume a public report read without dispatch or saved in-memory IDs."""
         parts = self._public_report_parts(skill_id, reports, max_bytes)
+        ids = self._report_actions(resource, parts)
+        return self._checked_report_parts(skill_id, resource, parts, ids)
+
+    def missing_report_batches(self, skill_id, resource, reports, *, max_bytes=8192):
+        """Plan only missing public inputs. No dispatch, grants or partial answers.
+
+        Recheck completed actions even if their projection was empty. A live or
+        uncertain action must be reconciled separately, never retried here.
+        """
+        parts = self._public_report_parts(skill_id, reports, max_bytes)
+        ids = self._report_actions(resource, parts, planning=True)
+        present = [(part, aid) for part, aid in zip(parts, ids) if aid is not None]
+        if present:
+            self._checked_report_parts(skill_id, resource, *zip(*present))
+        return tuple(part for part, aid in zip(parts, ids) if aid is None)
+
+    def _report_actions(self, resource, parts, *, planning=False):
         # Older direct invocations omitted one or both default arguments.
         # Hashes locate candidates only. The ordinary receipt reader still
         # verifies exact validated arguments, plan, experience and evidence.
@@ -431,21 +448,25 @@ class OpenAgencyService(AgencyService):
                 if slots.setdefault(key, i) != i:
                     raise CoreError('REPORT_RECEIPT_COVERAGE')
         rows = self.store.db.execute("""
-            SELECT a.args_hash, a.action_id FROM actions a
+            SELECT a.args_hash, a.action_id, a.state, g.state FROM actions a
             JOIN goals g ON g.goal_id=a.goal_id
             JOIN continuity_records h ON h.record_id=json_extract(g.body_json,'$.plan_record_id')
-            WHERE a.capability='world.skill' AND a.resource=? AND a.state='SUCCEEDED'
+            WHERE a.capability='world.skill' AND a.resource=?
+              AND ((a.state='SUCCEEDED' AND g.state='COMPLETED')
+                   OR (? AND a.state NOT IN ('CANCELLED','NOT_APPLIED')))
               AND a.args_hash IN (SELECT value FROM json_each(?))
-              AND g.state='COMPLETED' AND h.privacy_class='PUBLIC' AND h.lifecycle='ACTIVE'
+              AND h.privacy_class='PUBLIC' AND h.lifecycle='ACTIVE'
               AND h.scope IN (SELECT value FROM json_each(?)) LIMIT ?""",
-            (resource, canonical(list(slots)), canonical(tuple(self.subject.scopes)), len(parts)+1))
+            (resource, planning, canonical(list(slots)), canonical(tuple(self.subject.scopes)), len(parts)+1))
         ids = [None] * len(parts)
-        for key, aid in rows:
+        for key, aid, action_state, goal_state in rows:
+            if action_state != 'SUCCEEDED' or goal_state != 'COMPLETED':
+                raise CoreError('REPORT_RECEIPT_UNCHECKED')
             slot = slots[key]
             if ids[slot] is not None:
                 raise CoreError('REPORT_RECEIPT_COVERAGE')
             ids[slot] = aid
-        return self._checked_report_parts(skill_id, resource, parts, ids)
+        return ids
 
     def checked_report_results(self, skill_id, resource, reports, action_ids, *, max_bytes=8192):
         """Read a complete public map result from independently admitted actions.

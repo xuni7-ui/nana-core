@@ -1368,12 +1368,13 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
             with pytest.raises(CoreError, match='SKILL_INDEPENDENT_REPORTS_REQUIRED'):
                 skills.codes.plan_report_batches(base, pair, data_privacy='PUBLIC', max_parts=2)
             requests = [('part-' + str(i), batch.data, oracle(batch.data)) for i, batch in enumerate(batches)]
-        if follow_up is not None:
+        if follow_up is not None and not series:
             requests.append(('follow-up', follow_up, oracle(follow_up)))
         if series:
             requests = [('run-' + str(i), data, oracle(data)) for i, data in enumerate(series)]
         receipts = {}
-        for count, (topic, data, expected) in enumerate(requests, 1):
+        def perform(topic, data, expected):
+            count = len(receipts) + 1
             use = capture(r, topic, {'opportunities':[{'topic':topic,'value':'HIGH',
                 'resource':resource,'skill_record_id':tool,'data':data,'expected':expected}]})
             r.work.world.observe(use)
@@ -1389,6 +1390,10 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
             result = json.loads(r.work.agency.realization.kernel.payload(action, 'result_json'))
             assert result['skill_record_id'] == tool and result['data'] == expected
             receipts[action['action_id']] = result['data']
+
+        for request in requests:
+            perform(*request)
+
         def checked_series():
             return [r.work.agency.checked_report_results(tool, resource, data, [aid])
                     for data, aid in zip(series, receipts, strict=True)]
@@ -1418,7 +1423,26 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
             assert restored == checked_series()
             with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
                 recover(tool, resource, new)
+        if series and follow_up is not None:
+            missing = r.work.agency.missing_report_batches
+            for i, data in enumerate(follow_up):
+                batches = missing(tool, resource, data)
+                assert [part.data for part in batches] == ([] if data in series else [data])
+                assert len(r.store.all('actions')) == before
+                for part in batches:
+                    perform('complete-' + str(i), part.data, oracle(part.data))
+                    before += 1
+                assert missing(tool, resource, data) == ()
+            restored = [recover(tool, resource, data) for data in follow_up]
+            assert restored == [oracle(data) for data in follow_up]
         if batch_bytes:
+            missing = r.work.agency.missing_report_batches
+            assert missing(tool, resource, pair, max_bytes=batch_bytes) == ()
+            changed = [*pair[:-1], dict(pair[-1], revision=2)]
+            pending, = missing(tool, resource, changed, max_bytes=batch_bytes)
+            assert pending.data == changed[2:]
+            with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
+                missing(tool, resource, pair[:2] * 2, max_bytes=batch_bytes)
             combined = recover(tool, resource, pair, max_bytes=batch_bytes)
             assert combined == collect(ids)
             with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
@@ -1441,7 +1465,8 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                 else:
                     collect(ids)
     if series:
-        assert restored == list(receipts.values())
+        if follow_up is None:
+            assert restored == list(receipts.values())
         return restored
     if batch_bytes:
         assert combined == answer
@@ -1578,6 +1603,18 @@ def test_successful_steps_of_completed_jobs_keep_empty_reports(tmp_path):
     assert slowest_steps(tmp_path, reports, totals='completed-success', step_name=name,
                          series=(reports, [pending], [failed], [failed, job])) == [
         [[[name, 410]], []], [], [[]], [[], [[name, 410]]]]
+
+
+def test_completed_snapshots_only_request_changed_report_inputs_after_restart(tmp_path):
+    name = 'Review'
+    check = dict(name=name, started_at='2027-01-01T00:00:00Z', completed_at='2027-01-01T00:00:19Z')
+    job = dict(name='original-core-feedback', status='completed', steps=[dict(check, conclusion='success')])
+    pending = dict(job, status='in_progress', steps=[dict(check, conclusion=None, completed_at=None)])
+    failed = dict(job, steps=[dict(check, conclusion='failure')])
+    finished = dict(job, steps=[dict(check, conclusion='success', completed_at='2027-01-01T00:00:32Z')])
+    assert slowest_steps(tmp_path, [failed], totals='completed-success', step_name=name,
+                         series=([pending], [failed], [job]), follow_up=([finished], [failed], [job])) == [
+        [[[name, 32]]], [[]], [[[name, 19]]]]
 
 
 def test_failed_report_is_checked_in_addition_to_independent_positive_transfers(tmp_path):
