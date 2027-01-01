@@ -545,7 +545,12 @@ class SelfExtensionWork:
             return None
         if per_row and (item_field or item_fields):
             selected = [selected_groups(vector) for vector in vectors]
-            if (not all(selected) or not all(any(groups) for groups in selected)
+            # A completed report may contain only rejected items. Keep it
+            # as a checked negative, never as one of the two positive inputs.
+            # Missing columns and empty source arrays cannot supply that proof.
+            if (not all(selected) or sum(any(groups) for groups in selected) < 2
+                    or any(not any(after) and (not item_field or not any(before))
+                           for before, after in zip(vectors, selected))
                     or (item_field and not any(len(before) != len(after)
                         for old, new in zip(vectors, selected) for before, after in zip(old, new)))):
                 return None

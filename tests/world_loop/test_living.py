@@ -1303,6 +1303,15 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         transfer = capture(r, 'compare-next', {'problem':wrapped})
         checks = tuple(LearningCase(case_id=f'next-{i}', context='transfer', data=v, expected=oracle(v))
                        for i, v in enumerate((pair, new)))
+        if series and answer == [[]]:
+            # A failed run is a real, empty projection. It must be checked
+            # but cannot replace either independent positive case.
+            assert skills._reuse_candidate(transfer, checks, []) is None
+            success = next(data for data in series if any(oracle(data)))
+            extra = LearningCase(case_id='additional-positive', context='transfer',
+                                 data=success, expected=oracle(success))
+            checks = (*checks, extra)
+            assert develop('review-with-failure', wrapped, (pair, new, success)) == tool
         assert skills._reuse_candidate(transfer, checks, []) == tool
         if 'steps.name ==' in wrapped and 'status ==' in wrapped:
             # A different job cannot prove that an unfinished target job is ignored.
@@ -1569,6 +1578,15 @@ def test_successful_steps_of_completed_jobs_keep_empty_reports(tmp_path):
     assert slowest_steps(tmp_path, reports, totals='completed-success', step_name=name,
                          series=(reports, [pending], [failed], [failed, job])) == [
         [[[name, 410]], []], [], [[]], [[], [[name, 410]]]]
+
+
+def test_failed_report_is_checked_in_addition_to_independent_positive_transfers(tmp_path):
+    name = 'Check installation'
+    step = dict(name=name, started_at='2027-01-01T00:00:00Z', completed_at='2027-01-01T00:00:19Z')
+    job = dict(name='original-core-feedback', status='completed', steps=[dict(step, conclusion='success')])
+    failed = dict(job, steps=[dict(step, conclusion='failure')])
+    assert slowest_steps(tmp_path, [failed], totals='completed-success', step_name=name,
+                         series=([failed], [job])) == [[[]], [[[name, 19]]]]
 
 
 def test_independent_reports_keep_their_order_across_bounded_actions(tmp_path):
