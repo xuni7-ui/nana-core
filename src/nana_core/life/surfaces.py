@@ -123,6 +123,26 @@ def work_owner_label(fragments):
         return owner[1]
 
 
+def edited_work_question(fragments):
+    """Replace one marked title in a single unanswered question, newest first."""
+    if len(fragments) != 2 or sum(map(len, fragments)) > 128:
+        return ()
+    change, question = fragments
+    edit = _WORK_EDIT.match(change)
+    if not edit or not change.endswith('》') or not single_work_title((change,)):
+        return ()
+    if not single_work_title((question,)) or not question.endswith(('?', '？')):
+        return ()
+    left, _, rest = question.partition('《')
+    old, _, right = rest.partition('》')
+    if not (left + right[:-1]).strip() or any(
+            not (char.isalnum() or char == ' ') for char in left + right[:-1]):
+        return ()
+    if left.startswith(('不是', '别用')) or any(mark in old + change for mark in '？?！!。'):
+        return ()
+    return (left + change[edit.end():] + right,)
+
+
 def pending_work_edit(earlier, last):
     return ('《' in ''.join(earlier) and last.rstrip().endswith(('?', '？'))
             and any(_WORK_EDIT.match(t) for t in (*earlier[1:], last)))

@@ -5971,3 +5971,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 报告工具重启后可凭原输入恢复已核验结果，不需保留内存编号或重派动作。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重启后按实际输入找回工具回执)
 
 - 2027-01-01｜A 用真实失败报告附加检验工具转用，不冲抵两份独立正例。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-失败报告作为独立复用反例)
+
+- 2027-01-01｜A 待答整句后再改片名，Space 保留人名与问法，QQ 纠错学得方法可跨端复用，撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-待答整句后单独更正片名)

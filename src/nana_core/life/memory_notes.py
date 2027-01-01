@@ -198,7 +198,7 @@ def standalone_work_title(text):
 def revised_note_question(statement, earlier, *, dated=False):
     """Return active wording only. A multi-message join stays read-only."""
     trailing = statement.rstrip().endswith(("?", "？"))
-    if not trailing and (len(earlier) < 2 or not statement.endswith('》')):
+    if not trailing and (not earlier or not statement.endswith('》')):
         return ()
     if dated:
         parts = _recording_question_parts(statement, earlier)
@@ -212,6 +212,10 @@ def revised_note_question(statement, earlier, *, dated=False):
         return ()
     from .surfaces import _WORK_EDIT, single_work_title, work_request_fragments
     if not trailing:
+        if len(parts) == 2:
+            from .surfaces import edited_work_question
+            active = edited_work_question(parts[::-1])
+            return active if active and general_recall_cue(active, active[0]) else ()
         # An unanswered question may arrive first. The final message must
         # only correct the preceding title. Preserve every role and leave
         # the original question intact for the qualified method to check.

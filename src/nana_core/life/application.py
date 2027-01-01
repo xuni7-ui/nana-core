@@ -476,6 +476,7 @@ class LifeApplication:
         continuity=()
         linked=None
         work_title=corrected_label=None
+        edited = ()
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = not pending_edit and group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
@@ -483,19 +484,22 @@ class LifeApplication:
             earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
             fragments=(text,*(fragment for fragment,_ in reversed(earlier.values())))
             if len(earlier) == len(pending):
-                fragments = work_request_fragments(fragments)
+                private_project = (privacy == 'PROJECT' and recipient_context
+                                   and (qq or recipient_context.platform == 'nana.space')
+                                   and self.surfaces._binding(recipient_context.binding_id).surface == 'chat.direct')
+                from .surfaces import edited_work_question
+                edited = edited_work_question(fragments) if private_project and pending and not revision_context else ()
+                fragments = edited or work_request_fragments(fragments)
                 work_title = single_work_title(fragments)
                 corrected_label = corrected_summary_label(fragments)
-                if (work_title and not corrected_label and privacy == 'PROJECT' and recipient_context
-                        and (qq or recipient_context.platform == 'nana.space')
-                        and self.surfaces._binding(recipient_context.binding_id).surface == 'chat.direct'):
+                if work_title and not corrected_label and private_project:
                     from .surfaces import work_owner_label
                     corrected_label = work_owner_label(fragments)
             summary_query=dict(query_fragments=fragments, corrected_label=corrected_label,
                                related_terms=recall_query_terms if phase=='RENDER' else ())
             summaries=recent_summaries(self,topic,privacy,work_title=work_title,**summary_query)
             if (work_title and privacy=='PROJECT' and not discussion and recipient_context
-                    and (qq or recipient_context.platform=='nana.space') and text.rstrip().endswith(('？','?'))
+                    and (qq or recipient_context.platform=='nana.space') and (edited or text.rstrip().endswith(('？','?')))
                     and self.surfaces._binding(recipient_context.binding_id).surface=='chat.direct'
                     and not any(single_work_title((s,))==work_title for _,s in summaries)):
                 from .surfaces import linked_work_summaries

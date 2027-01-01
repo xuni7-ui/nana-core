@@ -135,7 +135,8 @@ def equip(app, channel, url, *, with_grant=True):
     return flow
 
 
-@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style', 'revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut', 'qq-revised-source'])
+@pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style', 'revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut', 'qq-revised-source',
+                                      'followup-edit', 'followup-stale'])
 def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, scenario):
     from nana_core.continuity.records import RecordService
     from nana_core.storage import digest
@@ -150,6 +151,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                '看完《立夏》去哪儿等？', '放映完《清明》在哪碰头？')
     withdraw = scenario != 'redirect'
     revision = scenario in ('revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut')
+    after_question = scenario in ('followup-edit', 'followup-stale')
     styles = revision or scenario in ('omit-marks', 'one-style', 'qq-revised-source')
     if styles:
         prompts = ('在哪个厅看《海棠》？', '白露在哪放映？', '在哪个厅看立夏？',
@@ -165,6 +167,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
         if dialogue['recipient_context']['platform'] == 'nana.space':
             if scenario == 'current-title' and dialogue.get('unanswered_memory_ids'):
                 return {'recall_saved_note':True, 'recall_query_terms':['星河']}
+            if scenario == 'followup-stale' and dialogue.get('unanswered_memory_ids'):
+                return {'recall_saved_note':True, 'recall_query_terms':['星海']}
             if scenario == 'stale-title' and dialogue.get('unanswered_memory_ids'):
                 first = next(t['text'] for t in dialogue['recent_turns']
                              if t['message_memory_id'] == dialogue['unanswered_memory_ids'][0])
@@ -186,6 +190,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
             parts = ('在哪个厅看', '《星河》？') if scenario == 'title-last' else ('看完《星河》', '去哪儿等？')
             if styles:
                 parts = ('在哪个厅看', '星河？')
+            if after_question:
+                parts = ('看完《星海》去哪儿等？', '更正一下，改成《星河》')
             if revision:
                 parts = ('《星海》', '更正一下，改成《星河》', '在哪放映？')
             sequence = app.surfaces.receive_sequence(tuple(message(i, part) for i, part in enumerate(parts)))
@@ -208,11 +214,11 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 save(app, text='散场安排·星河\n南侧小厅', privacy='PROJECT', request_id='meeting')
                 other = '取票·星河\n北门'
                 target = save(app, text=other, privacy='PROJECT', request_id='other')
-                if revision:
+                if revision or after_question:
                     save(app, text='散场安排·星海\n西侧大厅', privacy='PROJECT', request_id='superseded')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 for n, prompt in enumerate(prompts, 21):
-                    if styles and n > 21:
+                    if (styles or after_question) and n > 21:
                         # Only one retained QQ failure. The other approved note labels
                         # are independent of the fixed interpreter and the target work.
                         name = ('白露', '立夏', '清明')[n-22]
@@ -250,7 +256,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
                 app.pause()
                 stage = dispatch(app, dict(lookup, operation='qq-private-project-receipt'))
-                assert stage['recall_feedback'] == ('QUALIFIED_PRACTICE' if styles else 'QUALIFIED_TRANSFER')
+                assert stage['recall_feedback'] == ('QUALIFIED_PRACTICE' if styles or after_question else 'QUALIFIED_TRANSFER')
                 reply = ask('after')
                 assert '南侧小厅' in reply['text'] and '北门' not in str(calls[-1])
                 assert '西侧大厅' not in str(calls[-1])
@@ -2459,7 +2465,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
 
 
 @pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename', 'qq-contrast',
-                                    'qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner', 'space-owner'])
+                                    'qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner', 'space-owner', 'space-owner-edit'])
 def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
     home = tmp_path/'home'
     clock = VirtualClock()
@@ -2475,7 +2481,7 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
         def part(event, text, **extra):
             return SurfaceObservation(binding_id=space.binding_id, event_id=event, topic='films', text=text, **extra)
 
-        owner = via_qq in ('qq-owner', 'space-owner')
+        owner = via_qq in ('qq-owner', 'space-owner', 'space-owner-edit')
         alias = via_qq in ('qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner')
         title = '《星汉》' if alias else '《银河》'
         with LifeApplication(home, clock=clock) as app:
@@ -2490,6 +2496,9 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                 if via_qq == 'qq-ambiguous':
                     competing = link('another', '《银河漫游》又名《星汉》。')
                     repeats = [link(f'repeat-{n}', '《银河》也叫《星汉》。') for n in range(10)]
+            if via_qq == 'space-owner-edit':
+                app.surfaces.receive(part('old', 'transient body', approved_summary='林青的《银河漫游》票在西厅。',
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
             for i in range(11):
                 summary = '林青看《银河》在南厅集合。' if not i else f'林青看《银河漫游》在东厅，第{i}次。'
                 if owner:
@@ -2538,11 +2547,14 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                         if owner:
                             films = (title,)
                         question = '林青的票在哪儿拿？' if owner else '林青去哪里等？'
+                        if via_qq == 'space-owner-edit':
+                            films, question = ('林青的《银河漫游》票在哪儿拿？',), '更正一下，改成《银河》'
                         seq = app.surfaces.receive_sequence(tuple(part(f'film-{i}-{j}', title)
                             for j, title in enumerate(films)) + (part(f'person-{i}', question),))
                         reply = seq['results'][-1]
                     assert reply['text'] == expected
                     assert '东厅' not in str(calls[-2:]) and 'transient body' not in str(calls)
+                    assert '西厅' not in str(calls[-2:])
                     if expected == '南厅':
                         assert source in calls[-1]['source_context_refs']
                         if alias:
