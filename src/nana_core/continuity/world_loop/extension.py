@@ -250,13 +250,16 @@ class SelfExtensionWork:
         condition = r'(?:\bwhere\b|筛选(?=\s))'
         if isinstance(problem, str) and re.search(condition, problem, re.I):
             label = rf'"{ROW_LABEL}"'
-            equality = rf'([\w.]+)(\s*==\s*{label}|\s+in\s+\[\s*{label}(?:\s*,\s*{label}){{1,3}}\s*\])'
+            scalar = rf'(?:{label}|0|[1-9][0-9]{{0,8}})'
+            equality = rf'([\w.]+)(\s*==\s*{scalar}|\s+in\s+\[\s*{label}(?:\s*,\s*{label}){{1,3}}\s*\])'
             extra = rf'(?:\s+(?:and|且)\s+{equality})?'
             match = re.search(rf'{condition}\s+{equality}{extra}{extra}{extra}\s*[.。]?\s*$', problem, re.I)
             if not match or re.search(condition, problem[:match.start()], re.I):
                 return None
             def predicate(field, expression):
                 values = tuple(re.findall(rf'"({ROW_LABEL})"', expression))
+                if not values:
+                    return RowMatch(field=field, equals=int(expression.split('==')[1]))
                 if len(set(values)) != len(values):
                     raise ValueError
                 return RowMatch(field=field, equals=values[0] if len(values) == 1 else values)
@@ -446,8 +449,8 @@ class SelfExtensionWork:
             # from an unrestricted projection.
             labels = [project(row, row_filter.field, missing) for case in cases for row in rows(case.data)]
             # The isolated expression indexes the field and compares it to
-            # a requested string. JSON null is unequal, a missing key fails.
-            if (not all(label is None or type(label) is str for label in labels)
+            # typed literal. JSON null is unequal, a missing key fails.
+            if (not all(label is None or type(label) is type(row_filter.choices[0]) for label in labels)
                     or all(label in row_filter.choices for label in labels)
                     or not set(row_filter.choices).issubset(labels)):
                 return None
@@ -459,7 +462,8 @@ class SelfExtensionWork:
             negative = set()
             for item in items:
                 values = [project(item, path, missing) for path, _ in filters]
-                if any(v is not None and type(v) is not str for v in values):
+                if any(v is not None and type(v) is not type(choices[0])
+                       for v, (_, choices) in zip(values, filters)):
                     return False
                 absent = [i for i, (_, choices) in enumerate(filters) if values[i] not in choices]
                 if len(absent) == 1:
@@ -500,7 +504,7 @@ class SelfExtensionWork:
                             continue
                         path = match.item_field(column)
                         labels = [project(item, path, missing) for item in group]
-                        if not all(label is None or type(label) is str for label in labels):
+                        if not all(label is None or type(label) is type(match.choices[0]) for label in labels):
                             return None
                         group = [item for item, label in zip(group, labels) if label in match.choices]
                 if item_fields:

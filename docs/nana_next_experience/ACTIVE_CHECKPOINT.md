@@ -2146,6 +2146,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] 已共同讨论的字幕第一次因 SOCIAL_QUIET 沉默，此后 Space 用户主动问并显式 WELCOME。此前恢复后 opportunity 仍为空。现在仅当原相关决策是沉默、偏好当时未知、当前路由和反馈有效、quiet_video_reply 的唯一解读对应同一片段时，允许沿原 .joint 一次机会回到 C。Space HTTP messages → conversation/feedback → 重启 → SharedPresence._video_topics → 原 C。已休息且明确欢迎，出现 SOCIALIZE，inbox 为 WELCOME / NONE / NO_RETAINED_REPLY；反馈所依赖问题撤回后条目消失。仍需休息则 STAY_SILENT，明确 PAUSE 则无机会。三者不新增发送，未以用户反馈证明送达。6 路对照 12.68s，收紧唯一解读并核撤回后重测 4.34s。仅合成字幕、模拟状态及回环 HTTP，未接真实账号或设备，无模型费用。下一合批含 9762337 和 66b9aa4。
 
+## 当前 A 按步骤编号分辨同名上传
+
+[实测] 原工作流 original-core-feedback 两次 Run actions/upload-artifact@v4，10 为反馈，11 为候选。查 GitHub 插件有编号无步骤时间，gh api 只读取结果，jq 独立按编号求差。原 SelfExtensionWork 仅比较文字，未能复用已评时间工具，触发多余生成。现原 InputField / RowMatch 仅按明确请求的 0 至 999999999 整数等值适配，不把布尔、浮点或数字字符串当编号。沿原 SKILL 隔离失败纠错、独立输入评价、审查绑定、world.skill 复用、重启恢复、退役后回退父工具。公开作业 53138961691、53139328838、53139614032、53139805238、53173047658 第 10 步耗时依次 1/2/1/1/1s，与 jq 一致，全程 2.367s。第 11 步本组跳过，不将其算作上传成功。源码三项 5.57s。无新权限、费用与外发。受控生成与审核适配仍不算开放开发总验收。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

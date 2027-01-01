@@ -64,16 +64,26 @@ _Label = Annotated[str, Field(max_length=64, pattern=rf"^{ROW_LABEL}$")]
 
 class RowMatch(DTO):
     field: str = Field(pattern=_PATH)
-    equals: _Label | Annotated[tuple[_Label, ...], Field(min_length=2, max_length=4)]
+    equals: _Label | Annotated[tuple[_Label, ...], Field(min_length=2, max_length=4)] | Annotated[int, Field(strict=True, ge=0, le=999999999)]
 
     @property
     def choices(self):
-        return (self.equals,) if isinstance(self.equals, str) else self.equals
+        return self.equals if isinstance(self.equals, tuple) else (self.equals,)
 
     def predicate(self, test):
         # Compile to the same literal equalities already reviewed by static_check.
         tests = [ast.Compare(left=test, ops=[ast.Eq()], comparators=[ast.Constant(value=v)])
                  for v in self.choices]
+        if type(self.equals) is int:
+            # JSON booleans and integral floats also compare equal to ints
+            # in Python. Preserve the requested type on future inputs.
+            def check(kind):
+                return ast.Call(func=ast.Name(id="isinstance", ctx=ast.Load()),
+                                args=[test, ast.Name(id=kind, ctx=ast.Load())], keywords=[])
+            return ast.BoolOp(op=ast.And(), values=[
+                check("int"), ast.Compare(left=check("bool"), ops=[ast.Eq()], comparators=[ast.Constant(False)]),
+                tests[0],
+            ])
         return tests[0] if len(tests) == 1 else ast.BoolOp(op=ast.Or(), values=tests)
 
     def item_field(self, column):

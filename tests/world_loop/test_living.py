@@ -1288,6 +1288,10 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                         outer_where=dict(field='name', equals='original-core-feedback'))
                     if 'steps.conclusion' in wrapped:
                         expected['item_and'] = dict(field='steps.conclusion', equals='success')
+                if 'steps.number ==' in wrapped:
+                    expected.update(field='steps', item_fields=['name','started_at','completed_at'],
+                        where=dict(field='steps.number', equals=int(wrapped.split('steps.number == ')[1].split()[0])),
+                        outer_where=dict(field='name', equals='original-core-feedback'))
                 if 'row.started_at as started_at' in wrapped:
                     expected.update(item_fields=['name', 'row.started_at', 'started_at'],
                                     item_names=['name', 'started_at', 'completed_at'])
@@ -1321,6 +1325,11 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
             missing = tuple(case.model_copy(update={'data': [row for row in case.data
                             if row['status'] == 'completed']}) for case in checks)
             assert skills._reuse_candidate(transfer, missing, []) is None
+        if 'steps.number == 1 且' in wrapped:
+            # Later inputs can have a different JSON shape. Neither True
+            # nor 1.0 nor the string "1" is the explicitly selected integer.
+            group = [dict(number=n) for n in (True, 1.0, "1", None)]
+            assert skills.codes.invoke(tool, [dict(name='original-core-feedback', steps=group)]) == [[]]
         if 'steps.name ==' in wrapped and 'steps.conclusion' in wrapped:
             # Each predicate needs a distinguishing negative within the
             # selected reports, even when the approved reader already exists.
@@ -1485,7 +1494,7 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
     return next(iter(receipts.values())) if follow_up is None else list(receipts.values())
 
 
-def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None, batch_bytes=None, series=()):
+def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, step_number=None, follow_up=None, batch_bytes=None, series=()):
     """Use an isolated reviewed interval reader on selected job steps."""
     lead = totals == 'lead-in'
     pooled = totals is True
@@ -1525,7 +1534,8 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
         if any('steps' in row for row in rows):
             groups = [[(dict(name=v['name'], started_at=row['started_at'], completed_at=v['started_at'])
                         if lead else {k:v[k] for k in keys}) for v in row['steps']
-                       if (v['name'] == step_name if step_name else v['conclusion'] in outcomes)
+                       if ((type(v['number']) is int and v['number'] == step_number) if step_number is not None else
+                           v['name'] == step_name if step_name else v['conclusion'] in outcomes)
                        and (not successful or v['conclusion'] == 'success')]
                       for row in rows if row['name'] == 'original-core-feedback'
                       and (not completed or row['status'] == 'completed')]
@@ -1549,10 +1559,12 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
         if step_name:
             sample[0]['name'] = step_name
             sample[1]['name'] = step_name + ' extra'
+        if step_number is not None:
+            sample[1]['name'] = sample[0]['name']
         if lead:
             sample[0]['started_at'] = sample[0].pop('completed_at')
         return dict(name='original-core-feedback', **({'started_at':'2025-12-31T23:59:58Z'} if lead else {}), steps=[
-            *[dict(v, conclusion=outcomes[i % len(outcomes)], number=i) for i, v in enumerate(sample)],
+            *[dict(v, conclusion=outcomes[i % len(outcomes)], number=(step_number or 0) + i) for i, v in enumerate(sample)],
             dict(intervals(59)[0], conclusion='skipped', number=5),
             *([dict(sample[0], conclusion='failure', number=6)] if successful else [])])
 
@@ -1582,6 +1594,8 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
                '筛选 steps.conclusion == "success" 且 name == "original-core-feedback"')
     if totals == 'terminal':
         wrapped = wrapped.replace('== "success"', 'in ["success", "failure"]')
+    if step_number is not None:
+        wrapped = wrapped.replace('steps.conclusion == "success"', f'steps.number == {step_number}')
     if step_name:
         predicate = f'steps.name == "{step_name}"'
         if successful:
@@ -1592,11 +1606,21 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
     if completed:
         wrapped += ' 且 status == "completed"'
     meta = group(2)
-    meta['steps'][0]['number'] = 100
+    meta['steps'][1 if step_number is not None else 0]['number'] = 100
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
         intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'),
         follow_up=follow_up, batch_bytes=batch_bytes, series=series)
+
+
+def test_same_named_steps_use_an_explicit_integer_only(tmp_path):
+    def step(number):
+        return dict(name='store results', started_at='2027-01-01T00:00:01Z',
+                    completed_at='2027-01-01T00:00:05Z', number=number)
+
+    rows = [dict(name='original-core-feedback', steps=[step(2), step(1)]),
+            dict(name='other', steps=[step(1)])]
+    assert slowest_steps(tmp_path, rows, totals='numbered', step_number=1) == [[['store results', 4]]]
 
 
 def test_job_to_step_elapsed_time_projects_only_the_named_report_clock(tmp_path):
