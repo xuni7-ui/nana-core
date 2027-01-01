@@ -1402,16 +1402,30 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         configure(r, tmp_path, transport, (resource,), grant=False)
         skills = r.work.world.skills
         assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
+        recover = r.work.agency.recover_report_results
+        before = len(r.store.all('actions'))
         if series:
-            restored = checked_series()
+            restored = [recover(tool, resource, report) for report in series]
+            assert restored == checked_series()
+            with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
+                recover(tool, resource, new)
         if batch_bytes:
-            combined = collect(ids)
+            combined = recover(tool, resource, pair, max_bytes=batch_bytes)
+            assert combined == collect(ids)
+            with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
+                recover(tool, resource, pair[:2] * 2, max_bytes=batch_bytes)
+        assert len(r.store.all('actions')) == before
         assert skills.codes.invoke(tool, other) == oracle(other) and len(calls) == (3 if reader else 2)
         skills.codes.retire(parser if reader else tool, authority=r.authority)
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
             skills.codes.invoke(tool, pair)
         assert skills.codes.invoke(base, fallback) == oracle(fallback)
         if series or batch_bytes:
+            with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED|RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
+                if series:
+                    recover(tool, resource, series[0])
+                else:
+                    recover(tool, resource, pair, max_bytes=batch_bytes)
             with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED|RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
                 if series:
                     checked_series()

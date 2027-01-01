@@ -418,19 +418,54 @@ class OpenAgencyService(AgencyService):
             self._complete(tx,cycle.intention_id)
         return data
 
+    def recover_report_results(self, skill_id, resource, reports, *, max_bytes=8192):
+        """Resume a public report read without dispatch or saved in-memory IDs."""
+        parts = self._public_report_parts(skill_id, reports, max_bytes)
+        # Older direct invocations omitted one or both default arguments.
+        # Hashes locate candidates only. The ordinary receipt reader still
+        # verifies exact validated arguments, plan, experience and evidence.
+        slots = {}
+        for i, part in enumerate(parts):
+            for omitted in (set(), {'input_from'}, {'data_privacy'}, {'input_from', 'data_privacy'}):
+                key = digest(part.model_dump(exclude=omitted))
+                if slots.setdefault(key, i) != i:
+                    raise CoreError('REPORT_RECEIPT_COVERAGE')
+        rows = self.store.db.execute("""
+            SELECT a.args_hash, a.action_id FROM actions a
+            JOIN goals g ON g.goal_id=a.goal_id
+            JOIN continuity_records h ON h.record_id=json_extract(g.body_json,'$.plan_record_id')
+            WHERE a.capability='world.skill' AND a.resource=? AND a.state='SUCCEEDED'
+              AND a.args_hash IN (SELECT value FROM json_each(?))
+              AND g.state='COMPLETED' AND h.privacy_class='PUBLIC' AND h.lifecycle='ACTIVE'
+              AND h.scope IN (SELECT value FROM json_each(?)) LIMIT ?""",
+            (resource, canonical(list(slots)), canonical(tuple(self.subject.scopes)), len(parts)+1))
+        ids = [None] * len(parts)
+        for key, aid in rows:
+            slot = slots[key]
+            if ids[slot] is not None:
+                raise CoreError('REPORT_RECEIPT_COVERAGE')
+            ids[slot] = aid
+        return self._checked_report_parts(skill_id, resource, parts, ids)
+
     def checked_report_results(self, skill_id, resource, reports, action_ids, *, max_bytes=8192):
         """Read a complete public map result from independently admitted actions.
 
         Recreate the partition, requiring one current, checked result per part.
         Never infer coverage from row counts: filters can legitimately emit [].
         """
-        from .world import bounded_data
+        parts = self._public_report_parts(skill_id, reports, max_bytes)
+        return self._checked_report_parts(skill_id, resource, parts, action_ids)
+
+    def _public_report_parts(self, skill_id, reports, max_bytes):
         self.store.ensure_privacy_current()
         skills = getattr(self.realization.kernel.capability, 'code_skills', None)
         if not skills or 'PUBLIC' not in self.subject.privacy_classes:
             raise CoreError('CURRENT_REALM_REVIEW_REQUIRED')
-        parts = skills.plan_report_batches(skill_id, reports, data_privacy='PUBLIC',
-                                           max_parts=256, max_bytes=max_bytes)
+        return skills.plan_report_batches(skill_id, reports, data_privacy='PUBLIC',
+                                          max_parts=256, max_bytes=max_bytes)
+
+    def _checked_report_parts(self, skill_id, resource, parts, action_ids):
+        from .world import bounded_data
         if (type(action_ids) not in (list, tuple) or len(action_ids) != len(parts)
                 or not all(type(a) is str for a in action_ids) or len(set(action_ids)) != len(parts)):
             raise CoreError('REPORT_RECEIPT_COVERAGE')

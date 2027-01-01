@@ -5967,3 +5967,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 观影长聊后可接续多次回访，撤回依赖来源后回到片段本身。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影长聊后仍区分一次与多次回访)
 
 - 2027-01-01｜A 3263685 包内验证同格式迁移与长聊，独立停写切换拒绝丢失旧能力的故障版。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同格式复学与长聊回访合批安装)
+
+- 2027-01-01｜A 报告工具重启后可凭原输入恢复已核验结果，不需保留内存编号或重派动作。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-重启后按实际输入找回工具回执)
