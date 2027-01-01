@@ -5926,7 +5926,7 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 
 - 2026-12-31｜A Space 已授权逐条留存时也按改口后的所属查摘要，撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-逐条留存的所属更正只查当前人的获准摘要)
 
-- 2026-12-31｜A S8 前缀角色随问句前后换位可迁移，未独立验证两种说法时保留追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-S8 角色前缀与问句位置一起变化时迁移)
+- 2026-12-31｜A S8 前缀角色随问句前后换位可迁移，未独立验证两种说法时保留追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-角色前缀与问句位置一起变化时迁移)
 
 - 2026-12-31｜A 同话题隔日换片后回到原片可延续讨论，撤回中间问题后消除其影响。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-回到原片时也能接续其间另一次共同讨论)
 
@@ -5934,4 +5934,6 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 
 - 2026-12-31｜A 3be8504 合批离线安装，Space 改口、S8 双向学习、观影接续和真实 CI 耗时复用通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-留存改口与双向学习和隔片接续合批安装)
 
-- 2026-12-31｜A S10 换位学习可逆受控升级，原有能力丢失时独立未见题拒绝切换。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-S10 换位学习的停写升级和回退)
+- 2026-12-31｜A S10 换位学习可逆受控升级，原有能力丢失时独立未见题拒绝切换。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s10-换位学习的停写升级和回退)
+
+- 2027-01-01｜A 重启后 QQ、Space 可用获准作品别名定位集合地点，冲突和撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-用同话题获准别名找回作品摘要)

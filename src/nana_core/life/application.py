@@ -474,6 +474,7 @@ class LifeApplication:
         session=self._session(privacy)
         from .surfaces import corrected_summary_label, recent_summaries, single_work_title, work_request_fragments
         continuity=()
+        linked=None
         work_title=corrected_label=None
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = not pending_edit and group_message is None and (not qq or qq_shared_summary)
@@ -485,10 +486,19 @@ class LifeApplication:
                 fragments = work_request_fragments(fragments)
                 work_title = single_work_title(fragments)
                 corrected_label = corrected_summary_label(fragments)
-            summaries=recent_summaries(self,topic,privacy,query_fragments=fragments,work_title=work_title,
-                                        corrected_label=corrected_label,related_terms=recall_query_terms if phase=='RENDER' else ())
+            summary_query=dict(query_fragments=fragments, corrected_label=corrected_label,
+                               related_terms=recall_query_terms if phase=='RENDER' else ())
+            summaries=recent_summaries(self,topic,privacy,work_title=work_title,**summary_query)
+            if (work_title and privacy=='PROJECT' and not discussion and recipient_context
+                    and (qq or recipient_context.platform=='nana.space') and text.rstrip().endswith(('？','?'))
+                    and self.surfaces._binding(recipient_context.binding_id).surface=='chat.direct'
+                    and not any(single_work_title((s,))==work_title for _,s in summaries)):
+                from .surfaces import linked_work_summaries
+                linked=linked_work_summaries(self,topic,privacy,work_title,**summary_query)
+                if linked is not None:
+                    summaries=linked
             continuity=tuple(source for source, _ in summaries)
-            if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
+            if (linked is None and not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
                     and not project_status_query and not cycle.context_fit.saved_note_recall
                     and 'bv' not in text.casefold()):
                 # An explicit work title can identify a previous discussion
@@ -811,7 +821,8 @@ class LifeApplication:
                 'unanswered_memory_ids':unanswered}).model_dump(mode='json')}
             # Keep the focused (otherwise newest) approved summary and all
             # pending turns. Other summaries compete for remaining context.
-            focused = () if discussion else continuity[:1]
+            # An indirect fact cannot survive without the approved alias.
+            focused = () if discussion else continuity[:2 if linked else 1]
             sources=tuple(dict.fromkeys((mid,*context_sources,*discussion,*facts,*focused,*(t.message_memory_id for t in turns))))
             optional = continuity[len(focused):][:max(0,16-len(sources))]
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,

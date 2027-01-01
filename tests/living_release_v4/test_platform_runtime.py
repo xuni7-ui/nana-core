@@ -2458,7 +2458,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert not platform['sent']
 
 
-@pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename', 'qq-contrast'])
+@pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename', 'qq-contrast',
+                                    'qq-alias', 'space-alias', 'qq-ambiguous'])
 def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
     home = tmp_path/'home'
     clock = VirtualClock()
@@ -2474,8 +2475,19 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
         def part(event, text, **extra):
             return SurfaceObservation(binding_id=space.binding_id, event_id=event, topic='films', text=text, **extra)
 
+        alias = via_qq in ('qq-alias', 'space-alias', 'qq-ambiguous')
+        title = '《星汉》' if alias else '《银河》'
         with LifeApplication(home, clock=clock) as app:
             app.pause()
+            if alias:
+                def link(key, summary):
+                    saved = app.surfaces.receive(part(key, 'private shorthand', approved_summary=summary,
+                        summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+                    return saved['summary_memory_ids'][0]
+
+                evidence = link('alias', '《银河》又名《星汉》。')
+                if via_qq == 'qq-ambiguous':
+                    competing = link('another', '《银河漫游》又名《星汉》。')
             for i in range(11):
                 summary = '林青看《银河》在南厅集合。' if not i else f'林青看《银河漫游》在东厅，第{i}次。'
                 if via_qq == 'qq-rename':
@@ -2492,13 +2504,16 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             return '东厅' if '东厅' in context else '南厅' if '南厅' in context else '能再给点线索吗？'
 
         with relay(home, 'CHAT', renderer=render, recall_query_terms=('林青',)) as (router, calls):
-            for i, expected in enumerate(('南厅', '能再给点线索吗？')):
+            outcomes = ('南厅', '能再给点线索吗？')
+            if via_qq == 'qq-ambiguous':
+                outcomes = ('能再给点线索吗？', *outcomes)
+            for i, expected in enumerate(outcomes):
                 with LifeApplication(home, clock=clock, router=router) as app:
                     app.pause()
-                    if via_qq in (True, 'qq-correction', 'qq-rename', 'qq-contrast'):
+                    if via_qq in (True, 'qq-correction', 'qq-rename', 'qq-contrast', 'qq-alias', 'qq-ambiguous'):
                         correction = '不是《银河漫游》，是' if via_qq == 'qq-correction' else ''
                         platform['messages'][41+i] = dict(message_id=41+i, message_type='private',
-                            time=41+i, sender={'user_id':'43'}, message=correction+'《银河》散场以后林青去哪里等？')
+                            time=41+i, sender={'user_id':'43'}, message=correction+title+'散场以后林青去哪里等？')
                         flow = equip(app, channel, url, with_grant=False)
                         if via_qq in ('qq-rename', 'qq-contrast'):
                             prior = '林青山' if via_qq == 'qq-rename' else '林青'
@@ -2513,17 +2528,22 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                             assert flow.receive(51+i)['text'] == '东厅'
                         reply = flow.receive(41+i)
                     else:
-                        films = ('《银河漫游》散场以后', '说错了，改成《银河》') if via_qq == 'space-correction' else ('《银河》散场以后',)
+                        films = ('《银河漫游》散场以后', '说错了，改成《银河》') if via_qq == 'space-correction' else (title+'散场以后',)
                         seq = app.surfaces.receive_sequence(tuple(part(f'film-{i}-{j}', title)
                             for j, title in enumerate(films)) + (part(f'person-{i}', '林青去哪里等？'),))
                         reply = seq['results'][-1]
                     assert reply['text'] == expected
                     assert '东厅' not in str(calls[-2:]) and 'transient body' not in str(calls)
-                    if not i:
+                    if expected == '南厅':
                         assert source in calls[-1]['source_context_refs']
-                        app.forget(source)
+                        if alias:
+                            assert all(evidence in call['source_context_refs'] for call in calls[-2:])
+                            assert 'private shorthand' not in str(calls)
+                        app.forget(evidence if alias else source)
                     else:
                         assert '南厅' not in str(calls[-2:])
+                        if not i:
+                            app.forget(competing)
             assert not platform['sent']
 
 

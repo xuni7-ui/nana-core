@@ -130,8 +130,32 @@ def work_request_fragments(fragments):
     return fragments
 
 
+def _alias_target(summary, title):
+    """Only a complete equivalence statement can link two titles."""
+    from ..continuity.open_agency.world import nfkc_casefold
+    match = re.fullmatch(r'《([^《》\n]{1,64})》\s*(?:又名|也叫|别名是|简称)\s*《([^《》\n]{1,64})》[。.]?',
+                         nfkc_casefold(summary.strip()))
+    if match and match[2].strip() == title and match[1].strip() != title:
+        return match[1].strip() or None
+
+
+def linked_work_summaries(app, topic, privacy, title, *, query_fragments, corrected_label, related_terms):
+    """One live, explicit alias and one fact, or no association. Never chain."""
+    links = recent_summaries(app, topic, privacy, limit=2, alias_for=title)
+    if not links:
+        return None
+    if len(links) != 1:
+        return ()
+    target = _alias_target(links[0][1], title)
+    facts = recent_summaries(app, topic, privacy, limit=1, work_title=target, query_fragments=query_fragments,
+                             corrected_label=corrected_label, related_terms=related_terms)
+    if not facts or single_work_title((facts[0][1],)) != target:
+        return ()
+    return links + facts
+
+
 def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus=None, related_terms=(),
-                     after_ordinal=0, query_fragments=(), work_title=None, corrected_label=None):
+                     after_ordinal=0, query_fragments=(), work_title=None, corrected_label=None, alias_for=None):
     """Select explicitly approved summaries for this topic before ranking."""
     store=app.runtime.store
     store.ensure_privacy_current()
@@ -144,12 +168,14 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
     from ..continuity.open_agency.world import nfkc_casefold
     hints = {nfkc_casefold(t.strip()) for t in related_terms[:8] if 2 <= len(t.strip()) <= 64}
     title_filter = ''
-    if work_title:
+    if work_title or alias_for:
         # A person's name can be common to several works. Remove explicit
         # mismatches before LIMIT, keeping unmarked summaries as weaker clues.
         def title_rank(summary):
             if not isinstance(summary, str):
                 return -1
+            if alias_for:
+                return 1 if _alias_target(summary, alias_for) else -1
             if '《' not in summary and '》' not in summary:
                 return 0
             return 1 if single_work_title((summary,)) == work_title else -1
@@ -230,13 +256,13 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
         ORDER BY {focus_order} m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?"""
     args = (after_ordinal,app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,*focus_args,limit)
     try:
-        if work_title:
+        if work_title or alias_for:
             store.db.create_function('nana_summary_title', 1, title_rank, deterministic=True)
         if tiers or corrected_label:
             store.db.create_function('nana_summary_hits', 1, hits, deterministic=True)
         rows = store.db.execute(sql, args).fetchall()
     finally:
-        if work_title:
+        if work_title or alias_for:
             store.db.create_function('nana_summary_title', 1, None)
         if tiers or corrected_label:
             store.db.create_function('nana_summary_hits', 1, None)
