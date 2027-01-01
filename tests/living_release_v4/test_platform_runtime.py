@@ -2481,7 +2481,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
 
 @pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename', 'qq-contrast',
                                     'qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner', 'space-owner', 'space-owner-edit',
-                                    'space-person-edit', 'space-person-alias', 'space-front-edit', 'qq-front-owner'])
+                                    'space-person-edit', 'space-person-alias', 'space-front-edit', 'qq-front-owner',
+                                    'space-change-both', 'space-change-twice'])
 def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
     home = tmp_path/'home'
     clock = VirtualClock()
@@ -2497,7 +2498,8 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
         def part(event, text, **extra):
             return SurfaceObservation(binding_id=space.binding_id, event_id=event, topic='films', text=text, **extra)
 
-        person_edit = via_qq in ('space-person-edit', 'space-person-alias', 'space-front-edit')
+        chain = via_qq in ('space-change-both', 'space-change-twice')
+        person_edit = chain or via_qq in ('space-person-edit', 'space-person-alias', 'space-front-edit')
         owner = person_edit or via_qq in ('qq-owner', 'space-owner', 'space-owner-edit', 'qq-front-owner')
         alias = via_qq in ('qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner', 'space-person-alias')
         title = '《星汉》' if alias else '《银河》'
@@ -2513,7 +2515,7 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                 if via_qq == 'qq-ambiguous':
                     competing = link('another', '《银河漫游》又名《星汉》。')
                     repeats = [link(f'repeat-{n}', '《银河》也叫《星汉》。') for n in range(10)]
-            if via_qq == 'space-owner-edit':
+            if chain or via_qq == 'space-owner-edit':
                 app.surfaces.receive(part('old', 'transient body', approved_summary='林青的《银河漫游》票在西厅。',
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
             for i in range(11):
@@ -2574,6 +2576,16 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                             if via_qq == 'space-front-edit':
                                 films = (title + '林青山的票在哪儿拿？',)
                             question = '不是林青山的，是林青的' if alias else '说错了，是林青的'
+                            if via_qq == 'space-change-both':
+                                films = ('《银河漫游》林青山的票在哪儿拿？', '改成《银河》')
+                            if via_qq == 'space-change-twice':
+                                films = ('林青山的《银河》票在哪儿拿？', '更正一下，是林华的')
+                                question = '不是林华的，是林青的'
+                        if via_qq == 'space-change-both' and i == 0:
+                            mismatch = app.surfaces.receive_sequence(tuple(part(f'conflict-{j}', t)
+                                for j, t in enumerate((*films, '不是林华的，是林青的'))))
+                            assert mismatch['results'][-1]['text'] == '能再给点线索吗？'
+                            assert all(room not in str(calls[-2:]) for room in ('南厅', '东厅', '西厅'))
                         seq = app.surfaces.receive_sequence(tuple(part(f'film-{i}-{j}', title)
                             for j, title in enumerate(films)) + (part(f'person-{i}', question),))
                         reply = seq['results'][-1]

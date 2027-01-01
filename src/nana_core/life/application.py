@@ -477,6 +477,7 @@ class LifeApplication:
         linked=None
         work_title=corrected_label=None
         edited = ()
+        invalid_change = False
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = not pending_edit and group_message is None and (not qq or qq_shared_summary)
         if allow_summaries:
@@ -487,18 +488,14 @@ class LifeApplication:
                 private_project = (privacy == 'PROJECT' and recipient_context
                                    and (qq or recipient_context.platform == 'nana.space')
                                    and self.surfaces._binding(recipient_context.binding_id).surface == 'chat.direct')
-                from .surfaces import edited_work_question
-                edited = edited_work_question(fragments) if private_project and pending and not revision_context else ()
-                if edited and recall_query_terms:
-                    # Discard only the withdrawn hint. Other qualifiers
-                    # must still narrow the shared episode or force a question.
+                from .surfaces import edited_work_question, pending_question_change
+                if private_project and pending and not revision_context and pending_question_change(fragments):
                     from ..continuity.open_agency.world import nfkc_casefold
-                    from .surfaces import work_owner_label
-                    previous = single_work_title(fragments[1:])
-                    if previous == single_work_title(edited):
-                        previous = work_owner_label(fragments[1:])
+                    edited, previous = edited_work_question(fragments)
+                    invalid_change = not edited
+                    # Preserve unrelated qualifiers and any label restored by the final edit.
                     recall_query_terms = tuple(term for term in recall_query_terms
-                                               if nfkc_casefold(term.strip()) != previous)
+                                               if nfkc_casefold(term.strip()) not in previous)
                 fragments = edited or work_request_fragments(fragments)
                 work_title = single_work_title(fragments)
                 corrected_label = corrected_summary_label(fragments)
@@ -507,7 +504,7 @@ class LifeApplication:
                     corrected_label = work_owner_label(fragments)
             summary_query=dict(query_fragments=fragments, corrected_label=corrected_label,
                                related_terms=recall_query_terms if phase=='RENDER' else ())
-            summaries=recent_summaries(self,topic,privacy,work_title=work_title,**summary_query)
+            summaries=() if invalid_change else recent_summaries(self,topic,privacy,work_title=work_title,**summary_query)
             if (work_title and privacy=='PROJECT' and not discussion and recipient_context
                     and (qq or recipient_context.platform=='nana.space') and (edited or text.rstrip().endswith(('？','?')))
                     and self.surfaces._binding(recipient_context.binding_id).surface=='chat.direct'

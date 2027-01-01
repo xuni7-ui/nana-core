@@ -5989,3 +5989,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 片名在前的 Space 改人和 QQ 撤回实测修复，不再用长名者的地点替答。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名在前也按人名更正和撤回)
 
 - 2027-01-01｜A e699977 本地实装并经 HTTP 冷启，独立新措辞前后对照及撤回成立。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-角色换序同片消歧和报告恢复合批安装)
+
+- 2027-01-01｜A 连续更正和两次改人均按最终对象检索，冲突时不给旧人物证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同一待答轮次连续更正作品和人名)

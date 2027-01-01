@@ -1516,6 +1516,10 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                 assert '北门' not in str(calls[-1])
                 assert '南门' in split('change', question(2, '银河', '飞鸟'), '不是飞鸟的，是山川的')['text']
                 assert '北门' not in str(calls[-1])
+                assert '南门' in split('both', question(2, '星河', '飞鸟'), '改成《银河》', '说错了，是山川的')['text']
+                assert '北门' not in str(calls[-1])
+                conflict = split('conflict', question(2, '星河', '飞鸟'), '改成《银河》', '不是林青的，是山川的')
+                assert conflict['judgment'] == 'ASK' and not supplied_notes(calls[-1])
             if one_failure == 'owner-edit':
                 assert '西门' in split('possessive-title', question(0, '山的那边', '飞鸟'), revised[1])['text']
                 assert '南门' in split('corrected', *revised)['text']

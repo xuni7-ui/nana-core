@@ -133,11 +133,30 @@ def work_owner_label(fragments):
     return nfkc_casefold(owner[2]) if owner else None
 
 
+def pending_question_change(fragments):
+    """An unanswered complete question followed by a standalone correction."""
+    return bool(len(fragments) >= 2 and fragments[-1].endswith(('?', '？'))
+                and single_work_title(fragments[-1:]) and fragments[0].endswith(('》', '的'))
+                and (_WORK_EDIT.match(fragments[0]) or _OWNER_CHANGE.fullmatch(fragments[0].replace('，', ','))))
+
+
 def edited_work_question(fragments):
-    """Replace one marked title or its owner in an unanswered question, newest first."""
-    if len(fragments) != 2 or sum(map(len, fragments)) > 128:
-        return ()
-    change, question = fragments
+    """Apply the pending changes in receipt order. Never use a partial edit."""
+    if not 2 <= len(fragments) <= 4 or sum(map(len, fragments)) > 128:
+        return (), set()
+    current = fragments[-1:]
+    previous = set()
+    for change in reversed(fragments[:-1]):
+        active = _replace_work_field(current[0], change)
+        if not active:
+            return (), set()
+        previous.update((single_work_title(current), work_owner_label(current)))
+        current = active
+    previous.difference_update((single_work_title(current), work_owner_label(current), None))
+    return current, previous
+
+
+def _replace_work_field(question, change):
     if not single_work_title((question,)) or not question.endswith(('?', '？')):
         return ()
     left, _, rest = question.partition('《')
@@ -167,6 +186,8 @@ def edited_work_question(fragments):
 
 
 def pending_work_edit(earlier, last):
+    if pending_question_change((last, *reversed(earlier))):
+        return True
     return ('《' in ''.join(earlier) and last.rstrip().endswith(('?', '？'))
             and any(_WORK_EDIT.match(t) for t in (*earlier[1:], last)))
 
