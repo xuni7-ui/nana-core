@@ -37,6 +37,8 @@ TITLE_CANDIDATE = "4990201016a5409289f0cf41c1dfb822e90f726751a1b8d58a9f2216fe237
 PLAIN_BASE = "a8d98f70803020610b7b3e7e71f0f8f3e0efa56050b13a56edd3e3db5f14f1c7"
 PLAIN_CANDIDATE = "216ebb410b35d3b8cf28a5a57796e847ecde8ec5118fa0a5ced98733657f464c"
 FRONTED_CANDIDATE = "4c50e8b3d5ba53a0cdd34732a015d7468701f405b9acf8ebe611d40af00e63ae"
+PERSON_BASE = "78e5b9b85362800427ec0fc0ba8fae2ae629370ef369e9296f41daf46fec82e6"
+PERSON_CANDIDATE = "95155aac4663f08838bd2416c185922cd88ab2ce3ba123827d9f0a53d9f3ac99"
 MOVED_CANDIDATE = "eb8e9968a91a7934f82297e0afafdf5f7c4eb1ecc7785f24e3f5977dfe6a694e"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
@@ -233,6 +235,75 @@ def phases(old, new, *, paired=False, chronological=False, same_order=False, sen
     yield new, [ask("转场便笺", change), return_trip, swapped, legacy]
 
 
+def person_phases(old, new):
+    """Learn on the prior release. Keep both role probes off the unsafe rollback path."""
+    study = ("study", None, None)
+    legacy = ask("ORION", "SYNTHETIC ＯＲＩＯＮ window Thursday", learned=True)
+    wide = [note(f"wide{i}", f"SYNTHETIC {word} window Thursday")
+            for i, word in enumerate(("ＯＲＩＯＮ", "ＡＴＬＡＳ", "ＬＹＲＡＳ"))]
+    first = "排练单·春潮\n领队：海燕\n助理：雪松\n林荫道"
+    second = "排练单·夏雨\n领队：竹影\n紫藤路"
+    gain = ask("《春潮》海燕的资料去哪领？", first, terms=["海燕"], learned=True)
+    other = ask("《夏雨》竹影的资料去哪领？", second, terms=["竹影"], learned=True)
+    receipt = "回程凭证\n约在红楼"
+    trip = ask("回程凭证", receipt)
+    yield old, [*wide, study, note("alpha", first)]
+    yield old, [
+        ask("流云的《春溪》资料去哪领？", terms=["春溪"]),
+        note("one", "排练单·春溪\n领队：流云\n松林街", "correct"),
+        note("two", "排练单·南风\n领队：林青\n紫藤桥", "林青的《南风》资料去哪领？"),
+        note("three", "排练单·山海\n领队：青竹\n北门", "《山海》青竹的资料去哪领？"),
+        note("other", "排练单·春潮\n领队：雪松\n助理：海燕\n荷花路"),
+        study, legacy,
+    ]
+    yield new, [note("bravo", second), legacy]
+    yield new, [gain, other, legacy, note("receipt", receipt), trip]
+    yield new, [trip, legacy, gain, other]
+
+
+def reject_wrong_role(old, deps, fixtures, work, identity, queries, history, lessons, probe, distractor, epoch):
+    """Require the pinned old regression on a disposable stopped copy, never on the primary."""
+    from nana_core.life.live_api.supervisor import existing_identity
+
+    branch = work.parent / "rollback"
+    shutil.copytree(work, branch, ignore=shutil.ignore_patterns("self.db-shm"))
+    run(old, deps, fixtures, branch, [("ask", None, probe[2])], epoch)
+    with stopped_copy(branch) as home:
+        check(existing_identity(home) == identity, "ROLLBACK_LINEAGE_OR_OPEN_REQUEST")
+        path = home / "subject/self.db"
+        try:
+            observe(path, epoch + 1, [*queries, probe[1]], dict(history), set(lessons), 2)
+        except ValueError as exc:
+            if str(exc) != "BAD_TRANSFER":
+                raise
+        else:
+            raise ValueError("MISSING_PINNED_REGRESSION")
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            payload, = db.execute(
+                "SELECT a.payload FROM continuity_records r JOIN artifacts a ON a.artifact_id=r.payload_artifact_id "
+                "WHERE r.record_kind='RELATIONSHIP_EVENT' AND r.lifecycle='ACTIVE' "
+                "AND json_extract(a.payload,'$.person_kind')='CONVERSATION_EXCHANGE' ORDER BY r.rowid DESC LIMIT 1"
+            ).fetchone()
+            item = json.loads(payload)
+            body, = db.execute(
+                "SELECT a.payload FROM cognitive_requests c JOIN continuity_records r ON r.record_id=c.record_id "
+                "JOIN artifacts a ON a.artifact_id=r.payload_artifact_id WHERE c.owner_epoch=? ORDER BY c.rowid DESC LIMIT 1",
+                (epoch + 1,),
+            ).fetchone()
+            request = json.loads(body)["request"]
+            supplied = [json.loads(block["data_json"]) for block in json.loads(request["context_json"])["blocks"]
+                        if block["kind"] == "MEMORY"]
+            # Either note can render first. The regression is exposing both
+            # competing roles to SOCIAL even as the subject asks for clarity.
+            check(item["judgment"] == "ASK" and not item.get("recall_prediction_id")
+                  and request["cognitive_role"] == "SOCIAL" and item["user_memory_id"] in request["primary_source_refs"]
+                  and {m["text"] for m in supplied if m["memory_type"] == "SEMANTIC"
+                       and m["epistemic_kind"] == "STATEMENT"} == {probe[1][1], distractor},
+                  "DIFFERENT_ROLLBACK_FAILURE")
+    shutil.rmtree(branch)
+    print("OLD_ROLE_REJECTED", epoch, flush=True)
+
+
 def title_phases(old, new, *, plain=False, fronted=False):
     """Transfer a corrected miss to a new title and new wording after upgrade."""
     study = ("study", None, None)
@@ -393,6 +464,8 @@ def main():
     mode.add_argument("--opening", action="store_true", help="Carry question-first corrections from 7f1a784 to c2312ef.")
     mode.add_argument("--question-position", action="store_true",
                       help="Carry distinct initial and final question styles from 975d840 to 81d5166.")
+    mode.add_argument("--fronted-role", action="store_true",
+                      help="Compare e699977 with 3c2b715 when only the name follows a marked title in the hint.")
     mode.add_argument("--fronted-heading", action="store_true",
                       help="Check a single corrected heading and independent title-order transfer from 3263685 to e295fe1.")
     mode.add_argument("--plain-titles", action="store_true",
@@ -422,12 +495,14 @@ def main():
         args.sentence = True
     if args.sentence:
         args.same_order = True
-    if (args.same_order or args.title_phrases) and args.audit_observer:
-        parser.error("The historical observer has no same-order fixtures")
+    if (args.same_order or args.title_phrases or args.fronted_role) and args.audit_observer:
+        parser.error("The historical observer does not cover this replay")
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.fronted_heading:
+    if args.fronted_role:
+        previous, candidate = PERSON_BASE, PERSON_CANDIDATE
+    elif args.fronted_heading:
         previous, candidate = PLAIN_CANDIDATE, FRONTED_CANDIDATE
     elif args.plain_titles:
         previous, candidate = PLAIN_BASE, PLAIN_CANDIDATE
@@ -477,12 +552,21 @@ def main():
         work.mkdir(mode=0o700)
         identity = None
         history, lessons, queries = {}, set(), []
-        schedule = list(title_phases(old, new, plain=args.plain_titles, fronted=args.fronted_heading) if args.title_phrases else phases(old, new, paired=args.paired_markers or args.chronological,
-                               chronological=args.chronological, same_order=args.same_order,
-                               sentence=args.sentence, returning=args.returning, combined=args.combined,
-                               team=args.team, opening=args.opening, position=args.question_position or args.moved_roles,
-                               moved=args.moved_roles))
+        if args.fronted_role:
+            schedule = list(person_phases(old, new))
+            distractor = next(data[0] for op, key, data in schedule[1][1] if op == "note" and key == "other")
+        elif args.title_phrases:
+            schedule = list(title_phases(old, new, plain=args.plain_titles, fronted=args.fronted_heading))
+        else:
+            schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
+                                   chronological=args.chronological, same_order=args.same_order,
+                                   sentence=args.sentence, returning=args.returning, combined=args.combined,
+                                   team=args.team, opening=args.opening, position=args.question_position or args.moved_roles,
+                                   moved=args.moved_roles))
         for i, (bundle, cases) in enumerate(schedule):
+            if args.fronted_role and i in (2, 4):
+                reject_wrong_role(old, args.test_packages.resolve(), fixtures, work, identity, queries,
+                                  history, lessons, schedule[3][1][0], distractor, i)
             if i == 1 and args.repair:
                 check_correction_transfer(old, args.repair.resolve(), new, args.test_packages.resolve(),
                                           fixtures, work, identity, history, lessons)
@@ -500,6 +584,10 @@ def main():
                 observe(home / "subject/self.db", i + 1, queries, history, lessons, 2 * len(answers))
             print(i + 1, "base" if bundle == old else "candidate", len(history), len(lessons),
                   len(queries), round(time.monotonic() - start, 3), flush=True)
+        if args.fronted_role:
+            check(len(history) == 21 and len(queries) == 11, "INCOMPLETE_PERSON_REPLAY")
+            print("SYNTHETIC_UPGRADE_PASS_UNSAFE_ROLLBACK_BLOCKED")
+            return
         check(len(history) == (26 if args.chronological else 25) and len(queries) == 14, "INCOMPLETE_REPLAY")
         if args.audit_observer:
             import runpy

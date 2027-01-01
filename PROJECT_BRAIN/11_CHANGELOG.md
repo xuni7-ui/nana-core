@@ -5999,3 +5999,7 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 跨层时间字段复用原工具，六份实测与 jq 一致，已核重启恢复及退役回退。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按作业与步骤两个起点核算准备耗时)
 
 - 2027-01-01｜A 撤回区分备份待清理，错目标回执拒绝确认，已核隔离副本解锁后清除。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-撤回区分主体与占用中的备份)
+
+- 2027-01-01｜A 3c2b715 受控安装连续改片改人，重启后命中正确领队，撤学习来源后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-连续改片改人与撤回观影选学合批安装)
+
+- 2027-01-01｜A 阻止同名歧义追问带出任一候选，隔离升级保留旧课并识别 e699977 回退风险。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名歧义追问限制表达来源并拦截旧版回退)

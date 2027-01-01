@@ -1305,11 +1305,11 @@ class LifeApplication:
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
                     if selected != note_ids:
                         feedback_terms=()  # Sources changed while C was deciding.
-                    if role_candidates or window is not None or unsupported_join or unhinted:
-                        # A competing role or a reply from another recording
-                        # day cannot supply an answer, even on an empty day.
-                        if cycle.judgment.stance=='ASK':
-                            selected=()
+                    if cycle.judgment.stance=='ASK':
+                        # C retains its competing evidence. SOCIAL must not
+                        # choose a winner or reuse a prior answer based on it.
+                        selected=role_note_ids=()
+                    elif role_candidates or window is not None or unsupported_join or unhinted:
                         # A previous answer can depend on a note older
                         # than the literal window. Admit only C's selection.
                         role_note_ids=selected

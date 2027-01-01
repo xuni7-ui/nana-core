@@ -354,7 +354,9 @@ def test_explicit_recording_date_scopes_original_c_recall_before_the_result_limi
         assert ordinary["judgment"] == "ASK"
         support = RecordService(app.runtime.store).support(ordinary["cycle_record_id"])
         assert set(support).intersection(later) == set(later[-4:])
-        assert {row["memory_id"] for row in supplied_notes(calls[-1])} <= set(later[-4:])
+        assert not supplied_notes(calls[-1])
+        assert not set(later).intersection(calls[-1]["source_context_refs"])
+        assert "later plan" not in ordinary["text"]
         assert checked not in calls[-1]["source_context_refs"]
         assert len(calls) == 8
 
