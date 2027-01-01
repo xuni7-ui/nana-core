@@ -6003,3 +6003,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 3c2b715 受控安装连续改片改人，重启后命中正确领队，撤学习来源后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-连续改片改人与撤回观影选学合批安装)
 
 - 2027-01-01｜A 阻止同名歧义追问带出任一候选，隔离升级保留旧课并识别 e699977 回退风险。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名歧义追问限制表达来源并拦截旧版回退)
+
+- 2027-01-01｜A S8 反序迁移已跑过 QQ 纠正、Space 重启换问、撤回及独立反证。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-从片名在前的纠正反向迁移到人物在前)

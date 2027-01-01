@@ -1402,7 +1402,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
 
 
 @pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots', 'restyled', 'plain-heading', 'owner-edit',
-                                         'fronted-role', 'fronted-role-repeat', 'fronted-name'])
+                                         'fronted-role', 'fronted-role-repeat', 'fronted-name', 'owner-first-transfer'])
 def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
     from nana_core.life.config import update_config
@@ -1437,7 +1437,8 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
         assert seq['coalesced'] and not seq['delivered']
         return seq['results'][-1]
 
-    single = one_failure in ('fronted-role', 'fronted-role-repeat', 'fronted-name')
+    reverse = one_failure == 'owner-first-transfer'
+    single = reverse or one_failure in ('fronted-role', 'fronted-role-repeat', 'fronted-name')
     orders = (0, 2) if single else range(1 if one_failure == 'shared-roots' else 2)
 
     def question(i, show, person):
@@ -1478,7 +1479,8 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                     break
                 if one_failure == 'fronted-role-repeat' and i == 2:
                     name = '林青'
-                cue = question(i, show, name)
+                order = (2, 2, 0)[i] if reverse else i
+                cue = question(order, show, name)
                 if one_failure and i != (1 if one_failure == 'prior-label' else 0):
                     save(app, text=f'{prefix}{show}\n场记：{name}\n后台', privacy='PROJECT', request_id=f'label.{i}',
                          request_digest=digest(cue), recall_cue=cue)

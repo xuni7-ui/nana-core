@@ -136,7 +136,7 @@ def equip(app, channel, url, *, with_grant=True):
 
 
 @pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style', 'revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut', 'qq-revised-source',
-                                      'followup-edit', 'followup-stale', 'fronted', 'fronted-unchecked', 'fronted-rebut', 'fronted-person'])
+                                      'followup-edit', 'followup-stale', 'fronted', 'fronted-unchecked', 'fronted-rebut', 'fronted-person', 'fronted-correction'])
 def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, scenario):
     from nana_core.continuity.records import RecordService
     from nana_core.storage import digest
@@ -155,8 +155,11 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
     if fronted:
         prompts = (prompts[0], '看完《白露》在哪碰头？',
                    '《立夏》看完在哪碰头？' if scenario != 'fronted-unchecked' else '看完《立夏》在哪碰头？')
-    person = scenario == 'fronted-person'
-    if person:
+    reverse = scenario == 'fronted-correction'
+    person = reverse or scenario == 'fronted-person'
+    if reverse:
+        prompts = ('《海棠》林青的小组在哪碰头？', '《白露》小夏的小组在哪碰头？', '青竹的《立夏》小组在哪碰头？')
+    elif person:
         prompts = ('林青的《海棠》小组在哪碰头？', '小夏的《白露》小组在哪碰头？', '《立夏》青竹的小组在哪碰头？')
     after_question = scenario in ('followup-edit', 'followup-stale')
     styles = revision or scenario in ('omit-marks', 'one-style', 'qq-revised-source')
@@ -171,6 +174,10 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
 
     def interpret(request):
         dialogue = request['role_input']['dialogue']
+        if reverse:
+            text = dialogue['text']
+            hint = (text.partition('》')[2] if text.startswith('《') else text).partition('的')[0]
+            return {'recall_saved_note':True, 'recall_query_terms':[hint]}
         if dialogue['recipient_context']['platform'] == 'nana.space':
             if person:
                 return {'recall_saved_note':True, 'recall_query_terms':[dialogue['text'].partition('》')[2].partition('的')[0]]}
@@ -196,7 +203,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
             return SurfaceObservation(binding_id='test.space', topic='daily',
                 event_id=f'{event}-{i}', text=text, retain_shared_life=retain)
         if person:
-            return app.surfaces.receive(message(0, '《星河》山川的小组在哪碰头？'))
+            return app.surfaces.receive(message(0, '山川的《星河》小组在哪碰头？' if reverse else '《星河》山川的小组在哪碰头？'))
         if fronted and retain:
             return app.surfaces.receive(message(0, '《星河》看完在哪碰头？'))
         if withdraw:

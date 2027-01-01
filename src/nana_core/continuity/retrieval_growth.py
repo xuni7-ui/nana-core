@@ -1116,18 +1116,33 @@ def _fronted_heading(example, snapshot):
     before, _, after = cue.partition(f"《{value}》")
     # Move only a complete, explicitly marked field. Neither clause can
     # disappear, and the new wording must be independently demonstrated.
-    if not before.isalnum() or not after[:-1].isalnum() or title.count(value) != 1:
+    if not after[:-1].isalnum() or title.count(value) != 1:
+        return None
+    if before and not before.isalnum():
         return None
     if not corrected_heading_question(cue, value, title + "\n" + body):
-        # The same named field must remain bound on both sides of the move.
-        # Derive both forms exclusively from the corrected question.
+        # Keep the same named field bound in either order. Both forms
+        # are derived exclusively from the retained corrected question.
         first = _role_fields(cue, title, body, named_only=True, max_fields=2)
-        if not first or first[0]["heading"][0] != 1:
+        heading_index = 1 if before else 0
+        if not first or first[0]["heading"][0] != heading_index:
             return None
-        front = _role_fields(f"《{value}》" + before + after, title, body, named_only=True, max_fields=2)
-        if not front or front[0]["heading"][0] != 0 or first[1] != front[1]:
+        if before:
+            reordered = f"《{value}》" + before + after
+        else:
+            # A possessive marks the end of the complete named field.
+            # Never guess an insertion point in otherwise free prose.
+            owner, marker, tail = after.partition("的")
+            if (not marker or "的" in tail or not tail[:-1] or not 2 <= len(owner) <= 8
+                    or not owner.isalpha() or first[0]["anchors"] != ["《", "》", marker + tail]):
+                return None
+            reordered = owner + marker + f"《{value}》" + tail
+        other = _role_fields(reordered, title, body, named_only=True, max_fields=2)
+        if not other or other[0]["heading"][0] == heading_index or first[1] != other[1]:
             return None
-        return {"forms": (first[0], front[0]), "fronted_heading": True}
+        return {"forms": (first[0], other[0]), "fronted_heading": True}
+    if not before:
+        return None
     output = (*_frame(title, value), value.count(" ") + 1)
     original = (before + "《", "》" + after, *output)
     moved = ("《", "》" + before + after, *output)
