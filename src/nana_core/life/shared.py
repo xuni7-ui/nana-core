@@ -592,11 +592,15 @@ class SharedPresence:
         yield from other
 
     def aliased_discussion(self, linked, title, terms, topic, privacy, recipient, *,
-                           qq_shared_summary, corrected_label, question_text):
+                           qq_shared_summary, corrected_label, question_text, pending_clues):
         """Resolve only an approved name pointing to an explicit clip summary."""
         from .surfaces import recent_summaries, single_work_title
         from ..continuity.open_agency.world import nfkc_casefold
-        (alias_id, _), (mention, summary) = linked
+        from .memory_notes import standalone_work_title
+        if pending_clues and (not any(standalone_work_title(t.strip()) for t in pending_clues)
+                              or any('bv' in nfkc_casefold(t) for t in pending_clues)):
+            return (), None
+        (alias_id, _), (_, summary) = linked
         target = single_work_title((summary,))
         if not target or len(set(_VIDEO_REFERENCE.findall(summary))) != 1:
             return (), None
@@ -607,13 +611,14 @@ class SharedPresence:
                                 related_terms=clues, corrected_label=corrected_label)
         sources, reference = self.related_discussion(
             rows, clues, topic, privacy, recipient, qq_shared_summary=qq_shared_summary,
-            work_title=target, corrected_label=corrected_label, question_text=question_text)
-        if sources and mention not in sources:
+            work_title=target, corrected_label=corrected_label, question_text=question_text,
+            pending_clues=pending_clues, supplied_title=title)
+        if sources and not any(mid in sources and single_work_title((text,)) == target for mid, text in rows):
             return (), 'MULTIPLE_MATCHES_CLARIFY'
         return ((*sources, alias_id) if sources else ()), reference
 
     def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False,
-                           pending_clues=(), work_title=None, corrected_label=None, question_text=''):
+                           pending_clues=(), work_title=None, corrected_label=None, question_text='', supplied_title=None):
         """Interpretation may locate a source, never manufacture a video reference."""
         if not self.app.config.shared_presence or not terms or not recipient:
             return (), None
@@ -639,7 +644,7 @@ class SharedPresence:
         # from other unanswered clues in this same request.
         extra = tuple(nfkc_casefold(s.strip()) for s in pending_clues
                       if not (work_title and s.strip().startswith('《') and s.strip().endswith('》')
-                              and nfkc_casefold(s.strip()[1:-1].strip()) == work_title))
+                              and nfkc_casefold(s.strip()[1:-1].strip()) == (supplied_title or work_title)))
 
         title_supplied = len(extra) < len(pending_clues)
         if (work_title and privacy == 'PROJECT' and question_text.rstrip().endswith(('？', '?'))

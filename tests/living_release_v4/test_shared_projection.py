@@ -475,7 +475,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -491,7 +491,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     if title_alone:
         recovery = recovery.removesuffix('-alone')
     revised = recovery in ('space-revised-title', 'qq-revised-title')
-    unhinted = recovery in ('space-same-title-unhinted', 'space-revised-title')
+    split_alias = recovery == 'space-same-title-alias'
+    unhinted = split_alias or recovery in ('space-same-title-unhinted', 'space-revised-title')
     quoted = recovery in ('qq-same-title-quoted', 'qq-revised-title')
     same_title = unhinted or quoted or recovery == 'space-same-title'
     titled = same_title or recovery in ('space-title', 'qq-title')
@@ -660,7 +661,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
                 if key == 'other':
                     competing = title_id
-            if title_alias:
+            if title_alias or split_alias:
                 alias_id, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='title-alias',
                     topic=topic, text='补充别名', approved_summary='《银河》又名《星汉》。', summary_owner_ref='1'*64,
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
@@ -1114,6 +1115,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         if same_title:
             def scene(key, *details):
                 names = ('《银河漫游》', '更正一下，改成《银河》') if revised else ('《银河》',)
+                if split_alias:
+                    names = ('《星汉》',)
                 seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
                     binding_id=surface_id, event_id=f'{key}.{i}', topic=topic, text=fragment)
                     for i, fragment in enumerate((*names, *details, '那一段还记得吗？' if unhinted else '那道光划过时呢？'))))
@@ -1130,14 +1133,24 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             import json
             blocks = json.loads(calls[-1]['context_json'])['blocks']
             assert any(block['kind'] == 'PERSON_SELF' for block in blocks)
-            assert any(set(block['source_memory_ids']) == {shared, title_id}
+            proof = {shared, title_id, alias_id} if split_alias else {shared, title_id}
+            assert any(set(block['source_memory_ids']) == proof
                        and 'individual_summaries' in block['data_json'] for block in blocks)
-            if revised:
+            if split_alias:
+                grouped, = (b for b in blocks if set(b['source_memory_ids']) == proof)
+                data = json.loads(grouped['data_json'])
+                assert data['shared_summary_metadata'] == {
+                    'binding_id': 'cloud.cli', 'topic': topic, 'epistemic': 'EXPLICIT_USER_STATEMENT_NOT_WORLD_TRUTH'}
+                rows = data['individual_summaries']
+                assert [row['memory_id'] for row in rows] == grouped['source_memory_ids']
+                assert {row['event_id'] for row in rows} == {'title', 'title-alias', 'together'}
+                assert {row['memory_id']: row['text'] for row in rows}[alias_id] == '《银河》又名《星汉》。'
+            if revised or split_alias:
                 from nana_core.continuity.memory import MemoryService
                 key = 'local_receipt_times_in_source_memory_order'
                 receipts, = (block for block in blocks if key in block['data_json'])
                 sources = receipts['source_memory_ids']
-                assert len(sources) == len(set(sources)) == 4
+                assert len(sources) == len(set(sources)) == (3 if split_alias else 4)
                 memory = MemoryService(app.runtime.store)
                 times = json.loads(receipts['data_json'])[key]
                 assert times == {field:[memory.read(mid)[field] for mid in sources]

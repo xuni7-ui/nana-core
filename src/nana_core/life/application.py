@@ -517,10 +517,11 @@ class LifeApplication:
                     video_terms=(work_title,)
                     continuity=tuple(source for source,summary in summaries
                                      if single_work_title((summary,))==work_title)
-                if linked and self.config.shared_presence and len(fragments)==1 and not pending:
+                if linked and self.config.shared_presence and len(earlier)==len(pending):
                     discussion,video_reference=self.shared.aliased_discussion(
                         linked,work_title,recall_query_terms,topic,privacy,recipient_context,
-                        qq_shared_summary=qq_shared_summary,corrected_label=corrected_label,question_text=text)
+                        qq_shared_summary=qq_shared_summary,corrected_label=corrected_label,
+                        question_text=fragments[0],pending_clues=fragments[1:])
                 elif linked is None and video_terms:
                     discussion,video_reference=self.shared.related_discussion(summaries,video_terms,topic,privacy,
                         recipient_context,qq_shared_summary=qq_shared_summary,work_title=work_title,

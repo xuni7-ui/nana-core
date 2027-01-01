@@ -612,6 +612,26 @@ class ContextAssembler:
                     'source_memory_ids': tuple(m['memory_id'] for m in items),
                     'source_evidence_ids': tuple(m['source_evidence_id'] for m in items),
                     'source_event_ids': tuple(m['event_id'] for m in items)})
+                if key == 'individual_summaries' and len(items) >= 3 and recent_turns:
+                    # Surface summaries are themselves serialized statements.
+                    # Factor only identical envelope fields, keeping each
+                    # approved text, event, source and clock individually bound.
+                    try:
+                        statements = [json.loads(row['text']) for row in body[key]]
+                    except (KeyError, ValueError):
+                        statements = []
+                    fields = {'binding_id', 'topic', 'epistemic', 'event_id', 'summary'}
+                    if statements and all(isinstance(s, dict) and set(s) == fields
+                                          and all(isinstance(v, str) for v in s.values()) for s in statements):
+                        shared = {k: statements[0][k] for k in ('binding_id', 'topic', 'epistemic')
+                                  if all(s[k] == statements[0][k] for s in statements)}
+                        rows = [{**row, 'text': s['summary'],
+                                 **{k: v for k, v in s.items() if k not in shared and k != 'summary'}}
+                                for row, s in zip(body[key], statements)]
+                        packed = block.model_copy(update={'data_json': canonical(
+                            {**body, 'shared_summary_metadata': shared, key: rows})})
+                        if prefer_compact(packed, [block]):
+                            block = packed
                 if prefer_compact(block, originals):
                     indexed.update(block.source_memory_ids)
                     candidates.append((max(map(memory_score, items)), block))
@@ -651,7 +671,7 @@ class ContextAssembler:
                 # The block already lists every source ID in order. Keep
                 # distinct clocks aligned to those IDs even on a real host
                 # where consecutive messages have different ingest times.
-                if len(items) >= 4:
+                if len(items) >= 3:
                     del body['memory_id']
                     clocks = ('event_time_us', 'observed_time_us', 'ingested_time_us')
                     body['local_receipt_times_in_source_memory_order'] = {
