@@ -133,12 +133,14 @@ def work_owner_label(fragments):
     return nfkc_casefold(owner[2]) if owner else None
 
 
+def standalone_work_change(text):
+    return bool(text.endswith(('》', '的')) and (
+        _WORK_EDIT.match(text) or _OWNER_CHANGE.fullmatch(text.replace('，', ','))))
+
+
 def pending_question_change(fragments):
     """A complete question and its standalone correction in one admitted sequence."""
-    if (len(fragments) < 2 or not fragments[0].endswith(('》', '的'))
-            or not (_WORK_EDIT.match(fragments[0]) or _OWNER_CHANGE.fullmatch(fragments[0].replace('，', ',')))):
-        return False
-    if not single_work_title(fragments[-1:]):
+    if len(fragments) < 2 or not standalone_work_change(fragments[0]) or not single_work_title(fragments[-1:]):
         return False
     return (fragments[-1].endswith(('?', '？')) or
             (len(fragments) >= 3 and fragments[-2].endswith(('?', '？'))

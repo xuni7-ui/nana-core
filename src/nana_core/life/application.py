@@ -241,6 +241,7 @@ class LifeApplication:
         self.home=home_path(home);self.config=load_config(home);self.router=router;self.session=None;self.response_sink=None;self._chat={};self._recent=[];self.closed=False
         self._group_alias_salt=uid()
         self._qq_recent_tags = {}
+        self._qq_question_refs = {}
         from ..continuity.current_state import ProjectStateSource
         self.current_project_state=ProjectStateSource(self.config.project_root,self.config.current_project_state) if self.config.current_project_state else None
         self.clock=clock or Clock()
@@ -468,6 +469,7 @@ class LifeApplication:
                 reply_sources=tuple(original['source_memory_ids'])
         # None is ordinary dialogue. An empty revision is an admitted
         # sequence waiting for its correction, with no lookup yet.
+        scoped_revision = revision_context is not None
         pending_edit = revision_context == ()
         revision_context = revision_context or ()
         context_sources=(*reply_sources,*revision_context)
@@ -553,6 +555,8 @@ class LifeApplication:
         candidates=[]
         for index,turn in enumerate(self._recent):
             if turn.recipient_context!=recipient_context or turn.topic!=topic or PRIVACY_RANK[turn.privacy_class]>PRIVACY_RANK[privacy]:continue
+            if qq and scoped_revision and (turn.speaker != 'USER' or turn.message_memory_id not in revision_context):
+                continue
             if (turn.group_message is None)!=(group_message is None):
                 continue
             if group_message is not None and turn.group_message.scope_ref!=group_message.scope_ref:
@@ -905,6 +909,8 @@ class LifeApplication:
         # The input can roll out before an answer based on it. Retain its
         # opaque recall tag only while the bounded window still depends on it.
         live = {mid for turn in self._recent for mid in (turn.message_memory_id, *turn.support_memory_ids)}
+        for mid in removed:
+            self._qq_question_refs.pop(mid, None)
         self._qq_recent_tags = {mid: token for mid, token in self._qq_recent_tags.items() if mid in live}
 
     def _remember_recent(self,*turns):
@@ -918,6 +924,10 @@ class LifeApplication:
             if remaining<0:break
             first-=1
         del self._recent[:first]
+        if self._qq_question_refs:
+            self._qq_question_refs = {turn.message_memory_id: self._qq_question_refs[turn.message_memory_id]
+                                      for turn in self._recent if turn.speaker == 'USER'
+                                      and turn.message_memory_id in self._qq_question_refs}
 
     def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,()),_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None,_space_receipt_ref=None,_revision_context=None):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
@@ -960,7 +970,19 @@ class LifeApplication:
         allow_notes=(not recipient_context or recipient_context.platform not in {'qq.onebot','qq.official'}
                      or (_qq_shared_notes and _group_message is None and privacy=='PROJECT'))
         revision_context=_revision_context or ()
-        if _revision_context is not None:
+        quoted_edit = (_revision_context is not None and recipient_context is not None
+                       and recipient_context.platform in {'qq.onebot','qq.official'})
+        if quoted_edit:
+            from .memory_notes import revised_note_question
+            if (privacy != 'PROJECT' or _respond_to or _group_message or surface.surface != 'chat.direct'
+                    or not (_qq_shared_summary or _qq_shared_notes)):
+                raise CoreError('DIALOGUE_SEQUENCE_BOUND')
+            current = self._pending_fragments(revision_context,recipient_context,topic,privacy)
+            if not current or tuple(current) != revision_context or not revised_note_question(
+                    text, tuple(part for part,_ in current.values())):
+                _revision_context = revision_context = ()
+                allow_notes = False
+        elif _revision_context is not None:
             if (not retain_shared_life or not recipient_context or recipient_context.platform!='nana.space'
                     or _respond_to or _group_message or privacy!='PROJECT' or len(revision_context)>3):
                 raise CoreError('DIALOGUE_SEQUENCE_BOUND')
@@ -991,7 +1013,7 @@ class LifeApplication:
             if kind=='UNCLEAR' and _plain_group_acknowledgement(_group_message,text):
                 kind='CHAT'
                 raise CoreError('LOCAL_GROUP_ACKNOWLEDGEMENT')
-            if _group_message is None and not project_status_query:
+            if _group_message is None and not project_status_query and not quoted_edit:
                 if _shared_video[1]:
                     discussion=_shared_video[1]
                     if (surface and surface.surface == 'chat.direct'
@@ -1300,6 +1322,11 @@ class LifeApplication:
         if not observed_only and cycle.context_fit.mode!='RESPECT_BOUNDARY' and self.router is not None and provider_state=='MODEL_PROPOSAL_ACCEPTED_NOT_QUALITY_QUALIFIED':
             try:
                 role_note_ids=None
+                if quoted_edit:
+                    # A stale hint alone cannot reintroduce a note via the
+                    # generic render search. Only C's qualified lookup can.
+                    recall_query_terms=()
+                    role_note_ids=()
                 if saved_note_selection is not None and cycle.context_fit.saved_note_recall:
                     note_ids,lesson_refs,gap=saved_note_selection
                     selected=tuple(mid for mid in note_ids if mid in cycle.context_fit.source_memory_ids)
@@ -1454,6 +1481,7 @@ class LifeApplication:
     def forget(self,mid):
         report = MemoryService(self.runtime.store,self.runtime.authority).forget(mid,self.runtime.authority)
         self._recent=[t for t in self._recent if t.message_memory_id!=mid]
+        self._qq_question_refs.pop(mid, None)
         result = {'forgotten':mid}
         if report['state'] == 'PENDING_BACKUP_PURGE':
             result['backup_purge'] = report['state']
@@ -1465,7 +1493,7 @@ class LifeApplication:
         return {'local_execution':'REVOKED_NO_REGRANT_ON_RESTART'}
     def close(self):
         if not self.closed:
-            self.closed=True;self._recent.clear();self._qq_recent_tags.clear();self.ingress.close()
+            self.closed=True;self._recent.clear();self._qq_recent_tags.clear();self._qq_question_refs.clear();self.ingress.close()
             try:
                 self.platforms.close()
             finally:

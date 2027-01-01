@@ -293,6 +293,18 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 assert '西侧大厅' not in str(calls[-1])
                 assert not reply['raw_body_persisted'] and not reply['delivered']
                 assert lesson in RecordService(store).read(reply['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+                if reverse:
+                    flow = QQReplyWorkflow(app, app.config.qq_channels[1], transport(url))
+                    platform['messages'][72] = dict(message_id=72, message_type='private', time=72,
+                        sender={'user_id':'44'}, message='飞鸟的《星河》小组在哪碰头？')
+                    assert '北门' in flow.receive(72)['text']
+                    platform['messages'][73] = dict(platform['messages'][72], message_id=73, time=73,
+                        message=[{'type':'reply','data':{'id':72}},
+                                 {'type':'text','data':{'text':'不是飞鸟的，是山川的'}}])
+                    fixed = flow.receive(73)
+                    assert '南侧小厅' in fixed['text'] and '北门' not in str(calls[-1])
+                    assert lesson in RecordService(store).read(fixed['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+                    assert not fixed['external_delivery'] and not fixed['raw_body_persisted']
                 if scenario == 'qq-rebut':
                     from nana_core.life.presentation import private_qq_receipt
                     original = dict(lookup, operation='qq-private-project-receipt')
@@ -2495,6 +2507,59 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert 'recall_basis' not in dispatch(app, review)
                 assert counts == (len(calls), len(platform['calls']))
                 assert not platform['sent']
+
+
+def test_private_quoted_edits_use_only_the_live_question_and_its_corrections(tmp_path):
+    home, clock = tmp_path / 'home', VirtualClock()
+    with counterpart() as (url, platform):
+        channel = initialize_channel(home, url).model_copy(update={'shared_summary_read_authorized':True,
+            'shared_summary_topic':'films', 'send_authorized':False})
+        cfg = load_config(home)
+        space = SurfaceBinding(binding_id='test.space', platform='nana.space',
+                               surface='chat.direct', adapter='shadow.local')
+        update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,'qq_channels':(channel,),
+            'surface_bindings':(*cfg.surface_bindings,space)}), expected_revision=cfg.revision)
+        with LifeApplication(home, clock=clock) as app:
+            app.pause()
+            for i, summary in enumerate(('林青的《银河》票在南厅。', '林青山的《银河》票在东厅。', '林青的《银河漫游》票在西厅。')):
+                app.surfaces.receive(SurfaceObservation(binding_id=space.binding_id, event_id=f'summary-{i}',
+                    topic='films', text='transient body', approved_summary=summary,
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
+
+        def render(request):
+            return next((room for room in ('西厅', '东厅', '南厅') if room in request['context_json']), '请再说一下？')
+
+        def receive(n, text, quote=None):
+            segments = [{'type':'text','data':{'text':text}}]
+            if quote:
+                segments.insert(0, {'type':'reply','data':{'id':str(quote)}})
+            platform['messages'][n] = dict(message_id=n, message_type='private', time=n,
+                sender={'user_id':'43'}, message=segments)
+            return flow.receive(n)
+
+        change = '不是林青山的，是林青的'
+        with relay(home, 'CHAT', renderer=render, recall_query_terms=('林青山',)) as (router, calls):
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                flow = equip(app, channel, url, with_grant=False)
+                receive(41, '林青山的《银河漫游》票在哪儿拿？')
+                edit = receive(42, '改成《银河》', 41)
+                assert edit['text'] == '东厅'
+                receive(43, '林青的《银河漫游》票在哪儿拿？')
+                assert receive(44, '不是林华的，是林青的', 42)['text'] == '请再说一下？'
+                hit = receive(45, change, 42)
+                assert hit['text'] == '南厅' and not hit['raw_body_persisted']
+                assert all(t not in str(calls[-2:]) for t in ('东厅', '西厅', 'transient body', '林青的《银河漫游》'))
+                assert '改成《银河》' in str(calls[-1])
+                assert hit['respond_to_memory_ids'] == [hit['message_memory_id']]
+                app.forget(edit['message_memory_id'])
+                assert receive(46, change, 42)['text'] == '请再说一下？'
+                assert not any(room in str(calls[-2:]) for room in ('东厅', '南厅', '西厅'))
+            with LifeApplication(home, clock=clock, router=router) as app:
+                app.pause()
+                flow = equip(app, channel, url, with_grant=False)
+                assert receive(47, change, 41)['text'] == '请再说一下？'
+            assert not platform['sent']
 
 
 @pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename', 'qq-contrast',

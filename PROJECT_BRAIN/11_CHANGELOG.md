@@ -6013,3 +6013,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A e89d1db 已受控安装，连续更正的反向迁移、沉默后邀请与报告复用均实跑。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-反向迁移沉默后邀请与编号工具合批安装)
 
 - 2027-01-01｜A Space 分条片名后更正人名，短期与获准留存都能排除旧人物，S8 复用同一方法。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分条片名与更正共用同一问题)
+
+- 2027-01-01｜A QQ 私聊支持引用改片再改人，短期链断开则追问，获准笔记可复用 S8。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊引用更正沿原问题复用)
