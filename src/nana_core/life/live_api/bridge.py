@@ -1132,6 +1132,10 @@ class GatewayService:
         def call():
             try:
                 r = core_request(self.supervisor.home, command, timeout=6)
+                if op == "WITHDRAW" and r.get("ok") is True:
+                    expected = {"forgotten": body.target_id}
+                    if r.get("result") not in (expected, {**expected, "backup_purge": "PENDING_BACKUP_PURGE"}):
+                        raise CoreError("WITHDRAWAL_ACK_MISMATCH")
             except (OSError, CoreError):
                 if op == "WITHDRAW" and prior == "LIVE_PROJECT":
                     # Inspect only a newly withdrawn root in the original

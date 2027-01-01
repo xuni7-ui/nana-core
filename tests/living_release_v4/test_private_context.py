@@ -263,6 +263,35 @@ def test_verified_withdrawal_hides_result_if_privacy_read_fails_after_commit(run
     assert attempts == [True]
 
 
+def test_withdrawal_distinguishes_a_locked_backup_from_current_erasure(running):
+    import fcntl
+    import sqlite3
+    from contextlib import closing
+    from nana_core.life.control import request
+
+    server, service = running
+    headers = login(server, service)
+    home = service.supervisor.home
+    message = {**base(service, 'project'), 'text':'只留摘要', 'privacy_class':'PROJECT',
+               'approved_summary':'改在北门见。', 'summary_authorization':'EXPLICIT_PROJECT_SUMMARY'}
+    mid, = http(server, 'messages', 'POST', message, headers)[1]['data']['result']['summary_memory_ids']
+    assert request(home, {'operation':'backup', 'name':'offline'})['ok']
+    body = {**base(service, 'withdraw'), 'operation':'WITHDRAW', 'target_id':mid}
+    with (home / 'backups/offline.db.lock').open('a+b') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = http(server, 'privacy/withdrawal', 'POST', body, headers)[1]['data']
+        assert result['state'] == 'VERIFIED'
+        assert result['result']['core_result'] == {'forgotten':mid, 'backup_purge':'PENDING_BACKUP_PURGE'}
+        assert 'offline' not in str(result)
+        assert http(server, 'receipts/project', headers=headers)[1]['data']['result'] == {
+            'state':'BODY_WITHHELD_SOURCE_CHANGED'}
+        assert 'offline' not in str(service.ledger.document.read())
+    service.supervisor.restart()
+    with closing(sqlite3.connect((home / 'backups/offline.db').as_uri() + '?mode=ro', uri=True)) as db:
+        assert db.execute("SELECT lifecycle FROM memories WHERE memory_id=?", (mid,)).fetchone() == ('DELETED',)
+    assert not http(server, 'receipts/project', headers=headers)[1]['data']['result'].get('summary_memory_ids')
+
+
 def test_unknown_withdrawal_distinguishes_observed_erasure_without_replay(running, monkeypatch):
     from nana_core.life.live_api import bridge
     from nana_core.life.live_api.ledger import OperationLedger
@@ -279,21 +308,23 @@ def test_unknown_withdrawal_distinguishes_observed_erasure_without_replay(runnin
             return original(home, command, **kwargs)
         attempts.append(command["memory_id"])
         if len(attempts) == 2:
+            return {'ok':True, 'result':{'forgotten':'unrelated'}}
+        if len(attempts) == 3:
             assert original(home, command, **kwargs)['ok']
         raise TimeoutError()
 
     monkeypatch.setattr(bridge, 'core_request', disconnect)
     unknown = 'UNKNOWN_NEEDS_RECONCILIATION'
     observed = 'WITHDRAWAL_OBSERVED_ACK_UNKNOWN'
-    for key, expected in (('no-confirmation', unknown), ('lost-confirmation', observed),
-                          ('already-deleted', unknown)):
+    for key, expected in (('no-confirmation', unknown), ('wrong-target', unknown),
+                          ('lost-confirmation', observed), ('already-deleted', unknown)):
         body = {**base(service, key), 'operation':'WITHDRAW', 'target_id':mid}
         for _ in range(2):
             result = http(server, 'privacy/withdrawal', 'POST', body, headers)[1]['data']
             assert result['state'] == 'UNKNOWN' and result['no_retry'] and not result['result']
             assert result['error'] == expected
     service.ledger = OperationLedger(service.ledger.document.path)
-    assert attempts == [mid] * 3
+    assert attempts == [mid] * 4
     assert mid not in str(service.ledger.document.read())
     owner = service.ledger.entry('lost-confirmation')['principal']
     reader = Principal(owner, (Role.READER,), 'WEB', None, service.auth.generation)

@@ -1452,9 +1452,12 @@ class LifeApplication:
             turn.speaker == 'ASSISTANT' and turn.message_memory_id == question_id)]
 
     def forget(self,mid):
-        MemoryService(self.runtime.store,self.runtime.authority).forget(mid,self.runtime.authority)
+        report = MemoryService(self.runtime.store,self.runtime.authority).forget(mid,self.runtime.authority)
         self._recent=[t for t in self._recent if t.message_memory_id!=mid]
-        return {'forgotten':mid}
+        result = {'forgotten':mid}
+        if report['state'] == 'PENDING_BACKUP_PURGE':
+            result['backup_purge'] = report['state']
+        return result
     def revoke(self):
         k=self.runtime.work.agency.realization.kernel
         for row in self.runtime.store.all('grants'):

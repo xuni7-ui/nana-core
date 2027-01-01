@@ -2126,6 +2126,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] S9/S10 受控工具适配。原 GitHub 作业摘要缺步骤时间，用 gh 只读抽取六份实际快照，jq 单独核算。主检查尚在跑时需知道从作业启动到它开始的时间。旧版跨层同名 started_at 无法复用，转入额外生成。现在 SelfExtensionWork._reuse_candidate 与 InputField.apply 只接受明确指定并重命名的 row 字段，缺父字段不能借子字段替代。原 bwrap 隔离下固定提案先失败、纠错，通过独立样例再适配，world.skill 实际六次复用、重启恢复、退役失效与回落原工具共 2.688s。运行 53137611551、53138435045、53138836259、53138961691、53139328838、53139614032 各 45、34、32、35、40、33 秒，与 jq 一致。没有新增权限和模型费用。只证明该适配，不计开放开发通过。17:20 UTC Cloud 恢复时确认 7c16c2c 的撤回回执 CI 为 UNKNOWN，单独重现 2.88s 通过，后续 4f87388 与 2483ab5 CI 绿，仍须查迟到确认。
 
+## 当前 A 撤回区分主体与占用中的备份
+
+[实测] 原 Space privacy/withdrawal → GatewayService.command → LifeApplication.forget 丢掉 PrivacyJournal._erase 的待清理状态。隔离 PROJECT 获准摘要及登记副本加锁重现只报 forgotten。修后主体已删且旧正文不可回读，原 VERIFIED 对应当前撤回，core_result 另报 backup_purge=PENDING_BACKUP_PURGE，解锁重启后只读核副本 lifecycle=DELETED。常规成功字段不变，不投影路径、数量、意图号。回错目标与未确认均 UNKNOWN 禁重放，丢回包且已观测原根撤回仍仅报 WITHDRAWAL_OBSERVED_ACK_UNKNOWN。源码临时 HTTP 7 项 22.25s，含加锁用例调用 1.13s，补回断连对照 2.76s。无外部调用费用。7c16c2c 的 CI 单次 UNKNOWN 本地未复现，未归因。本轮未动实际用户副本、生产和设备。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。
