@@ -6023,3 +6023,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A QQ 明确欢迎后可让原主体重新考虑同一片段，暂停或换人不触发，无外发。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-共同观影私聊邀请后的原主体决定)
 
 - 2027-01-01｜A 公开报告重启后按原位置核对，五份 CI 仅补一份，保留未完成空位。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-多次公开报告增量核对)
+
+- 2027-01-01｜A f96af81 受控安装确认跨端换序、同片段重议和五份 CI 增量恢复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次换序与观影反馈及报告恢复合批安装)
