@@ -107,24 +107,30 @@ def corrected_summary_label(fragments):
     return None
 
 
-def work_owner_label(fragments):
-    """Bind a possessive to a whole work title, without joining name fragments."""
-    from ..continuity.open_agency.world import nfkc_casefold
+def _work_owner(fragments):
+    """Keep the original name span even when the title itself contains 的."""
     if (not fragments or not fragments[0].rstrip().endswith(('？', '?'))
             or sum(map(len, fragments)) > 128):
         return None
-    question = nfkc_casefold(fragments[0].strip())
-    owner = re.match(r'([^\W\d_的]{2,8})的', question)
+    question = fragments[0]
+    owner = re.match(r'\s*(《[^《》\n]+》\s*)?([^\W\d_的]{2,8})的', question)
     if not owner:
         return None
     # A possessive inside a marked title cannot introduce another owner.
     rest = re.sub(r'《[^《》]+》', '《》', question[owner.end():]).lstrip()
     if '的' in rest:
         return None
-    if rest.startswith('《'):
-        return owner[1]
+    if owner[1] or rest.startswith('《'):
+        return owner
     if len(fragments) == 2 and re.fullmatch(r'《[^《》]+》', fragments[1].strip()):
-        return owner[1]
+        return owner
+
+
+def work_owner_label(fragments):
+    """Bind a possessive to a whole work title, without joining name fragments."""
+    from ..continuity.open_agency.world import nfkc_casefold
+    owner = _work_owner(fragments)
+    return nfkc_casefold(owner[2]) if owner else None
 
 
 def edited_work_question(fragments):
@@ -150,13 +156,14 @@ def edited_work_question(fragments):
     # An owner-only correction must refer to this same possessive. Keep
     # the title and question verbatim, including any quoted scene clues.
     from ..continuity.open_agency.world import nfkc_casefold
-    owner = work_owner_label((question,))
+    owner = _work_owner((question,))
     wording = change.strip().replace('，', ',')
     replacement = _OWNER_CHANGE.fullmatch(wording)
-    if (not owner or not replacement or '的' in replacement[1]
-            or (wording.startswith('不是') and not nfkc_casefold(wording).startswith('不是' + owner + '的'))):
+    if not owner or not replacement or '的' in replacement[1]:
         return ()
-    return (replacement[1] + '的' + question.partition('的')[2],)
+    if wording.startswith('不是') and not nfkc_casefold(wording).startswith('不是' + nfkc_casefold(owner[2]) + '的'):
+        return ()
+    return (question[:owner.start(2)] + replacement[1] + question[owner.end(2):],)
 
 
 def pending_work_edit(earlier, last):

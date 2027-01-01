@@ -2481,7 +2481,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
 
 @pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename', 'qq-contrast',
                                     'qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner', 'space-owner', 'space-owner-edit',
-                                    'space-person-edit', 'space-person-alias'])
+                                    'space-person-edit', 'space-person-alias', 'space-front-edit', 'qq-front-owner'])
 def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
     home = tmp_path/'home'
     clock = VirtualClock()
@@ -2497,8 +2497,8 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
         def part(event, text, **extra):
             return SurfaceObservation(binding_id=space.binding_id, event_id=event, topic='films', text=text, **extra)
 
-        person_edit = via_qq in ('space-person-edit', 'space-person-alias')
-        owner = person_edit or via_qq in ('qq-owner', 'space-owner', 'space-owner-edit')
+        person_edit = via_qq in ('space-person-edit', 'space-person-alias', 'space-front-edit')
+        owner = person_edit or via_qq in ('qq-owner', 'space-owner', 'space-owner-edit', 'qq-front-owner')
         alias = via_qq in ('qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner', 'space-person-alias')
         title = '《星汉》' if alias else '《银河》'
         with LifeApplication(home, clock=clock) as app:
@@ -2541,13 +2541,15 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
             for i, expected in enumerate(outcomes):
                 with LifeApplication(home, clock=clock, router=router) as app:
                     app.pause()
-                    if via_qq in (True, 'qq-correction', 'qq-rename', 'qq-contrast', 'qq-alias', 'qq-ambiguous', 'qq-owner'):
+                    if via_qq in (True, 'qq-correction', 'qq-rename', 'qq-contrast', 'qq-alias', 'qq-ambiguous', 'qq-owner', 'qq-front-owner'):
                         correction = '不是《银河漫游》，是' if via_qq == 'qq-correction' else ''
                         platform['messages'][41+i] = dict(message_id=41+i, message_type='private',
                             time=41+i, sender={'user_id':'43'}, message=correction+title+'散场以后林青去哪里等？')
                         flow = equip(app, channel, url, with_grant=False)
                         if owner:
                             platform['messages'][41+i]['message'] = '林青的'+title+'票在哪儿拿？'
+                        if via_qq == 'qq-front-owner':
+                            platform['messages'][41+i]['message'] = title+'林青的票在哪儿拿？'
                         if via_qq in ('qq-rename', 'qq-contrast'):
                             prior = '林青山' if via_qq == 'qq-rename' else '林青'
                             platform['messages'][41+i]['message'] = ('更正一下，是林青的，票去哪儿拿？'
@@ -2569,6 +2571,8 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                             films, question = ('林青的《银河漫游》票在哪儿拿？',), '更正一下，改成《银河》'
                         if person_edit:
                             films = ('林青山的' + title + '票在哪儿拿？',)
+                            if via_qq == 'space-front-edit':
+                                films = (title + '林青山的票在哪儿拿？',)
                             question = '不是林青山的，是林青的' if alias else '说错了，是林青的'
                         seq = app.surfaces.receive_sequence(tuple(part(f'film-{i}-{j}', title)
                             for j, title in enumerate(films)) + (part(f'person-{i}', question),))
