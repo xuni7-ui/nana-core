@@ -84,6 +84,7 @@ def verify_runtime_closure(selected, all_names, read):
         "continuity/hands/server.py",
         "continuity/hands/browser.py",
         "continuity/open_agency/skill_runner.py",
+        "continuity/open_agency/skill_supervisor.py",
     ):
         if "src/nana_core/" + asset not in chosen:
             raise ValueError("RUNTIME_DYNAMIC_ASSET_MISSING")

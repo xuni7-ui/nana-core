@@ -521,6 +521,8 @@ class IsolatedSkillRunner:
         if not bwrap:
             raise CoreError("SKILL_SANDBOX_UNAVAILABLE")
         args = [
+            "/usr/bin/python3", "-I", "-B", "-S",
+            str(Path(__file__).with_name("skill_supervisor.py")), str(os.getpid()),
             bwrap,
             "--unshare-all",
             "--die-with-parent",
@@ -580,6 +582,8 @@ class IsolatedSkillRunner:
                     )
                 except (subprocess.TimeoutExpired, OSError):
                     raise CoreError("SKILL_SANDBOX_UNKNOWN") from None
+            if proc.returncode == 124:
+                raise CoreError("SKILL_SANDBOX_UNKNOWN")
             if proc.returncode:
                 raise CoreError("SKILL_SANDBOX_FAILED")
             if (root / "out").stat().st_size > 8192:

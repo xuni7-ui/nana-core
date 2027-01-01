@@ -57,6 +57,27 @@ def test_real_bwrap_isolation_and_pure_skill():
         runner.run('def transform(data):\n return open(data).read()\n','/etc/passwd')
 
 
+def test_sandbox_leaves_no_children_for_the_host_init():
+    # Emulate a non-reaping PID 1 without changing pytest's child ownership.
+    probe = """
+import ctypes, os, sys
+sys.path.insert(0, sys.argv[1])
+from nana_core.continuity.open_agency.code_skills import IsolatedSkillRunner
+assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0
+runner = IsolatedSkillRunner()
+assert runner.qualify()['state'] == 'AVAILABLE'
+assert runner.run('def transform(data): return sum(data)', [2, 3]) == 5
+try:
+    adopted = os.waitpid(-1, os.WNOHANG)
+except ChildProcessError:
+    pass
+else:
+    raise AssertionError(adopted)
+"""
+    subprocess.run([sys.executable, '-c', probe, str(Path(code_skills.__file__).parents[3])],
+                   timeout=10, check=True)
+
+
 def test_final_socket_bytes_and_no_subject_or_child_on_rejection(tmp_path,monkeypatch):
     assert len(os.fsencode(unix_socket_path('/'+'a'*106)))==107
     with pytest.raises(ValueError,match='UNIX_SOCKET_PATH_TOO_LONG'):unix_socket_path('/'+'a'*107)

@@ -62,6 +62,7 @@ src/nana_core/continuity/open_agency/practice.py
 src/nana_core/continuity/open_agency/projections.py
 src/nana_core/continuity/open_agency/service.py
 src/nana_core/continuity/open_agency/skill_runner.py
+src/nana_core/continuity/open_agency/skill_supervisor.py
 src/nana_core/continuity/open_agency/state.py
 src/nana_core/continuity/open_agency/task_graph.py
 src/nana_core/continuity/open_agency/world.py
