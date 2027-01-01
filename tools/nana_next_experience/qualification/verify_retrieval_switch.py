@@ -33,6 +33,7 @@ OPENING_CANDIDATE = "eef99aafe36bea07fe3a50ea44c45fc1a68456bbde94ef50fae13f91240
 POSITION_CANDIDATE = "2e0c5cd87520c3f34b4b896504b066d5f6012ec764a72168752a22dd4d888f00"
 REPAIRED_CANDIDATE = "1187c557c5bb2059aafeae34942f60455fbcc9c7ad92977c2015743a96a4fbbc"
 MOVED_BASE = "ccd3b8b1a3414934ca5632a0c2c0a47de85f2544e01b4c034691975e0b49718b"
+TITLE_CANDIDATE = "4990201016a5409289f0cf41c1dfb822e90f726751a1b8d58a9f2216fe237e85"
 MOVED_CANDIDATE = "eb8e9968a91a7934f82297e0afafdf5f7c4eb1ecc7785f24e3f5977dfe6a694e"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
@@ -229,6 +230,34 @@ def phases(old, new, *, paired=False, chronological=False, same_order=False, sen
     yield new, [ask("转场便笺", change), return_trip, swapped, legacy]
 
 
+def title_phases(old, new):
+    """Transfer a corrected miss to a new title and new wording after upgrade."""
+    study = ("study", None, None)
+    legacy = ask("ORION", "SYNTHETIC ＯＲＩＯＮ window Thursday", learned=True)
+    wide = [note(f"wide{i}", f"SYNTHETIC {word} window Thursday")
+            for i, word in enumerate(("ＯＲＩＯＮ", "ＡＴＬＡＳ", "ＬＹＲＡＳ"))]
+    first, second = "放映日程·Silver River\n星期三", "放映日程·夏雨\n星期一"
+    question = "重映Silver River定在哪天"
+    gap = ask(question)
+    gain = ask(question, first, learned=True)
+    other = ask("再看《夏雨》是什么时候", second, learned=True)
+    receipt, change = "回程凭证\n约在红楼", "转场便笺\n下一站青城"
+    trip = ask("回程凭证", receipt)
+    yield old, [*wide, study, note("alpha", first), note("bravo", second)]
+    yield old, [
+        ask("重映《春溪》是什么时候"),
+        note("one", "放映日程·春溪\n周六", "correct"),
+        note("two", "放映日程·Red Earth\n周一", "再看Red Earth定在哪天"),
+        note("three", "放映日程·Dark Sky\n周二", "重映Dark Sky定在哪天"),
+        note("four", "放映日程·南风\n周五", "再看《南风》是什么时候"),
+        study, gap, legacy,
+    ]
+    yield new, [study]
+    yield new, [gain, other, legacy, note("receipt", receipt), trip]
+    yield old, [trip, legacy, gap, note("change", change)]
+    yield new, [ask("转场便笺", change), trip, other, legacy]
+
+
 def shadow_check(old, new, deps, fixtures, work, identity, queries, history, lessons, schedule):
     """Before the first switch, compare stopped copies under the older judge."""
     from nana_core.life.live_api.supervisor import existing_identity
@@ -344,6 +373,8 @@ def main():
     mode.add_argument("--opening", action="store_true", help="Carry question-first corrections from 7f1a784 to c2312ef.")
     mode.add_argument("--question-position", action="store_true",
                       help="Carry distinct initial and final question styles from 975d840 to 81d5166.")
+    mode.add_argument("--title-phrases", action="store_true",
+                      help="Check title punctuation and phrasing transfer from 3be8504 to 3b28fad.")
     mode.add_argument("--moved-roles", action="store_true",
                       help="Check changing roles and question position together from 0c8e446 to 3be8504.")
     mode.add_argument("--repair", type=Path, metavar="REJECTED_INSTALL",
@@ -365,12 +396,14 @@ def main():
         args.sentence = True
     if args.sentence:
         args.same_order = True
-    if args.same_order and args.audit_observer:
+    if (args.same_order or args.title_phrases) and args.audit_observer:
         parser.error("The historical observer has no same-order fixtures")
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.moved_roles:
+    if args.title_phrases:
+        previous, candidate = MOVED_CANDIDATE, TITLE_CANDIDATE
+    elif args.moved_roles:
         previous, candidate = MOVED_BASE, MOVED_CANDIDATE
     elif args.question_position:
         previous, candidate = REPAIRED_CANDIDATE, POSITION_CANDIDATE
@@ -414,7 +447,7 @@ def main():
         work.mkdir(mode=0o700)
         identity = None
         history, lessons, queries = {}, set(), []
-        schedule = list(phases(old, new, paired=args.paired_markers or args.chronological,
+        schedule = list(title_phases(old, new) if args.title_phrases else phases(old, new, paired=args.paired_markers or args.chronological,
                                chronological=args.chronological, same_order=args.same_order,
                                sentence=args.sentence, returning=args.returning, combined=args.combined,
                                team=args.team, opening=args.opening, position=args.question_position or args.moved_roles,
@@ -423,7 +456,7 @@ def main():
             if i == 1 and args.repair:
                 check_correction_transfer(old, args.repair.resolve(), new, args.test_packages.resolve(),
                                           fixtures, work, identity, history, lessons)
-            if i == 2 and (args.shadow_check or args.paired_markers or args.chronological or args.same_order):
+            if i == 2 and (args.title_phrases or args.shadow_check or args.paired_markers or args.chronological or args.same_order):
                 shadow_check(old, new, args.test_packages.resolve(), fixtures, work, identity, queries, history, lessons, schedule)
             inputs = [(op, None if op == "ask" else key, data) for op, key, data in cases]
             answers = [key for op, key, _ in cases if op == "ask"]
