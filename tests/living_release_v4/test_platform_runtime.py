@@ -2119,8 +2119,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("职责转述", "是是是", None), ("全组转述", "是是是", None), ("留存改片", "是是是", None),
     ("同问转述", "是是是", None), ("日期改片", "是是是", None), ("分句改片", "是是是", None),
     ("连续改片", "是是是", None), ("独立问句", "是是是", None), ("先提问", "是是是", None),
-    ("先问改片", "是是是", None), ("留存先问改片", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "opening-revision", "retained-opening-revision"])
+    ("单次换序", "是是是", None), ("先问改片", "是是是", None), ("留存先问改片", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "single-rotation", "opening-revision", "retained-opening-revision"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2145,7 +2145,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     retained_opening = separator == '留存先问改片'
     opening_edit = retained_opening or separator == '先问改片'
     opening = opening_edit or separator == '先提问'
-    suffix_hint = opening or crew or rephrased or names_first or separator == '后置单人'
+    rotation = separator == '单次换序'
+    suffix_hint = rotation or opening or crew or rephrased or names_first or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
     no_terms = separator in ('职责后置', '无检索词')
     if no_terms or suffix_hint:
@@ -2335,6 +2336,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     ('立春','白芷','蓝天','司机是蓝天，剧目是立春，场记是白芷，哪里集合？'),
                     ('星夜','云松','白雪','剧目是星夜，司机是白雪，场记是云松，哪里集合？'),
                 )):
+                    if rotation and i == 2:
+                        break
                     if aliases in ('single', 'unconfirmed'):
                         if i == 0 or (i == 1 and aliases == 'single'):
                             cue = cue.replace('场记', '记录员')

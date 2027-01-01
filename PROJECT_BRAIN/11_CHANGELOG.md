@@ -6017,3 +6017,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A QQ 私聊支持引用改片再改人，短期链断开则追问，获准笔记可复用 S8。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊引用更正沿原问题复用)
 
 - 2027-01-01｜A 0d39ae6 已受控安装，HTTP 分条换人经 S8 恢复，撤回来源后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分条更正及引用合批安装)
+
+- 2027-01-01｜A S8 一次纠正可学习多人分工换序，QQ 到 Space 复用并由反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-一次纠正学习多角色换序)

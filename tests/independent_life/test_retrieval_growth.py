@@ -2051,7 +2051,8 @@ def test_same_lookup_cue_in_two_named_discussions_keeps_each_correction(tmp_path
                                            "suffixes-dictated", "suffixes-one-style", "same-order", "same-unchecked",
                                            "same-styles", "same-unchecked-style", "returning-driver", "same-driver-checks", "same-team", "team-recycled",
                                            "mixed-roles", "one-mix", "mixed-directions", "opening-closing", "opening-unchecked", "opening-moved", "closing-moved", "moved-unchecked",
-                                           "crew", "crew-unchecked", "crew-two-questions", "crew-unchecked-question"])
+                                           "crew", "crew-unchecked", "crew-two-questions", "crew-unchecked-question",
+                                           "one-rotation", "reused-rotation", "fixed-rotation"])
 def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_path, independent):
     home = tmp_path / 'life'
     initialize(home, active=0)
@@ -2137,6 +2138,14 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
                 # clause at both new positions, or just the middle position.
                 examples[1:] = [('晴天','绿柳','江南',(0,2,1)), ('夜曲','辰星','万里',(1,0,2)),
                                 ('逐风','蓝桥','云松',(1,2,0) if independent == 'fixed-title' else (2,0,1))]
+            if str(independent).endswith('-rotation'):
+                # One corrected miss. Both later annotations use new works
+                # and must independently relocate all three fields.
+                examples.pop()
+                if independent == 'reused-rotation':
+                    examples[2] = ('夜曲','山川','万里',(2,0,1))
+                elif independent == 'fixed-rotation':
+                    examples[2] = ('夜曲','辰星','万里',(2,1,0))
             if independent == 'familiar-first':
                 examples.insert(2, ('海边', '冬青', '景云', (0,1,2)))
             for i, (film, name, driver, order) in enumerate(examples):
@@ -2173,7 +2182,7 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
         with LifeApplication(home, clock=clock, router=router) as app:
             app.pause()
             hit = ask(query)
-            if not independent or independent in ('opening-unchecked', 'moved-unchecked', 'same-unchecked', 'same-unchecked-style', 'same-driver-checks', 'team-recycled', 'one-mix', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
+            if not independent or independent in ('reused-rotation', 'fixed-rotation', 'opening-unchecked', 'moved-unchecked', 'same-unchecked', 'same-unchecked-style', 'same-driver-checks', 'team-recycled', 'one-mix', 'fixed-unchecked', 'unchecked-question', 'suffixes-unchecked',
                                                    'crew-unchecked', 'crew-unchecked-question', 'suffixes-one-style'):
                 # Ordinary normalization can still qualify independently.
                 from nana_core.continuity.retrieval_growth import CUE_EVALUATORS
@@ -2187,6 +2196,8 @@ def test_learn_field_cues_across_unseen_orders_and_retract_after_wrong_role(tmp_
             assert results['BASELINE']['passed'] == 0
             assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
             assert hit.get('recall_basis') == 'LEARNED_METHOD' and '南楼' in hit['text'], hit
+            if independent == 'one-rotation':
+                assert results['BASELINE']['checked'] == results['EVALUATE']['checked'] == results['TRANSFER']['checked'] == 1
             if independent == 'familiar-first':
                 assert results['EVALUATE']['checked'] == 2
                 assert results['TRANSFER']['checked'] == 1

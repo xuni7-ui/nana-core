@@ -1171,13 +1171,51 @@ def _fronted_holdouts(forms, gaps, split):
     return any(novel_pair(moved, row) for row in gaps[split:])
 
 
+def _corrected_layout(example, snapshot):
+    """Freeze each spoken clause against one explicitly corrected note."""
+    mid, cue, title = example
+    if (mid, cue) not in snapshot.get("questions", {}) or cue in snapshot.get("rejected", {}):
+        return None
+    body = snapshot.get("cue_bodies", {}).get(mid, "")
+    bound = _role_fields(cue, title, body, named_only=True, max_fields=8)
+    if not bound or len(bound[0]["labels"]) < 2:
+        return None
+    form, _ = bound
+    # The existing layout reader binds whole clauses in the presented
+    # order. No later names, field markers or answers enter this frame.
+    layout = _bound_clauses(form, form)
+    if layout and "layout" in layout and _mapped_title(layout, cue) == title:
+        return dict(layout, single_layout=True)
+
+
+def _independent_rotations(rule, gaps):
+    """Check only input spans. Each position must change in both holdouts."""
+    seen = set()
+    orders = set()
+    for _, terms, *_ in gaps:
+        cue, = terms
+        reading = _read_layout(rule, cue)
+        if not reading:
+            return False
+        order, form, _ = reading
+        values = _cue_fields(form["anchors"], cue, form.get("word_counts"))
+        names = set(map(nfkc_casefold, values or ()))
+        if len(names) != len(order) or not seen.isdisjoint(names) or order in orders:
+            return False
+        if len(orders) < 3 and any(a == b for earlier in orders for a, b in zip(earlier, order)):
+            return False
+        seen.update(names)
+        orders.add(order)
+    return len(orders) >= 3
+
+
 def _practice_count(rule):
-    return 1 if isinstance(rule, dict) and rule.get("fronted_heading") else 2
+    return 1 if isinstance(rule, dict) and (rule.get("fronted_heading") or rule.get("single_layout")) else 2
 
 
 def _practice_rule(practice, snapshot):
     if len(practice) == 1:
-        return _fronted_heading(practice[0], snapshot)
+        return _fronted_heading(practice[0], snapshot) or _corrected_layout(practice[0], snapshot)
     mapping = induce_title_map(practice, snapshot.get("cue_bodies"))
     if not mapping:
         return None
@@ -1241,7 +1279,7 @@ def _cue_rules(snapshot):
                 pending.append(example)
         rules.update(_paired_rules(snapshot))
         for index, example in enumerate(snapshot["cues"]):
-            rule = _fronted_heading(example, snapshot)
+            rule = _practice_rule((example,), snapshot)
             if rule and not any(_mapped_title(rule, cue) for _, cue, _ in snapshot["cues"][:index]):
                 rules[_cue_method(rule)] = rule
         snapshot["cue_rules"] = rules
@@ -2770,7 +2808,8 @@ class NoteRetrievalGrowth:
     def _review_order(self, feedback):
         """Prioritize observed failures without selecting a lesson for C."""
         families = {}
-        for method, rule in _cue_rules(feedback).items():
+        rules = _cue_rules(feedback)
+        for method, rule in rules.items():
             cases = [(mid, (cue,)) for mid, cue, _ in feedback["cues"] if _mapped_title(rule, cue)]
             if len(cases) >= _practice_count(rule) + 2:
                 families[method] = cases
@@ -2781,6 +2820,17 @@ class NoteRetrievalGrowth:
         active = {method for _, method, profile, _ in _qualified_methods(
             r.store, r.authority, r.config.entity_id, feedback["scope"], r.config.privacy_classes)
             if profile == feedback["profile"]}
+
+        # Do not discard an alternate wording just to pass a smaller
+        # one-example trial. Preserve the older paired review whenever it
+        # already covers this family, including failed and pending reviews.
+        paired = [set(rows) for method, rows in families.items() if _practice_count(rules[method]) == 2]
+        for method in tuple(families):
+            rule = rules[method]
+            if method not in active and isinstance(rule, dict) and rule.get("single_layout"):
+                cases = set(families[method])
+                if any(cases <= coverage for coverage in paired):
+                    del families[method]
 
         # A repeated current interest can break a tie between actual misses.
         # It is neither practice material nor authority to change an answer.
@@ -3114,7 +3164,10 @@ class NoteRetrievalGrowth:
                 exchanged = any(rule.get(k) for k in (
                     "swapped_endings", "swapped_prefixes", "swapped_widths", "swapped_title_marks", "reversed_clauses"))
                 required = rule["forms"][2:] if exchanged else rule["forms"]
-                if rule.get("fronted_heading"):
+                if rule.get("single_layout"):
+                    if not _independent_rotations(rule, gaps):
+                        return self._finish_review(snapshot, key, len(gaps), None)
+                elif rule.get("fronted_heading"):
                     # Evaluation repeats the original frame on a different
                     # title. Transfer must exercise the unpractised order.
                     if not _fronted_holdouts(rule["forms"], gaps, split):
