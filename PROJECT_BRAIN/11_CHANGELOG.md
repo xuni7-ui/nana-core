@@ -5981,3 +5981,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 实装跨端更正、单次纠错换序、报告回读，受控故障对照和停机回退通过。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-片名换序与跨端回读合批安装)
 
 - 2027-01-01｜A CI 完成后新旧六份输入对照，只申请四份变化，已核验空结果也复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-报告重启后只申请变化的输入)
+
+- 2027-01-01｜A 待答整句后只改人名，摘要和已学角色方法均按新归属选取。另实测实装 HTTP 重启和撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同片改人后按新归属回答)

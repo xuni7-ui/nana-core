@@ -490,13 +490,15 @@ class LifeApplication:
                 from .surfaces import edited_work_question
                 edited = edited_work_question(fragments) if private_project and pending and not revision_context else ()
                 if edited and recall_query_terms:
-                    # Discard only the withdrawn heading. Other qualifiers
+                    # Discard only the withdrawn hint. Other qualifiers
                     # must still narrow the shared episode or force a question.
                     from ..continuity.open_agency.world import nfkc_casefold
+                    from .surfaces import work_owner_label
                     previous = single_work_title(fragments[1:])
-                    if previous != single_work_title(edited):
-                        recall_query_terms = tuple(term for term in recall_query_terms
-                                                   if nfkc_casefold(term.strip()) != previous)
+                    if previous == single_work_title(edited):
+                        previous = work_owner_label(fragments[1:])
+                    recall_query_terms = tuple(term for term in recall_query_terms
+                                               if nfkc_casefold(term.strip()) != previous)
                 fragments = edited or work_request_fragments(fragments)
                 work_title = single_work_title(fragments)
                 corrected_label = corrected_summary_label(fragments)

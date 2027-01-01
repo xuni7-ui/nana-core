@@ -1401,7 +1401,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             assert selected(app) is None
 
 
-@pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots', 'restyled', 'plain-heading'])
+@pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots', 'restyled', 'plain-heading', 'owner-edit'])
 def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
     from nana_core.life.config import update_config
@@ -1435,6 +1435,8 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
     orders = range(1 if one_failure == 'shared-roots' else 2)
 
     def question(i, show, person):
+        if one_failure == 'owner-edit':
+            return f'《{show}》散场后{person}走哪里？' if i % 2 else f'{person}的《{show}》票去哪拿？'
         if plain:
             return f'{show}散场后，{person}走哪里' if i % 2 else f'{person}走哪边，{show}散场后'
         if one_failure == 'restyled':
@@ -1455,6 +1457,10 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             for i, (recorder, driver, place) in enumerate((('飞鸟','山川','北门'),('山川','飞鸟','南门'))):
                 save(app, text=f'{prefix}银河\n场记：{recorder}\n司机：{driver}\n{place}',
                      privacy='PROJECT', request_id=f'new.{i}')
+            if one_failure == 'owner-edit':
+                save(app, text='剧目·山的那边\n场记：山川\n西门', privacy='PROJECT', request_id='marked')
+                revised = (question(0, '银河', '飞鸟'), '更正一下，是山川的')
+                assert split('before', *revised)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
             if one_failure is True:
                 assert split('before', '银河散场后', '山川走哪里')['judgment'] == 'ASK'
             for i in orders:
@@ -1488,6 +1494,10 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                 assert retained['recall_lesson_record_id'] == lesson
                 assert '南门' in hit['text'] and '北门' not in str(calls[-1])
                 assert lesson in RecordService(app.runtime.store).read(hit['cycle_record_id'])['payload']['context_fit']['source_record_ids']
+            if one_failure == 'owner-edit':
+                assert '西门' in split('possessive-title', question(0, '山的那边', '飞鸟'), revised[1])['text']
+                assert '南门' in split('corrected', *revised)['text']
+                assert '北门' not in str(calls[-1])
             if one_failure is True:
                 assert '南门' in split('after', '银河散场后', '山川走哪里')['text']
                 assert '北门' not in str(calls[-1])

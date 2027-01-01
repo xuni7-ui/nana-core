@@ -198,7 +198,7 @@ def standalone_work_title(text):
 def revised_note_question(statement, earlier, *, dated=False):
     """Return active wording only. A multi-message join stays read-only."""
     trailing = statement.rstrip().endswith(("?", "？"))
-    if not trailing and (not earlier or not statement.endswith('》')):
+    if not trailing and (not earlier or not statement.endswith(('》', '的'))):
         return ()
     if dated:
         parts = _recording_question_parts(statement, earlier)
@@ -208,7 +208,9 @@ def revised_note_question(statement, earlier, *, dated=False):
     else:
         parts = (*earlier, statement)
     full = ''.join(parts)
-    if full.count('《') < 2 or not general_recall_cue((full,), full):
+    if full.count('《') < 2 and not (len(parts) == 2 and '《' in full and statement.endswith('的')):
+        return ()
+    if not general_recall_cue((full,), full):
         return ()
     from .surfaces import _WORK_EDIT, single_work_title, work_request_fragments
     if not trailing:
