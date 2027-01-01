@@ -475,7 +475,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -483,6 +483,10 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         recovery = 'ordinary'
     quiet_http = recovery == 'space-quiet-http'
     space_http = quiet_http or recovery == 'space-http'
+    title_return = recovery == 'qq-title-return'
+    title_alias = title_return or recovery in ('space-title-alias', 'qq-title-alias')
+    if title_alias:
+        recovery = 'space-title-alone' if recovery == 'space-title-alias' else 'qq-title'
     title_alone = recovery in ('space-title-alone', 'qq-title-alone')
     if title_alone:
         recovery = recovery.removesuffix('-alone')
@@ -492,6 +496,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     same_title = unhinted or quoted or recovery == 'space-same-title'
     titled = same_title or recovery in ('space-title', 'qq-title')
     title_question = '《银河》那段还记得吗？' if title_alone else '《银河》里那道光划过时呢？'
+    if title_alias:
+        title_question = title_question.replace('银河', '星汉')
     if quoted:
         title_question = ('不是《银河漫游》，是' if revised else '') + '《银河》里“字幕”那一段呢？'
     spaced = recovery == 'space-clue'
@@ -654,6 +660,10 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
                 if key == 'other':
                     competing = title_id
+            if title_alias:
+                alias_id, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='title-alias',
+                    topic=topic, text='补充别名', approved_summary='《银河》又名《星汉》。', summary_owner_ref='1'*64,
+                    summary_authorization='EXPLICIT_PROJECT_SUMMARY'))['summary_memory_ids']
         if busy:
             def mention(i, clip):
                 clock.advance(SECOND)
@@ -684,7 +694,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 return '几次聊到夜空，这段字幕里有什么让你停下来的地方？'
             if request['role_input']['dialogue'].get('video_discussion_history') == 'PRIOR_TOPIC_EXCHANGE':
                 return '接着聊夜空吧。这次我想说的是片尾那段字幕。'
-            if (quiet_return or revisit or qq_history) and request['role_input']['dialogue'].get('video_discussion_history'):
+            if (quiet_return or revisit or qq_history or title_alias) and request['role_input']['dialogue'].get('video_discussion_history'):
                 if 'SYNTHETIC_NEW_ROUTE' in request['context_json']:
                     return '沿着上回的字幕解读，留意光尾。'
                 return '接着上次的字幕聊，这次可以看看那道光的轨迹。'
@@ -787,6 +797,42 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             assert len(calls) == 8
         return
 
+    def check_alias(private=None):
+        def turn(n):
+            if not private:
+                return app.surfaces.receive(SurfaceObservation(binding_id=surface_id, event_id=f'alias-{n}',
+                    topic=topic, text=title_question, retain_shared_life=True))
+            from tests.living_release_v4.test_platform_runtime import equip
+            platform['messages'][n] = dict(message_id=n, time=n, sender={'user_id':'43'},
+                                           message_type='private', message=title_question)
+            return equip(app, private, url, with_grant=False).ingress.receive(n, retain_shared_life=True)
+
+        with relay(home, 'CHAT', renderer=render, meaning_builder=terms) as (router, calls):
+            for n in (51, 52):
+                with LifeApplication(home, clock=clock, router=router) as app:
+                    app.pause()
+                    result = turn(n)
+                    resumed = n == 52 and (not private or title_return)
+                    expected = '接着上次的字幕聊，这次可以看看那道光的轨迹。' if resumed else '这是先前字幕片段的解读。'
+                    assert result['text'] == expected and not result.get('delivered')
+                    assert {shared, interpreted, title_id, alias_id} <= set(calls[-1]['source_context_refs'])
+                    assert competing not in calls[-1]['source_context_refs']
+                    item, = app.shared.inbox(privacy=('PROJECT',))['items']
+                    assert item['shared_video_reply'] == 'RETAINED_REPLY' and item['delivery'] == 'NONE'
+                    if n == 52:
+                        app.forget(alias_id)
+                        assert turn(53)['text'] == ('你指哪一部？' if private else '还需要一些线索。')
+                        assert not {alias_id, interpreted, title_id}.intersection(calls[-1]['source_context_refs'])
+                        item, = app.shared.inbox(privacy=('PROJECT',))['items']
+                        assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
+                if n == 51:
+                    clock.advance(86401 * SECOND)
+            if private:
+                assert not platform['sent']
+
+    if title_alias and not mixed_qq:
+        return check_alias()
+
     def check_title(app, calls, turn):
         result = turn(51, True)
         assert result['text'] == '这是先前字幕片段的解读。' and not result.get('delivered')
@@ -818,10 +864,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                           enabled=True, read_authorized=True, send_authorized=False)
             private = QQChannelBinding(**common, channel_id='direct', target_id='43',
                 shared_summary_read_authorized=True, shared_summary_topic=topic,
-                shared_project_notes_read_authorized=bool(qq_history))
+                shared_project_notes_read_authorized=bool(qq_history or title_return))
             group = QQChannelBinding(**common, channel_id='group', target_id='77', target_kind='group')
             update_config(home, cfg.model_copy(update={'revision': cfg.revision+1,
                 'surface_bindings': (space,qq), 'qq_channels': (private,group)}), expected_revision=cfg.revision)
+            if title_alias:
+                return check_alias(private)
             if qq_history:
                 from tests.living_release_v4.test_platform_runtime import equip
                 from nana_core.life.control import dispatch

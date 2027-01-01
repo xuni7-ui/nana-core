@@ -5939,3 +5939,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 重启后 QQ、Space 可用获准作品别名定位集合地点，冲突和撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-用同话题获准别名找回作品摘要)
 
 - 2027-01-01｜A S8 从一次理解失败及获准标注迁移问法和书名号，重启后分句可用，反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-同时迁移问法与标题标点)
+
+- 2027-01-01｜A QQ 和 Space 按别名回到有出处的共同字幕讨论，复访随授权变化，撤回后停止引用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-别名下共同观影的复访与撤回)

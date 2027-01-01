@@ -591,6 +591,27 @@ class SharedPresence:
         yield from joint
         yield from other
 
+    def aliased_discussion(self, linked, title, terms, topic, privacy, recipient, *,
+                           qq_shared_summary, corrected_label, question_text):
+        """Resolve only an approved name pointing to an explicit clip summary."""
+        from .surfaces import recent_summaries, single_work_title
+        from ..continuity.open_agency.world import nfkc_casefold
+        (alias_id, _), (mention, summary) = linked
+        target = single_work_title((summary,))
+        if not target or len(set(_VIDEO_REFERENCE.findall(summary))) != 1:
+            return (), None
+        clues = tuple(target if nfkc_casefold(t.strip()) == title else t for t in terms) or (target,)
+        # Re-select by canonical title before adjudicating namesakes. Looking
+        # only at the highest ranked mention could hide a competing clip.
+        rows = recent_summaries(self.app, topic, privacy, work_title=target,
+                                related_terms=clues, corrected_label=corrected_label)
+        sources, reference = self.related_discussion(
+            rows, clues, topic, privacy, recipient, qq_shared_summary=qq_shared_summary,
+            work_title=target, corrected_label=corrected_label, question_text=question_text)
+        if sources and mention not in sources:
+            return (), 'MULTIPLE_MATCHES_CLARIFY'
+        return ((*sources, alias_id) if sources else ()), reference
+
     def related_discussion(self, summaries, terms, topic, privacy, recipient, *, qq_shared_summary=False,
                            pending_clues=(), work_title=None, corrected_label=None, question_text=''):
         """Interpretation may locate a source, never manufacture a video reference."""

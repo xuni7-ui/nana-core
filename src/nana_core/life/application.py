@@ -498,13 +498,13 @@ class LifeApplication:
                 if linked is not None:
                     summaries=linked
             continuity=tuple(source for source, _ in summaries)
-            if (linked is None and not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
+            if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
                     and not project_status_query and not cycle.context_fit.saved_note_recall
                     and 'bv' not in text.casefold()):
                 # An explicit work title can identify a previous discussion
                 # without model keywords. Do not turn it into a general search.
                 video_terms=recall_query_terms
-                if (not video_terms and work_title and privacy=='PROJECT' and text.rstrip().endswith(('？','?'))
+                if (linked is None and not video_terms and work_title and privacy=='PROJECT' and text.rstrip().endswith(('？','?'))
                         and self.config.shared_presence and ('《' in text or
                             (2 <= len(fragments) <= 4 and any(
                                 part.strip().startswith('《') and part.strip().endswith('》')
@@ -512,7 +512,11 @@ class LifeApplication:
                     video_terms=(work_title,)
                     continuity=tuple(source for source,summary in summaries
                                      if single_work_title((summary,))==work_title)
-                if video_terms:
+                if linked and self.config.shared_presence and len(fragments)==1 and not pending:
+                    discussion,video_reference=self.shared.aliased_discussion(
+                        linked,work_title,recall_query_terms,topic,privacy,recipient_context,
+                        qq_shared_summary=qq_shared_summary,corrected_label=corrected_label,question_text=text)
+                elif linked is None and video_terms:
                     discussion,video_reference=self.shared.related_discussion(summaries,video_terms,topic,privacy,
                         recipient_context,qq_shared_summary=qq_shared_summary,work_title=work_title,
                         corrected_label=corrected_label,question_text=fragments[0], pending_clues=fragments[1:] if len(earlier)==len(pending) else ())
