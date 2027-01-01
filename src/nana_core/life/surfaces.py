@@ -156,7 +156,7 @@ def _alias_target(summary, title):
 
 
 def linked_work_summaries(app, topic, privacy, title, *, query_fragments, corrected_label, related_terms):
-    """One live, explicit alias and one fact, or no association. Never chain."""
+    """One distinct live target and one fact, or no association. Never chain."""
     links = recent_summaries(app, topic, privacy, limit=2, alias_for=title)
     if not links:
         return None
@@ -191,14 +191,17 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
             if not isinstance(summary, str):
                 return -1
             if alias_for:
-                return 1 if _alias_target(summary, alias_for) else -1
+                return _alias_target(summary, alias_for)
             if '《' not in summary and '》' not in summary:
                 return 0
             return 1 if single_work_title((summary,)) == work_title else -1
 
         title_score = "nana_summary_title(json_extract(CAST(a.payload AS TEXT),'$.summary'))"
-        title_filter = f"AND {title_score}>=0"
-        focus_order += f"{title_score} DESC,"
+        if alias_for:
+            title_filter = f"AND {title_score} IS NOT NULL"
+        else:
+            title_filter = f"AND {title_score}>=0"
+            focus_order += f"{title_score} DESC,"
     # Use the same lexical clues as group dialogue for short questions.
     # Rank each fragment before older ones, even when INTERPRET kept
     # only a superseded name. Never join words across message boundaries.
@@ -253,6 +256,13 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
         if corrected_label:
             title_filter += f" AND {score_sql}>=0"
         focus_order += f"{score_sql} DESC,"
+    order = f"{focus_order} m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC"
+    selection = "m.memory_id"
+    if alias_for:
+        # Keep the newest live proof per canonical work before LIMIT. Repeated
+        # confirmations must neither create nor conceal a second target.
+        selection += f""",m.topic_time_us,m.created_at_us,m.ordinal,
+            row_number() OVER (PARTITION BY {title_score} ORDER BY {order}) AS proof_number"""
     sql = f"""WITH eligible AS MATERIALIZED (
             SELECT m.memory_id,m.payload_artifact_id,m.created_at_us,m.rowid AS ordinal,
                    coalesce(m.event_time_us,m.observed_time_us,m.created_at_us) AS topic_time_us
@@ -265,11 +275,15 @@ def recent_summaries(app, topic, privacy, limit=SUMMARY_WINDOW, *, literal_focus
                AND ((e.source_namespace='recorded.project.surface-summary' AND e.source_reference GLOB 'summary:*')
                  OR (e.source_namespace='recorded.conversation.input' AND e.source_reference GLOB 'input:surface-summary:*'))
         )
-        SELECT m.memory_id FROM eligible m JOIN artifacts a ON a.artifact_id=m.payload_artifact_id
+        SELECT {selection} FROM eligible m JOIN artifacts a ON a.artifact_id=m.payload_artifact_id
         WHERE CASE WHEN json_valid(CAST(a.payload AS TEXT)) THEN
             json_extract(CAST(a.payload AS TEXT),'$.topic')=?
-            AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' {title_filter} ELSE 0 END
-        ORDER BY {focus_order} m.topic_time_us DESC,m.created_at_us DESC,m.ordinal DESC LIMIT ?"""
+            AND json_type(CAST(a.payload AS TEXT),'$.summary')='text' {title_filter} ELSE 0 END"""
+    if alias_for:
+        sql = f"""SELECT memory_id FROM ({sql}) WHERE proof_number=1
+                  ORDER BY topic_time_us DESC,created_at_us DESC,ordinal DESC LIMIT ?"""
+    else:
+        sql += f" ORDER BY {order} LIMIT ?"
     args = (after_ordinal,app.runtime.config.entity_id,app.runtime.config.scopes[0],*allowed,topic,*focus_args,limit)
     try:
         if work_title or alias_for:

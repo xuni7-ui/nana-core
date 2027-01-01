@@ -5957,3 +5957,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A S9 回收每次隔离调用产生的后代，六份实际 CI 报告复用结果保持一致。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-隔离工具反复调用后回收子进程)
 
 - 2027-01-01｜A 348b809 合批包内承接旧版停用现场，验证分句观影、近名撤回及隔离复用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分句别名与复学和隔离执行合批安装)
+
+- 2027-01-01｜A QQ 回读按作品分辨真正的别名冲突，重复确认和逐次撤回可接续。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-跨端多次确认同一别名仍可回读)

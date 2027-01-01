@@ -2489,6 +2489,7 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                 evidence = link('alias', '《银河》又名《星汉》。')
                 if via_qq == 'qq-ambiguous':
                     competing = link('another', '《银河漫游》又名《星汉》。')
+                    repeats = [link(f'repeat-{n}', '《银河》也叫《星汉》。') for n in range(10)]
             for i in range(11):
                 summary = '林青看《银河》在南厅集合。' if not i else f'林青看《银河漫游》在东厅，第{i}次。'
                 if owner:
@@ -2509,7 +2510,7 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
         with relay(home, 'CHAT', renderer=render, recall_query_terms=('林青',)) as (router, calls):
             outcomes = ('南厅', '能再给点线索吗？')
             if via_qq == 'qq-ambiguous':
-                outcomes = ('能再给点线索吗？', *outcomes)
+                outcomes = ('能再给点线索吗？', '南厅', *outcomes)
             for i, expected in enumerate(outcomes):
                 with LifeApplication(home, clock=clock, router=router) as app:
                     app.pause()
@@ -2545,7 +2546,13 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                     if expected == '南厅':
                         assert source in calls[-1]['source_context_refs']
                         if alias:
-                            assert all(evidence in call['source_context_refs'] for call in calls[-2:])
+                            chosen = repeats[-1] if via_qq == 'qq-ambiguous' and i == 1 else evidence
+                            assert all(chosen in call['source_context_refs'] for call in calls[-2:])
+                            if via_qq == 'qq-ambiguous' and i == 1:
+                                assert all(evidence not in call['source_context_refs'] for call in calls[-2:])
+                                for mid in repeats:
+                                    app.forget(mid)
+                                continue
                             assert 'private shorthand' not in str(calls)
                         app.forget(evidence if alias and not owner else source)
                     else:
