@@ -1402,7 +1402,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
 
 
 @pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots', 'restyled', 'plain-heading', 'owner-edit',
-                                         'fronted-role', 'fronted-role-repeat'])
+                                         'fronted-role', 'fronted-role-repeat', 'fronted-name'])
 def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
     from nana_core.life.config import update_config
@@ -1422,6 +1422,10 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         term = '银河' if dialogue.get('unanswered_memory_ids') else dialogue['text']
+        if one_failure == 'fronted-name' and '《' in term:
+            owner = term.split('《')[0] or term.partition('》')[2]
+            if '的' in owner:
+                term = owner.partition('的')[0]
         if plain and '，' in term:
             term = next(part[:2] for part in term.split('，') if '走' in part)
         return {'recall_saved_note':True, 'recall_query_terms':[term]}
@@ -1433,7 +1437,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
         assert seq['coalesced'] and not seq['delivered']
         return seq['results'][-1]
 
-    single = one_failure in ('fronted-role', 'fronted-role-repeat')
+    single = one_failure in ('fronted-role', 'fronted-role-repeat', 'fronted-name')
     orders = (0, 2) if single else range(1 if one_failure == 'shared-roots' else 2)
 
     def question(i, show, person):

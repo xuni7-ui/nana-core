@@ -136,7 +136,7 @@ def equip(app, channel, url, *, with_grant=True):
 
 
 @pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style', 'revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut', 'qq-revised-source',
-                                      'followup-edit', 'followup-stale', 'fronted', 'fronted-unchecked', 'fronted-rebut'])
+                                      'followup-edit', 'followup-stale', 'fronted', 'fronted-unchecked', 'fronted-rebut', 'fronted-person'])
 def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, scenario):
     from nana_core.continuity.records import RecordService
     from nana_core.storage import digest
@@ -155,6 +155,9 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
     if fronted:
         prompts = (prompts[0], '看完《白露》在哪碰头？',
                    '《立夏》看完在哪碰头？' if scenario != 'fronted-unchecked' else '看完《立夏》在哪碰头？')
+    person = scenario == 'fronted-person'
+    if person:
+        prompts = ('林青的《海棠》小组在哪碰头？', '小夏的《白露》小组在哪碰头？', '《立夏》青竹的小组在哪碰头？')
     after_question = scenario in ('followup-edit', 'followup-stale')
     styles = revision or scenario in ('omit-marks', 'one-style', 'qq-revised-source')
     if styles:
@@ -169,6 +172,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         if dialogue['recipient_context']['platform'] == 'nana.space':
+            if person:
+                return {'recall_saved_note':True, 'recall_query_terms':[dialogue['text'].partition('》')[2].partition('的')[0]]}
             if scenario == 'current-title' and dialogue.get('unanswered_memory_ids'):
                 return {'recall_saved_note':True, 'recall_query_terms':['星河']}
             if scenario == 'followup-stale' and dialogue.get('unanswered_memory_ids'):
@@ -190,6 +195,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
         def message(i, text):
             return SurfaceObservation(binding_id='test.space', topic='daily',
                 event_id=f'{event}-{i}', text=text, retain_shared_life=retain)
+        if person:
+            return app.surfaces.receive(message(0, '《星河》山川的小组在哪碰头？'))
         if fronted and retain:
             return app.surfaces.receive(message(0, '《星河》看完在哪碰头？'))
         if withdraw:
@@ -219,8 +226,9 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 equip(app, app.config.qq_channels[1], url, with_grant=False)
-                save(app, text='散场安排·星河\n南侧小厅', privacy='PROJECT', request_id='meeting')
-                other = '取票·星河\n北门'
+                organiser = '领队：山川\n助手：飞鸟\n' if person else ''
+                save(app, text='散场安排·星河\n'+organiser+'南侧小厅', privacy='PROJECT', request_id='meeting')
+                other = '散场安排·星河\n领队：飞鸟\n助手：山川\n北门' if person else '取票·星河\n北门'
                 target = save(app, text=other, privacy='PROJECT', request_id='other')
                 if revision or after_question:
                     save(app, text='散场安排·星海\n西侧大厅', privacy='PROJECT', request_id='superseded')
@@ -230,7 +238,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                         # Only one retained QQ failure. The other approved note labels
                         # are independent of the fixed interpreter and the target work.
                         name = ('白露', '立夏', '清明')[n-22]
-                        save(app, text=f'散场安排·{name}\n第{n}厅', privacy='PROJECT', request_id=f'label.{n}',
+                        role = {22:'领队：小夏\n', 23:'领队：青竹\n'}[n] if person else ''
+                        save(app, text=f'散场安排·{name}\n{role}第{n}厅', privacy='PROJECT', request_id=f'label.{n}',
                              request_digest=digest(prompt), recall_cue=prompt)
                         continue
                     platform['messages'][n] = dict(message_id=n, message_type='private', time=n,
@@ -241,6 +250,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                     if n == 21:
                         source = miss['message_memory_id']
                     note = '散场安排·' + prompt.split('《')[-1].split('》')[0] + '\n第%d厅' % n
+                    if person:
+                        note += '\n领队：林青'
                     receipt = dispatch(app, dict(lookup, operation='qq-private-project-correction',
                         approved_note=note, recall_exchange_id=miss['recall_exchange_id']))
                     assert receipt['recall_feedback'] == 'SAVED_NOT_QUALIFIED'

@@ -290,6 +290,12 @@ def explicit_note_terms(terms, statement, *, earlier=()):
                     and segmented_recall_question(values, statement)):
                 start = statement.index(hint)
                 left, right = sorted(((title.start(), title.end()), (start, start + len(hint))))
+                # In title-first wording the closing mark can be the only
+                # separator. Require the entire possessive, never a name prefix.
+                from .surfaces import work_owner_label
+                from ..continuity.open_agency.world import nfkc_casefold
+                if title.end() == start and work_owner_label((statement,)) == nfkc_casefold(hint):
+                    return values
                 if (any(c.isalnum() for c in statement[left[1]:right[0]])
                         and any(c.isalnum() for c in statement[right[1]:])):
                     return values
