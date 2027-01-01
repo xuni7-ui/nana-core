@@ -6027,3 +6027,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A f96af81 受控安装确认跨端换序、同片段重议和五份 CI 增量恢复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-单次换序与观影反馈及报告恢复合批安装)
 
 - 2027-01-01｜A 问完再改一项分工可跨 QQ 和 Space 按已验证方法重读，阻止留存旧答干扰。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-问完后更正一项分工)
+
+- 2027-01-01｜A S8 以完整分句分开被长名包含的短名，冷启后换人换序，反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-短名和完整长名共同参与分工)

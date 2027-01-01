@@ -334,7 +334,7 @@ def corrected_role_question(statement, hint, note):
         return False
     if not all(word.isalnum() for part in clauses for word in part.split(" ")):
         return False
-    bound = _role_fields(statement, title.strip(), body, named_only=True, max_fields=8)
+    bound = _role_fields(statement, title.strip(), body, named_only=True, max_fields=8, nested=True)
     if not bound:
         return False
     # Keep the original punctuation. A separate aside cannot become
@@ -356,9 +356,14 @@ def corrected_role_question(statement, hint, note):
             return False
         if len(clauses) >= 3 or len(values) > 3:
             # No aside, doubled role, or unnamed value can complete a frame.
-            if len(set(values.values())) != len(clauses) or any(
-                    sum(value in part for value in values.values()) != 1 for part in clauses):
+            if len(set(values.values())) != len(clauses):
                 return False
+            for part in clauses:
+                # Count only complete fields. _role_fields already required
+                # the shorter name to appear independently elsewhere.
+                present = [v for v in values.values() if v in part]
+                if sum(not any(v != w and v in w for w in present) for v in present) != 1:
+                    return False
     # The retained ASK and explicit correction establish the intent. In
     # plain chat without a question mark, require words between the fields
     # and after the last one. A list of names is not a reusable wording.
@@ -395,7 +400,28 @@ def _role_form(example, snapshot):
     return wider if wider and len(wider[1]) > 3 else None
 
 
-def _role_fields(cue, title, body, *, named_only=False, max_fields=3):
+def _whole_name_offsets(cue, names):
+    """A shorter value needs its own span outside every longer value."""
+    if len(set(map(nfkc_casefold, names))) != len(names):
+        return None
+    offsets, occupied = {}, []
+    for value in sorted(names, key=len, reverse=True):
+        # Include overlapping occurrences, even inside one word.
+        positions = [m.start() for m in re.finditer(r'(?=' + re.escape(value) + ')', cue)
+                     if not any(left <= m.start() and m.start() + len(value) <= right
+                                for left, right in occupied)]
+        if len(positions) != 1:
+            return None
+        start, = positions
+        end = start + len(value)
+        if any(start < right and end > left for left, right in occupied):
+            return None
+        offsets[value] = start
+        occupied.append((start, end))
+    return offsets
+
+
+def _role_fields(cue, title, body, *, named_only=False, max_fields=3, nested=False):
     spans = []
     bare_heading = bool(_FIELD_WORDS.fullmatch(title) and title in cue)
     for index, line in enumerate((title, *body.splitlines())):
@@ -427,7 +453,7 @@ def _role_fields(cue, title, body, *, named_only=False, max_fields=3):
                 continue
             # A plain heading is positional. Its companions must still be
             # exact named body fields, never standalone or unlabeled lines.
-            if start != cue.rfind(value):
+            if start != cue.rfind(value) and not (nested and named_only and named and index):
                 return None
             if value == line:
                 if index != 0 or not bare_heading:
@@ -439,6 +465,11 @@ def _role_fields(cue, title, body, *, named_only=False, max_fields=3):
                 return None
     if len(spans) < 2 or sum(is_title for _, is_title, _, _ in spans) != 1:
         return None
+    if nested and any(cue.find(v) != cue.rfind(v) for _, _, _, v in spans):
+        offsets = _whole_name_offsets(cue, [v for _, heading, _, v in spans if not heading])
+        if not offsets:
+            return None
+        spans = [(pos if heading else offsets[v], heading, frame, v) for pos, heading, frame, v in spans]
     anchors, labels, values = [], [], {}
     end = 0
     for i, (start, is_title, frame, value) in enumerate(sorted(spans)):
@@ -820,7 +851,15 @@ def _layout_match(rule, cue, separator, before, after, question):
         variant = tuple(selected[i] for i, options in enumerate(roles) if len(options) > 1)
     form = _arrange(rule['forms'][0], order, separator, before, after, question)
     values = _cue_fields(form['anchors'], cue, form.get('word_counts'))
-    if not values or any(cue.count(value) != 1 for value in values):
+    if not values:
+        return None
+    if rule.get('nested_roles'):
+        heading = values[form['heading'][0]]
+        names = [values[i] for i, _, _ in form['labels']]
+        if (cue.count(heading) != 1 or not _whole_name_offsets(cue, names)
+                or not any(a != b and a in b for a in names for b in names)):
+            return None
+    elif any(cue.count(value) != 1 for value in values):
         return None
     return order, form, variant
 
@@ -1177,13 +1216,16 @@ def _corrected_layout(example, snapshot):
     if (mid, cue) not in snapshot.get("questions", {}) or cue in snapshot.get("rejected", {}):
         return None
     body = snapshot.get("cue_bodies", {}).get(mid, "")
-    bound = _role_fields(cue, title, body, named_only=True, max_fields=8)
+    bound = _role_fields(cue, title, body, named_only=True, max_fields=8, nested=True)
     if not bound or len(bound[0]["labels"]) < 2:
         return None
     form, _ = bound
     # The existing layout reader binds whole clauses in the presented
     # order. No later names, field markers or answers enter this frame.
     layout = _bound_clauses(form, form)
+    if layout and "layout" in layout and any(cue.find(v) != cue.rfind(v) for v in bound[1].values()):
+        # Keep this reader distinct from previously qualified layouts.
+        layout = dict(layout, nested_roles=True)
     if layout and "layout" in layout and _mapped_title(layout, cue) == title:
         return dict(layout, single_layout=True)
 
@@ -2194,6 +2236,12 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
         return False
     if 'forms' in rule:
         forms = [form for form in _resolved_forms(rule, question) if _mapped_title(form, question)]
+        if len(forms) == 1 and rule.get('nested_roles') and len(terms) == 1:
+            # A ranked word must still have a unique literal span. The
+            # layout has established the other roles from whole clauses.
+            form, = forms
+            fields = _cue_fields(form['anchors'], question, form.get('word_counts'))
+            return question.count(terms[0]) == 1 and terms[0] in fields
         return len(forms) == 1 and _matches_role_terms(
             forms[0], question, terms, movable=rule.get('movable_fields', False), fragments=fragments)
     fields = _cue_fields(rule['anchors'], question, rule.get("word_counts"))
