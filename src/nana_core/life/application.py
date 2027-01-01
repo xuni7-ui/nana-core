@@ -489,6 +489,14 @@ class LifeApplication:
                                    and self.surfaces._binding(recipient_context.binding_id).surface == 'chat.direct')
                 from .surfaces import edited_work_question
                 edited = edited_work_question(fragments) if private_project and pending and not revision_context else ()
+                if edited and recall_query_terms:
+                    # Discard only the withdrawn heading. Other qualifiers
+                    # must still narrow the shared episode or force a question.
+                    from ..continuity.open_agency.world import nfkc_casefold
+                    previous = single_work_title(fragments[1:])
+                    if previous != single_work_title(edited):
+                        recall_query_terms = tuple(term for term in recall_query_terms
+                                                   if nfkc_casefold(term.strip()) != previous)
                 fragments = edited or work_request_fragments(fragments)
                 work_title = single_work_title(fragments)
                 corrected_label = corrected_summary_label(fragments)
@@ -513,7 +521,8 @@ class LifeApplication:
                 # An explicit work title can identify a previous discussion
                 # without model keywords. Do not turn it into a general search.
                 video_terms=recall_query_terms
-                if (linked is None and not video_terms and work_title and privacy=='PROJECT' and text.rstrip().endswith(('？','?'))
+                if (linked is None and not video_terms and work_title and privacy=='PROJECT'
+                        and (edited or text.rstrip().endswith(('？','?')))
                         and self.config.shared_presence and ('《' in text or
                             (2 <= len(fragments) <= 4 and any(
                                 part.strip().startswith('《') and part.strip().endswith('》')

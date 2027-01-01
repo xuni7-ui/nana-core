@@ -135,8 +135,10 @@ def edited_work_question(fragments):
         return ()
     left, _, rest = question.partition('《')
     old, _, right = rest.partition('》')
-    if not (left + right[:-1]).strip() or any(
-            not (char.isalnum() or char == ' ') for char in left + right[:-1]):
+    # Quoted video clues remain literal constraints on the replacement.
+    # A quote must not span the title, a sentence break or another quote.
+    prose = r'(?:[^\W_]| |“[^\W_]{2,32}”|「[^\W_]{2,32}」|"[^\W_]{2,32}")*'
+    if not (left + right[:-1]).strip() or not all(re.fullmatch(prose, side) for side in (left, right[:-1])):
         return ()
     if left.startswith(('不是', '别用')) or any(mark in old + change for mark in '？?！!。'):
         return ()

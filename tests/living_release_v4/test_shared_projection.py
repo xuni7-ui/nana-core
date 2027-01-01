@@ -475,7 +475,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-title-followup', 'space-title-followup-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -490,9 +490,10 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     title_alone = recovery in ('space-title-alone', 'qq-title-alone')
     if title_alone:
         recovery = recovery.removesuffix('-alone')
+    followup = recovery in ('space-title-followup', 'space-title-followup-alias')
     revised = recovery in ('space-revised-title', 'qq-revised-title')
-    split_alias = recovery == 'space-same-title-alias'
-    unhinted = split_alias or recovery in ('space-same-title-unhinted', 'space-revised-title')
+    split_alias = recovery in ('space-same-title-alias', 'space-title-followup-alias')
+    unhinted = followup or split_alias or recovery in ('space-same-title-unhinted', 'space-revised-title')
     quoted = recovery in ('qq-same-title-quoted', 'qq-revised-title')
     same_title = unhinted or quoted or recovery == 'space-same-title'
     titled = same_title or recovery in ('space-title', 'qq-title')
@@ -710,6 +711,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         return '还需要一些线索。'
 
     def terms(request):
+        if followup and not split_alias and request['role_input']['dialogue'].get('unanswered_memory_ids'):
+            return {'recall_query_terms':['银河漫游']}
         if multi:
             return {'recall_query_terms': ['光尾', '流星轨迹', '夜航', '字幕']}
         if pair_name:
@@ -1118,9 +1121,13 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 names = ('《银河漫游》', '更正一下，改成《银河》') if revised else ('《银河》',)
                 if split_alias:
                     names = ('《星汉》',)
+                parts = (*names, *details, '那一段还记得吗？' if unhinted else '那道光划过时呢？')
+                if followup:
+                    clue = f'“{details[0]}”' if details else ''
+                    parts = (f'《银河漫游》里{clue}那一段还记得吗？', '更正一下，改成' + names[0])
                 seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
                     binding_id=surface_id, event_id=f'{key}.{i}', topic=topic, text=fragment)
-                    for i, fragment in enumerate((*names, *details, '那一段还记得吗？' if unhinted else '那道光划过时呢？'))))
+                    for i, fragment in enumerate(parts)))
                 assert seq['coalesced'] and not seq['delivered']
                 return seq['results'][-1]['text']
 
@@ -1146,7 +1153,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 assert [row['memory_id'] for row in rows] == grouped['source_memory_ids']
                 assert {row['event_id'] for row in rows} == {'title', 'title-alias', 'together'}
                 assert {row['memory_id']: row['text'] for row in rows}[alias_id] == '《银河》又名《星汉》。'
-            if revised or split_alias:
+            if revised or (split_alias and not followup):
                 from nana_core.continuity.memory import MemoryService
                 key = 'local_receipt_times_in_source_memory_order'
                 receipts, = (block for block in blocks if key in block['data_json'])

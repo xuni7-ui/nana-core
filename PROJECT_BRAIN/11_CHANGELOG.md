@@ -5974,4 +5974,6 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 
 - 2027-01-01｜A 待答整句后再改片名，Space 保留人名与问法，QQ 纠错学得方法可跨端复用，撤回后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-待答整句后单独更正片名)
 
-- 2027-01-01｜A S8 单次 QQ 纠错生成带完整标题的换序方法，独立评价和迁移后重启用于 Space，反证后原 G 停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-S8 单次纠错后独立验证片名换序)
+- 2027-01-01｜A S8 单次 QQ 纠错生成带完整标题的换序方法，独立评价和迁移后重启用于 Space，反证后原 G 停用。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-单次纠错后独立验证片名换序)
+
+- 2027-01-01｜A 观影提问后单独改片名，保留引用线索区分同名片段，撤回后继续追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影更正保留引用的片段线索)
