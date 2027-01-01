@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-pair', 'quiet-pair-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'welcome-after-rest', 'pause-after-rest', 'welcome-still-quiet', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-pair', 'quiet-pair-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'qq-welcome-after-rest', 'qq-pause-after-rest', 'qq-welcome-rebound', 'space-quiet-http', 'welcome-after-rest', 'pause-after-rest', 'welcome-still-quiet', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-title-followup', 'space-title-followup-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -482,6 +482,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     if same_day:
         recovery = 'ordinary'
     reconsider = recovery if recovery in ('welcome-after-rest', 'pause-after-rest', 'welcome-still-quiet') else None
+    qq_reconsider = recovery in ('qq-welcome-after-rest', 'qq-pause-after-rest', 'qq-welcome-rebound')
     quiet_http = bool(reconsider) or recovery == 'space-quiet-http'
     space_http = quiet_http or recovery == 'space-http'
     title_return = recovery == 'qq-title-return'
@@ -532,7 +533,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     opinion = 'pause' if reopen else recovery if recovery in ('pause','ordinary','welcome','neutral') else None
     natural = recovery == 'natural' or opinion is not None
     qq_choice = {'qq-welcome':'WELCOME', 'qq-welcome-now':'WELCOME', 'qq-pause':'PAUSE'}.get(recovery)
-    qq_direct = recovery in ('qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy')
+    qq_direct = qq_reconsider or recovery in ('qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy')
+    if qq_reconsider:
+        qq_choice = 'PAUSE' if recovery == 'qq-pause-after-rest' else 'WELCOME'
     if recovery == 'qq-quiet-pause':
         qq_choice = 'PAUSE'
     qq_history = recovery if qq_direct or qq_choice or recovery in ('qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary') else None
@@ -608,10 +611,10 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert applied['concern_ids'] and applied['queue_id'] is None
         interpreted = applied['derived_memory_id']
 
-        for choice in (('SOCIALIZE',) if reconsider else ('STAY_SILENT', 'SOCIALIZE')):
+        for choice in (('SOCIALIZE',) if reconsider or qq_reconsider else ('STAY_SILENT', 'SOCIALIZE')):
             if choice == 'SOCIALIZE':
                 clock.advance(6 * SECOND)
-                if not reconsider:
+                if not reconsider and not qq_reconsider:
                     assert not list(app.shared._video_topics(clock.utc_now_us()))
                 shared, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='together',
                     topic=topic, text='我们一起看了片段', summary_owner_ref='1'*64,
@@ -984,6 +987,31 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                         app.pause()
                         if n == 41:
                             equip(app, private, url, with_grant=False)
+                        if n == 42 and qq_reconsider:
+                            r = app.runtime
+                            need_rest(r, 'COUNTER')
+                            app.pause(False)
+                            assert not app.shared.inbox(privacy=('PROJECT',))['items']
+                            offer = app.shared.opportunity()
+                            if qq_history != 'qq-welcome-after-rest':
+                                assert not offer
+                                return
+                            assert offer and offer['video_discussion_opportunity'] == topic and offer['not_delivery']
+                            for _ in range(8):
+                                r.step()
+                                q = r.store.one('runtime_queue', offer['queue_id'])
+                                if q['state'] == 'DONE':
+                                    break
+                            app.shared.reconcile()
+                            assert r.subject.result(r.store.one('subject_cycles', q['cycle_id'])).intention.behavior == 'SOCIALIZE'
+                            item, = app.shared.inbox(privacy=('PROJECT',))['items']
+                            assert item['delivery'] == 'NONE' and item['shared_video_reply'] == 'NO_RETAINED_REPLY'
+                            assert item['video_topic_sharing'] == 'WELCOME'
+                            assert not r.store.all('actions') and not platform['sent']
+                            assert not list(app.shared._video_topics(clock.utc_now_us()))
+                            app.forget(message_ids[41])
+                            assert not app.shared.inbox(privacy=('PROJECT',))['items']
+                            return
                         if n == 42 and not qq_direct:
                             before, = app.shared.inbox(privacy=('PROJECT',))['items']
                             assert before['shared_video_reply'] == (
@@ -1040,6 +1068,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                                         context='SYNTHETIC', candidate_response=result['text'],
                                         provenance='USER_PROVIDED_REVIEW', human_judgment='PARTIAL',
                                         observed_at_us=clock.utc_now_us(), video_topic_sharing=qq_choice)))
+                            if qq_history == 'qq-welcome-rebound':
+                                cfg = load_config(home)
+                                update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
+                                    'qq_channels':(private.model_copy(update={'sender_id':'45', 'target_id':'45'}),)}),
+                                    expected_revision=cfg.revision)
                             if qq_history == 'qq-quiet-forgotten':
                                 app.forget(message_ids[n])
                             clock.advance((3601 if qq_choice else 86401) * SECOND)

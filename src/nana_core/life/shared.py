@@ -86,13 +86,17 @@ class SharedPresence:
             recipient = (review.get('review_audience') or {}).get('recipient_context') or {}
             platform = recipient.get('platform')
             binding_id = recipient.get('binding_id')
+            qq = platform in {'qq.onebot', 'qq.official'}
+            if quiet_reading or qq:
+                exchange = RecordService(store).read(review['sample']['review_target'])['payload']
             if quiet_reading:
                 # A topic invitation alone cannot reopen an earlier silence.
                 # Require feedback on the user's own return to this reading.
-                if platform != 'nana.space':
-                    return False
-                exchange = RecordService(store).read(review['sample']['review_target'])['payload']
-                if not exchange.get('quiet_video_reply') or exchange.get('topic') != topic:
+                # QQ sees only the direct answer, never the private decision.
+                from ..continuity.lived_language import reviewable_video_reply
+                if (exchange.get('topic') != topic or exchange.get('shared_candidate_id')
+                        or exchange.get('recipient_context') != recipient
+                        or not reviewable_video_reply(exchange)):
                     return False
                 readings = store.db.execute(
                     "SELECT DISTINCT m.memory_id FROM json_each(?) s JOIN memories m ON m.memory_id=s.value "
@@ -107,10 +111,9 @@ class SharedPresence:
                 return any(b.platform == platform and b.binding_id == binding_id and b.scope == scope
                            and b.entity_id == entity_id and not self._group_binding(b)
                            and 'PROJECT' in b.retention_classes() for b in routes)
-            if platform in {'qq.onebot', 'qq.official'}:
+            if qq:
                 routes = (self._qq_discussion_audiences(scope, entity_id, reply_only=True)
                           if audiences is None else audiences)
-                exchange = RecordService(store).read(review['sample']['review_target'])['payload']
                 return routes.get(exchange.get('qq_discussion_ref')) == [binding_id, topic]
             return True
 
