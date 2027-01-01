@@ -411,8 +411,13 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
     # A current wish to share can follow a user-led discussion after
     # silence. Only the opt-in topic path can cross that change of intent.
     include_quiet = (quiet or allow_topic) and not qq_discussion_ref
+    # Reserve room within the same 16 support checks for a distinct
+    # earlier visit. A long conversation today must not crowd out yesterday,
+    # or count as a second visit by itself. Restore exact-reading order
+    # before testing the shared summary and current support of each pair.
     prior = store.db.execute("""
-        SELECT h.record_id, h.created_at_us,
+        WITH eligible AS (
+        SELECT h.record_id AS rid, h.created_at_us AS at, h.rowid AS ordinal,
           ? IN (SELECT value FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')) AS same_reading,
           (SELECT json_group_array(value) FROM json_each(CAST(a.payload AS TEXT),'$.render_memory_refs')
             WHERE value IN (SELECT value FROM json_each(?))) AS shared_summaries
@@ -442,11 +447,23 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                    JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
                    WHERE m.entity_id=? AND m.scope=? AND e.source_namespace='recorded.project.material'
                      AND e.source_reference LIKE 'open-life:bilibili-model:%')))
-        ORDER BY (same_reading AND h.created_at_us>?),same_reading DESC,h.rowid DESC LIMIT 16""",
+        ), visits AS (
+            SELECT *, (same_reading AND at>?) AS deferred,
+                   max(at) OVER (PARTITION BY same_reading) AS latest
+              FROM eligible
+        ), selected AS (
+            SELECT *, row_number() OVER (
+                PARTITION BY same_reading,deferred,latest-at>=? ORDER BY ordinal DESC
+            ) AS position
+            FROM visits
+            ORDER BY position>1,deferred,same_reading DESC,ordinal DESC LIMIT 16
+        )
+        SELECT rid,at,same_reading,shared_summaries FROM selected
+        ORDER BY deferred,same_reading DESC,ordinal DESC""",
         (next(iter(readings)), canonical(sorted(summaries)), scope, topic, now-3*DAY, now, include_quiet,
          bool(qq_discussion_ref and allow_topic), now-DAY, entity_id, scope,
          entity_id, canonical(recipient), qq_discussion_ref,
-         cutoff, reviewed, allow_topic, entity_id, scope, cutoff))
+         cutoff, reviewed, allow_topic, entity_id, scope, cutoff, DAY))
     for rid, created, same, shared in prior:
         if not records.current_support(rid, read_payload=False):
             continue
