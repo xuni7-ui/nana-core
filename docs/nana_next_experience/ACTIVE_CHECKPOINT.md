@@ -2174,6 +2174,10 @@ A 固定 `6c4622d7ac09f2ba40d7ccaaed5d6ab4ca9ed4f8`，同源 CI 49115173205 及 
 
 [实测] S3/S5/S6/S7 Advanced。共同字幕片段已有获准摘要，原 C 因需要休息而沉默。此前 QQ 用户主动回来询问并明确欢迎后仍无再次考虑机会。现在 _topic_preference 复用 reviewable_video_reply 核实直接回答、同一条解读和当前私聊绑定，原 _video_topics 仍限一次。相同场景恢复后 WELCOME 令原 C 选择 SOCIALIZE，收件箱 NONE / NO_RETAINED_REPLY，QQ 未获此前私下决定、没有发送或 action。PAUSE 或换人后不触发，撤回来源后收件箱消失。Space 仍需休息时仍可沉默。受控 QQ 对照 2.49s，相关场景 11.76s。合成字幕及反馈，不计真实观看、平台、送达或跨日，费用零。下一步核在途真实 CI 与隔离工具可复用范围。
 
+## 当前 A 多次公开报告增量核对
+
+[实测] S9/S10 在途 CI 换序并新增快照。gh 已能取数，jq 可独立算时，隔离环境无 github、jq 或 jmespath Python 包。此前只能逐份恢复，现原 OpenAgencyService.review_report_series 在当前主体权限内一次定位公开 world.skill 动作，再逐份核实目标、经历和证据。重启后仅列待补输入及位置，不自动派发，不齐不交付，拒绝重复和退役回读。受控适配与纠错后实跑 GitHub 53173702086、53173960986、53212033418、53212446061 的 jobs 投影，重排并补 53174331294 仅执行一次。原 original-core-feedback 成功的 Affected source integration checks 结果依次为空、空、261、489、687 秒，与独立 jq 一致。空为当时运行中。源码全链含退役回退 2.651 秒。真实公开报告，受控提案，未证开放生成，无新增付费或社交发送。下一步合批安装验证。
+
 ## 当前 A 长聊消歧与选学合批安装
 
 [实测] `8ea1dcf5a06c4c40634c8e4f344b9c47bf3a2deb` 离线包 SHA-256 `662cbbe41554d9ee2ab2c66f15b89bf91743561393407f5859e6af9200cfaddc` 共 313 文件。全新解包安装，预检通过，BWRAP 可用，未建主体。逐字核对自 b8cccf5 变化的 5 个源码文件，152 个 Core 模块均从安装目录加载。受控 QQ 普通媒体缓存、获准摘要跨端、同词分片名、长聊纠正与两种经历的选学对照均通过，共 9.98 秒，单例 0.53–4.06 秒（含建库）。[远端源码检查](https://github.com/xuni7-ui/nana-core/actions/runs/50509097456) 通过。无新增付费、真实模型、账号或外发。平台、真机与自然跨日仍待现场。

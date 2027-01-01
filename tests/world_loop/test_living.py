@@ -1439,21 +1439,24 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         recover = r.work.agency.recover_report_results
         before = len(r.store.all('actions'))
         if series:
-            restored = [recover(tool, resource, report) for report in series]
+            review_series = r.work.agency.review_report_series
+            restored = review_series(tool, resource, series)['results']
             assert restored == checked_series()
+            with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
+                review_series(tool, resource, [series[0], series[0]])
             with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
                 recover(tool, resource, new)
         if series and follow_up is not None:
-            missing = r.work.agency.missing_report_batches
-            for i, data in enumerate(follow_up):
-                batches = missing(tool, resource, data)
-                assert [part.data for part in batches] == ([] if data in series else [data])
-                assert len(r.store.all('actions')) == before
-                for part in batches:
-                    perform('complete-' + str(i), part.data, oracle(part.data))
-                    before += 1
-                assert missing(tool, resource, data) == ()
-            restored = [recover(tool, resource, data) for data in follow_up]
+            plan = review_series(tool, resource, follow_up)
+            assert [(i, part.data) for i, part in plan['pending']] == [
+                (i, data) for i, data in enumerate(follow_up) if data not in series]
+            assert (plan['results'] is None) == bool(plan['pending'])
+            assert len(r.store.all('actions')) == before
+            for i, part in plan['pending']:
+                perform('complete-' + str(i), part.data, oracle(part.data))
+                before += 1
+                assert r.work.agency.missing_report_batches(tool, resource, part.data) == ()
+            restored = review_series(tool, resource, follow_up)['results']
             assert restored == [oracle(data) for data in follow_up]
         if batch_bytes:
             missing = r.work.agency.missing_report_batches
@@ -1476,7 +1479,7 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
         if series or batch_bytes:
             with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED|RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
                 if series:
-                    recover(tool, resource, series[0])
+                    review_series(tool, resource, series)
                 else:
                     recover(tool, resource, pair, max_bytes=batch_bytes)
             with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED|RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):

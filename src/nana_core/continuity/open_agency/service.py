@@ -437,6 +437,42 @@ class OpenAgencyService(AgencyService):
             self._checked_report_parts(skill_id, resource, *zip(*present))
         return tuple(part for part, aid in zip(parts, ids) if aid is None)
 
+    def review_report_series(self, skill_id, resource, snapshots, *, max_bytes=8192):
+        """Check separately admitted public inputs together, without redispatch.
+
+        Retain the input boundaries even when a filter produced no rows.
+        Return only indexed work still needed until every snapshot is checked.
+        """
+        from .world import bounded_data
+
+        if type(snapshots) not in (list, tuple) or not 1 <= len(snapshots) <= 256:
+            raise CoreError('REPORT_RECEIPT_COVERAGE')
+        parts, ends = [], []
+        for reports in snapshots:
+            parts.extend(self._public_report_parts(skill_id, reports, max_bytes))
+            if len(parts) > 256:
+                raise CoreError('REPORT_RECEIPT_COVERAGE')
+            ends.append(len(parts))
+
+        # One check for ambiguous, unfinished or missing actions across the
+        # entire request. A repeated batch cannot prove two observations.
+        ids = self._report_actions(resource, parts, planning=True)
+        missing, results = [], []
+        start = 0
+        for index, end in enumerate(ends):
+            present = []
+            for part, aid in zip(parts[start:end], ids[start:end], strict=True):
+                if aid is None:
+                    missing.append((index, part))
+                else:
+                    present.append((part, aid))
+            if present:
+                results.append(self._checked_report_parts(skill_id, resource, *zip(*present)))
+            start = end
+        if missing:
+            return {'pending': tuple(missing), 'results': None}
+        return {'pending': (), 'results': bounded_data(results)}
+
     def _report_actions(self, resource, parts, *, planning=False):
         # Older direct invocations omitted one or both default arguments.
         # Hashes locate candidates only. The ordinary receipt reader still
