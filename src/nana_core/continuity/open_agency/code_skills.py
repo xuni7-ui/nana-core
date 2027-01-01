@@ -126,7 +126,10 @@ class InputField(DTO):
         each = self.each
         where = self.where
         if self.item_fields and (each not in ("map", "flatten") or len(set(self.item_fields)) != len(self.item_fields)
-                or not all(self.valid_path(key) and "." not in key for key in self.item_fields)):
+                or not all(self.valid_path(key) and ("." not in key or
+                    (self.item_names and key.startswith("row.") and key.count(".") == 1))
+                    for key in self.item_fields)
+                or all(key.startswith("row.") for key in self.item_fields)):
             raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")
         if self.item_names and (len(self.item_names) != len(self.item_fields)
                 or len(set(self.item_names)) != len(self.item_names)
@@ -171,7 +174,11 @@ class InputField(DTO):
             output = "item"
             if self.item_fields:
                 columns = zip(self.item_fields, self.item_names or self.item_fields, strict=True)
-                output = "{" + ", ".join(f"{name!r}: item[{key!r}]" for key, name in columns) + "}"
+                # Only an explicitly qualified and renamed report field
+                # may cross into a projected item. Never pass the wrapper.
+                output = "{" + ", ".join(
+                    f"{name!r}: row[{key[4:]!r}]" if key.startswith("row.") else f"{name!r}: item[{key!r}]"
+                    for key, name in columns) + "}"
             if each == "map":
                 if outer and not self.outer_where:
                     raise CoreError("SKILL_INPUT_FIELD_UNAVAILABLE")

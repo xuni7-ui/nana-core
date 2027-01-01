@@ -1288,6 +1288,9 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                         outer_where=dict(field='name', equals='original-core-feedback'))
                     if 'steps.conclusion' in wrapped:
                         expected['item_and'] = dict(field='steps.conclusion', equals='success')
+                if 'row.started_at as started_at' in wrapped:
+                    expected.update(item_fields=['name', 'row.started_at', 'started_at'],
+                                    item_names=['name', 'started_at', 'completed_at'])
                 if 'jobs.conclusion' in wrapped:
                     expected['where'] = dict(field='jobs.conclusion', equals='success')
                 if 'startedAt as started_at' in wrapped:
@@ -1328,6 +1331,14 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                     for step in report['steps']:
                         step['conclusion'] = 'success'
             assert skills._reuse_candidate(transfer, positives, []) is None
+        if 'row.started_at as started_at' in wrapped:
+            # Child timestamps cannot substitute for missing report timestamps.
+            missing = [dict(row) for row in new]
+            for row in missing:
+                row.pop('started_at')
+            assert skills._reuse_candidate(transfer, (checks[0], checks[1].model_copy(update={'data':missing})), []) is None
+            with pytest.raises(CoreError, match='SKILL_TRANSFORM_DATA_ERROR'):
+                skills.codes.invoke(tool, missing)
         if 'steps.conclusion in' in wrapped:
             unchecked = wrapped.replace('"failure"', '"failure", "cancelled"')
             source = capture(r, 'unchecked', {'problem': unchecked})
@@ -1476,6 +1487,7 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
 
 def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None, batch_bytes=None, series=()):
     """Use an isolated reviewed interval reader on selected job steps."""
+    lead = totals == 'lead-in'
     pooled = totals is True
     completed = totals in ('completed-job', 'completed-success')
     successful = totals in ('successful-step', 'completed-success')
@@ -1511,7 +1523,8 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
             return [oracle([dict(name=j['name'], started_at=j['startedAt'], completed_at=j['completedAt'])
                             for j in row['jobs'] if j['conclusion'] == 'success']) for row in rows]
         if any('steps' in row for row in rows):
-            groups = [[{k:v[k] for k in keys} for v in row['steps']
+            groups = [[(dict(name=v['name'], started_at=row['started_at'], completed_at=v['started_at'])
+                        if lead else {k:v[k] for k in keys}) for v in row['steps']
                        if (v['name'] == step_name if step_name else v['conclusion'] in outcomes)
                        and (not successful or v['conclusion'] == 'success')]
                       for row in rows if row['name'] == 'original-core-feedback'
@@ -1536,7 +1549,9 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
         if step_name:
             sample[0]['name'] = step_name
             sample[1]['name'] = step_name + ' extra'
-        return dict(name='original-core-feedback', steps=[
+        if lead:
+            sample[0]['started_at'] = sample[0].pop('completed_at')
+        return dict(name='original-core-feedback', **({'started_at':'2025-12-31T23:59:58Z'} if lead else {}), steps=[
             *[dict(v, conclusion=outcomes[i % len(outcomes)], number=i) for i, v in enumerate(sample)],
             dict(intervals(59)[0], conclusion='skipped', number=5),
             *([dict(sample[0], conclusion='failure', number=6)] if successful else [])])
@@ -1572,6 +1587,8 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
         if successful:
             predicate += ' 且 steps.conclusion == "success"'
         wrapped = wrapped.replace('steps.conclusion == "success"', predicate)
+    if lead:
+        wrapped = wrapped.replace('started_at, completed_at', 'row.started_at as started_at, started_at as completed_at')
     if completed:
         wrapped += ' 且 status == "completed"'
     meta = group(2)
@@ -1580,6 +1597,14 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
         intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'),
         follow_up=follow_up, batch_bytes=batch_bytes, series=series)
+
+
+def test_job_to_step_elapsed_time_projects_only_the_named_report_clock(tmp_path):
+    step = dict(name='Integration test', started_at='2027-01-01T00:00:21Z', conclusion=None)
+    job = dict(name='original-core-feedback', started_at='2026-12-31T23:59:59Z', steps=[step])
+    later = dict(job, started_at='2026-12-31T23:59:56Z')
+    assert slowest_steps(tmp_path, [job, later], totals='lead-in', step_name=step['name']) == [
+        [[step['name'], 22]], [[step['name'], 25]]]
 
 
 def test_completed_job_and_step_are_selected_before_reading_timestamps(tmp_path):

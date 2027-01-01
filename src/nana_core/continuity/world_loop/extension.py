@@ -277,7 +277,7 @@ class SelfExtensionWork:
         item_fields = item_names = ()
         keep = r'(?:\bkeep only\b|仅取)'
         if isinstance(problem, str) and re.search(keep, problem, re.I):
-            column_spec = r'\w+(?:\s+as\s+\w+)?'
+            column_spec = r'(?:row\.\w+\s+as\s+\w+|\w+(?:\s+as\s+\w+)?)'
             match = re.search(rf'{keep}\s+({column_spec}(?:\s*[,，]\s*{column_spec})*)[.。]?$', problem, re.I)
             if not match or re.search(keep, problem[:match.start()], re.I):
                 return None
@@ -285,6 +285,7 @@ class SelfExtensionWork:
             item_fields = tuple(part[0] for part in columns)
             item_names = tuple(part[-1] for part in columns)
             if (len(columns) > 8 or len(set(item_fields)) != len(columns) or len(set(item_names)) != len(columns)
+                    or all(key.startswith('row.') for key in item_fields)
                     or not all(InputField.valid_path(key) for key in (*item_fields, *item_names))):
                 return None
             if item_names == item_fields:
@@ -418,10 +419,13 @@ class SelfExtensionWork:
                     item_field = where.item_field(column)
                 row_filter = outer_where if item_field else where
 
-                def project_rows(data):
-                    return [project(row, column) for row in rows(data)
+                def filtered_rows(data):
+                    return (row for row in rows(data)
                             if (not row_filter or project(row, row_filter.field) in row_filter.choices)
-                            and (not outer_and or project(row, outer_and.field) in outer_and.choices)]
+                            and (not outer_and or project(row, outer_and.field) in outer_and.choices))
+
+                def project_rows(data):
+                    return [project(row, column) for row in filtered_rows(data)]
 
                 vectors = [project_rows(case.data) for case in cases]
                 column_kind = scalar_kind(v for vector in vectors for v in vector)
@@ -482,11 +486,12 @@ class SelfExtensionWork:
             if not set(where.choices).issubset(observed):
                 return None
 
-        def selected_groups(groups):
+        def selected_groups(data):
             # Check independence on exactly what the parent will see,
             # regardless of whether it receives one list or many.
             result = []
-            for group in groups:
+            for row in filtered_rows(data):
+                group = project(row, column)
                 if type(group) is not list:
                     return None
                 if item_field:
@@ -499,10 +504,16 @@ class SelfExtensionWork:
                             return None
                         group = [item for item, label in zip(group, labels) if label in match.choices]
                 if item_fields:
-                    if not all(type(item) is dict and item.keys() >= set(item_fields) for item in group):
+                    # Bind each explicit row field to this item's own
+                    # report, even if the child has an identically named key.
+                    if not all(type(item) is dict for item in group):
                         return None
                     columns = tuple(zip(item_fields, item_names or item_fields, strict=True))
-                    group = [{name: item[key] for key, name in columns} for item in group]
+                    try:
+                        group = [{name: row[key[4:]] if key.startswith('row.') else item[key]
+                                  for key, name in columns} for item in group]
+                    except KeyError:
+                        return None
                 result.append(group)
             return result
 
@@ -523,7 +534,7 @@ class SelfExtensionWork:
                 for case in examples:
                     if type(case.data) is not list:
                         return None
-                    groups = selected_groups(project_rows(case.data))
+                    groups = selected_groups(case.data)
                     if not groups or not any(groups):
                         return None
                     result.append([item for group in groups for item in group])
@@ -544,7 +555,7 @@ class SelfExtensionWork:
         if item_fields and not flatten_path and (not per_row or column_kind or not column):
             return None
         if per_row and (item_field or item_fields):
-            selected = [selected_groups(vector) for vector in vectors]
+            selected = [selected_groups(case.data) for case in cases]
             # A completed report may contain only rejected items. Keep it
             # as a checked negative, never as one of the two positive inputs.
             # Missing columns and empty source arrays cannot supply that proof.
@@ -639,9 +650,10 @@ class SelfExtensionWork:
                 if projection.get('each') == 'map' and projection['field'] == column:
                     if not matches_projection(projection) or not all(type(c.data) is list for c in previous):
                         continue
-                    prior = [v for c in previous for v in project_rows(c.data)]
-                    if item_field or item_fields:
-                        prior = selected_groups(prior)
+                    groups = [selected_groups(c.data) for c in previous]
+                    if not all(groups):
+                        continue
+                    prior = [v for group in groups for v in group]
                     if not prior or not all(type(v) is list for v in prior) or pipeline_kind(prior) != arrays:
                         continue
                     if not samples.isdisjoint(map(digest, prior)):
