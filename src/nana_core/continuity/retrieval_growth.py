@@ -1111,18 +1111,49 @@ def _fronted_heading(example, snapshot):
         return None
     value = _role_heading(title)
     body = snapshot.get("cue_bodies", {}).get(mid, "")
-    if not value or not corrected_heading_question(cue, value, title + "\n" + body):
+    if not value or cue.count(value) != 1 or not cue.endswith(("?", "？")):
         return None
     before, _, after = cue.partition(f"《{value}》")
     # Move only a complete, explicitly marked field. Neither clause can
     # disappear, and the new wording must be independently demonstrated.
     if not before.isalnum() or not after[:-1].isalnum() or title.count(value) != 1:
         return None
+    if not corrected_heading_question(cue, value, title + "\n" + body):
+        # The same named field must remain bound on both sides of the move.
+        # Derive both forms exclusively from the corrected question.
+        first = _role_fields(cue, title, body, named_only=True, max_fields=2)
+        if not first or first[0]["heading"][0] != 1:
+            return None
+        front = _role_fields(f"《{value}》" + before + after, title, body, named_only=True, max_fields=2)
+        if not front or front[0]["heading"][0] != 0 or first[1] != front[1]:
+            return None
+        return {"forms": (first[0], front[0]), "fronted_heading": True}
     output = (*_frame(title, value), value.count(" ") + 1)
     original = (before + "《", "》" + after, *output)
     moved = ("《", "》" + before + after, *output)
     if _mapped_title(original, cue) == title:
         return {"forms": (original, moved), "fronted_heading": True}
+
+
+def _fronted_holdouts(forms, gaps, split):
+    """Check the input order and novelty without consulting target notes."""
+    original, moved = forms
+    if not isinstance(original, dict):
+        return (_mapped_title(original, gaps[1][1][0]) and
+                any(_mapped_title(moved, row[1][0]) for row in gaps[split:]))
+
+    def novel_pair(form, row):
+        values = _cue_fields(form["anchors"], row[1][0], form.get("word_counts"))
+        pair = set(map(nfkc_casefold, values or ()))
+        return pair if len(pair) == 2 and seen.isdisjoint(pair) else None
+
+    seen = set()
+    for row in gaps[:split]:
+        pair = novel_pair(original, row)
+        if not pair:
+            return False
+        seen.update(pair)
+    return any(novel_pair(moved, row) for row in gaps[split:])
 
 
 def _practice_count(rule):
@@ -3071,9 +3102,7 @@ class NoteRetrievalGrowth:
                 if rule.get("fronted_heading"):
                     # Evaluation repeats the original frame on a different
                     # title. Transfer must exercise the unpractised order.
-                    original, moved = rule["forms"]
-                    if (not _mapped_title(original, gaps[1][1][0])
-                            or not any(_mapped_title(moved, row[1][0]) for row in gaps[split:])):
+                    if not _fronted_holdouts(rule["forms"], gaps, split):
                         return self._finish_review(snapshot, key, len(gaps), None)
                 elif rule.get("movable_fields") or rule.get("crossed_headings"):
                     if split is None:
