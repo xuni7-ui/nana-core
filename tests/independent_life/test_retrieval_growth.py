@@ -1253,10 +1253,12 @@ def test_split_correction_needs_one_unbroken_source_span():
 @pytest.mark.parametrize('split', [False, True, 'mixed', 'prior-label', 'multiword', 'parts', 'title-sequence', 'plain', 'plain-sequence',
                                    'crossed', 'one-direction', 'short-unhinted', 'mixed-width', 'one-width', 'named-width',
                                    'new-phrasing', 'one-phrasing', 'mixed-phrasing', 'same-width-checks',
-                                   'mixed-marks', 'same-width-marks', 'phrase-marks', 'unchecked-phrase-marks'])
+                                   'mixed-marks', 'same-width-marks', 'phrase-marks', 'unchecked-phrase-marks',
+                                   'plain-reuse', 'marked-reuse', 'plain-reuse-unchecked'])
 def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(tmp_path, split):
     home = tmp_path / 'life'
-    phrase_marks = split in ('phrase-marks', 'unchecked-phrase-marks')
+    same_style = split in ('plain-reuse', 'marked-reuse', 'plain-reuse-unchecked')
+    phrase_marks = same_style or split in ('phrase-marks', 'unchecked-phrase-marks')
     vary_both = phrase_marks or split in ('mixed-phrasing', 'same-width-checks')
     mixed_marks = split in ('mixed-marks', 'same-width-marks')
     mixed_width = mixed_marks or vary_both or split in ('mixed-width', 'one-width', 'named-width')
@@ -1288,7 +1290,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
     subject = 'Blue Moon' if multi else '星河'
     names = ('Red Dawn', 'Last Summer', 'Grey Fog', 'White Night') if multi else ('海棠', '白露', '立夏', '清明')
     if mixed_width:
-        same_width = split in ('one-width', 'same-width-checks', 'same-width-marks', 'unchecked-phrase-marks')
+        same_width = split in ('one-width', 'same-width-checks', 'same-width-marks', 'unchecked-phrase-marks', 'plain-reuse-unchecked')
         names = ('海棠', 'Last Summer', 'Grey Fog', 'White Night' if same_width else '白露')
     elif crossed:
         names = ('Red Dawn Rising', 'Last Summer', 'Grey Fog',
@@ -1317,9 +1319,12 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             if multi:
                 save(app, text=f'{prefix}Blue Moon Rising\n北门', privacy='PROJECT', request_id='longer')
             save(app, text=f'{prefix}{subject}\n南侧小厅', privacy='PROJECT', request_id='later')
-            query = f'看完{subject}去哪儿等'
+            def work(name):
+                return f'《{name}》' if split == 'marked-reuse' else name
+
+            query = f'看完{work(subject)}去哪儿等'
             if sequence:
-                assert joined('before', f'看完{subject}', '去哪儿等')['judgment'] == 'ASK'
+                assert joined('before', f'看完{work(subject)}', '去哪儿等')['judgment'] == 'ASK'
                 assert not supplied_notes(calls[-1])
             else:
                 assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'
@@ -1331,6 +1336,8 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
                 if phrase_marks:
                     cue = (f'看完《{name}》在哪碰头', f'放映完{name}去哪儿等',
                            f'看完{name}去哪儿等', f'放映完《{name}》在哪碰头')[i]
+                if same_style and i >= 2:
+                    cue = f'看完{work(name)}去哪儿等' if i == 2 else f'放映完{work(name)}在哪碰头'
                 if mixed_marks:
                     cue = (f'看完《{name}》去哪儿等', f'{name}落幕后碰头', f'看完{name}去哪儿等', f'《{name}》落幕后碰头')[i]
                 if ((split in ('mixed', 'plain') or multi or unhinted) and i) or (split == 'prior-label' and i != 1):
@@ -1344,7 +1351,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             app.pause(False)
             outcome = app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval']
             if split in ('one-direction', 'one-width', 'one-phrasing', 'same-width-checks', 'same-width-marks',
-                         'unchecked-phrase-marks'):
+                         'unchecked-phrase-marks', 'plain-reuse-unchecked'):
                 assert outcome != 'OFFERED_TO_C' and selected(app) is None
                 return
             assert outcome == 'OFFERED_TO_C'
@@ -1360,16 +1367,18 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             app.pause()
             if mixed_width:
                 save(app, text=f'{prefix}流萤\n五号厅', privacy='PROJECT', request_id='new-title')
-                short = app.chat('看完流萤去哪儿等', privacy='PROJECT')
+                short = app.chat('看完'+work('流萤')+'去哪儿等', privacy='PROJECT')
                 assert '五号厅' in short['text'] and '南侧小厅' not in str(calls[-1])
             other = f'放映完{subject}在哪碰头' if recombined else f'{subject}落幕后碰头'
             if phrase_marks:
                 other = f'放映完《{subject}》在哪碰头'
+            if same_style:
+                other = f'放映完{work(subject)}在哪碰头'
             if mixed_marks:
                 other = f'《{subject}》落幕后碰头'
             for text in (query, other):
                 if sequence and text == query:
-                    hit = joined('after', f'看完{subject}', '去哪儿等')
+                    hit = joined('after', f'看完{work(subject)}', '去哪儿等')
                 else:
                     hit = app.chat(text, privacy='PROJECT', retain_shared_life=True)
                 assert '南侧小厅' in hit['text'] and '北门' not in str(calls[-1])
@@ -1381,7 +1390,7 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
             save(app, text=alternative, privacy='PROJECT', request_id='redirect', request_digest=digest('redirect'),
                  target_id=target['memory_id'], recall_exchange_id=hit['exchange_record_id'])
             if sequence:
-                assert joined('rebutted', f'看完{subject}', '去哪儿等')['judgment'] == 'ASK'
+                assert joined('rebutted', f'看完{work(subject)}', '去哪儿等')['judgment'] == 'ASK'
                 assert len(calls) == (17 if mixed_width else 15)
             else:
                 assert app.chat(query, privacy='PROJECT')['judgment'] == 'ASK'

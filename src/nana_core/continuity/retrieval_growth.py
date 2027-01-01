@@ -228,10 +228,13 @@ def _wording_candidates(rule, practice):
     if (bare[0][0] == bare[1][0] or bare[0][1] == bare[1][1]
             or not all(any(c.isalnum() for c in phrase) for pair in bare for phrase in pair)):
         return
-    # Exchange the question and its context independently. Each hypothesis
-    # keeps a complete observed style on one side of the exchange. Both
-    # new phrasings still need separate held-out evidence.
-    assignments = (styles, styles[::-1]) if styles[0] != styles[1] else (styles,)
+    # Exchange the question and its context independently. A surface may
+    # consistently use one of the two observed title styles for both new
+    # phrasings. Freeze each assignment separately before seeing holdouts.
+    assignments = [styles]
+    if styles[0] != styles[1]:
+        assignments.append(styles[::-1])
+        assignments.extend((style, style) for style in styles)
     for marks in assignments:
         phrases = [(left + opening, closing + right)
                    for (left, _), (_, right), (opening, closing) in zip(bare, reversed(bare), marks)]
