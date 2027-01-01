@@ -399,7 +399,8 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
     if qq_discussion_ref and allow_topic:
         choice, proof, reviewed = _video_choice(store, scope, entity_id, topic, recipient, None, qq_discussion_ref)
     # A retained question after a cold start may continue this exact
-    # discussion today. It is not another visit for attention or study.
+    # discussion or its topic today. The history hint alone confers
+    # no attention or study priority.
     # Explicit feedback still takes precedence over an immediate reminder.
     # An unrelated turn since startup does not restore the clip discussion.
     # If its reading already supports recent dialogue, use that context.
@@ -461,7 +462,7 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
         SELECT rid,at,same_reading,shared_summaries FROM selected
         ORDER BY deferred,same_reading DESC,ordinal DESC""",
         (next(iter(readings)), canonical(sorted(summaries)), scope, topic, now-3*DAY, now, include_quiet,
-         bool(qq_discussion_ref and allow_topic), now-DAY, entity_id, scope,
+         bool(qq_discussion_ref and allow_topic), cutoff, entity_id, scope,
          entity_id, canonical(recipient), qq_discussion_ref,
          cutoff, reviewed, allow_topic, entity_id, scope, cutoff, DAY))
     for rid, created, same, shared in prior:

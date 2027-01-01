@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-pair', 'quiet-pair-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-title-followup', 'space-title-followup-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -545,9 +545,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     retract_return = recovery in ('quiet-retracted', 'quiet-next-retracted', 'middle-withdrawn')
     mixed_visits = recovery in ('offered-then-quiet', 'offered-then-withdrawn')
     recovered = recovery in ('quiet-then-offered', 'quiet-then-withdrawn')
-    series = back_to_first or mixed_visits or recovered or recovery in ('quiet-series', 'quiet-series-forgotten')
+    quiet_pair = recovery in ('quiet-pair', 'quiet-pair-forgotten')
+    series = quiet_pair or back_to_first or mixed_visits or recovered or recovery in ('quiet-series', 'quiet-series-forgotten')
     quiet_return = series or repeated or recovery in ('quiet-return', 'quiet-forgotten')
-    quiet_forgotten = recovery in ('quiet-then-withdrawn', 'quiet-forgotten', 'quiet-series-forgotten', 'offered-then-withdrawn')
+    quiet_forgotten = recovery in ('quiet-then-withdrawn', 'quiet-forgotten', 'quiet-series-forgotten',
+                                    'quiet-pair-forgotten', 'offered-then-withdrawn')
     recovery = recovery is True or (quiet_return and not mixed_visits) or qq_direct or quiet_http
     from nana_core.continuity.world_loop.cognition import CognitionSession, InterestProposal, StructuredProposal
     from nana_core.continuity.world_loop.harness import provider_harness
@@ -567,7 +569,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     surface_id = bindings[-1].binding_id
     initialize(home, max_autonomous_materials=0, shared_presence=True, surface_bindings=bindings, provider_context_tokens=budget,
                **({'provider_calls_per_day':48, 'per_provider_calls_per_day':48, 'provider_calls_per_hour':48} if study == 'study-long' or long_visit
-                  else {'provider_calls_per_day':24} if same_day or pair_name or revised or study == 'study-recent' or qq_history == 'qq-recent' else {}),
+                  else {'provider_calls_per_day':24} if same_day or quiet_pair or pair_name or revised or study == 'study-recent' or qq_history == 'qq-recent' else {}),
                quiet_start_local_hour=0, quiet_end_local_hour=0)
     bvid = 'BV1t55v6DE2v'
 
@@ -1297,7 +1299,7 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 initial = bvid, interpreted
                 add_clip()
             app.close()
-            clock.advance(86401 * SECOND)
+            clock.advance((3601 if quiet_pair else 86401) * SECOND)
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 reply = follow('returned', retain=True)
@@ -1316,6 +1318,9 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     assert not items
                 assert not app.runtime.store.all('actions')
                 assert not app.shared.revisited_video_discussions({topic}, clock.utc_now_us())
+                if quiet_pair:
+                    assert initial[1] not in calls[-1]['source_context_refs']
+                    assert bool(app.shared.study_discussions({topic}, clock.utc_now_us())) != quiet_forgotten
                 if long_visit:
                     for n in range(15):
                         clock.advance(SECOND)

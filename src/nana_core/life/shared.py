@@ -438,10 +438,17 @@ class SharedPresence:
                                   ORDER BY at DESC,ordinal DESC)
             )
             SELECT last_id,rid,topic,binding,platform,thread,audience_ref,max(ordinal)
-              FROM visits WHERE clip!=last_clip OR (last_at-at>=? AND (
-                -- A later question about a different reading can also
-                -- establish a return to this topic. For the same reading
-                -- require a common summary as before.
+              FROM visits WHERE clip!=last_clip OR (
+                -- Two user-led discussions can be independent on the same
+                -- day. Require different readings and disjoint approved
+                -- summaries. This branch exists only for study.
+                reading!=last_reading AND NOT EXISTS (
+                    SELECT 1 FROM direct a JOIN direct b ON a.memory_id=b.memory_id
+                     WHERE a.rid=visits.rid AND b.rid=visits.last_id
+                       AND a.kind='recorded.project.surface-summary')
+              ) OR (last_at-at>=? AND (
+                -- For a later visit to the same reading require a common
+                -- summary as before.
                 clip IS NOT NULL OR reading!=last_reading OR EXISTS (
                     SELECT 1 FROM direct WHERE rid=visits.last_id AND memory_id=visits.summary)))
              GROUP BY last_id ORDER BY last_at DESC,max(ordinal) DESC LIMIT 8""",
