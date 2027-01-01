@@ -418,6 +418,61 @@ class OpenAgencyService(AgencyService):
             self._complete(tx,cycle.intention_id)
         return data
 
+    def checked_report_results(self, skill_id, resource, reports, action_ids, *, max_bytes=8192):
+        """Read a complete public map result from independently admitted actions.
+
+        Recreate the partition, requiring one current, checked result per part.
+        Never infer coverage from row counts: filters can legitimately emit [].
+        """
+        from .world import bounded_data
+        self.store.ensure_privacy_current()
+        skills = getattr(self.realization.kernel.capability, 'code_skills', None)
+        if not skills or 'PUBLIC' not in self.subject.privacy_classes:
+            raise CoreError('CURRENT_REALM_REVIEW_REQUIRED')
+        parts = skills.plan_report_batches(skill_id, reports, data_privacy='PUBLIC',
+                                           max_parts=256, max_bytes=max_bytes)
+        if (type(action_ids) not in (list, tuple) or len(action_ids) != len(parts)
+                or not all(type(a) is str for a in action_ids) or len(set(action_ids)) != len(parts)):
+            raise CoreError('REPORT_RECEIPT_COVERAGE')
+        combined = []
+        for part, aid in zip(parts, action_ids):
+            action = self.store.one('actions', aid)
+            if (not action or action['state'] != 'SUCCEEDED' or action['capability'] != 'world.skill'
+                    or action['resource'] != resource or not action['goal_id']):
+                raise CoreError('REPORT_RECEIPT_MISMATCH')
+            goal = self.store.one('goals', action['goal_id'])
+            meta = json.loads(goal['body_json'])
+            work = self.store.one('jobs', meta['work_id'])
+            head = self.store.one('continuity_records', work['record_id'])
+            if (goal['state'] != 'COMPLETED' or work['record_id'] != meta['plan_record_id']
+                    or head['privacy_class'] != 'PUBLIC' or head['scope'] not in self.subject.scopes
+                    or not self.subject.visible(work['record_id'], head['scope'])):
+                raise CoreError('REPORT_RECEIPT_UNAVAILABLE')
+            args = json.loads(self.realization.kernel.payload(action, 'args_json'))
+            if (digest(args) != action['args_hash']
+                    or canonical(self.registry.validate('world.skill', resource, args)) != canonical(part.model_dump())):
+                raise CoreError('REPORT_RECEIPT_MISMATCH')
+            outputs = [o for o in self._current_outputs(work) if o.get('action_id') == aid]
+            if len(outputs) != 1 or not outputs[0].get('quality') or not outputs[0].get('experience_id'):
+                raise CoreError('REPORT_RECEIPT_UNCHECKED')
+            experience = self.store.one('experiences', outputs[0]['experience_id'])
+            if (not experience or experience['outcome'] != 'SUCCESS'
+                    or experience['result_memory_id'] != outputs[0]['memory_id']
+                    or not self.subject.visible(experience['record_id'], head['scope'])):
+                raise CoreError('REPORT_RECEIPT_UNCHECKED')
+            evidence = self.records.memory.read(outputs[0]['memory_id'])
+            origin = evidence['source_provenance']
+            if (evidence['privacy_class'] != 'PUBLIC' or evidence['authority'] != 'DIRECT'
+                    or origin['source_kind'] != 'SYSTEM_VERIFICATION' or origin['source_reference'] != aid):
+                raise CoreError('REPORT_RECEIPT_UNAVAILABLE')
+            result = json.loads(evidence['text'])
+            if (result.get('skill_record_id') != skill_id or result.get('data_privacy') != 'PUBLIC'
+                    or self.registry.payload_privacy(result) != 'PUBLIC' or type(result.get('data')) is not list):
+                raise CoreError('REPORT_RECEIPT_MISMATCH')
+            combined.extend(result['data'])
+            bounded_data(combined)
+        return combined
+
     def _current_outputs(self,work):
         """Indexed exact occurrence lookups; bounded by current typed plan size.
 

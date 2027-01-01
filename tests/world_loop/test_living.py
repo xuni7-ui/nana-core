@@ -1235,7 +1235,7 @@ def pair_reports(tmp_path, left, right):
 
 
 def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wrapped, original, key,
-                         pair, new, other, fallback, duplicates, partial_request, *, reader=None, follow_up=None, batch_bytes=None):
+                         pair, new, other, fallback, duplicates, partial_request, *, reader=None, follow_up=None, batch_bytes=None, series=()):
     from nana_core.continuity.open_agency.learning import LearningCase
     active, contracts = {}, {}
 
@@ -1361,6 +1361,8 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
             requests = [('part-' + str(i), batch.data, oracle(batch.data)) for i, batch in enumerate(batches)]
         if follow_up is not None:
             requests.append(('follow-up', follow_up, oracle(follow_up)))
+        if series:
+            requests = [('run-' + str(i), data, oracle(data)) for i, data in enumerate(series)]
         receipts = {}
         for count, (topic, data, expected) in enumerate(requests, 1):
             use = capture(r, topic, {'opportunities':[{'topic':topic,'value':'HIGH',
@@ -1378,24 +1380,53 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
             result = json.loads(r.work.agency.realization.kernel.payload(action, 'result_json'))
             assert result['skill_record_id'] == tool and result['data'] == expected
             receipts[action['action_id']] = result['data']
+        def checked_series():
+            return [r.work.agency.checked_report_results(tool, resource, data, [aid])
+                    for data, aid in zip(series, receipts, strict=True)]
+
+        if series:
+            assert checked_series() == list(receipts.values())
+        if batch_bytes:
+            def collect(ids):
+                return r.work.agency.checked_report_results(tool, resource, pair, ids, max_bytes=batch_bytes)
+            ids = list(receipts)
+            assert collect(ids) == answer
+            with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
+                collect(ids[:1])
+            with pytest.raises(CoreError, match='REPORT_RECEIPT_COVERAGE'):
+                collect([ids[0], ids[0]])
+            with pytest.raises(CoreError, match='REPORT_RECEIPT_MISMATCH'):
+                collect(ids[::-1])
         clock = r.clock.source
     with fresh(path, clock) as r, provider_harness(proposer=propose) as (transport, _):
         configure(r, tmp_path, transport, (resource,), grant=False)
         skills = r.work.world.skills
         assert dict(skills.restore_problems(dict(reversed(contracts.items())), authority=r.authority)) == active
+        if series:
+            restored = checked_series()
+        if batch_bytes:
+            combined = collect(ids)
         assert skills.codes.invoke(tool, other) == oracle(other) and len(calls) == (3 if reader else 2)
         skills.codes.retire(parser if reader else tool, authority=r.authority)
         with pytest.raises(CoreError, match='RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
             skills.codes.invoke(tool, pair)
         assert skills.codes.invoke(base, fallback) == oracle(fallback)
+        if series or batch_bytes:
+            with pytest.raises(CoreError, match='CURRENT_REALM_REVIEW_REQUIRED|RECORD_UNAVAILABLE|SKILL_NOT_ACTIVE'):
+                if series:
+                    checked_series()
+                else:
+                    collect(ids)
+    if series:
+        assert restored == list(receipts.values())
+        return restored
     if batch_bytes:
-        combined = [result for results in receipts.values() for result in results]
         assert combined == answer
         return combined
     return next(iter(receipts.values())) if follow_up is None else list(receipts.values())
 
 
-def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None, batch_bytes=None):
+def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=None, batch_bytes=None, series=()):
     """Use an isolated reviewed interval reader on selected job steps."""
     pooled = totals is True
     completed = totals in ('completed-job', 'completed-success')
@@ -1500,7 +1531,7 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, follow_up=
     return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [intervals(7), intervals(12)],
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
         intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'),
-        follow_up=follow_up, batch_bytes=batch_bytes)
+        follow_up=follow_up, batch_bytes=batch_bytes, series=series)
 
 
 def test_completed_job_and_step_are_selected_before_reading_timestamps(tmp_path):
@@ -1522,7 +1553,8 @@ def test_successful_steps_of_completed_jobs_keep_empty_reports(tmp_path):
     pending = dict(job, status='in_progress', steps=[dict(check, conclusion=None, completed_at=None)])
     reports = [pending, job, failed, dict(job, name='other')]
     assert slowest_steps(tmp_path, reports, totals='completed-success', step_name=name,
-                         follow_up=[failed, job]) == [[[[name, 410]], []], [[], [[name, 410]]]]
+                         series=(reports, [pending], [failed], [failed, job])) == [
+        [[[name, 410]], []], [], [[]], [[], [[name, 410]]]]
 
 
 def test_independent_reports_keep_their_order_across_bounded_actions(tmp_path):
