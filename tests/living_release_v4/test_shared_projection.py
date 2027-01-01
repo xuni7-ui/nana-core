@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-pair', 'quiet-pair-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-pair', 'quiet-pair-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'space-quiet-http', 'welcome-after-rest', 'pause-after-rest', 'welcome-still-quiet', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-title-followup', 'space-title-followup-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -481,7 +481,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
     if same_day:
         recovery = 'ordinary'
-    quiet_http = recovery == 'space-quiet-http'
+    reconsider = recovery if recovery in ('welcome-after-rest', 'pause-after-rest', 'welcome-still-quiet') else None
+    quiet_http = bool(reconsider) or recovery == 'space-quiet-http'
     space_http = quiet_http or recovery == 'space-http'
     title_return = recovery == 'qq-title-return'
     title_alias = title_return or recovery in ('space-title-alias', 'qq-title-alias')
@@ -607,10 +608,11 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert applied['concern_ids'] and applied['queue_id'] is None
         interpreted = applied['derived_memory_id']
 
-        for choice in ('STAY_SILENT', 'SOCIALIZE'):
+        for choice in (('SOCIALIZE',) if reconsider else ('STAY_SILENT', 'SOCIALIZE')):
             if choice == 'SOCIALIZE':
                 clock.advance(6 * SECOND)
-                assert not list(app.shared._video_topics(clock.utc_now_us()))
+                if not reconsider:
+                    assert not list(app.shared._video_topics(clock.utc_now_us()))
                 shared, = app.surfaces.receive(SurfaceObservation(binding_id='cloud.cli', event_id='together',
                     topic=topic, text='我们一起看了片段', summary_owner_ref='1'*64,
                     approved_summary=f'我们讨论了 {bvid} 里流星轨迹的字幕。',
@@ -737,6 +739,59 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         subject, lineage, _ = existing_identity(home)
         assert subject == identity
         binding = Binding(subject_id=subject, lineage_binding=lineage)
+        if reconsider:
+            preference = 'PAUSE' if reconsider == 'pause-after-rest' else 'WELCOME'
+            with (pytest.MonkeyPatch.context() as patch,
+                  bound_api(tmp_path, home, binding, renderer=render, meaning_builder=terms,
+                            clock=clock) as (server, service, calls)):
+                patch.setattr('nana_core.presence.cli.Clock', lambda: clock)
+                headers = login(server, service)
+                question = {**base(service, 'visit'), 'topic':topic, 'text':'之前那道光划过，你怎么看？',
+                            'retain_shared_life':True}
+                decision = http(server, 'messages', 'POST', question, headers)[1]['data']
+                assert decision['state'] == 'VERIFIED', decision
+                reply = decision['result']
+                assert not reply['external_delivery'] and 'shared_video_candidate_id' not in reply
+                assert calls[-1]['role_input']['dialogue']['video_reference'] == 'CHOSE_SILENCE'
+                exchange = reply['exchange_record_id']
+                sample = dict(sample_id='quiet-review', review_target=exchange, mode='CASUAL', context='SYNTHETIC',
+                              candidate_response=reply['text'], human_judgment='PARTIAL', provenance='USER_PROVIDED_REVIEW',
+                              observed_at_us=clock.utc_now_us(), video_topic_sharing=preference)
+                feedback = {**base(service, 'review'), 'exchange_record_id':exchange, 'sample':sample, 'consent':True}
+                saved = http(server, 'conversation/feedback', 'POST', feedback, headers)[1]['data']
+                assert saved['state'] == 'VERIFIED' and not saved['result']['delivery_proven']
+            clock.advance(6 * SECOND)
+            with LifeApplication(home, clock=clock) as app:
+                r = app.runtime
+                assert r.identity_id == identity
+                if reconsider != 'welcome-still-quiet':
+                    need_rest(r, 'COUNTER')
+                app.pause(False)
+                offer = app.shared.opportunity()
+                if preference == 'PAUSE':
+                    assert not offer and not app.shared.inbox(privacy=('PROJECT',))['items']
+                    return
+                assert offer and offer['video_discussion_opportunity'] == topic and offer['not_delivery']
+                for _ in range(8):
+                    r.step()
+                    q = r.store.one('runtime_queue', offer['queue_id'])
+                    if q['state'] == 'DONE':
+                        break
+                app.shared.reconcile()
+                cycle = r.subject.result(r.store.one('subject_cycles', q['cycle_id']))
+                items = app.shared.inbox(privacy=('PROJECT',))['items']
+                if reconsider == 'welcome-still-quiet':
+                    assert cycle.intention.behavior == 'STAY_SILENT' and not items
+                else:
+                    assert cycle.intention.behavior == 'SOCIALIZE'
+                    item, = items
+                    assert item['delivery'] == 'NONE' and item['shared_video_reply'] == 'NO_RETAINED_REPLY'
+                    assert item['video_topic_sharing'] == 'WELCOME'
+                    app.forget(reply['message_memory_id'])
+                    assert not app.shared.inbox(privacy=('PROJECT',))['items']
+                assert not r.store.all('actions') and not r.store.all('grants')
+                assert not list(app.shared._video_topics(clock.utc_now_us()))
+            return
         with (pytest.MonkeyPatch.context() as patch,
               bound_api(tmp_path, home, binding, renderer=render, meaning_builder=terms,
                         clock=clock) as (server, service, calls)):

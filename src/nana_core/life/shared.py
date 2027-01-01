@@ -78,7 +78,7 @@ class SharedPresence:
                      if binding.enabled and binding.scope == scope and binding.entity_id == entity_id
                      and privacy_class in binding.permitted_privacy and not self._group_binding(binding)), None)
 
-    def _topic_preference(self, scope, entity_id, topic, *, bindings=None, audiences=None):
+    def _topic_preference(self, scope, entity_id, topic, *, bindings=None, audiences=None, quiet_reading=None):
         """A previous audience cannot invite more sharing on a replacement route."""
         store = self.app.runtime.store
 
@@ -86,6 +86,22 @@ class SharedPresence:
             recipient = (review.get('review_audience') or {}).get('recipient_context') or {}
             platform = recipient.get('platform')
             binding_id = recipient.get('binding_id')
+            if quiet_reading:
+                # A topic invitation alone cannot reopen an earlier silence.
+                # Require feedback on the user's own return to this reading.
+                if platform != 'nana.space':
+                    return False
+                exchange = RecordService(store).read(review['sample']['review_target'])['payload']
+                if not exchange.get('quiet_video_reply') or exchange.get('topic') != topic:
+                    return False
+                readings = store.db.execute(
+                    "SELECT DISTINCT m.memory_id FROM json_each(?) s JOIN memories m ON m.memory_id=s.value "
+                    "JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id "
+                    "WHERE e.source_namespace='recorded.project.material' "
+                    "AND e.source_reference LIKE 'open-life:bilibili-model:%' LIMIT 2",
+                    (canonical(exchange.get('render_memory_refs', ())),))
+                if [row[0] for row in readings] != [quiet_reading]:
+                    return False
             if platform == 'nana.space':
                 routes = self._current_bindings() if bindings is None else bindings
                 return any(b.platform == platform and b.binding_id == binding_id and b.scope == scope
@@ -510,21 +526,24 @@ class SharedPresence:
                     continue
                 topic = idea["topic"]
                 occurrence = "video." + digest([bvid, topic])
-                # At most one reconsideration, after a discussion begins
-                # or an explicit welcome replaces a pause on a shared clip.
+                # At most one reconsideration, after a discussion begins,
+                # a pause is lifted or the user welcomes a quiet reading.
                 previous = r.store.db.execute(
                     "SELECT m.rowid,m.memory_id,e.observed_time_us FROM continuity_evidence e "
                     "LEFT JOIN memories m ON m.source_evidence_id=e.evidence_id "
                     "WHERE e.source_namespace='recorded.project.material' AND e.source_reference=?",
                     ('shared-experience:' + occurrence,)).fetchone()
                 resume = False
+                quiet_reading = None
                 if previous:
                     if not previous[0] or self._considered(occurrence + '.joint'):
                         continue
                     prior = json.loads(records.memory.read(previous[1])['text'])
                     assessment = prior['share_assessment']
                     if assessment['relational_relevance'] != 'LOW':
-                        if assessment['user_preference'] != 'DECLINED':
+                        if assessment['user_preference'] == 'UNKNOWN':
+                            quiet_reading = derived[0]
+                        elif assessment['user_preference'] != 'DECLINED':
                             continue
                         resume = True
                 if not records.current_support(row["record_id"]):
@@ -540,7 +559,8 @@ class SharedPresence:
                         "SELECT 1 FROM continuity_records WHERE record_kind='ASSERTION' AND scope=? "
                         "AND target_id GLOB 'video-sharing.*' AND lifecycle='ACTIVE' LIMIT 1",
                         (r.config.scopes[0],)).fetchone())
-                choice, review = (self._topic_preference(head["scope"], r.config.entity_id, topic)
+                choice, review = (self._topic_preference(head["scope"], r.config.entity_id, topic,
+                                                        quiet_reading=quiet_reading)
                                   if reviewed else ("DEFAULT", None))
                 if resume and (choice != 'WELCOME' or not r.store.db.execute(
                         "SELECT 1 FROM memories WHERE memory_id=? AND rowid>?", (review, previous[0])).fetchone()):
@@ -558,6 +578,8 @@ class SharedPresence:
                         "SELECT c.* FROM subject_cycles c JOIN subject_events e ON e.subject_event_id=c.subject_event_id "
                         "WHERE e.source_key=?", (prior_key,)).fetchone()
                     if not prior_cycle or r.subject.result(prior_cycle).intention.behavior != 'STAY_SILENT':
+                        continue
+                    if quiet_reading and not records.current_support(prior_cycle['record_id']):
                         continue
                     occurrence += '.joint'
                 # A welcome can prioritize an independently shared clip. It
