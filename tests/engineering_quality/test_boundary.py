@@ -22,8 +22,9 @@ def test_reviewed_manifest_closes_imports_and_keeps_dynamic_assets():
         assert 'src/nana_core/'+name in names
     with pytest.raises(ValueError,match='RUNTIME_IMPORT_MISSING'):
         verify_runtime_closure([n for n in names if n!='src/nana_core/host_requirements.py'],all_names,read)
-    with pytest.raises(ValueError,match='RUNTIME_DYNAMIC_ASSET_MISSING'):
-        verify_runtime_closure([n for n in names if not n.endswith('skill_runner.py')],all_names,read)
+    for asset in ('skill_runner.py', 'skill_supervisor.py'):
+        with pytest.raises(ValueError,match='RUNTIME_DYNAMIC_ASSET_MISSING'):
+            verify_runtime_closure([n for n in names if not n.endswith(asset)],all_names,read)
 
 
 def test_missing_optional_sandbox_does_not_falsely_block_base_runtime(tmp_path,monkeypatch):

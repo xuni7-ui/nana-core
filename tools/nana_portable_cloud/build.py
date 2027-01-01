@@ -51,6 +51,12 @@ def verify_runtime_closure(selected, all_names, read):
         module = name.removeprefix("src/").removesuffix(".py").replace("/", ".")
         package = module.removesuffix(".__init__") if module.endswith(".__init__") else module.rpartition(".")[0]
         for node in ast.walk(ast.parse(read(name))):
+            # Rebuilds of older revisions have no supervisor. Require it
+            # when the selected runner names the dynamically launched file.
+            if (name == "src/nana_core/continuity/open_agency/code_skills.py"
+                    and isinstance(node, ast.Constant) and node.value == "skill_supervisor.py"
+                    and "src/nana_core/continuity/open_agency/skill_supervisor.py" not in chosen):
+                raise ValueError("RUNTIME_DYNAMIC_ASSET_MISSING")
             targets = []
             if isinstance(node, ast.Import):
                 targets = [a.name for a in node.names]
@@ -84,7 +90,6 @@ def verify_runtime_closure(selected, all_names, read):
         "continuity/hands/server.py",
         "continuity/hands/browser.py",
         "continuity/open_agency/skill_runner.py",
-        "continuity/open_agency/skill_supervisor.py",
     ):
         if "src/nana_core/" + asset not in chosen:
             raise ValueError("RUNTIME_DYNAMIC_ASSET_MISSING")
