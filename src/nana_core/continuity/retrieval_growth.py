@@ -216,20 +216,29 @@ def _wording_candidates(rule, practice):
     styles = [_title_delimiters(*form[:2]) for form in (first, second)]
     if None in styles:
         return
+    bare = [(form[0].removesuffix(left), form[1].removeprefix(right))
+            for form, (left, right) in zip((first, second), styles)]
     if styles[0] != styles[1]:
-        # Keep paired marks together. A speaker can omit them on a
-        # different surface, but only G can qualify both unseen swaps.
-        phrases = []
-        for form, old, new in zip((first, second), styles, reversed(styles)):
-            left, right = form[0].removesuffix(old[0]), form[1].removeprefix(old[1])
-            if sum(ch.isalnum() for ch in left + right) < 2:
-                return
-            phrases.append((left + new[0], new[1] + right))
-    else:
-        if (first[0] == second[0] or first[1] == second[1]
-                or not all(any(c.isalnum() for c in phrase) for form in (first, second) for phrase in form[:2])):
+        # Keep both marks together, even when one surface omits them.
+        if any(sum(ch.isalnum() for ch in left + right) < 2 for left, right in bare):
             return
-        phrases = ((first[0], second[1]), (second[0], first[1]))
+        swapped = [(left + opening, closing + right)
+                   for (left, right), (opening, closing) in zip(bare, reversed(styles))]
+        yield from _cross_wording(first, second, swapped, rule, practice)
+    if (bare[0][0] == bare[1][0] or bare[0][1] == bare[1][1]
+            or not all(any(c.isalnum() for c in phrase) for pair in bare for phrase in pair)):
+        return
+    # Exchange the question and its context independently. Each hypothesis
+    # keeps a complete observed style on one side of the exchange. Both
+    # new phrasings still need separate held-out evidence.
+    assignments = (styles, styles[::-1]) if styles[0] != styles[1] else (styles,)
+    for marks in assignments:
+        phrases = [(left + opening, closing + right)
+                   for (left, _), (_, right), (opening, closing) in zip(bare, reversed(bare), marks)]
+        yield from _cross_wording(first, second, phrases, rule, practice)
+
+
+def _cross_wording(first, second, phrases, rule, practice):
     # When practice also differed in title length, learn the two new
     # phrasings at observed widths only. Hold out opposite corners of
     # this grid so neither wording nor width alone can qualify it.
