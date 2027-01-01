@@ -486,6 +486,11 @@ class LifeApplication:
                 fragments = work_request_fragments(fragments)
                 work_title = single_work_title(fragments)
                 corrected_label = corrected_summary_label(fragments)
+                if (work_title and not corrected_label and privacy == 'PROJECT' and recipient_context
+                        and (qq or recipient_context.platform == 'nana.space')
+                        and self.surfaces._binding(recipient_context.binding_id).surface == 'chat.direct'):
+                    from .surfaces import work_owner_label
+                    corrected_label = work_owner_label(fragments)
             summary_query=dict(query_fragments=fragments, corrected_label=corrected_label,
                                related_terms=recall_query_terms if phase=='RENDER' else ())
             summaries=recent_summaries(self,topic,privacy,work_title=work_title,**summary_query)

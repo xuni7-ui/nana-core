@@ -107,6 +107,22 @@ def corrected_summary_label(fragments):
     return None
 
 
+def work_owner_label(fragments):
+    """Bind a possessive to a whole work title, without joining name fragments."""
+    from ..continuity.open_agency.world import nfkc_casefold
+    if (not fragments or not fragments[0].rstrip().endswith(('？', '?'))
+            or sum(map(len, fragments)) > 128):
+        return None
+    question = nfkc_casefold(fragments[0].strip())
+    owner = re.match(r'([^\W\d_的]{2,8})的', question)
+    if not owner or '的' in question[owner.end():]:
+        return None
+    if question[owner.end():].lstrip().startswith('《'):
+        return owner[1]
+    if len(fragments) == 2 and re.fullmatch(r'《[^《》]+》', fragments[1].strip()):
+        return owner[1]
+
+
 def pending_work_edit(earlier, last):
     return ('《' in ''.join(earlier) and last.rstrip().endswith(('?', '？'))
             and any(_WORK_EDIT.match(t) for t in (*earlier[1:], last)))
