@@ -489,7 +489,7 @@ class LifeApplication:
                                    and (qq or recipient_context.platform == 'nana.space')
                                    and self.surfaces._binding(recipient_context.binding_id).surface == 'chat.direct')
                 from .surfaces import edited_work_question, pending_question_change
-                if private_project and pending and not revision_context and pending_question_change(fragments):
+                if private_project and pending and pending_question_change(fragments):
                     from ..continuity.open_agency.world import nfkc_casefold
                     edited, previous = edited_work_question(fragments)
                     invalid_change = not edited

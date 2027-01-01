@@ -214,8 +214,8 @@ def revised_note_question(statement, earlier, *, dated=False):
         return ()
     from .surfaces import _WORK_EDIT, single_work_title, work_request_fragments
     if not trailing:
-        if '《' in parts[0] and parts[0].endswith(('?', '？')):
-            from .surfaces import edited_work_question
+        from .surfaces import edited_work_question, pending_question_change
+        if pending_question_change(parts[::-1]):
             active, _ = edited_work_question(parts[::-1])
             return active if active and general_recall_cue(active, active[0]) else ()
         # An unanswered question may arrive first. The final message must

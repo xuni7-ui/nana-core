@@ -1430,11 +1430,11 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             term = next(part[:2] for part in term.split('，') if '走' in part)
         return {'recall_saved_note':True, 'recall_query_terms':[term]}
 
-    def split(key, *parts):
+    def split(key, *parts, keep=False):
         seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
-            binding_id=surface.binding_id, event_id=f'{key}-{i}', text=part)
+            binding_id=surface.binding_id, event_id=f'{key}-{i}', text=part, retain_shared_life=keep)
             for i, part in enumerate(parts)))
-        assert seq['coalesced'] and not seq['delivered']
+        assert seq['coalesced'] is not keep and not seq['delivered']
         return seq['results'][-1]
 
     reverse = one_failure == 'owner-first-transfer'
@@ -1522,6 +1522,16 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                 assert '北门' not in str(calls[-1])
                 assert '南门' in split('change', question(2, '银河', '飞鸟'), '不是飞鸟的，是山川的')['text']
                 assert '北门' not in str(calls[-1])
+                if reverse:
+                    parts = ('《银河》', '飞鸟的票去哪拿？', '不是飞鸟的，是山川的')
+                    assert '南门' in split('split-edit', *parts)['text']
+                    assert '北门' not in str(calls[-1])
+                    start = len(calls)
+                    revised_hit = split('saved-split', *parts, keep=True)
+                    assert revised_hit['recall_basis'] == 'LEARNED_METHOD' and '南门' in revised_hit['text']
+                    assert '北门' not in str(calls[start:])
+                    saved_hit = RecordService(app.runtime.store).read(revised_hit['exchange_record_id'])['payload']
+                    assert saved_hit['recall_lesson_record_id'] == lesson
                 assert '南门' in split('both', question(2, '星河', '飞鸟'), '改成《银河》', '说错了，是山川的')['text']
                 assert '北门' not in str(calls[-1])
                 conflict = split('conflict', question(2, '星河', '飞鸟'), '改成《银河》', '不是林青的，是山川的')

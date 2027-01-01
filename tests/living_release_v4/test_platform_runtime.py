@@ -2500,8 +2500,12 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
 @pytest.mark.parametrize('via_qq', [True, False, 'qq-correction', 'space-correction', 'qq-rename', 'qq-contrast',
                                     'qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner', 'space-owner', 'space-owner-edit',
                                     'space-person-edit', 'space-person-alias', 'space-front-edit', 'qq-front-owner',
-                                    'space-change-both', 'space-change-twice'])
+                                    'space-change-both', 'space-change-twice', 'space-split-person',
+                                    'space-retained-split', 'space-retained-both'])
 def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_interpreted(tmp_path, via_qq):
+    retained = via_qq in ('space-retained-split', 'space-retained-both')
+    if retained:
+        via_qq = 'space-split-person' if via_qq == 'space-retained-split' else 'space-change-both'
     home = tmp_path/'home'
     clock = VirtualClock()
     with counterpart() as (url, platform):
@@ -2511,13 +2515,16 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
         space = SurfaceBinding(binding_id='test.space', platform='nana.space',
                                surface='chat.direct', adapter='shadow.local')
         update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,'qq_channels':(channel,),
-            'surface_bindings':(*cfg.surface_bindings,space)}), expected_revision=cfg.revision)
+            'surface_bindings':(*cfg.surface_bindings,space),
+            **({'provider_calls_per_hour':24, 'per_provider_calls_per_day':24,
+                'provider_calls_per_day':24} if retained else {})}), expected_revision=cfg.revision)
 
         def part(event, text, **extra):
-            return SurfaceObservation(binding_id=space.binding_id, event_id=event, topic='films', text=text, **extra)
+            return SurfaceObservation(binding_id=space.binding_id, event_id=event, topic='films', text=text,
+                                      retain_shared_life=retained and not extra, **extra)
 
         chain = via_qq in ('space-change-both', 'space-change-twice')
-        person_edit = chain or via_qq in ('space-person-edit', 'space-person-alias', 'space-front-edit')
+        person_edit = chain or via_qq in ('space-split-person', 'space-person-edit', 'space-person-alias', 'space-front-edit')
         owner = person_edit or via_qq in ('qq-owner', 'space-owner', 'space-owner-edit', 'qq-front-owner')
         alias = via_qq in ('qq-alias', 'space-alias', 'qq-ambiguous', 'qq-owner', 'space-person-alias')
         title = '《星汉》' if alias else '《银河》'
@@ -2594,12 +2601,14 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                             if via_qq == 'space-front-edit':
                                 films = (title + '林青山的票在哪儿拿？',)
                             question = '不是林青山的，是林青的' if alias else '说错了，是林青的'
+                            if via_qq == 'space-split-person':
+                                films = (title, '林青山的票在哪儿拿？')
                             if via_qq == 'space-change-both':
                                 films = ('《银河漫游》林青山的票在哪儿拿？', '改成《银河》')
                             if via_qq == 'space-change-twice':
                                 films = ('林青山的《银河》票在哪儿拿？', '更正一下，是林华的')
                                 question = '不是林华的，是林青的'
-                        if via_qq == 'space-change-both' and i == 0:
+                        if via_qq in ('space-change-both', 'space-split-person') and i == 0:
                             mismatch = app.surfaces.receive_sequence(tuple(part(f'conflict-{j}', t)
                                 for j, t in enumerate((*films, '不是林华的，是林青的'))))
                             assert mismatch['results'][-1]['text'] == '能再给点线索吗？'
@@ -2607,6 +2616,10 @@ def test_private_summary_recall_pins_the_work_even_when_only_the_person_was_inte
                         seq = app.surfaces.receive_sequence(tuple(part(f'film-{i}-{j}', title)
                             for j, title in enumerate(films)) + (part(f'person-{i}', question),))
                         reply = seq['results'][-1]
+                        assert seq['coalesced'] is not retained
+                        if retained:
+                            assert all(r['respond_to_memory_ids'] == [r['message_memory_id']] for r in seq['results'])
+                            assert '东厅' not in str(calls) and '西厅' not in str(calls)
                     assert reply['text'] == expected
                     assert '东厅' not in str(calls[-2:]) and 'transient body' not in str(calls)
                     assert '西厅' not in str(calls[-2:])

@@ -134,10 +134,15 @@ def work_owner_label(fragments):
 
 
 def pending_question_change(fragments):
-    """An unanswered complete question followed by a standalone correction."""
-    return bool(len(fragments) >= 2 and fragments[-1].endswith(('?', '？'))
-                and single_work_title(fragments[-1:]) and fragments[0].endswith(('》', '的'))
-                and (_WORK_EDIT.match(fragments[0]) or _OWNER_CHANGE.fullmatch(fragments[0].replace('，', ','))))
+    """A complete question and its standalone correction in one admitted sequence."""
+    if (len(fragments) < 2 or not fragments[0].endswith(('》', '的'))
+            or not (_WORK_EDIT.match(fragments[0]) or _OWNER_CHANGE.fullmatch(fragments[0].replace('，', ',')))):
+        return False
+    if not single_work_title(fragments[-1:]):
+        return False
+    return (fragments[-1].endswith(('?', '？')) or
+            (len(fragments) >= 3 and fragments[-2].endswith(('?', '？'))
+             and bool(re.fullmatch(r'《[^《》]+》', fragments[-1].strip()))))
 
 
 def edited_work_question(fragments):
@@ -145,8 +150,17 @@ def edited_work_question(fragments):
     if not 2 <= len(fragments) <= 4 or sum(map(len, fragments)) > 128:
         return (), set()
     current = fragments[-1:]
+    changes = fragments[:-1]
+    if len(changes) >= 2 and re.fullmatch(r'《[^《》]+》', current[0].strip()):
+        # Only a complete standalone title followed by a complete
+        # possessive question. Never stitch through a name or an aside.
+        question = changes[-1]
+        if '《' in question or '》' in question or not _work_owner(fragments[-2:]):
+            return (), set()
+        current = (current[0].strip() + question,)
+        changes = changes[:-1]
     previous = set()
-    for change in reversed(fragments[:-1]):
+    for change in reversed(changes):
         active = _replace_work_field(current[0], change)
         if not active:
             return (), set()
@@ -647,7 +661,12 @@ class SurfaceSession:
                             and _WORK_EDIT.match(last) and last.endswith('》')
                             and '《' in preceding[-1])
             body = preceding[1:] if opening_edit else preceding
-            if not any(c in ''.join(body) for c in '？?。！!'):
+            if pending_question_change((last, *reversed(preceding))):
+                # The earlier question is already superseded, even when
+                # the named person in a contrast conflicts with it.
+                editing=True
+                revised=bool(revised_note_question(last, preceding))
+            elif not any(c in ''.join(body) for c in '？?。！!'):
                 revised=bool(revised_note_question(last, preceding)
                              or revised_note_question(last, preceding, dated=True))
                 # Use only the adjacent, unambiguous change of owner. An
