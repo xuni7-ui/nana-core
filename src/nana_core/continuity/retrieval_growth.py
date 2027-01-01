@@ -2816,7 +2816,7 @@ class NoteRetrievalGrowth:
         with self.runtime.store.transaction(
             "living.note_retrieval_reviewed",
             {"study_queue_id": study, "source_stamp": snapshot["stamp"], "scope": snapshot["scope"],
-             "gap_count": gap_count},
+             "gap_count": gap_count, "review_version": 2},
             source_namespace="living.note-retrieval",
             source_key=key,
         ):
@@ -2843,9 +2843,36 @@ class NoteRetrievalGrowth:
         ).fetchone()
         if proof is None:
             return deferred
-        misses = records.read(checkpoint)["payload"].get("practice_misses", 0)
+        body = records.read(checkpoint)["payload"]
+        misses = body.get("practice_misses", 0)
         study = self._offer_study(snapshot["scope"], key, learning_key, *proof, misses=misses)
-        return self._finish_review(snapshot, key, 3, study)
+        return self._finish_review(snapshot, key, body.get('review_gaps', 3), study)
+
+    def _suspended_word_review(self, snapshot, key):
+        """A prior failure is comparison evidence only, never a live strategy."""
+        store = self.runtime.store
+        # Use the indexed episode identity before querying its assessment.
+        if not store.db.execute(
+            "SELECT 1 FROM continuity_evidence WHERE source_namespace='recorded.project.note-retrieval' "
+            "AND source_reference=? AND source_revision='1' AND state='AVAILABLE'",
+            ("episode.counter." + key[:24],),
+        ).fetchone():
+            return None
+        row = store.db.execute(
+            "SELECT a.record_id FROM strategy_assessments a JOIN lessons l USING(lesson_id) "
+            "JOIN continuity_records c ON c.record_id=a.record_id "
+            "WHERE l.task_class=? AND l.state='SUSPENDED' AND a.verdict='COUNTEREXAMPLE' "
+            "AND a.episode_key=? AND c.lifecycle='ACTIVE' AND c.scope=? AND c.privacy_class='PROJECT'",
+            (DOMAIN, "counter." + key[:24], snapshot['scope']),
+        ).fetchone()
+        records = RecordService(store)
+        if not row or not records.current_support(row[0]):
+            return None
+        body = records.read(row[0])['payload']
+        case = body['episode']['case']
+        if (body['method'] == 'UNICODE_WORDS' and case['data']['source_stamp'] == snapshot['stamp']
+                and case['data']['kind'] == snapshot_evaluator(snapshot)):
+            return body['method']
 
     def _review(self, snapshot, *, candidates=None, whole_tokens=False, cue_method=None):
         r = self.runtime
@@ -2899,10 +2926,20 @@ class NoteRetrievalGrowth:
                 "AND m.parent_id=q.value) LIMIT 1", (canonical(questions), retired[0]),
             ).fetchone():
                 key = digest([key, questions])
-        if r.store.db.execute(
-            "SELECT 1 FROM events WHERE source_namespace='living.note-retrieval' AND source_key=?", (key,)
-        ).fetchone():
-            return None
+        reviewed = "SELECT data_json FROM events WHERE source_namespace='living.note-retrieval' AND source_key=?"
+        prior = r.store.db.execute(reviewed, (key,)).fetchone()
+        prefix_review = profile in (EVALUATOR, EXPANDED_EVALUATOR) and not whole_tokens
+        original_key = key
+        if prior:
+            # Older owners could suspend the word method and record two
+            # failures without checking for a distinct success to preserve.
+            receipt = json.loads(prior[0])['data']
+            if (not prefix_review or receipt.get('review_version') or receipt.get('study_queue_id')
+                    or receipt.get('gap_count') != 2):
+                return None
+            key = digest([key, 'preserve-independent-word'])
+            if r.store.db.execute(reviewed, (key,)).fetchone():
+                return None
         learning_key = "learn.note-retrieval." + key[:24]
         checkpoint = r.store.db.execute(
             "SELECT record_id FROM continuity_records WHERE record_kind='RUNTIME_WORK' "
@@ -2917,13 +2954,17 @@ class NoteRetrievalGrowth:
         # A newer lesson for another profile does not replace this method.
         selected = qualified_method(r.store, r.authority, r.config.entity_id, scope, r.config.privacy_classes,
                                     profile=profile, method_id=cue_method)
+        # Also cover interruption between G's suspension and D's checkpoint.
+        suspended = self._suspended_word_review(snapshot, original_key) if prefix_review and not selected else None
+        if prior and not suspended:
+            return None
         gaps = []
         checked = []
         observations = {}
         study_inputs = set()
+        method = selected[1] if selected else suspended or "IDENTITY"
         if candidates is None:
-            candidates = probes(snapshot, partial=selected is not None and not whole_tokens, whole_tokens=whole_tokens)
-        method = selected[1] if selected else "IDENTITY"
+            candidates = probes(snapshot, partial=bool(selected or suspended) and not whole_tokens, whole_tokens=whole_tokens)
         for mid, terms in candidates:
             # Same snapshot and method. Keep each source for later-use evidence,
             # but execute an identical query only once during this review.
@@ -2994,11 +3035,26 @@ class NoteRetrievalGrowth:
             evaluation = tuple(case_for(snapshot, row[1], f'evaluation-{i}' if i else 'evaluation')
                                for i, row in enumerate(gaps[2:split]))
             transfer = tuple(case_for(snapshot, row[1], f'transfer-{i}') for i, row in enumerate(gaps[split:]))
-        elif len(gaps) >= 3:
+        elif len(gaps) >= 3 or (len(gaps) == 2 and prefix_review and method == 'UNICODE_WORDS'):
+            # A failed normalizer can still have answered whole words that
+            # literal lookup could not. Hold one such success out, alongside
+            # a second failing prefix. Never promote it to a practice miss.
+            transfer_terms = gaps[2][1] if len(gaps) >= 3 else None
+            if transfer_terms is None:
+                occupied = {mid for mid, _, _, _ in gaps}
+                if any(expected != [mid] for mid, _, expected, _ in gaps):
+                    return self._finish_review(snapshot, key, len(gaps), None)
+                transfer_terms = next((
+                    terms for mid, terms, expected, actual, literal in checked
+                    if not literal and expected == actual == [mid] and mid not in occupied
+                    and all(terms[0].casefold() != row[1][0].casefold() for row in gaps)
+                ), None)
+                if not transfer_terms:
+                    return self._finish_review(snapshot, key, len(gaps), None)
             hypotheses = QUALIFICATION_METHODS[profile][1:]
             practice = study_cases(snapshot, gaps[0][1], "practice")
             evaluation = study_cases(snapshot, gaps[1][1], "evaluation")
-            transfer = study_cases(snapshot, gaps[2][1], "transfer")
+            transfer = study_cases(snapshot, transfer_terms, "transfer")
         else:
             return self._finish_review(snapshot, key, len(gaps), None)
         from .open_agency.learning import LearningSpec
@@ -3044,7 +3100,7 @@ class NoteRetrievalGrowth:
             RecordService(r.store).create(
                 tx, kind="RUNTIME_WORK", scope=scope, target_id=learning_key,
                 payload={"kind": profile, "entity_id": r.config.entity_id, "spec": spec.model_dump(mode="json"),
-                         "practice_misses": misses},
+                         "practice_misses": misses, "review_gaps": len(gaps)},
                 memories=(result, verification),
             )
         study = self._offer_study(scope, key, learning_key, result, verification, misses=misses)

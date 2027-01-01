@@ -5947,3 +5947,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 3b28fad 合批离线安装复核通过，别名、问法迁移、共同观影复访与六份完整 CI 计时已运行。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-作品别名与问法迁移及独立报告合批安装)
 
 - 2027-01-01｜A S10 停写切换、退回、再升已验，丢失旧能力的候选被拦，另识别两次前缀失败后无法恢复的缺口。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s10-不同片名问法的停写切换)
+
+- 2027-01-01｜A S8 修复两次前缀失败连带丢失整词命中，已停用旧课的 3b28fad 临时主体可由新源码复学。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-s8-两次前缀失败后的整词保留与复学)

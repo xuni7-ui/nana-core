@@ -102,6 +102,59 @@ def test_autonomous_maintenance_gap_practice_restart_real_later_lookup_and_withd
     record_property("scope", "Actual DEV Store/G/HTTP fixture; real provider/human/long life NOT_RUN")
 
 
+@pytest.mark.parametrize("independent", [True, False, 'cut'])
+def test_two_prefix_failures_preserve_independent_whole_word_recall(tmp_path, independent, monkeypatch):
+    home = tmp_path / "home"
+    initialize(home, active=0)
+    clock = VirtualClock()
+    with LifeApplication(home, clock=clock) as app:
+        source_ids = notes(app)
+        growth = app.runtime.work.note_retrieval_growth
+        growth.slice("project-work")
+        advance(app)
+        old, method = selected(app)
+        assert method == "UNICODE_WORDS"
+        # A literal shadow can answer LYRA without using a lesson. It cannot
+        # establish that the replacement preserves an independent success.
+        notes(app, ("LYRA" if not independent else "其他安排",), prefix="later")
+        if independent == 'cut':
+            assess = growth.assess
+
+            def interrupt(*args, **kwargs):
+                assess(*args, **kwargs)
+                raise RuntimeError("cut after suspension")
+
+            with monkeypatch.context() as fixture:
+                fixture.setattr(growth, 'assess', interrupt)
+                with pytest.raises(RuntimeError, match="cut after suspension"):
+                    growth.slice("project-work")
+            assert selected(app) is None
+    with LifeApplication(home, clock=clock) as app:
+        growth = app.runtime.work.note_retrieval_growth
+        result = growth.slice("project-work")
+        assert len(app.runtime.store.all('strategy_assessments')) == 1
+        assert selected(app) is None
+        assert app.runtime.store.db.execute("SELECT state FROM lessons WHERE record_id=?", (old,)).fetchone()[0] == "SUSPENDED"
+        if not independent:
+            assert result["note_retrieval"] == "CHECKED"
+            return
+        assert result["note_retrieval"] == "OFFERED_TO_C"
+        advance(app)
+        lesson, method = selected(app)
+        assert method != "UNICODE_WORDS" and lesson != old
+        later, = notes(app, ("ＭＩＲＡＧＥ",), prefix="unseen")
+    with (relay(home, "CHAT", renderer=render_from_supplied_sources,
+                meaning_builder=lambda req: {"recall_query_terms": [req["role_input"]["dialogue"]["text"]],
+                                              "recall_saved_note": True}) as (router, calls),
+          LifeApplication(home, clock=clock, router=router) as app):
+        app.pause()
+        for question, expected in (("ORION", source_ids[0]), ("LYRA", source_ids[2]), ("MIRAG", later)):
+            app.chat(question, privacy="PROJECT")
+            assert [n["memory_id"] for n in supplied_notes(calls[-1])] == [expected]
+        app.forget(source_ids[2])
+        assert selected(app) is None
+
+
 def test_counterexample_suspends_original_lesson_then_later_study_can_choose_different_method(tmp_path):
     home = tmp_path / "home"
     initialize(home, active=0)
