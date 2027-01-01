@@ -6009,3 +6009,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A 共同观影先沉默后获明确邀请，仅原 C 恢复且愿意时产生意愿，撤回后消失。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-休息后按本人明确反馈重新考虑原片段)
 
 - 2027-01-01｜A 同名上传按明确整数编号复用工具，五份实测匹配 jq，已核恢复及退役。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-按步骤编号分辨同名上传)
+
+- 2027-01-01｜A e89d1db 已受控安装，连续更正的反向迁移、沉默后邀请与报告复用均实跑。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-反向迁移沉默后邀请与编号工具合批安装)
