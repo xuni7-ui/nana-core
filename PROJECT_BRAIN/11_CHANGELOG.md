@@ -5965,3 +5965,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A S8 从一次受控纠错迁移到统一片名格式的不同问法，重启可用，反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-S8 同一入口沿用同一种片名写法)
 
 - 2027-01-01｜A 观影长聊后可接续多次回访，撤回依赖来源后回到片段本身。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影长聊后仍区分一次与多次回访)
+
+- 2027-01-01｜A 3263685 包内验证同格式迁移与长聊，独立停写切换拒绝丢失旧能力的故障版。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同格式复学与长聊回访合批安装)

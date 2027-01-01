@@ -34,6 +34,8 @@ POSITION_CANDIDATE = "2e0c5cd87520c3f34b4b896504b066d5f6012ec764a72168752a22dd4d
 REPAIRED_CANDIDATE = "1187c557c5bb2059aafeae34942f60455fbcc9c7ad92977c2015743a96a4fbbc"
 MOVED_BASE = "ccd3b8b1a3414934ca5632a0c2c0a47de85f2544e01b4c034691975e0b49718b"
 TITLE_CANDIDATE = "4990201016a5409289f0cf41c1dfb822e90f726751a1b8d58a9f2216fe237e85"
+PLAIN_BASE = "a8d98f70803020610b7b3e7e71f0f8f3e0efa56050b13a56edd3e3db5f14f1c7"
+PLAIN_CANDIDATE = "216ebb410b35d3b8cf28a5a57796e847ecde8ec5118fa0a5ced98733657f464c"
 MOVED_CANDIDATE = "eb8e9968a91a7934f82297e0afafdf5f7c4eb1ecc7785f24e3f5977dfe6a694e"
 SHADOW_CANDIDATE = "1daface3ccefdce85b8bc8bd0ead369149e2936a322d1b02f1a6f47490526908"
 
@@ -230,7 +232,7 @@ def phases(old, new, *, paired=False, chronological=False, same_order=False, sen
     yield new, [ask("转场便笺", change), return_trip, swapped, legacy]
 
 
-def title_phases(old, new):
+def title_phases(old, new, *, plain=False):
     """Transfer a corrected miss to a new title and new wording after upgrade."""
     study = ("study", None, None)
     legacy = ask("ORION", "SYNTHETIC ＯＲＩＯＮ window Thursday", learned=True)
@@ -240,7 +242,10 @@ def title_phases(old, new):
     question = "重映Silver River定在哪天"
     gap = ask(question)
     gain = ask(question, first, learned=True)
-    other = ask("再看《夏雨》是什么时候", second, learned=True)
+    def revisit(title):
+        return "再看" + (title if plain else f"《{title}》") + "是什么时候"
+
+    other = ask(revisit("夏雨"), second, learned=True)
     receipt, change = "回程凭证\n约在红楼", "转场便笺\n下一站青城"
     trip = ask("回程凭证", receipt)
     yield old, [*wide, study, note("alpha", first), note("bravo", second)]
@@ -249,7 +254,7 @@ def title_phases(old, new):
         note("one", "放映日程·春溪\n周六", "correct"),
         note("two", "放映日程·Red Earth\n周一", "再看Red Earth定在哪天"),
         note("three", "放映日程·Dark Sky\n周二", "重映Dark Sky定在哪天"),
-        note("four", "放映日程·南风\n周五", "再看《南风》是什么时候"),
+        note("four", "放映日程·南风\n周五", revisit("南风")),
         study, gap, legacy,
     ]
     yield new, [study]
@@ -373,6 +378,8 @@ def main():
     mode.add_argument("--opening", action="store_true", help="Carry question-first corrections from 7f1a784 to c2312ef.")
     mode.add_argument("--question-position", action="store_true",
                       help="Carry distinct initial and final question styles from 975d840 to 81d5166.")
+    mode.add_argument("--plain-titles", action="store_true",
+                      help="Check consistent unmarked follow-ups from 348b809 to 3263685.")
     mode.add_argument("--title-phrases", action="store_true",
                       help="Check title punctuation and phrasing transfer from 3be8504 to 3b28fad.")
     mode.add_argument("--moved-roles", action="store_true",
@@ -380,6 +387,8 @@ def main():
     mode.add_argument("--repair", type=Path, metavar="REJECTED_INSTALL",
                       help="Gate 7f1a784 to 975d840 against the confirmed c2312ef correction regression.")
     args = parser.parse_args()
+    if args.plain_titles:
+        args.title_phrases = True
     if args.repair:
         args.opening = True
     if args.opening or args.question_position:
@@ -401,7 +410,9 @@ def main():
     old, new = args.previous.resolve(), args.candidate.resolve()
     check(Path(sys.prefix).resolve() == old / ".venv" and sys.flags.isolated, "OLDER_ISOLATED_PYTHON_REQUIRED")
     previous, candidate = BASE, CANDIDATE
-    if args.title_phrases:
+    if args.plain_titles:
+        previous, candidate = PLAIN_BASE, PLAIN_CANDIDATE
+    elif args.title_phrases:
         previous, candidate = MOVED_CANDIDATE, TITLE_CANDIDATE
     elif args.moved_roles:
         previous, candidate = MOVED_BASE, MOVED_CANDIDATE
@@ -447,7 +458,7 @@ def main():
         work.mkdir(mode=0o700)
         identity = None
         history, lessons, queries = {}, set(), []
-        schedule = list(title_phases(old, new) if args.title_phrases else phases(old, new, paired=args.paired_markers or args.chronological,
+        schedule = list(title_phases(old, new, plain=args.plain_titles) if args.title_phrases else phases(old, new, paired=args.paired_markers or args.chronological,
                                chronological=args.chronological, same_order=args.same_order,
                                sentence=args.sentence, returning=args.returning, combined=args.combined,
                                team=args.team, opening=args.opening, position=args.question_position or args.moved_roles,
