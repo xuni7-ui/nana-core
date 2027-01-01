@@ -2119,8 +2119,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("职责转述", "是是是", None), ("全组转述", "是是是", None), ("留存改片", "是是是", None),
     ("同问转述", "是是是", None), ("日期改片", "是是是", None), ("分句改片", "是是是", None),
     ("连续改片", "是是是", None), ("独立问句", "是是是", None), ("先提问", "是是是", None),
-    ("单次换序", "是是是", None), ("先问改片", "是是是", None), ("留存先问改片", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "single-rotation", "opening-revision", "retained-opening-revision"])
+    ("单次换序", "是是是", None), ("换人", "是是是", None), ("先问改片", "是是是", None), ("留存先问改片", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "single-rotation", "role-revision", "opening-revision", "retained-opening-revision"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2145,7 +2145,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     retained_opening = separator == '留存先问改片'
     opening_edit = retained_opening or separator == '先问改片'
     opening = opening_edit or separator == '先提问'
-    rotation = separator == '单次换序'
+    role_edit = separator == '换人'
+    rotation = role_edit or separator == '单次换序'
     suffix_hint = rotation or opening or crew or rephrased or names_first or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
     no_terms = separator in ('职责后置', '无检索词')
@@ -2213,6 +2214,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     def interpret(request):
         dialogue = request['role_input']['dialogue']
         if suffix_hint:
+            if role_edit and dialogue['text'].startswith(('说错了', '更正一下')):
+                stale = '晨光' if dialogue['text'].startswith('说错了') else '飞鸟'
+                return {'recall_saved_note': True, 'recall_query_terms': [stale]}
             final_edit = (retained_edit or retained_opening) and dialogue['text'].startswith('更正一下')
             if (retitled or retained_opening) and (final_edit or '银河漫游' in dialogue['text'] or any(
                     '银河漫游' in t['text'] for t in dialogue.get('recent_turns', ())
@@ -2288,7 +2292,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 # arrives alone, without any of the three search values.
                 parts[1] = '，' + parts[1]
                 parts[2:] = parts[2].split('，')
-            keep = (retained_edit or retained_opening) and key == 'after'
+            if role_edit and key in ('before', 'after', 'again', 'aside', 'refuted'):
+                parts = ['晨光开车，山川记板，放映《银河》，哪里集合？',
+                         '说错了，飞鸟开车' if key != 'aside' else '说错了，飞鸟带队']
+            keep = (retained_edit or retained_opening or role_edit) and key == 'after'
             seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(binding_id="test.space",
                 event_id=f"{key}-{i}", text=part, retain_shared_life=keep) for i, part in enumerate(parts)))
             assert seq["coalesced"] != keep and not seq["delivered"]
@@ -2312,7 +2319,7 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
         update_config(home, cfg.model_copy(update={'revision':cfg.revision+1,
                       'surface_bindings':(*cfg.surface_bindings, space),
                       **({'provider_calls_per_hour':32, 'per_provider_calls_per_day':32,
-                          'provider_calls_per_day':32} if retained_opening else {})}), expected_revision=cfg.revision)
+                          'provider_calls_per_day':32} if retained_opening or role_edit else {})}), expected_revision=cfg.revision)
         monkeypatch.setattr(platform_runtime, 'OneBotHTTPTransport', lambda endpoint, account, **kw: transport(endpoint))
         platform['messages'][22] = {'message_id':22, 'message_type':'private', 'time':22,
             'sender':{'user_id':'44'}, 'message':wording('剧目是海棠，场记是林青，司机是霜叶，哪里集合？').replace('是', separator)}
@@ -2322,6 +2329,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 equip(app, app.config.qq_channels[1], url, with_grant=False)
                 south = save(app, text=note('剧目·银河\n场记：山川\n司机：飞鸟\n南门'), privacy='PROJECT', request_id='one')
                 north = save(app, text=note('剧目·银河\n场记：飞鸟\n司机：山川\n北门'), privacy='PROJECT', request_id='two')
+                if role_edit:
+                    save(app, text='剧目·银河\n场记：山川\n司机：晨光\n东门', privacy='PROJECT', request_id='east')
                 if final_person or suffix_hint:
                     save(app, text='剧目·银河漫游\n场记：山川\n司机：飞鸟\n西门', privacy='PROJECT', request_id='third')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
@@ -2373,7 +2382,10 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 if opening:
                     changed = question.replace('哪里集合？', '谁去接人？')
                     assert ask('only', changed)['judgment'] == 'ASK' and not supplied_notes(calls[-1])
-                if separate_question:
+                if role_edit:
+                    assert '东门' not in str(calls[-4:])
+                    assert '南门' in ask('again')['text'] and '东门' not in str(calls[-2:])
+                if separate_question or role_edit:
                     assert ask('aside')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 assert '北门' in ask('swapped','场记是飞鸟，剧目是银河，司机是山川，哪里集合？')['text']
                 assert '南门' not in str(calls[-1]) and '霜叶' not in str(calls[-1])
@@ -2426,6 +2438,14 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     reply = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
                         message_id='23', retain_shared_life=True, configuration_revision=app.config.revision))
                     assert '南门' in reply['text'] and reply['recall_basis'] == 'LEARNED_METHOD'
+                    if role_edit:
+                        platform['messages'][25] = dict(platform['messages'][23], message_id=25, time=25,
+                            message=[{'type':'reply','data':{'id':'23'}},
+                                     {'type':'text','data':{'text':'更正一下，晨光开车'}}])
+                        changed = dispatch(app, dict(operation='qq-private-project-message', channel_id='other',
+                            message_id='25', retain_shared_life=True, configuration_revision=app.config.revision))
+                        assert changed['recall_basis'] == 'LEARNED_METHOD' and '东门' in changed['text']
+                        assert '南门' not in str(calls[-2:]) and 'recall_review' not in changed
                     dispatch(app, dict(operation='qq-private-project-correction', channel_id='other',
                         message_id='23', configuration_revision=app.config.revision,
                         exchange_record_id=reply['exchange_record_id'], existing_note_id=north['memory_id']))

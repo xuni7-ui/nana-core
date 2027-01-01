@@ -1580,9 +1580,46 @@ def _order_holdout_split(rule, candidates):
     return None
 
 
+def role_edit_clause(text):
+    """An explicit correction introduces a possible clause, never a role by itself."""
+    match = re.fullmatch(r'(?:我?说错了|更正一下)\s*[,，:：]\s*(?:改成)?([^《》？?]+)', text)
+    return match[1] if match and not text.endswith('的') else None
+
+
+def _revised_role(rule, original, clause):
+    if not isinstance(rule, dict) or 'layout' not in rule:
+        return ''
+    resolved = _read_layout(rule, original)
+    if not resolved:
+        return ''
+    _, form, _ = resolved
+    separator = _clause_separator(form['anchors'])
+    if not separator or separator in clause:
+        return ''
+    before, after, question = _clause_parts(form['anchors'], separator)
+    parts = _layout_parts(original, separator, question)
+    # Use only the qualified anchors and the original role order. Never
+    # choose a role by looking at which replacement would return a note.
+    widths = form.get('word_counts')
+    matches = [i for i, pair in enumerate(zip(before, after))
+               if _cue_fields(pair, clause, (widths[i],) if widths else None)]
+    if len(matches) != 1 or matches[0] == form['heading'][0] or len(parts) != len(before):
+        return ''
+    index, = matches
+    if parts[index] == clause:
+        return ''
+    parts[index] = clause
+    head, tail = _question_edges(separator, question)
+    active = head + separator.join(parts) + tail
+    return active if _read_layout(rule, active) == resolved else ''
+
+
 def _framed_question(rule, cue, fragments, *, require_boundaries=False):
     """A message break can stand for the learned separator between whole fields."""
     fallback = "" if require_boundaries else cue
+    if fragments and len(fragments) == 2 and ''.join(fragments) == cue and fragments[0].endswith(('?', '？')):
+        if clause := role_edit_clause(fragments[1]):
+            return _revised_role(rule, fragments[0], clause)
     if (not fragments or not 2 <= len(fragments) <= 4 or ''.join(fragments) != cue
             or (not require_boundaries and _mapped_title(rule, cue))):
         return fallback

@@ -471,6 +471,10 @@ class LifeApplication:
         # sequence waiting for its correction, with no lookup yet.
         scoped_revision = revision_context is not None
         pending_edit = revision_context == ()
+        if scoped_revision and phase == 'INTERPRET':
+            # Retained exchanges are projected separately from recent turns.
+            # Keep the question, without its old note-backed answer.
+            role_note_ids = ()
         revision_context = revision_context or ()
         context_sources=(*reply_sources,*revision_context)
         session=self._session(privacy)
@@ -516,7 +520,7 @@ class LifeApplication:
                 if linked is not None:
                     summaries=linked
             continuity=tuple(source for source, _ in summaries)
-            if (not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
+            if (not invalid_change and not discussion and phase=='RENDER' and cycle.context_fit.mode in {'CHAT','SHARE','HELP'}
                     and not project_status_query and not cycle.context_fit.saved_note_recall
                     and 'bv' not in text.casefold()):
                 # An explicit work title can identify a previous discussion

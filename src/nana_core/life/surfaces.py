@@ -134,7 +134,8 @@ def work_owner_label(fragments):
 
 
 def standalone_work_change(text):
-    return bool(text.endswith(('》', '的')) and (
+    from ..continuity.retrieval_growth import role_edit_clause
+    return bool(role_edit_clause(text) or text.endswith(('》', '的')) and (
         _WORK_EDIT.match(text) or _OWNER_CHANGE.fullmatch(text.replace('，', ','))))
 
 

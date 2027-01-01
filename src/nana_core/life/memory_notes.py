@@ -198,6 +198,16 @@ def standalone_work_title(text):
 def revised_note_question(statement, earlier, *, dated=False):
     """Return active wording only. A multi-message join stays read-only."""
     trailing = statement.rstrip().endswith(("?", "？"))
+    if not trailing and earlier and not dated:
+        from ..continuity.retrieval_growth import role_edit_clause
+        from .surfaces import pending_question_change
+        if role_edit_clause(statement):
+            parts = (*earlier, statement)
+            full = ''.join(parts)
+            # Keep the actual message break for G. No reconstructed wording
+            # can become a literal hint or a new correction receipt.
+            return parts if (len(parts) == 2 and pending_question_change(parts[::-1])
+                             and general_recall_cue((full,), full)) else ()
     if not trailing and (not earlier or not statement.endswith(('》', '的'))):
         return ()
     if dated:
