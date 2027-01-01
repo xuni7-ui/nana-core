@@ -136,7 +136,7 @@ def equip(app, channel, url, *, with_grant=True):
 
 
 @pytest.mark.parametrize('scenario', ['withdraw', 'redirect', 'title-last', 'omit-marks', 'one-style', 'revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut', 'qq-revised-source',
-                                      'followup-edit', 'followup-stale'])
+                                      'followup-edit', 'followup-stale', 'fronted', 'fronted-unchecked', 'fronted-rebut'])
 def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch, scenario):
     from nana_core.continuity.records import RecordService
     from nana_core.storage import digest
@@ -151,6 +151,10 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                '看完《立夏》去哪儿等？', '放映完《清明》在哪碰头？')
     withdraw = scenario != 'redirect'
     revision = scenario in ('revised', 'stale-title', 'qq-revised', 'current-title', 'qq-rebut')
+    fronted = scenario.startswith('fronted')
+    if fronted:
+        prompts = (prompts[0], '看完《白露》在哪碰头？',
+                   '《立夏》看完在哪碰头？' if scenario != 'fronted-unchecked' else '看完《立夏》在哪碰头？')
     after_question = scenario in ('followup-edit', 'followup-stale')
     styles = revision or scenario in ('omit-marks', 'one-style', 'qq-revised-source')
     if styles:
@@ -186,10 +190,14 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
         def message(i, text):
             return SurfaceObservation(binding_id='test.space', topic='daily',
                 event_id=f'{event}-{i}', text=text, retain_shared_life=retain)
+        if fronted and retain:
+            return app.surfaces.receive(message(0, '《星河》看完在哪碰头？'))
         if withdraw:
             parts = ('在哪个厅看', '《星河》？') if scenario == 'title-last' else ('看完《星河》', '去哪儿等？')
             if styles:
                 parts = ('在哪个厅看', '星河？')
+            if fronted:
+                parts = ('《星河》', '看完在哪碰头？')
             if after_question:
                 parts = ('看完《星海》去哪儿等？', '更正一下，改成《星河》')
             if revision:
@@ -218,7 +226,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                     save(app, text='散场安排·星海\n西侧大厅', privacy='PROJECT', request_id='superseded')
                 assert ask('before')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 for n, prompt in enumerate(prompts, 21):
-                    if (styles or after_question) and n > 21:
+                    if (styles or after_question or fronted) and n > 21:
                         # Only one retained QQ failure. The other approved note labels
                         # are independent of the fixed interpreter and the target work.
                         name = ('白露', '立夏', '清明')[n-22]
@@ -242,7 +250,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                         assert '第21厅' in fixed['text']
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause(False)
-                if scenario == 'one-style':
+                if scenario in ('one-style', 'fronted-unchecked'):
                     outcome = app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval']
                     assert outcome != 'OFFERED_TO_C' and selected(app) is None
                     return
@@ -254,9 +262,14 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                 results = RecordService(store).read(job[0])['payload']['results']
                 assert results['BASELINE']['passed'] == 0
                 assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
+            with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
+                store = app.runtime.store
+                if fronted:
+                    assert results['BASELINE']['checked'] == 1
+                    assert results['EVALUATE']['checked'] == results['TRANSFER']['checked'] == 1
                 stage = dispatch(app, dict(lookup, operation='qq-private-project-receipt'))
-                assert stage['recall_feedback'] == ('QUALIFIED_PRACTICE' if styles or after_question else 'QUALIFIED_TRANSFER')
+                assert stage['recall_feedback'] == ('QUALIFIED_PRACTICE' if styles or after_question or fronted else 'QUALIFIED_TRANSFER')
                 reply = ask('after')
                 assert '南侧小厅' in reply['text'] and '北门' not in str(calls[-1])
                 assert '西侧大厅' not in str(calls[-1])
@@ -290,7 +303,7 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                     app.forget(hit['message_memory_id'])
                     assert dispatch(app, dict(check, operation='qq-private-project-receipt'))['receipt'] == 'UNAVAILABLE'
                     assert ask('forgot')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
-                elif withdraw:
+                elif withdraw and scenario != 'fronted-rebut':
                     app.forget(source)
                     assert ask('forgot')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 else:
@@ -302,6 +315,8 @@ def test_qq_title_hint_can_teach_a_changed_space_question(tmp_path, monkeypatch,
                     app.pause(False)
                     advance(app)
                     assert store.all('lessons')[0]['state'] == 'SUSPENDED'
+                    if fronted:
+                        assert ask('forgot')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                 assert not platform['sent']
 
 

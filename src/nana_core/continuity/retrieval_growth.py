@@ -1104,7 +1104,34 @@ def _paired_rules(snapshot):
                         yield _cue_method(candidate), candidate
 
 
+def _fronted_heading(example, snapshot):
+    """Infer both frames from one corrected, delimited heading, before any checks."""
+    mid, cue, title = example
+    if (mid, cue) not in snapshot.get("questions", {}) or cue in snapshot.get("rejected", {}):
+        return None
+    value = _role_heading(title)
+    body = snapshot.get("cue_bodies", {}).get(mid, "")
+    if not value or not corrected_heading_question(cue, value, title + "\n" + body):
+        return None
+    before, _, after = cue.partition(f"《{value}》")
+    # Move only a complete, explicitly marked field. Neither clause can
+    # disappear, and the new wording must be independently demonstrated.
+    if not before.isalnum() or not after[:-1].isalnum() or title.count(value) != 1:
+        return None
+    output = (*_frame(title, value), value.count(" ") + 1)
+    original = (before + "《", "》" + after, *output)
+    moved = ("《", "》" + before + after, *output)
+    if _mapped_title(original, cue) == title:
+        return {"forms": (original, moved), "fronted_heading": True}
+
+
+def _practice_count(rule):
+    return 1 if isinstance(rule, dict) and rule.get("fronted_heading") else 2
+
+
 def _practice_rule(practice, snapshot):
+    if len(practice) == 1:
+        return _fronted_heading(practice[0], snapshot)
     mapping = induce_title_map(practice, snapshot.get("cue_bodies"))
     if not mapping:
         return None
@@ -1167,6 +1194,10 @@ def _cue_rules(snapshot):
             else:
                 pending.append(example)
         rules.update(_paired_rules(snapshot))
+        for index, example in enumerate(snapshot["cues"]):
+            rule = _fronted_heading(example, snapshot)
+            if rule and not any(_mapped_title(rule, cue) for _, cue, _ in snapshot["cues"][:index]):
+                rules[_cue_method(rule)] = rule
         snapshot["cue_rules"] = rules
     return snapshot["cue_rules"]
 
@@ -2637,7 +2668,7 @@ class NoteRetrievalGrowth:
                 feedback = self.evaluator.snapshot(scope, max_notes=self.max_notes,
                                                    profile=CUE_EVALUATORS[self.max_notes])
             else:
-                feedback = _cue_snapshot(r.store, snapshot) if len(snapshot['notes']) >= 4 else None
+                feedback = _cue_snapshot(r.store, snapshot) if len(snapshot['notes']) >= 3 else None
         except CoreError as exc:
             if exc.code in {"NOTE_RECALL_TIME_BOUND", "NOTE_RECALL_SAFE_POINT_REQUIRED", "NOTE_STRATEGY_SCOPE_BOUND"}:
                 return {"note_retrieval": "DEFER", "reason": exc.code}
@@ -2646,13 +2677,14 @@ class NoteRetrievalGrowth:
             return None  # no independent practice/evaluation/transfer yet
         if feedback_only and (not feedback or not feedback["questions"]):
             return None
-        if feedback and len(feedback['cues']) >= 4:
+        if feedback and len(feedback['cues']) >= 3:
             for method_id, eligible in self._review_order(feedback):
-                if feedback_only and not any((mid, terms[0]) in feedback["questions"] for mid, terms in eligible[:2]):
+                count = _practice_count(_cue_rules(feedback)[method_id])
+                if feedback_only and not any((mid, terms[0]) in feedback["questions"] for mid, terms in eligible[:count]):
                     # Annotation-only practice can still have a later real
                     # rejection. Recheck the live method without opening a
                     # new study or promoting that rejection into practice.
-                    if (not any(terms[0] in feedback["rejected"] for _, terms in eligible[2:])
+                    if (not any(terms[0] in feedback["rejected"] for _, terms in eligible[count:])
                             or not qualified_method(r.store, r.authority, r.config.entity_id, scope,
                                                     r.config.privacy_classes, profile=feedback["profile"],
                                                     method_id=method_id)):
@@ -2694,7 +2726,7 @@ class NoteRetrievalGrowth:
         families = {}
         for method, rule in _cue_rules(feedback).items():
             cases = [(mid, (cue,)) for mid, cue, _ in feedback["cues"] if _mapped_title(rule, cue)]
-            if len(cases) >= 4:
+            if len(cases) >= _practice_count(rule) + 2:
                 families[method] = cases
         if len(families) < 2 or not feedback["questions"]:
             return families.items()
@@ -2725,13 +2757,16 @@ class NoteRetrievalGrowth:
                     and records.current_support(row[0]) and records.read(row[0])["payload"]["expected_value"] != "LOW")
             return interests[topic]
 
-        # Only the two practice examples may influence ordering. A return
+        def practice_rows(method):
+            return families[method][:_practice_count(_cue_rules(feedback)[method])]
+
+        # Only practice examples may influence ordering. A return
         # is specific to the original private discussion and confers no label.
         discussions = feedback["question_discussions"]
         practice_questions = {
-            method: {feedback["questions"][(mid, terms[0])] for mid, terms in cases[:2]
+            method: {feedback["questions"][(mid, terms[0])] for mid, terms in practice_rows(method)
                      if (mid, terms[0]) in feedback["questions"]}
-            for method, cases in families.items() if method not in active
+            for method in families if method not in active
         }
         topics = {discussions[q][0] for questions in practice_questions.values()
                   for q in questions if q in discussions}
@@ -2745,7 +2780,7 @@ class NoteRetrievalGrowth:
             # practice provenance may break ties, never later answers or scores.
             if method in active:
                 return 3, 0, False, False
-            practice = [(mid, terms[0]) for mid, terms in families[method][:2]]
+            practice = [(mid, terms[0]) for mid, terms in practice_rows(method)]
             questions = practice_questions[method]
             rejected = any(cue in feedback["rejected"] for _, cue in practice)
             # Two distinct corrected misses give stronger evidence of a
@@ -2902,10 +2937,15 @@ class NoteRetrievalGrowth:
         # completion separate from the ordinary word-first review.
         if whole_tokens:
             key_parts.append('whole-tokens')
+        practice_count = 2
         split = 3
         if is_cue:
             rule = _cue_rules(snapshot).get(cue_method)
-            if isinstance(rule, dict) and (rule.get("movable_fields") or rule.get("crossed_headings")):
+            practice_count = _practice_count(rule)
+            if practice_count == 1:
+                split = 2
+                key_parts.extend([cue_method, split])
+            elif isinstance(rule, dict) and (rule.get("movable_fields") or rule.get("crossed_headings")):
                 split = _order_holdout_split(rule, candidates)
                 if split and (split > 3 or rule.get("role_mixes") or rule.get("held_positions")
                               or rule.get("paired_questions") or rule.get("crossed_headings") or rule.get("clause_separator")):
@@ -3018,7 +3058,7 @@ class NoteRetrievalGrowth:
             # Only an actual rejected prediction can teach overriding a literal
             # match. Require the same mistake in every independent partition.
             redirect = isinstance(rule, dict) and "instead_of" in rule
-            if (selected or not 4 <= len(checked) <= 11 or len(gaps) != len(checked)
+            if (selected or not 2 <= len(checked) - practice_count <= 9 or len(gaps) != len(checked)
                     or any(literal != redirect or expected != [mid]
                            or (literal and actual != [snapshot["rejected"].get(terms[0], (None,))[0]])
                            for mid, terms, expected, actual, literal in checked)):
@@ -3028,15 +3068,22 @@ class NoteRetrievalGrowth:
                 exchanged = any(rule.get(k) for k in (
                     "swapped_endings", "swapped_prefixes", "swapped_widths", "swapped_title_marks", "reversed_clauses"))
                 required = rule["forms"][2:] if exchanged else rule["forms"]
-                if rule.get("movable_fields") or rule.get("crossed_headings"):
+                if rule.get("fronted_heading"):
+                    # Evaluation repeats the original frame on a different
+                    # title. Transfer must exercise the unpractised order.
+                    original, moved = rule["forms"]
+                    if (not _mapped_title(original, gaps[1][1][0])
+                            or not any(_mapped_title(moved, row[1][0]) for row in gaps[split:])):
+                        return self._finish_review(snapshot, key, len(gaps), None)
+                elif rule.get("movable_fields") or rule.get("crossed_headings"):
                     if split is None:
                         return self._finish_review(snapshot, key, len(gaps), None)
                 elif not all(any(_mapped_title(form, row[1][0]) for row in gaps[2:]) for form in required):
                     return self._finish_review(snapshot, key, len(gaps), None)
             hypotheses = (cue_method,)
-            practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:2]))
+            practice = tuple(case_for(snapshot, row[1], f'practice-{i}') for i, row in enumerate(gaps[:practice_count]))
             evaluation = tuple(case_for(snapshot, row[1], f'evaluation-{i}' if i else 'evaluation')
-                               for i, row in enumerate(gaps[2:split]))
+                               for i, row in enumerate(gaps[practice_count:split]))
             transfer = tuple(case_for(snapshot, row[1], f'transfer-{i}') for i, row in enumerate(gaps[split:]))
         elif len(gaps) >= 3 or (len(gaps) == 2 and prefix_review and method == 'UNICODE_WORDS'):
             # A failed normalizer can still have answered whole words that
@@ -3078,7 +3125,7 @@ class NoteRetrievalGrowth:
             return {"note_retrieval": "DEFER", "reason": "LEARNING_POLICY_BOUND"}
         # Preserve chronological practice but ground the need in the
         # corrected lookup when the annotation predates that failure.
-        corrected = {snapshot["questions"][(row[0], row[1][0])]: row for row in gaps[:2]
+        corrected = {snapshot["questions"][(row[0], row[1][0])]: row for row in gaps[:practice_count]
                      if is_cue and (row[0], row[1][0]) in snapshot["questions"]}
         _, first_terms, expected, observed = next(iter(corrected.values()), gaps[0])
         spec = LearningSpec(
