@@ -433,13 +433,30 @@ class LifeApplication:
                 **subject_focus_inputs(frame.subject_event_id,event.privacy_class,event.text or 'Assess current concerns; silence is allowed',event.task_class or 'subject_deliberation'),budget=limits())
         self.runtime.cognition.bind_provider(factory,preview)
         return {'enabled':True,'dispatch_happened':False,'owner_startup_rebind_required':True}
-    def _pending_fragments(self, pending, recipient_context, topic, privacy):
+    def _question_window(self, revision, recipient, topic, privacy, allowed, proof):
+        # QQIngress has verified this exact question, topic and current
+        # receipt. Rehydrate only the root input for this call, never the
+        # reply, and never add historical text to ordinary recent speech.
+        from .dialogue_contracts import DialogueTurn
+        records = RecordService(self.runtime.store)
+        if not records.current_support(proof) or not allowed(revision[0]):
+            return self._recent
+        data = records.read(proof)['payload']
+        if (data.get('user_memory_id') != revision[0] or data.get('topic') != topic
+                or data.get('recipient_context') != recipient.model_dump(mode='json')):
+            return self._recent
+        source = records.memory.read(revision[0])
+        question = DialogueTurn(recipient_context=recipient, message_memory_id=revision[0],
+            topic=topic, privacy_class=privacy, speaker='USER', text=source['text'])
+        return [question, *self._recent]
+
+    def _pending_fragments(self, pending, recipient_context, topic, privacy, turns=None):
         """Current, same-thread fragments in receipt order, excluding ordinary history."""
         r=self.runtime
         memory=MemoryService(r.store)
         earlier={}
         if pending and recipient_context is not None:
-            for turn in self._recent:
+            for turn in (self._recent if turns is None else turns):
                 if (turn.message_memory_id not in pending or turn.speaker != 'USER'
                         or turn.recipient_context != recipient_context or turn.topic != topic
                         or turn.privacy_class != privacy or turn.group_message is not None):
@@ -456,7 +473,7 @@ class LifeApplication:
                     earlier[turn.message_memory_id]=(turn.text,source['observed_time_us'] if stated_at is None else stated_at)
         return earlier
 
-    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None,question_allowed=None,revision_context=None):
+    def _model(self,key,phase,mid,text,topic,privacy,cycle=None,retain_shared_life=False,recall_query_terms=(),recipient_context=None,group_message=None,saved_note_selection=None,*,project_status_query=None,unanswered=(),qq_shared_summary=False,allow_notes=True,private_observations=False,discussion=(),video_reference=None,role_note_ids=None,qq_discussion_ref=None,question_allowed=None,revision_context=None,window_turns=None):
         if cycle and cycle.record_id:
             from ..continuity.memory import PRIVACY_RANK
             classification=self.runtime.store.one('continuity_records',cycle.record_id)['privacy_class']
@@ -486,9 +503,11 @@ class LifeApplication:
         invalid_change = False
         qq = recipient_context and recipient_context.platform in {'qq.onebot', 'qq.official'}
         allow_summaries = not pending_edit and group_message is None and (not qq or qq_shared_summary)
+        if window_turns is None:
+            window_turns = self._recent
         if allow_summaries:
             pending=tuple(source for source in context_sources if source!=mid)
-            earlier=self._pending_fragments(pending,recipient_context,topic,privacy)
+            earlier=self._pending_fragments(pending,recipient_context,topic,privacy,window_turns)
             fragments=(text,*(fragment for fragment,_ in reversed(earlier.values())))
             if len(earlier) == len(pending):
                 private_project = (privacy == 'PROJECT' and recipient_context
@@ -557,7 +576,7 @@ class LifeApplication:
             continuity = ()
         from ..continuity.memory import PRIVACY_RANK
         candidates=[]
-        for index,turn in enumerate(self._recent):
+        for index,turn in enumerate(window_turns):
             if turn.recipient_context!=recipient_context or turn.topic!=topic or PRIVACY_RANK[turn.privacy_class]>PRIVACY_RANK[privacy]:continue
             if qq and scoped_revision and (turn.speaker != 'USER' or turn.message_memory_id not in revision_context):
                 continue
@@ -858,7 +877,7 @@ class LifeApplication:
             return session.prepare(key,'INTERPRET' if phase=='INTERPRET' else 'SOCIAL',sources,
                 role_input=data,volatile_input=volatile,query_terms=recall_query_terms if phase=='RENDER' and allow_notes else (),
                 saved_note_selection=saved_note_selection,require_recall_note=require_recall_note,budget=budget,
-                summary_candidates=optional,
+                summary_candidates=optional,include_prior_speech=not scoped_revision,
                 qq_discussion_ref=(qq_discussion_ref if qq and discussion and retain_shared_life
                     and allow_summaries and allow_notes and not project_status_query
                     and not cycle.context_fit.saved_note_recall else None),
@@ -933,7 +952,7 @@ class LifeApplication:
                                       for turn in self._recent if turn.speaker == 'USER'
                                       and turn.message_memory_id in self._qq_question_refs}
 
-    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,()),_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None,_space_receipt_ref=None,_revision_context=None):
+    def chat(self,text,*,topic='daily',privacy='PERSONAL',message_id=None,surface=None,support_memory_ids=(),source_key=None,retain_shared_life=False,reply_target=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_shared_video=(None,()),_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None,_space_receipt_ref=None,_revision_context=None,_qq_question_record=None):
         if type(_defer_render) is not bool or type(_respond_to) is not tuple or len(_respond_to)>3 or (reply_target is not None and (_defer_render or _respond_to)):
             raise CoreError('DIALOGUE_SEQUENCE_BOUND')
         if type(text) is not str or not 1<=len(text)<=2048:raise CoreError('LOCAL_MESSAGE_BOUND')
@@ -973,17 +992,29 @@ class LifeApplication:
         recipient_context=DialogueRecipient(platform=surface.platform,binding_id=surface.session_id,conversation_id=surface.conversation_id) if surface is not None else None
         allow_notes=(not recipient_context or recipient_context.platform not in {'qq.onebot','qq.official'}
                      or (_qq_shared_notes and _group_message is None and privacy=='PROJECT'))
+        question_allowed = None
+        if (recipient_context and recipient_context.platform in {'qq.onebot','qq.official'}
+                and _group_message is None and privacy == 'PROJECT'):
+            from .platform_bridge import private_correction_guard
+            question_allowed = private_correction_guard(r.store, _qq_note_owner, recipient_context.binding_id,
+                                                        self.config.revision, discussion_ref=_qq_discussion_ref)
         revision_context=_revision_context or ()
         quoted_edit = (_revision_context is not None and recipient_context is not None
                        and recipient_context.platform in {'qq.onebot','qq.official'})
+        window_turns = self._recent
         if quoted_edit:
             from .memory_notes import revised_note_question
             if (privacy != 'PROJECT' or _respond_to or _group_message or surface.surface != 'chat.direct'
                     or not (_qq_shared_summary or _qq_shared_notes)):
                 raise CoreError('DIALOGUE_SEQUENCE_BOUND')
-            current = self._pending_fragments(revision_context,recipient_context,topic,privacy)
-            if not current or tuple(current) != revision_context or not revised_note_question(
-                    text, tuple(part for part,_ in current.values())):
+            if _qq_shared_notes and revision_context and _qq_question_record:
+                from .platform_bridge import private_correction_guard
+                allowed = private_correction_guard(r.store, _qq_note_owner, recipient_context.binding_id,
+                                                    self.config.revision, require_receipt=True)
+                window_turns = self._question_window(revision_context, recipient_context, topic, privacy, allowed, _qq_question_record)
+            current = self._pending_fragments(revision_context,recipient_context,topic,privacy,window_turns)
+            if (not current or tuple(current) != revision_context or not all(map(question_allowed, current))
+                    or not revised_note_question(text, tuple(part for part,_ in current.values()))):
                 _revision_context = revision_context = ()
                 allow_notes = False
         elif _revision_context is not None:
@@ -1001,12 +1032,6 @@ class LifeApplication:
                 # not use the old person's name as a saved-note search cue.
                 fragments=(text, *(part for part,_ in reversed(current.values())))
                 allow_notes=not corrected_summary_label(fragments)
-        question_allowed = None
-        if (recipient_context and recipient_context.platform in {'qq.onebot','qq.official'}
-                and _group_message is None and privacy == 'PROJECT'):
-            from .platform_bridge import private_correction_guard
-            question_allowed = private_correction_guard(r.store, _qq_note_owner, recipient_context.binding_id,
-                                                        self.config.revision, discussion_ref=_qq_discussion_ref)
         literal=LiteralSpanInterpreter().interpret(text);kind=literal.kind if literal.basis=='LITERAL_SPAN' else 'UNCLEAR';basis='EXPLICIT' if literal.basis=='LITERAL_SPAN' else 'INTERPRETED';rid=None;provider_state='LIVE_PROVIDER_NOT_RUN'
         project_status_query=literal.kind=='PROJECT_STATUS'
         explicit_boundary=kind in _BOUNDARY_SIGNALS and basis=='EXPLICIT'
@@ -1026,7 +1051,7 @@ class LifeApplication:
                 else:
                     discussion,video_reference=self.shared.discussion_context(text,topic,privacy,recipient_context,
                         qq_shared_summary=_qq_shared_summary)
-            session,rid,_,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion,question_allowed=question_allowed,revision_context=_revision_context)
+            session,rid,_,_=self._model('life.interpret.'+key,'INTERPRET',mid,text,topic,privacy,retain_shared_life=retain_shared_life,recipient_context=recipient_context,group_message=_group_message,project_status_query=project_status_query,unanswered=_respond_to,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,discussion=discussion,question_allowed=question_allowed,revision_context=_revision_context,window_turns=window_turns)
             meaning=session.proposal(rid).proposal.dialogue
             recall_query_terms=session.take_recall_terms(rid)
             proposal=meaning.conversation_proposal if retain_shared_life else None
@@ -1046,7 +1071,7 @@ class LifeApplication:
                                        revised_note_question, standalone_work_title)
             allowed=allowed_for_request(session.transport,session.policy,{'dialogue':{'privacy_class':privacy}})
             lookup_context=revision_context or _respond_to
-            earlier=self._pending_fragments(lookup_context,recipient_context,topic,privacy)
+            earlier=self._pending_fragments(lookup_context,recipient_context,topic,privacy,window_turns)
             stated_at=observed_at_us if occurred_at_us is None else occurred_at_us
             window=note_recording_window(text,self.config.timezone,observed_at_us=stated_at)
             if window is None and earlier:
@@ -1351,7 +1376,7 @@ class LifeApplication:
                     project_status_query=project_status_query,qq_shared_summary=_qq_shared_summary,allow_notes=allow_notes,
                     private_observations=_qq_private_observations,discussion=discussion,video_reference=video_reference,
                     role_note_ids=role_note_ids,qq_discussion_ref=_qq_discussion_ref,question_allowed=question_allowed,
-                    revision_context=_revision_context)
+                    revision_context=_revision_context,window_turns=window_turns)
                 draft=session.take_dialogue_draft(render_rid)
                 wording_generated=isinstance(draft,str) and bool(draft.strip())
                 render_state='UNVERIFIED_MODEL_WORDING' if wording_generated else 'PROVIDER_EMPTY_DRAFT'

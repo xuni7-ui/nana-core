@@ -280,7 +280,7 @@ class ContextAssembler:
         self.counter = counter or ConservativeCounter()
         self._issued = deque(maxlen=64)  # hashes only, never a plaintext context cache
 
-    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=(), dialogue_support=None, summary_candidates=(), platform_query_terms=(), dialogue_focus=None, dialogue_source_allowed=None):
+    def assemble(self, request: ContextRequest, policy: ContextPolicy, *, capabilities=(), limitations=(), subject_frame=None, required_memory_ids=(), source_only=False, pinned_only=False, require_current_state=False, conversation_topic=None, recipient_context=None, private_record_ids=(), subject_task_class=None, saved_note_selection=None, recent_turns=(), dialogue_support=None, summary_candidates=(), platform_query_terms=(), dialogue_focus=None, dialogue_source_allowed=None, include_prior_speech=True):
         if not set(request.scopes) <= set(policy.allowed_scopes):
             raise CoreError("CONTEXT_SCOPE_DENIED")
         lesson_request=request
@@ -838,7 +838,9 @@ class ContextAssembler:
             from .person_self import project, compact, stable_core, recall_core
             for scope in request.scopes:
                 person=project(self.store,entity_id=relationship_entity,scope=scope,privacy=privacy,
-                    topic=conversation_topic,query_terms=request.query_terms,exchange_audience=(relationship_entity,recipient_context),
+                    # During edits, the caller supplies only the selected
+                    # question. Do not restore its old answer through PERSON_SELF.
+                    topic=conversation_topic if include_prior_speech else None,query_terms=request.query_terms,exchange_audience=(relationship_entity,recipient_context),
                     dialogue_support=dialogue_support, dialogue_source_allowed=dialogue_source_allowed,
                     dialogue_focus=dialogue_focus if not group and request.task_class=='world.interpret'
                         and request.task_privacy_class=='PROJECT' else None)
@@ -857,7 +859,7 @@ class ContextAssembler:
                 refs=language['policy']['source_record_ids']
                 if refs:
                     candidates.append((979.0,ContextBlock(block_id='lived-language:'+scope,kind='LIVED_LANGUAGE',data_json=canonical({'policy':language['policy'],'examples_are_not_autobiography':True}),source_record_ids=refs,source_memory_ids=tuple(sorted({m for rid in refs for m in RecordService(self.store).support(rid)})))))
-                if language['examples']:
+                if include_prior_speech and language['examples']:
                     refs=language['source_record_ids']
                     candidates.append((500.0,ContextBlock(block_id='language-examples:'+scope,kind='LANGUAGE_EXAMPLES',data_json=canonical({'examples':language['examples'],'examples_are_not_autobiography':True}),source_record_ids=refs,source_memory_ids=tuple(sorted({m for rid in refs for m in RecordService(self.store).support(rid)})))))
         if saved_note_selection is None and conversation_topic is not None and self.store.schema_target>=11 and note_terms:

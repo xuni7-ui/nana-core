@@ -2541,10 +2541,12 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                 assert not platform['sent']
 
 
-def test_private_quoted_edits_use_only_the_live_question_and_its_corrections(tmp_path):
+@pytest.mark.parametrize('keep', (False, True, 'summary-only'))
+def test_private_quoted_edits_use_only_current_authorized_questions(tmp_path, keep):
     home, clock = tmp_path / 'home', VirtualClock()
     with counterpart() as (url, platform):
         channel = initialize_channel(home, url).model_copy(update={'shared_summary_read_authorized':True,
+            'shared_project_notes_read_authorized':keep is True,
             'shared_summary_topic':'films', 'send_authorized':False})
         cfg = load_config(home)
         space = SurfaceBinding(binding_id='test.space', platform='nana.space',
@@ -2559,26 +2561,34 @@ def test_private_quoted_edits_use_only_the_live_question_and_its_corrections(tmp
                     summary_authorization='EXPLICIT_PROJECT_SUMMARY'))
 
         def render(request):
+            if request['role_input']['dialogue']['text'] == '林青山的《银河漫游》票在哪儿拿？':
+                return '先前答复'
             return next((room for room in ('西厅', '东厅', '南厅') if room in request['context_json']), '请再说一下？')
 
-        def receive(n, text, quote=None):
+        def receive(n, text, quote=None, retain=False):
             segments = [{'type':'text','data':{'text':text}}]
             if quote:
                 segments.insert(0, {'type':'reply','data':{'id':str(quote)}})
             platform['messages'][n] = dict(message_id=n, message_type='private', time=n,
                 sender={'user_id':'43'}, message=segments)
-            return flow.receive(n)
+            return flow.receive(n, retain_shared_life=retain)
 
         change = '不是林青山的，是林青的'
         with relay(home, 'CHAT', renderer=render, recall_query_terms=('林青山',)) as (router, calls):
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 flow = equip(app, channel, url, with_grant=False)
-                receive(41, '林青山的《银河漫游》票在哪儿拿？')
+                first = receive(41, '林青山的《银河漫游》票在哪儿拿？', retain=bool(keep))
                 edit = receive(42, '改成《银河》', 41)
+                if keep == 'summary-only':
+                    assert edit['text'] == '请再说一下？'
+                    assert '林青山的《银河漫游》' not in str(calls[-2:])
+                    assert not platform['sent']
+                    return
                 assert edit['text'] == '东厅'
                 receive(43, '林青的《银河漫游》票在哪儿拿？')
-                assert receive(44, '不是林华的，是林青的', 42)['text'] == '请再说一下？'
+                if not keep:
+                    assert receive(44, '不是林华的，是林青的', 42)['text'] == '请再说一下？'
                 hit = receive(45, change, 42)
                 assert hit['text'] == '南厅' and not hit['raw_body_persisted']
                 assert all(t not in str(calls[-2:]) for t in ('东厅', '西厅', 'transient body', '林青的《银河漫游》'))
@@ -2590,7 +2600,16 @@ def test_private_quoted_edits_use_only_the_live_question_and_its_corrections(tmp
             with LifeApplication(home, clock=clock, router=router) as app:
                 app.pause()
                 flow = equip(app, channel, url, with_grant=False)
-                assert receive(47, change, 41)['text'] == '请再说一下？'
+                hit = receive(47, change, 41)
+                assert '先前答复' not in str(calls[-2:])
+                assert hit['text'] == ('西厅' if keep else '请再说一下？')
+                assert not hit['raw_body_persisted']
+                if keep:
+                    assert receive(48, '改成《银河》', 47)['text'] == '南厅'
+                    assert '东厅' not in str(calls[-2:])
+                    app.forget(first['message_memory_id'])
+                    assert receive(49, change, 41)['text'] == '请再说一下？'
+                    assert not any(room in str(calls[-2:]) for room in ('东厅', '南厅', '西厅'))
             assert not platform['sent']
 
 

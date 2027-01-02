@@ -203,7 +203,7 @@ def _retained_qq_reuse(app, channel, ingress, binding, records, lesson):
     return retained_lesson_reply(records, binding, lesson, lambda mid, proof: current(mid))
 
 
-def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id, *, locate=False):
+def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id, *, locate=False, question_topic=None):
     """Return current local status or a correction handle, never retained speech."""
     from ..continuity.records import RecordService
     from .memory_notes import _note_receipt, correction_receipts
@@ -225,8 +225,16 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id,
             continue
         # The exact platform message selected this cycle. Video discussions
         # carry a private audience proof, not a note correction handle.
-        if locate:
+        if locate or question_topic is not None:
             from .config import load_config
+            if question_topic is not None:
+                if (not channel.shared_project_notes_read_authorized or data.get('topic') != question_topic
+                        or data.get('recipient_context') != dict(platform=binding.platform,
+                            binding_id=binding.binding_id, conversation_id=ingress.thread_id())
+                        or data.get('qq_discussion_ref') or data.get('shared_candidate_id')
+                        or not data.get('user_statement', '').endswith(('?', '？'))
+                        or len(data['user_statement']) > 1024):
+                    continue
             if app.config != load_config(app.home):
                 return {}
             if not channel.shared_project_notes_read_authorized and ref != data.get('qq_withdrawal_ref'):
@@ -246,6 +254,8 @@ def _recall_receipt(app, channel, ingress, binding, cycle_record_id, message_id,
                     "WHERE c.record_id=? AND m.memory_id=? AND m.scope=? AND m.entity_id=? "
                     "AND m.privacy_class='PROJECT' AND v.source_namespace='recorded.conversation.input'",
                     (cycle_record_id, mid, binding.scope, binding.entity_id)).fetchone():
+                if question_topic is not None:
+                    return {'message_memory_id': mid, 'question_record': rid}
                 return {'message_memory_id': mid}
             return {}
         direct_reply = data.get('direct_qq_video_reply') and data.get('qq_withdrawal_ref') == ref

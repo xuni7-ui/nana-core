@@ -552,7 +552,7 @@ class SurfaceSession:
             raise CoreError('SURFACE_SUMMARY_TARGET_DENIED')
         return target['predicate_key']
 
-    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None,_revision_context=None):
+    def receive(self,observation,*,reply_target=None,observed_at_us=None,_defer_render=False,_respond_to=(),_group_message=None,_qq_shared_summary=False,_qq_shared_notes=False,_qq_private_observations=False,_qq_recall_ref=None,_qq_discussion_ref=None,_qq_note_owner=None,_revision_context=None,_qq_question_record=None):
         o,b=self.validate_observation(observation,reply_target=reply_target)
         if _group_message is not None:
             from .dialogue_contracts import GroupMessage
@@ -622,7 +622,7 @@ class SurfaceSession:
                 predicate_key=family,correction_of=o.summary_correction_of)),)
         result=app.chat(o.text,topic=o.topic,privacy=o.privacy_class,message_id=key,
             surface=envelope,support_memory_ids=summary,source_key=canonical_key,retain_shared_life=o.retain_shared_life,
-            _revision_context=_revision_context,
+            _revision_context=_revision_context,_qq_question_record=_qq_question_record,
             reply_target=reply_target,_defer_render=_defer_render,_respond_to=_respond_to,_group_message=_group_message,
             _space_receipt_ref=(o.space_receipt_ref if b.platform=='nana.space' and b.surface=='chat.direct'
                 and b.mode=='DEVELOPMENT_SHADOW_NO_SEND' and o.privacy_class=='PROJECT' and o.retain_shared_life else None),

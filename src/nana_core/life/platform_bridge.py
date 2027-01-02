@@ -672,20 +672,33 @@ class QQIngress:
         if notice:
             audience = digest([self.transport.endpoint, self.transport.account_id, self.binding_id, kind, peer])
             self.app._expire_qq_turns(audience, notice["expired"], live_tags=notice.get("live"))
-        revision = None
+        revision = question_record = None
         can_focus = kind == "private" and self.privacy == "PROJECT" and (shared or notes)
         if can_focus and isinstance(segments, list):
             from .surfaces import standalone_work_change
             quotes = [s["data"].get("id") for s in segments if s.get("type") == "reply"]
             if quotes and standalone_work_change(text):
-                # Only a live local question can resolve this edit. The
-                # reply segment itself supplies neither text nor authority.
+                # The reply segment supplies only an ID. Never fetch or trust quoted text.
                 revision = ()
                 if len(quotes) == 1 and type(quotes[0]) in (str, int) and 0 < len(str(quotes[0])) <= 128:
                     target = self.recall_receipt_ref(matches[0], quotes[0])
-                    paths = [path for ref, path in self.app._qq_question_refs.values() if ref == target]
+                    paths = [(path, proof) for ref, path, proof in self.app._qq_question_refs.values() if ref == target]
                     if len(paths) == 1:
-                        revision = paths[0]
+                        revision, question_record = paths[0]
+                        if question_record and (notice or reply_target or not notes):
+                            revision, question_record = (), None
+                    elif not paths and notes and not notice and not reply_target:
+                        # Sidecar expiry controls its own window. A retained
+                        # no-send input can be recovered only on its original route.
+                        from .platform_runtime import _prior_qq_cycle, _recall_receipt
+                        binding = self.app.surfaces._binding(self.binding_id)
+                        prior = _prior_qq_cycle(self.app.runtime.store, binding, self.transport, quotes[0])
+                        if prior:
+                            receipt = _recall_receipt(self.app, matches[0], self, binding,
+                                prior['record_id'], quotes[0], question_topic=topic)
+                            if question := receipt.get('message_memory_id'):
+                                revision = (question,)
+                                question_record = receipt['question_record']
         result = self.app.surfaces.receive(SurfaceObservation(binding_id=self.binding_id,
             event_id=qq_event_id(self.transport, message_id),
             thread_id=self.thread_id(),
@@ -693,6 +706,7 @@ class QQIngress:
             origin=self.transport.realm, retain_shared_life=retain_shared_life, topic=topic, **approved),
             reply_target=reply_target, _group_message=group_message,
             _qq_shared_summary=shared, _qq_shared_notes=notes, _revision_context=revision,
+            _qq_question_record=question_record,
             _qq_note_owner=self.summary_owner(matches[0]) if notes else None,
             _qq_discussion_ref=(matches[0].discussion_audience(
                 self.app.config, self.app.surfaces._binding(self.binding_id), reply_only=True)
@@ -707,7 +721,7 @@ class QQIngress:
             # ancestors on use, including those outside the latest quote.
             path = (*(revision or ()), mid)
             if len(path) <= 3 and any(t.message_memory_id == mid and t.speaker == "USER" for t in self.app._recent):
-                self.app._qq_question_refs[mid] = (self.recall_receipt_ref(matches[0], message_id), path)
+                self.app._qq_question_refs[mid] = (self.recall_receipt_ref(matches[0], message_id), path, question_record)
         if notice and (mid := result.get("message_memory_id")):
             self.app._qq_recent_tags[mid] = (audience, notice["tag"])
         source = result.get("source_key")
