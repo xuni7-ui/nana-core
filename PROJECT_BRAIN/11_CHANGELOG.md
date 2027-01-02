@@ -6049,3 +6049,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-02｜A fde0b35 受控安装验证两段观影复访和四份 CI 快照。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影复访和在途耗时合批安装)
 
 - 2027-01-02｜A QQ 群连续引用找回原作者更正，撤回中间消息后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊连续引用与原作者更正)
+
+- 2027-01-02｜A S8 同名记录换序迁移及 Space 改人物，独立反证可撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-一次纠正后换序查找同名记录)

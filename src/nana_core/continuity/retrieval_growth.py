@@ -929,12 +929,12 @@ def _opposite_roles(first, second, observed, separator, before, after, question)
             return left, right
 
 
-def _bound_clauses(first, second):
+def _bound_clauses(first, second=None):
     """Induce the words on both sides of each role, preserving whole clauses."""
     from itertools import permutations
 
     size = len(first['labels']) + 1
-    if size < 3:
+    if size < 3 and second is not None:
         return None
     anchors = first['anchors']
     # Infer a common clause boundary, including any following space.
@@ -952,6 +952,13 @@ def _bound_clauses(first, second):
 
     def arrange(order):
         return _arrange(first, order, separator, before, after, question)
+
+    if second is None:
+        # With just two clauses there is exactly one unseen order.
+        # Freeze it now and require independent new values in both orders.
+        if size == 2:
+            return {"forms": (first, arrange((1, 0))), "fronted_heading": True}
+        second = first
 
     def fields(form):
         labels = [(i, False, left, right) for i, left, right in form['labels']]
@@ -1226,12 +1233,17 @@ def _corrected_layout(example, snapshot):
         return None
     body = snapshot.get("cue_bodies", {}).get(mid, "")
     bound = _role_fields(cue, title, body, named_only=True, max_fields=8, nested=True)
-    if not bound or len(bound[0]["labels"]) < 2:
+    if not bound:
         return None
     form, _ = bound
     # The existing layout reader binds whole clauses in the presented
     # order. No later names, field markers or answers enter this frame.
-    layout = _bound_clauses(form, form)
+    layout = _bound_clauses(form)
+    if layout and layout.get("fronted_heading"):
+        if (all(cue.count(value) == 1 for value in bound[1].values())
+                and _mapped_title(layout, cue) == title):
+            return layout
+        return None
     if layout and "layout" in layout and any(cue.find(v) != cue.rfind(v) for v in bound[1].values()):
         # Keep this reader distinct from previously qualified layouts.
         layout = dict(layout, nested_roles=True)
@@ -1637,10 +1649,22 @@ def role_edit_clause(text):
     return match[1] if match and not text.endswith('的') else None
 
 
+def _editable_layout(rule, cue):
+    if not isinstance(rule, dict):
+        return None
+    if 'layout' in rule:
+        return _read_layout(rule, cue)
+    if rule.get('fronted_heading'):
+        matches = [form for form in rule['forms'] if isinstance(form, dict) and _mapped_title(form, cue)]
+        if len(matches) == 1:
+            form, = matches
+            values = _cue_fields(form['anchors'], cue, form.get('word_counts'))
+            if all(cue.count(value) == 1 for value in values):
+                return (form['heading'][0], form, 0)
+
+
 def _revised_role(rule, original, clause):
-    if not isinstance(rule, dict) or 'layout' not in rule:
-        return ''
-    resolved = _read_layout(rule, original)
+    resolved = _editable_layout(rule, original)
     if not resolved:
         return ''
     _, form, _ = resolved
@@ -1662,7 +1686,7 @@ def _revised_role(rule, original, clause):
     parts[index] = clause
     head, tail = _question_edges(separator, question)
     active = head + separator.join(parts) + tail
-    return active if _read_layout(rule, active) == resolved else ''
+    return active if _editable_layout(rule, active) == resolved else ''
 
 
 def _framed_question(rule, cue, fragments, *, require_boundaries=False):

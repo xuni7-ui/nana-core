@@ -1402,7 +1402,8 @@ def test_different_cues_from_corrected_misses_transfer_both_forms_after_restart(
 
 
 @pytest.mark.parametrize('one_failure', [False, True, 'prior-label', 'shared-roots', 'restyled', 'plain-heading', 'owner-edit',
-                                         'fronted-role', 'fronted-role-repeat', 'fronted-name', 'owner-first-transfer'])
+                                         'fronted-role', 'fronted-role-repeat', 'fronted-name', 'owner-first-transfer',
+                                         'paired-clauses', 'paired-repeat'])
 def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_failure):
     home = tmp_path / 'life'
     from nana_core.life.config import update_config
@@ -1438,10 +1439,15 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
         return seq['results'][-1]
 
     reverse = one_failure == 'owner-first-transfer'
-    single = reverse or one_failure in ('fronted-role', 'fronted-role-repeat', 'fronted-name')
+    paired = one_failure in ('paired-clauses', 'paired-repeat')
+    repeat = one_failure in ('fronted-role-repeat', 'paired-repeat')
+    single = paired or reverse or one_failure in ('fronted-role', 'fronted-role-repeat', 'fronted-name')
     orders = (0, 2) if single else range(1 if one_failure == 'shared-roots' else 2)
 
     def question(i, show, person):
+        if paired:
+            fields = (f'{person}记板', f'放映《{show}》')
+            return '，'.join(reversed(fields) if i == 2 else fields) + '，哪里集合？'
         if single:
             return f'《{show}》{person}的票去哪拿？' if i == 2 else f'{person}的《{show}》票去哪拿？'
         if one_failure == 'owner-edit':
@@ -1477,7 +1483,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
             for i, (show, name) in enumerate((('海棠','林青'),('海风','林夏'),('立春','白芷'),('星夜','云松'))):
                 if single and i == 3:
                     break
-                if one_failure == 'fronted-role-repeat' and i == 2:
+                if repeat and i == 2:
                     name = '林青'
                 order = (2, 2, 0)[i] if reverse else i
                 cue = question(order, show, name)
@@ -1491,7 +1497,7 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                      request_digest=digest(cue), recall_exchange_id=miss['recall_exchange_id'])
             app.pause(False)
             outcome = app.runtime.work.note_retrieval_growth.slice('project-work')['note_retrieval']
-            if one_failure == 'fronted-role-repeat':
+            if repeat:
                 # An unrelated normalization lesson may still be useful.
                 if outcome == 'OFFERED_TO_C':
                     advance(app)
@@ -1517,7 +1523,15 @@ def test_corrected_questions_learn_role_and_title_in_either_order(tmp_path, one_
                 assert retained['recall_lesson_record_id'] == lesson
                 assert '南门' in hit['text'] and '北门' not in str(calls[-1])
                 assert lesson in RecordService(app.runtime.store).read(hit['cycle_record_id'])['payload']['context_fit']['source_record_ids']
-            if single:
+            if paired:
+                assert '南门' in split('shift', '放映《银河》', '山川记板', '哪里集合？')['text']
+                assert '北门' not in str(calls[-1])
+                revised = (question(2, '银河', '飞鸟'), '更正一下，改成山川记板')
+                assert '南门' in split('change', *revised)['text']
+                assert '北门' not in str(calls[-1])
+                assert split('broken', '放映《银河》', '山', '川记板，哪里集合？')['judgment'] == 'ASK'
+                assert not supplied_notes(calls[-1])
+            elif single:
                 assert '南门' in split('shift', '《银河》', '山川的票去哪拿？')['text']
                 assert '北门' not in str(calls[-1])
                 assert '南门' in split('change', question(2, '银河', '飞鸟'), '不是飞鸟的，是山川的')['text']
