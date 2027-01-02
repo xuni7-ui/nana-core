@@ -200,7 +200,10 @@ def revised_note_question(statement, earlier, *, dated=False):
     trailing = statement.rstrip().endswith(("?", "？"))
     if not trailing and earlier and not dated:
         from ..continuity.retrieval_growth import role_edit_clause
-        from .surfaces import pending_question_change
+        from .surfaces import _SCENE_EDIT, edited_work_question, pending_question_change
+        if _SCENE_EDIT.fullmatch(statement):
+            active, _ = edited_work_question((statement, *reversed(earlier)))
+            return active if active and general_recall_cue(active, active[0]) else ()
         if role_edit_clause(statement):
             parts = (*earlier, statement)
             full = ''.join(parts)

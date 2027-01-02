@@ -475,7 +475,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
 
 @pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-pair', 'quiet-pair-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'qq-welcome-after-rest', 'qq-pause-after-rest', 'qq-welcome-rebound', 'space-quiet-http', 'welcome-after-rest', 'pause-after-rest', 'welcome-still-quiet', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
-                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-title-followup', 'space-title-followup-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
+                                      'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-title-followup', 'space-title-followup-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'qq-scene-change', 'space-scene-change', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
     budget = 32768 if recovery is False else 8192
     same_day = recovery if recovery in ('two-clips', 'withdrawn-clip', 'forgotten-topic') else None
@@ -492,11 +492,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     title_alone = recovery in ('space-title-alone', 'qq-title-alone')
     if title_alone:
         recovery = recovery.removesuffix('-alone')
-    followup = recovery in ('space-title-followup', 'space-title-followup-alias')
+    scene_change = recovery in ('qq-scene-change', 'space-scene-change')
+    followup = recovery in ('space-title-followup', 'space-title-followup-alias', 'space-scene-change')
     revised = recovery in ('space-revised-title', 'qq-revised-title')
     split_alias = recovery in ('space-same-title-alias', 'space-title-followup-alias')
     unhinted = followup or split_alias or recovery in ('space-same-title-unhinted', 'space-revised-title')
-    quoted = recovery in ('qq-same-title-quoted', 'qq-revised-title')
+    quoted = recovery in ('qq-same-title-quoted', 'qq-revised-title', 'qq-scene-change')
     same_title = unhinted or quoted or recovery == 'space-same-title'
     titled = same_title or recovery in ('space-title', 'qq-title')
     title_question = '《银河》那段还记得吗？' if title_alone else '《银河》里那道光划过时呢？'
@@ -718,6 +719,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         return '还需要一些线索。'
 
     def terms(request):
+        if scene_change and request['role_input']['dialogue']['text'].startswith('说错了'):
+            return {'recall_query_terms':['流星轨迹']}
         if followup and not split_alias and request['role_input']['dialogue'].get('unanswered_memory_ids'):
             return {'recall_query_terms':['银河漫游']}
         if multi:
@@ -912,6 +915,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
         assert not {interpreted, title_id}.intersection(calls[-1]['source_context_refs'])
         if quoted:
             assert competing not in calls[-1]['source_context_refs']
+        if scene_change:
+            assert not platform['sent'] and not {shared, interpreted, competing}.intersection(calls[-1]['source_context_refs'])
         item, = app.shared.inbox(privacy=('PROJECT',))['items']
         assert item['shared_video_reply'] == 'NO_RETAINED_REPLY'
         assert item['delivery'] == 'NONE' and item['video_topic_sharing'] == 'DEFAULT'
@@ -1145,6 +1150,13 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     def turn(n, retain):
                         platform['messages'][n] = dict(message_id=n, time=n, sender={'user_id':'43'},
                             message_type='private', message=title_question)
+                        if scene_change:
+                            platform['messages'][n]['message'] = '《银河》里“流星轨迹”那一段呢？'
+                            assert direct.ingress.receive(n)['text'] == '你指哪一部？'
+                            platform['messages'][n+10] = dict(platform['messages'][n], message_id=n+10,
+                                message=[{'type':'reply', 'data':{'id':str(n)}},
+                                         {'type':'text', 'data':{'text':'说错了，改成“字幕”'}}])
+                            n += 10
                         return direct.ingress.receive(n, retain_shared_life=retain)
                     return check_title(app, calls, turn)
                 for n, flow in enumerate((direct, public, direct, direct), 41):
@@ -1215,6 +1227,12 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                 if followup:
                     clue = f'“{details[0]}”' if details else ''
                     parts = (f'《银河漫游》里{clue}那一段还记得吗？', '更正一下，改成' + names[0])
+                if scene_change:
+                    parts = ('《银河》里“流星轨迹”那一段呢？',)
+                    if details:
+                        parts += (f'说错了，改成「{details[0]}」',)
+                    else:
+                        parts = ('《银河》', '里“流星轨迹”那一段呢？')
                 seq = app.surfaces.receive_sequence(tuple(SurfaceObservation(
                     binding_id=surface_id, event_id=f'{key}.{i}', topic=topic, text=fragment)
                     for i, fragment in enumerate(parts)))
@@ -1234,15 +1252,16 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
             proof = {shared, title_id, alias_id} if split_alias else {shared, title_id}
             assert any(set(block['source_memory_ids']) == proof
                        and 'individual_summaries' in block['data_json'] for block in blocks)
-            if split_alias:
+            if split_alias or scene_change:
                 grouped, = (b for b in blocks if set(b['source_memory_ids']) == proof)
                 data = json.loads(grouped['data_json'])
                 assert data['shared_summary_metadata'] == {
                     'binding_id': 'cloud.cli', 'topic': topic, 'epistemic': 'EXPLICIT_USER_STATEMENT_NOT_WORLD_TRUTH'}
                 rows = data['individual_summaries']
                 assert [row['memory_id'] for row in rows] == grouped['source_memory_ids']
-                assert {row['event_id'] for row in rows} == {'title', 'title-alias', 'together'}
-                assert {row['memory_id']: row['text'] for row in rows}[alias_id] == '《银河》又名《星汉》。'
+                assert {row['event_id'] for row in rows} == ({'title', 'together'} | ({'title-alias'} if split_alias else set()))
+                if split_alias:
+                    assert {row['memory_id']: row['text'] for row in rows}[alias_id] == '《银河》又名《星汉》。'
             if revised or (split_alias and not followup):
                 from nana_core.continuity.memory import MemoryService
                 key = 'local_receipt_times_in_source_memory_order'

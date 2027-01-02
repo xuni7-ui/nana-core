@@ -612,7 +612,7 @@ class ContextAssembler:
                     'source_memory_ids': tuple(m['memory_id'] for m in items),
                     'source_evidence_ids': tuple(m['source_evidence_id'] for m in items),
                     'source_event_ids': tuple(m['event_id'] for m in items)})
-                if key == 'individual_summaries' and len(items) >= 3 and recent_turns:
+                if key == 'individual_summaries' and len(items) >= 2 and recent_turns:
                     # Surface summaries are themselves serialized statements.
                     # Factor only identical envelope fields, keeping each
                     # approved text, event, source and clock individually bound.

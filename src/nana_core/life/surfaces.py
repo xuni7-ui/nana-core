@@ -133,9 +133,20 @@ def work_owner_label(fragments):
     return nfkc_casefold(owner[2]) if owner else None
 
 
+_SCENE_QUOTE = re.compile(r'“[^\W_]{2,32}”|「[^\W_]{2,32}」|"[^\W_]{2,32}"')
+_SCENE_EDIT = re.compile(_EDIT_START + '(' + _SCENE_QUOTE.pattern + ')')
+
+
+def _scene_clue(question):
+    # Ignore quotation marks inside the work title. A correction must
+    # have just one possible target in the surrounding question.
+    clues = list(_SCENE_QUOTE.finditer(re.sub(r'《[^《》]+》', lambda m: ' ' * len(m[0]), question)))
+    return clues[0] if len(clues) == 1 else None
+
+
 def standalone_work_change(text):
     from ..continuity.retrieval_growth import role_edit_clause
-    return bool(role_edit_clause(text) or text.endswith(('》', '的')) and (
+    return bool(_SCENE_EDIT.fullmatch(text) or role_edit_clause(text) or text.endswith(('》', '的')) and (
         _WORK_EDIT.match(text) or _OWNER_CHANGE.fullmatch(text.replace('，', ','))))
 
 
@@ -162,13 +173,18 @@ def edited_work_question(fragments):
             return (), set()
         current = (current[0].strip() + question,)
         changes = changes[:-1]
+    from ..continuity.open_agency.world import nfkc_casefold
     previous = set()
     for change in reversed(changes):
         active = _replace_work_field(current[0], change)
         if not active:
             return (), set()
+        if _SCENE_EDIT.fullmatch(change):
+            previous.add(nfkc_casefold(_scene_clue(current[0])[0][1:-1]))
         previous.update((single_work_title(current), work_owner_label(current)))
         current = active
+    if clue := _scene_clue(current[0]):
+        previous.discard(nfkc_casefold(clue[0][1:-1]))
     previous.difference_update((single_work_title(current), work_owner_label(current), None))
     return current, previous
 
@@ -180,7 +196,7 @@ def _replace_work_field(question, change):
     old, _, right = rest.partition('》')
     # Quoted video clues remain literal constraints on the replacement.
     # A quote must not span the title, a sentence break or another quote.
-    prose = r'(?:[^\W_]| |“[^\W_]{2,32}”|「[^\W_]{2,32}」|"[^\W_]{2,32}")*'
+    prose = rf'(?:[^\W_]| |{_SCENE_QUOTE.pattern})*'
     if not (left + right[:-1]).strip() or not all(re.fullmatch(prose, side) for side in (left, right[:-1])):
         return ()
     if left.startswith(('不是', '别用')) or any(mark in old + change for mark in '？?！!。'):
@@ -188,6 +204,12 @@ def _replace_work_field(question, change):
     edit = _WORK_EDIT.match(change)
     if edit and change.endswith('》') and single_work_title((change,)):
         return (left + change[edit.end():] + right,)
+
+    if scene := _SCENE_EDIT.fullmatch(change):
+        clue = _scene_clue(question)
+        if not clue:
+            return ()
+        return (question[:clue.start()] + scene[1] + question[clue.end():],)
 
     # An owner-only correction must refer to this same possessive. Keep
     # the title and question verbatim, including any quoted scene clues.

@@ -528,7 +528,7 @@ class LifeApplication:
                 video_terms=recall_query_terms
                 if (linked is None and not video_terms and work_title and privacy=='PROJECT'
                         and (edited or text.rstrip().endswith(('？','?')))
-                        and self.config.shared_presence and ('《' in text or
+                        and self.config.shared_presence and (edited or '《' in text or
                             (2 <= len(fragments) <= 4 and any(
                                 part.strip().startswith('《') and part.strip().endswith('》')
                                 for part in fragments[1:])))):
@@ -609,7 +609,7 @@ class LifeApplication:
         video_reviews = privacy != 'PUBLIC' and (not self.config.shared_presence or has_video_feedback(
             self.runtime.store, self.runtime.config.scopes[0], self.runtime.config.entity_id, topic))
         def current_source(source):
-            if clarify_video and source != mid and source not in reply_sources:
+            if clarify_video and source != mid and source not in context_sources:
                 return False
             if source not in checked:
                 try:
