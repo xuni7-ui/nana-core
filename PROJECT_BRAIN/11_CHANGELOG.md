@@ -6033,3 +6033,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-02｜A 同名影片的引用更正沿用原讨论，撤回片名后追问，保留主体及证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名影片改口指定片段)
 
 - 2027-01-02｜A 2d8e8c8 受控离线安装验证分工更正、近名换序及同名观影片段撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分工近名及观影更正合批安装)
+
+- 2027-01-02｜A 原工具复用可同时核对进行中与已完成 CI，完成后仅补算两份。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-进行中快照参与实际工具复用)

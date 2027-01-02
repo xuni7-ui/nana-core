@@ -443,7 +443,10 @@ class SelfExtensionWork:
         if where and not column:
             return None
         if row_filter:
-            if (not column_kind and not (flatten_requested or per_row)) or not all(vectors):
+            # A per-report map can exclude every report in one snapshot.
+            # Preserve that case for execution, but not as positive evidence.
+            allow_excluded = per_row and item_field and outer_where
+            if (not column_kind and not (flatten_requested or per_row)) or (not allow_excluded and not all(vectors)):
                 return None
             # A trial without a negative row cannot distinguish filtering
             # from an unrestricted projection.
@@ -563,8 +566,8 @@ class SelfExtensionWork:
             # A completed report may contain only rejected items. Keep it
             # as a checked negative, never as one of the two positive inputs.
             # Missing columns and empty source arrays cannot supply that proof.
-            if (not all(selected) or sum(any(groups) for groups in selected) < 2
-                    or any(not any(after) and (not item_field or not any(before))
+            if (any(groups is None for groups in selected) or sum(any(groups) for groups in selected) < 2
+                    or any(before and not any(after) and (not item_field or not any(before))
                            for before, after in zip(vectors, selected))
                     or (item_field and not any(len(before) != len(after)
                         for old, new in zip(vectors, selected) for before, after in zip(old, new)))):
@@ -655,7 +658,7 @@ class SelfExtensionWork:
                     if not matches_projection(projection) or not all(type(c.data) is list for c in previous):
                         continue
                     groups = [selected_groups(c.data) for c in previous]
-                    if not all(groups):
+                    if any(group is None or (not group and not (item_field and outer_where)) for group in groups):
                         continue
                     prior = [v for group in groups for v in group]
                     if not prior or not all(type(v) is list for v in prior) or pipeline_kind(prior) != arrays:
