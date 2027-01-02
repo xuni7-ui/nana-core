@@ -6031,3 +6031,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-01｜A S8 以完整分句分开被长名包含的短名，冷启后换人换序，反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-短名和完整长名共同参与分工)
 
 - 2027-01-02｜A 同名影片的引用更正沿用原讨论，撤回片名后追问，保留主体及证据。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同名影片改口指定片段)
+
+- 2027-01-02｜A 2d8e8c8 受控离线安装验证分工更正、近名换序及同名观影片段撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-分工近名及观影更正合批安装)
