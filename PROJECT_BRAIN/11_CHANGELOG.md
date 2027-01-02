@@ -6039,3 +6039,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-02｜A 已获准留存的 QQ 原问题可在重启后被准确引用，更正不再带入旧答复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-私聊原问题重启后引用与更正)
 
 - 2027-01-02｜A QQ 仅识别短名也能沿完整问题纠正并在 Space 换序复用，反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-短名提示下从整句纠正学习分工)
+
+- 2027-01-02｜A a4942ed 实装已复核 QQ、Space 及五次 CI 的独立核算。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-原问题与短名跨端复用合批安装)
