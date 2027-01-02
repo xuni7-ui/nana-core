@@ -710,7 +710,7 @@ def test_group_recall_uses_the_newer_correction_when_an_older_one_arrives_late(t
         assert not platform['sent'] and not app.runtime.store.all('actions')
 
 
-@pytest.mark.parametrize("context_budget", [8192, 32768])
+@pytest.mark.parametrize("context_budget", [5500, 8192, 32768])
 def test_long_group_correction_chain_keeps_the_latest_source_without_inventing_a_quote(tmp_path, context_budget):
     from tests.independent_life.test_dialogue import relay
 
@@ -750,7 +750,10 @@ def test_long_group_correction_chain_keeps_the_latest_source_without_inventing_a
             dialogue = call["role_input"]["dialogue"]
             turns = dialogue["recent_turns"]
             assert dialogue["recent_history_truncated"]
-            assert len(turns) == (2 if context_budget == 8192 else 6)
+            # Compact references now fit at 8192. Check shedding at
+            # the smaller budget and the full window at the original limits.
+            assert len(turns) == (2 if context_budget == 5500 else 6)
+            assert json.loads(call['context_json'])['manifest']['input_tokens'] + app.config.provider_output_tokens <= context_budget
             assert turns[0]["message_memory_id"] == root["message_memory_id"]
             assert turns[-1]["message_memory_id"] == corrections[-1]["message_memory_id"]
             assert turns[0]["group_message"]["message_ref"] == dialogue["group_message"]["quoted_recent_message_ref"]
@@ -1146,6 +1149,72 @@ def test_group_mentions_focus_current_speakers_without_claiming_quotes(tmp_path,
         assert '剪辑' not in str(calls[-2:]) and not platform['sent']
         if corrected == 'revised':
             assert '改成字幕' not in str(calls[-2:]) and '改成配音' not in str(calls[-2:])
+
+
+@pytest.mark.parametrize('mention', (False, True))
+def test_group_reply_chain_keeps_each_speaker_and_later_change(tmp_path, mention):
+    from tests.independent_life.test_dialogue import relay
+
+    home = tmp_path / 'life'
+    initialize(home, max_autonomous_materials=0, surface_bindings=(binding(),), provider_context_tokens=16384)
+    question = '星河放映的安排后来有变吗？'
+
+    def follow(request):
+        frame = request['role_input']['dialogue']
+        recent = {t['group_message']['message_ref']: t for t in frame['recent_turns']}
+        current = frame['group_message']
+        if mention:
+            current = next((t['group_message'] for t in reversed(list(recent.values()))
+                            if t['group_message']['author_ref'] in current['mentioned_refs']), {})
+            current = {'quoted_recent_message_ref': current.get('message_ref')}
+        authors = set()
+        for _ in range(3):
+            parent = recent.get(current.get('quoted_recent_message_ref'))
+            if not parent:
+                return None
+            current = parent['group_message']
+            authors.add(current['author_ref'])
+        if len(authors) != 3:
+            return None
+        return next((t['text'] for t in recent.values()
+                     if t['group_message'].get('quoted_recent_message_ref') == current['message_ref']
+                     and t['group_message']['author_ref'] == current['author_ref']), None)
+
+    def meaning(request):
+        text = request['role_input']['dialogue']['text']
+        if text == question:
+            return {'kind':'CHAT' if follow(request) else 'UNCLEAR'}
+        return {'kind':'CORRECTION' if text.startswith('更正') else 'GROUP_OBSERVE'}
+
+    with (counterpart() as (url, platform), relay(home, 'CHAT', meaning_builder=meaning,
+            renderer=lambda req: follow(req) or '请再说一下？', context_limit=16384) as (router, calls),
+            LifeApplication(home, router=router) as app):
+        app.pause()
+        link = transport(url)
+
+        def send(n, author, text, quote=None, at=None):
+            parts = [{'type':'reply', 'data':{'id':str(quote)}}] if quote else []
+            if at:
+                parts.append({'type':'at','data':{'qq':str(at)}})
+            platform['messages'][n] = dict(message_id=n, message_type='group', group_id=77, time=n,
+                sender={'user_id':author}, message=[*parts, {'type':'text','data':{'text':text}}])
+            return QQIngress(app, link, 'qq.platform', str(author), target_kind='group', target_id='77').receive(n)
+
+        send(1, 43, '星河放映计划周六在北厅。')
+        middle = send(2, 44, '我来拿票。', 1)
+        send(3, 45, '那我等你。', 2)
+        send(4, 43, '更正，周日南厅。', 1)
+        for n in range(5, 11):
+            send(n, 46, '收到。')
+        send(11, 45, '通勤班车改到西站。')
+        route = dict(at=45) if mention else dict(quote=3)
+        answer = send(12, 47, question, **route)
+        assert answer['judgment'] == 'WATCH' and '周日南厅' in answer['text']
+        assert all(follow(req) == '更正，周日南厅。' for req in calls[-2:])
+        app.forget(middle['message_memory_id'])
+        assert send(13, 47, question, **route)['judgment'] == 'ASK'
+        assert all(middle['message_memory_id'] not in req['source_context_refs'] for req in calls[-2:])
+        assert not platform['sent'] and not app.runtime.store.all('actions')
 
 
 def test_exact_group_quote_survives_unrelated_live_turns_without_broadcasting_their_context(tmp_path):

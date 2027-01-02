@@ -6047,3 +6047,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-02｜A 在途 CI 耗时可用已验证工具处理，独立区分未开始、运行中和已完成。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-实际在途任务已用时间与完成状态)
 
 - 2027-01-02｜A fde0b35 受控安装验证两段观影复访和四份 CI 快照。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-观影复访和在途耗时合批安装)
+
+- 2027-01-02｜A QQ 群连续引用找回原作者更正，撤回中间消息后追问。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-群聊连续引用与原作者更正)

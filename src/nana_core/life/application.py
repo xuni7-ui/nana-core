@@ -89,24 +89,26 @@ def _group_revision_exclusions(candidates, times, current_turn):
     return excluded, ambiguous, revisions
 
 
-def _quoted_context(index, message, by_ref, current_turn):
-    """One literal reply edge, then only the quoted author's own corrections."""
+def _quoted_context(index, message, by_ref, current_turn, *, limit=_OPTIONAL_DIALOGUE_WINDOW - 1):
+    """Follow explicit, earlier replies without attributing an edit to another speaker."""
     chain = []
-    ref = message.quote_candidate_ref
-    while ref and len(chain) < _OPTIONAL_DIALOGUE_WINDOW - 1:
-        parent = by_ref.get(ref)
+    complete = 0
+    while message.quote_candidate_ref and len(chain) < limit:
+        parent = by_ref.get(message.quote_candidate_ref)
         if not parent or parent[0] >= index:
             break
         index, turn = parent
-        if chain and turn.group_message.author_ref != chain[0].group_message.author_ref:
+        if message.is_correction and turn.group_message.author_ref != message.author_ref:
             break
         if not current_turn(turn):
             break
         chain.append(turn)
-        if not turn.group_message.is_correction:
-            return tuple(chain)
-        ref = turn.group_message.quote_candidate_ref
-    return ()
+        message = turn.group_message
+        # An ordinary reply has its own speaker. A correction requires
+        # its intact same-author path, even at the edge of the window.
+        if not message.is_correction:
+            complete = len(chain)
+    return tuple(chain[:complete])
 
 
 def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous, excluded, revisions):
@@ -143,11 +145,12 @@ def _mentioned_turns(candidates, wanted, text, current_turn, ambiguous, excluded
                 # A name introduced by the original speaker's later edit
                 # may be the only clue. Require room for both the literal
                 # quote and the current branch. Never retarget the reply.
-                edits = revisions.get(parents[-1].group_message.message_ref)
-                if edits and len(parent_ids | edits) < _OPTIONAL_DIALOGUE_WINDOW:
-                    parent_ids.update(edits)
-                    for mid in edits:
-                        context |= focus & dialogue_fragments(by_id[mid].text)
+                for parent in parents:
+                    edits = revisions.get(parent.group_message.message_ref)
+                    if edits and len(parent_ids | edits) < _OPTIONAL_DIALOGUE_WINDOW:
+                        parent_ids.update(edits)
+                        for mid in edits:
+                            context |= focus & dialogue_fragments(by_id[mid].text)
             if len(context) > 1 or any(len(word) >= 4 for word in context):
                 overlap |= context
                 topic_parents[turn.message_memory_id] = parent_ids
@@ -688,7 +691,7 @@ class LifeApplication:
                         parent = (parent[0], *parent[2:])
                     quote_path=(*parent,turn)
                     paths[message.message_ref]=quote_path
-                # Keep an ordinary reply's direct parent. For a correction,
+                # Follow the explicit reply chain. For a correction,
                 # make room for the earlier same-author chain in the same window.
                 child_index,child=quoted_index,quoted
                 ancestors = {}
@@ -697,9 +700,9 @@ class LifeApplication:
                     if not parent_ref:break
                     if not child.group_message.is_correction:
                         by_ref = {t.group_message.message_ref: (i, t) for i, t in candidates}
-                        chain = _quoted_context(child_index, child.group_message, by_ref, current_turn)
-                        if len(chain) + len(quote_path) + len(related_turn_ids) <= _OPTIONAL_DIALOGUE_WINDOW:
-                            related_turn_ids.update(t.message_memory_id for t in chain)
+                        chain = _quoted_context(child_index, child.group_message, by_ref, current_turn,
+                            limit=_OPTIONAL_DIALOGUE_WINDOW - len(quote_path) - len(related_turn_ids))
+                        related_turn_ids.update(t.message_memory_id for t in chain)
                         break
                     parent=next(((index,turn) for index,turn in reversed(candidates)
                                  if index<child_index and turn.group_message.message_ref==parent_ref
