@@ -6053,3 +6053,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-02｜A S8 同名记录换序迁移及 Space 改人物，独立反证可撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-一次纠正后换序查找同名记录)
 
 - 2027-01-02｜A 4a2a81f 受控安装复核引用、换序学习与撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-连续引用与换序学习合批安装)
+
+- 2027-01-02｜A 两次独立观影讨论可改变同晚复访回应，撤回后回到单次承接。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-同晚两段观影后的主动追问)

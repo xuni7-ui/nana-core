@@ -491,6 +491,13 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
             grounds[exchange] = clips | recaps if len(clips) == 1 and recaps else set()
         return bool(grounds[first] and grounds[second] and grounds[first].isdisjoint(grounds[second]))
 
+    def separate_visits(first, created, second, at):
+        # Within a day, only independently grounded clips count. A
+        # restart alone never turns follow-up turns into separate visits.
+        if now - max(created, at) >= DAY and abs(created - at) >= DAY:
+            return True
+        return max(created, at) <= cutoff and distinct_clips(first, second)
+
     for rid, created, same, shared in prior:
         if not records.current_support(rid, read_payload=False):
             continue
@@ -509,18 +516,17 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                 # The exact excerpt is ranked first even when the person
                 # discussed a different clip more recently. Count those
                 # separate visits only for the topic, never as replays.
-                if (not matching and other_visit is None and now - max(created, at) >= DAY
-                        and records.current_support(older, read_payload=False)
-                        and (abs(created - at) >= DAY or distinct_clips(rid, older))):
+                if (not matching and other_visit is None and records.current_support(older, read_payload=False)
+                        and separate_visits(rid, created, older, at)):
                     other_visit = older
             if other_visit:
                 return (rid, other_visit), 'REPEATED_TOPIC_EXCHANGE', choice, proof
-        elif not same and allow_topic and not proof and now - created >= DAY:
+        elif not same and allow_topic and not proof and created <= cutoff:
             # A new reading can continue a recurring subject. Neither
             # earlier exchange is evidence about this particular reading.
             for older, at, matching, _ in prior:
-                if (not matching and now - at >= DAY and records.current_support(older, read_payload=False)
-                        and (created - at >= DAY or distinct_clips(rid, older))):
+                if (not matching and older != rid and records.current_support(older, read_payload=False)
+                        and separate_visits(rid, created, older, at)):
                     return (rid, older), 'REPEATED_TOPIC_EXCHANGE', choice, proof
         return (rid,), history, choice, proof
     return None
