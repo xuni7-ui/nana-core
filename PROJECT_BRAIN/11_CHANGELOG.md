@@ -6043,3 +6043,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-02｜A a4942ed 实装已复核 QQ、Space 及五次 CI 的独立核算。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-原问题与短名跨端复用合批安装)
 
 - 2027-01-02｜A 同日两段独立讨论可同时影响后续选学与回应，撤回第二次后恢复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-两次独立字幕讨论影响次日回应)
+
+- 2027-01-02｜A 在途 CI 耗时可用已验证工具处理，独立区分未开始、运行中和已完成。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-实际在途任务已用时间与完成状态)

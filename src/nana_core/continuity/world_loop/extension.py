@@ -318,7 +318,7 @@ class SelfExtensionWork:
             kinds = {float if type(v) in (int, float) else type(v) for v in values}
             return next(iter(kinds)) if len(kinds) == 1 and kinds <= {float, str, bool} else None
 
-        def pipeline_kind(groups):
+        def pipeline_kind(groups, *, nullable=False):
             # Match a homogeneous list of scalars or flat records. Neither
             # field order nor numeric representation changes a record's
             # shape, but a missing, nested or differently typed field does.
@@ -326,10 +326,20 @@ class SelfExtensionWork:
             if not values or type(values[0]) is not dict:
                 return scalar_kind(values)
             fields = shape(values[0])
-            if (not fields or any(kind not in (float, str, bool) for kind in fields.values())
-                    or any(shape(row) != fields for row in values[1:])):
+            if not fields or any(type(row) is not dict or row.keys() != fields.keys() for row in values):
                 return None
-            return tuple(sorted(fields.items()))
+            # Require exactly the same observed nullability on both
+            # sides of an explicit projection. A missing key, an all-null
+            # column or mixed concrete types cannot establish a match.
+            signature = []
+            for key in sorted(fields):
+                column = [row[key] for row in values]
+                has_null = any(v is None for v in column)
+                kind = scalar_kind(v for v in column if v is not None)
+                if not kind or (has_null and not nullable):
+                    return None
+                signature.append((key, kind, has_null))
+            return tuple(signature)
 
         def independent(values, previous):
             projected = {digest(v) for v in values}
@@ -581,7 +591,7 @@ class SelfExtensionWork:
             groups = [v for vector in vectors for v in vector]
             if not all(type(v) is list for v in groups):
                 return None
-            arrays = pipeline_kind(groups)
+            arrays = pipeline_kind(groups, nullable=bool(item_fields))
             if not arrays:
                 return None
         batch = per_row and (column_kind is str or arrays is not None)
@@ -661,13 +671,13 @@ class SelfExtensionWork:
                     if any(group is None or (not group and not (item_field and outer_where)) for group in groups):
                         continue
                     prior = [v for group in groups for v in group]
-                    if not prior or not all(type(v) is list for v in prior) or pipeline_kind(prior) != arrays:
+                    if not prior or not all(type(v) is list for v in prior) or pipeline_kind(prior, nullable=bool(item_fields)) != arrays:
                         continue
                     if not samples.isdisjoint(map(digest, prior)):
                         return None
                     candidate = rid
                 elif (not adapted_parents(original) and all(type(c.data) is list for c in previous)
-                      and pipeline_kind([c.data for c in previous]) == arrays):
+                      and pipeline_kind([c.data for c in previous], nullable=bool(item_fields)) == arrays):
                     if not samples.isdisjoint(digest(c.data) for c in previous):
                         return None
                     candidate = InputField(parent=rid, field=column, each='map', where=where,

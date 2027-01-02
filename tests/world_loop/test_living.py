@@ -1295,6 +1295,9 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                 if 'row.started_at as started_at' in wrapped:
                     expected.update(item_fields=['name', 'row.started_at', 'started_at'],
                                     item_names=['name', 'started_at', 'completed_at'])
+                if 'row.observed_at as sampled' in wrapped:
+                    expected.update(item_fields=['started_at', 'completed_at', 'row.observed_at'],
+                                    item_names=['started_at', 'completed_at', 'sampled'])
                 if 'jobs.conclusion' in wrapped:
                     expected['where'] = dict(field='jobs.conclusion', equals='success')
                 if 'startedAt as started_at' in wrapped:
@@ -1344,6 +1347,18 @@ def _exercise_adaptation(tmp_path, propose, calls, oracle, problem, training, wr
                     for step in report['steps']:
                         step['conclusion'] = 'success'
             assert skills._reuse_candidate(transfer, positives, []) is None
+        if 'row.observed_at as sampled' in wrapped:
+            import copy
+            for value in (None, False, 'missing'):
+                damaged = copy.deepcopy(checks)
+                for case in damaged:
+                    for job in case.data:
+                        for step in job['steps']:
+                            if value == 'missing':
+                                step.pop('completed_at')
+                            elif value is None or step['completed_at'] is None:
+                                step['completed_at'] = value
+                assert skills._reuse_candidate(transfer, damaged, []) is None
         if 'row.started_at as started_at' in wrapped:
             # Child timestamps cannot substitute for missing report timestamps.
             missing = [dict(row) for row in new]
@@ -1618,6 +1633,79 @@ def slowest_steps(tmp_path, reports, *, totals=False, step_name=None, step_numbe
         wrapped, [examples(2), examples(4)], 'input_field', reports, examples(15), reports[::-1],
         intervals(9), [[meta, group(3)]] if pooled else [[meta], [group(7)]], wrapped.replace('completed_at 筛选', 'number 筛选'),
         follow_up=follow_up, batch_bytes=batch_bytes, series=series)
+
+
+def sampled_steps(tmp_path, snapshots, follow_up=None):
+    from datetime import datetime
+    from nana_core.continuity.world_loop.cognition import StructuredProposal
+    from nana_core.continuity.world_loop.harness import propose_from_context
+
+    calls = []
+    name = 'Affected source integration checks'
+    problem = ('Return elapsed seconds and a finished flag for each interval. '
+               'A null start means elapsed time is unknown. For a null end use the supplied sample time. ')
+
+    def propose(request):
+        if request.cognitive_role != 'SKILL':
+            return propose_from_context(request)
+        assert 'held-out' not in request.model_dump_json()
+        calls.append(request)
+        assert len(calls) <= 2
+        end = "v['completed_at']"
+        if len(calls) == 2:
+            assert request.role_input['diagnostic']
+            end = "v['sampled'] if v['completed_at'] == None else v['completed_at']"
+        return StructuredProposal(interpretation=problem, source_refs=request.source_context_refs,
+            skill_source=f"def transform(data): return [[None if v['started_at'] == None else "
+                         f"utc_seconds({end})-utc_seconds(v['started_at']), v['completed_at'] != None] for v in data]")
+
+    def oracle(rows):
+        if rows and 'steps' in rows[0]:
+            return [oracle([dict(started_at=s['started_at'], completed_at=s['completed_at'],
+                                 sampled=r['observed_at']) for s in r['steps'] if s['name'] == name])
+                    for r in rows if r['name'] == 'original-core-feedback']
+        def seconds(row):
+            stopped = row['completed_at'] is not None
+            if row['started_at'] is None:
+                return [None, stopped]
+            end = datetime.fromisoformat(row['completed_at' if stopped else 'sampled'])
+            return [int((end - datetime.fromisoformat(row['started_at'])).total_seconds()), stopped]
+        return [seconds(r) for r in rows]
+
+    def example(n):
+        return [dict(started_at=start, sampled=f'2026-10-02T00:00:{n:02}Z', completed_at=end)
+                for start, end in (('2026-10-01T23:59:58Z', None),
+                                   ('2026-10-01T23:59:58Z', f'2026-10-02T00:00:{n-1:02}Z'),
+                                   (None, None))]
+
+    def job(n, i):
+        row = example(n)[i]
+        sampled = row.pop('sampled')
+        return dict(name='original-core-feedback', observed_at=sampled,
+                    steps=[dict(row, name=name), dict(row, name='other')])
+
+    def group(n):
+        return [job(n, 0), dict(job(n, 1), name='other'), job(n, 1), job(n, 2)]
+
+    wrapped = (problem + '每份报告 steps 仅取 started_at, completed_at, row.observed_at as sampled '
+               f'筛选 steps.name == "{name}" 且 name == "original-core-feedback"')
+    return _exercise_adaptation(tmp_path, propose, calls, oracle, problem, [example(10), example(12)],
+        wrapped, [group(5), group(7)], 'input_field', snapshots[0], group(19), snapshots[0][::-1], example(16),
+        [group(5), [job(13, 0), job(7, 1)]], wrapped.replace('row.observed_at', 'observed_at'),
+        series=snapshots, follow_up=follow_up)
+
+
+def test_review_in_progress_and_finished_intervals_without_guessing_missing_clocks(tmp_path):
+    def snapshot(end):
+        row = dict(started_at='2026-12-31T23:59:59Z', completed_at=end)
+        return [dict(name='original-core-feedback', observed_at='2027-01-01T00:00:02Z',
+                     steps=[dict(row, name='Affected source integration checks'), dict(row, name='other')]),
+                dict(name='other', steps=[])]
+    waiting, finished = snapshot(None), snapshot('2027-01-01T00:00:01Z')
+    queued = snapshot(None)
+    queued[0]['steps'][0]['started_at'] = None
+    assert sampled_steps(tmp_path, [waiting], [queued, waiting, finished]) == [
+        [[[None, False]]], [[[3, False]]], [[[2, True]]]]
 
 
 def test_same_named_steps_use_an_explicit_integer_only(tmp_path):
