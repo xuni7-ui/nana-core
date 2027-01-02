@@ -1187,7 +1187,7 @@ class LifeApplication:
                     and own_project and all(n['privacy_class']=='PROJECT' for n in notes)):
                 question_parts = revised_question or (*pending_text, text)
                 whole, needs_frame, role_fragments = role_lookup(note_terms, question_parts[-1],
-                    earlier=question_parts[:-1], dated=window is not None)
+                    earlier=question_parts[:-1], dated=window is not None, field_hint=field_hint)
             # A short title can also match longer titles. A lone hint
             # must agree with the exact heading in G's qualified frame.
             mixed_titles=whole and len({n['text'].partition('\n')[0].strip() for n in notes})>1

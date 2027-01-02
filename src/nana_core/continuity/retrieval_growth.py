@@ -284,13 +284,22 @@ def named_role_hint(hint, statement, notes):
         if not clauses[-1].endswith(('?', '？')) or hint in clauses[-1]:
             return False
         clauses.pop()
-    if statement.count(hint) != 1 or not 2 <= len(clauses) <= 8:
+    if hint not in statement or not 2 <= len(clauses) <= 8:
         return False
     for note in notes:
         title, _, body = note["text"].partition("\n")
-        if _role_heading(title.strip()) and any(
-                (field := _NAMED_FIELD.fullmatch(line.strip())) and field[2] == hint
-                for line in body.splitlines()):
+        if not _role_heading(title.strip()):
+            continue
+        names = [field[2] for line in body.splitlines()
+                 if (field := _NAMED_FIELD.fullmatch(line.strip()))]
+        if hint not in names:
+            continue
+        if statement.count(hint) == 1:
+            return True
+        # This only requests a full layout check. A short name must
+        # occur separately from the longer names in this same question.
+        longer = [name for name in names if name != hint and hint in name and name in statement]
+        if longer and _whole_name_offsets(statement, [hint, *longer]):
             return True
     return False
 
@@ -2237,11 +2246,11 @@ def _matches_role_terms(rule, question, terms, *, movable=False, fragments=()):
     if 'forms' in rule:
         forms = [form for form in _resolved_forms(rule, question) if _mapped_title(form, question)]
         if len(forms) == 1 and rule.get('nested_roles') and len(terms) == 1:
-            # A ranked word must still have a unique literal span. The
-            # layout has established the other roles from whole clauses.
+            # _read_layout has already checked the non-overlapping
+            # spans. A ranked short name must be one complete value.
             form, = forms
             fields = _cue_fields(form['anchors'], question, form.get('word_counts'))
-            return question.count(terms[0]) == 1 and terms[0] in fields
+            return terms[0] in fields and (question.count(terms[0]) == 1 or 'layout' in rule)
         return len(forms) == 1 and _matches_role_terms(
             forms[0], question, terms, movable=rule.get('movable_fields', False), fragments=fragments)
     fields = _cue_fields(rule['anchors'], question, rule.get("word_counts"))

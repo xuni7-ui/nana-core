@@ -354,9 +354,19 @@ def explicit_note_terms(terms, statement, *, earlier=()):
 
 def field_question_cue(term, statement):
     """Keep a sparse hint attached to its full, single-message role question."""
-    if statement.count(term) != 1 or not general_recall_cue((statement,), statement):
+    if not general_recall_cue((statement,), statement):
         return None
     clauses = re.split(r"[,，;；、]", statement)
+    if statement.count(term) != 1:
+        # Two clauses may contain the same hint at different lengths.
+        # Only the full question is a unique feedback span. The hint
+        # itself cannot assign either role or authorize a prediction.
+        if (len(clauses) == 4 and clauses[-1].endswith(('?', '？')) and term not in clauses[-1]
+                and len([c for c in clauses[:-1] if re.fullmatch(r"[^\W_]*《[^\W_]+》[^\W_]*", c)
+                         and term not in c]) == 1
+                and len({c for c in clauses[:-1] if c.isalnum() and c != term and c.count(term) == 1}) == 2):
+            return statement
+        return None
     if (len(clauses) == 4 and clauses[-1].endswith(('?', '？'))
             and all(part.isalnum() and len(part) >= 3 for part in clauses[:-1])
             and any(part != term and part.endswith(term) for part in clauses[:-1])):
@@ -364,7 +374,7 @@ def field_question_cue(term, statement):
     return None
 
 
-def role_lookup(terms, statement, *, earlier, dated):
+def role_lookup(terms, statement, *, earlier, dated, field_hint=False):
     """A join with an unhinted clause needs independent proof of every boundary."""
     if dated:
         parts = _recording_question_parts(statement, earlier)
@@ -375,6 +385,12 @@ def role_lookup(terms, statement, *, earlier, dated):
             return segmented_recall_question(terms, statement), False, ()
     fragments = (*earlier, statement) if earlier else ()
     whole = role_recall_question(terms, statement, earlier=earlier)
+    if not whole and field_hint and len(terms) == 1 and 2 <= len(fragments) <= 4:
+        joined = ''.join(fragments)
+        if len(joined) <= 64 and joined.count(terms[0]) > 1 and any(terms[0] in p for p in fragments):
+            # Only a qualified frame with intact boundaries can use this
+            # read-only hint. Keep the ordinary unique-span rule for feedback.
+            return general_recall_cue((joined,), joined), True, fragments
     if whole or not earlier or len(earlier) > 3 or len(terms) < 2:
         return whole, False, fragments
     # The number of ranked words can exceed the number of fields.

@@ -2119,8 +2119,8 @@ def test_owner_managed_media_cache_closes_with_application(tmp_path):
     ("职责转述", "是是是", None), ("全组转述", "是是是", None), ("留存改片", "是是是", None),
     ("同问转述", "是是是", None), ("日期改片", "是是是", None), ("分句改片", "是是是", None),
     ("连续改片", "是是是", None), ("独立问句", "是是是", None), ("先提问", "是是是", None),
-    ("单次换序", "是是是", None), ("换人", "是是是", None), ("近名", "是是是", None), ("先问改片", "是是是", None), ("留存先问改片", "是是是", None),
-], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "single-rotation", "role-revision", "nested-names", "opening-revision", "retained-opening-revision"])
+    ("单次换序", "是是是", None), ("换人", "是是是", None), ("近名", "是是是", None), ("近名短提示", "是是是", None), ("先问改片", "是是是", None), ("留存先问改片", "是是是", None),
+], ids=["spoken", "colon", "two-styles", "unchecked-style", "aliases", "unchecked-alias", "intact", "phrases", "partial-phrases", "final-person", "person-only", "single-alias", "unconfirmed-alias", "two-people", "no-terms", "three-clauses", "role-suffix", "suffix-hint", "full-crew", "rephrased-crew", "rephrased-pair", "retitled-pair", "names-first", "role-direction", "one-direction", "role-retold", "crew-retold", "retained-revision", "shared-ending", "dated-revision", "sentence-revision", "successive-revisions", "question-message", "opening-question", "single-rotation", "role-revision", "nested-names", "nested-short", "opening-revision", "retained-opening-revision"])
 def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkeypatch, separator, labels, aliases):
     from nana_core.life import platform_runtime
     from nana_core.life.control import dispatch
@@ -2146,7 +2146,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
     opening_edit = retained_opening or separator == '先问改片'
     opening = opening_edit or separator == '先提问'
     role_edit = separator == '换人'
-    nested = separator == '近名'
+    short_hint = separator == '近名短提示'
+    nested = short_hint or separator == '近名'
     rotation = nested or role_edit or separator == '单次换序'
     suffix_hint = rotation or opening or crew or rephrased or names_first or separator == '后置单人'
     suffixes = suffix_hint or separator == '职责后置'
@@ -2229,8 +2230,8 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     if t['message_memory_id'] in dialogue.get('unanswered_memory_ids', ()))):
                 return {'recall_saved_note': True, 'recall_query_terms': ['银河漫游']}
             if nested:
-                return {'recall_saved_note': True, 'recall_query_terms': [
-                    '林青山' if '海棠' in dialogue['text'] else '山川雪']}
+                hint = '林青山' if '海棠' in dialogue['text'] else '山川雪'
+                return {'recall_saved_note': True, 'recall_query_terms': [hint[:2] if short_hint else hint]}
             hint = '林青' if '海棠' in dialogue['text'] else '山川'
             return {'recall_saved_note': True, 'recall_query_terms': [hint]}
         if no_terms:
@@ -2414,6 +2415,9 @@ def test_private_qq_correction_teaches_explicit_labels_to_space(tmp_path, monkey
                     assert results['EVALUATE']['all_passed'] and results['TRANSFER']['all_passed']
                     if (no_terms or three_clauses or suffix_hint) and not retained_edit:
                         assert ask('broken')['judgment'] == 'ASK' and not supplied_notes(calls[-1])
+                    if short_hint:
+                        repeated = ask('only', question.replace('场记是山川', '场记是飞鸟'))
+                        assert repeated['judgment'] == 'ASK' and not supplied_notes(calls[-1])
                     if retold:
                         altered = (question.replace('司机是飞鸟', '方向盘交给飞鸟') if shared_ending
                                    else question.replace('哪里集合？', '碰头地点呢？'))
