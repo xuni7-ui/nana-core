@@ -473,7 +473,7 @@ def _study_after_discussion(home, clock, history, surface_id='cloud.cli', qq_mis
             assert 'first-review' not in str(calls)
 
 
-@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-pair', 'quiet-pair-forgotten', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'qq-welcome-after-rest', 'qq-pause-after-rest', 'qq-welcome-rebound', 'space-quiet-http', 'welcome-after-rest', 'pause-after-rest', 'welcome-still-quiet', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
+@pytest.mark.parametrize('recovery', [False, True, 'quiet-then-offered', 'quiet-then-withdrawn', 'offered-then-quiet', 'offered-then-withdrawn', 'quiet-return', 'quiet-forgotten', 'quiet-series', 'quiet-series-forgotten', 'quiet-pair', 'quiet-pair-forgotten', 'quiet-pair-return', 'quiet-pair-withdrawn', 'quiet-next', 'quiet-next-retracted', 'back-to-first', 'middle-withdrawn', 'quiet-repeat', 'quiet-long', 'quiet-retracted', 'qq-quiet-repeat', 'qq-quiet', 'qq-quiet-forgotten', 'qq-quiet-pause', 'qq-quiet-legacy', 'qq-welcome-after-rest', 'qq-pause-after-rest', 'qq-welcome-rebound', 'space-quiet-http', 'welcome-after-rest', 'pause-after-rest', 'welcome-still-quiet', 'corrected', 'natural', 'pause', 'ordinary', 'welcome', 'welcome-revoked', 'neutral', 'qq', 'reopen', 'forgotten-ocean', 'busy',
                                       'return', 'withdrawn-history', 'forgotten-return', 'other-thread', 'study-long', 'study', 'study-recent', 'study-recent-split', 'study-other', 'study-forgotten', 'study-cli', 'study-revoked',
                                       'pending', 'answered', 'welcome-pending', 'welcome-answered', 'two-clips', 'withdrawn-clip', 'forgotten-topic', 'later-name', 'later-qq', 'pair-name', 'pair-qq', 'multi-name', 'multi-qq', 'split-space', 'split-qq', 'space-http', 'space-clue', 'space-same-title', 'space-same-title-alias', 'space-title-followup', 'space-title-followup-alias', 'space-same-title-unhinted', 'qq-same-title-quoted', 'qq-scene-change', 'space-scene-change', 'space-revised-title', 'qq-revised-title', 'space-title', 'qq-title', 'space-title-alone', 'qq-title-alone', 'space-title-alias', 'qq-title-alias', 'qq-title-return', 'qq-disabled', 'qq-welcome', 'qq-welcome-now', 'qq-pause', 'qq-return', 'qq-recent', 'qq-rebound', 'qq-switched', 'qq-temporary'])
 def test_video_discussion_needs_matching_shared_context_without_claiming_delivery(tmp_path, recovery):
@@ -544,13 +544,14 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
     mixed_qq = qq_history or disable_qq or quoted or recovery in ('qq', 'later-qq', 'pair-qq', 'multi-qq', 'split-qq', 'qq-title')
     corrected = recovery == 'corrected'
     next_clip = recovery in ('quiet-next', 'quiet-next-retracted')
-    back_to_first = recovery in ('back-to-first', 'middle-withdrawn')
+    pair_return = recovery in ('quiet-pair-return', 'quiet-pair-withdrawn')
+    back_to_first = pair_return or recovery in ('back-to-first', 'middle-withdrawn')
     long_visit = recovery == 'quiet-long'
     repeated = back_to_first or next_clip or long_visit or recovery in ('quiet-repeat', 'quiet-retracted')
-    retract_return = recovery in ('quiet-retracted', 'quiet-next-retracted', 'middle-withdrawn')
+    retract_return = recovery in ('quiet-retracted', 'quiet-next-retracted', 'middle-withdrawn', 'quiet-pair-withdrawn')
     mixed_visits = recovery in ('offered-then-quiet', 'offered-then-withdrawn')
     recovered = recovery in ('quiet-then-offered', 'quiet-then-withdrawn')
-    quiet_pair = recovery in ('quiet-pair', 'quiet-pair-forgotten')
+    quiet_pair = pair_return or recovery in ('quiet-pair', 'quiet-pair-forgotten')
     series = quiet_pair or back_to_first or mixed_visits or recovered or recovery in ('quiet-series', 'quiet-series-forgotten')
     quiet_return = series or repeated or recovery in ('quiet-return', 'quiet-forgotten')
     quiet_forgotten = recovery in ('quiet-then-withdrawn', 'quiet-forgotten', 'quiet-series-forgotten',
@@ -1444,6 +1445,8 @@ def test_video_discussion_needs_matching_shared_context_without_claiming_deliver
                     app.pause()
                     if back_to_first:
                         middle = interpreted
+                        if pair_return:
+                            assert bool(app.shared.study_discussions({topic}, clock.utc_now_us())) != retract_return
                         bvid, interpreted = initial
                         returned = follow('third', retain=True)
                         assert returned['text'] == ('接着上次的字幕聊，这次可以看看那道光的轨迹。' if retract_return

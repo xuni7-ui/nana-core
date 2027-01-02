@@ -318,7 +318,7 @@ class OpenAIJSONTransport:
                     ' grounding details only in the current material. Do not assume this clip came up before,'
                     ' invent details of the past discussion or infer viewing, delivery or preferences.')
             if history == 'REPEATED_TOPIC_EXCHANGE':
-                inner_hint += (' This theme has come up here on separate occasions. If relevant, invite a new'
+                inner_hint += (' This theme came up in multiple prior exchanges here. If relevant, invite a new'
                     ' observation about the current excerpt. Ground details only in the present material.'
                     ' Do not imply this clip came up before or assume viewing, preferences, delivery or feedback.')
             if history == 'REPEATED_EXCHANGE':

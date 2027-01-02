@@ -6041,3 +6041,5 @@ A cfd11be 已继承PR18；B站视频历史在原隐私/作用域筛选后再限�
 - 2027-01-02｜A QQ 仅识别短名也能沿完整问题纠正并在 Space 换序复用，反证撤回。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-短名提示下从整句纠正学习分工)
 
 - 2027-01-02｜A a4942ed 实装已复核 QQ、Space 及五次 CI 的独立核算。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-原问题与短名跨端复用合批安装)
+
+- 2027-01-02｜A 同日两段独立讨论可同时影响后续选学与回应，撤回第二次后恢复。 [回执](../docs/nana_next_experience/ACTIVE_CHECKPOINT.md#当前-a-两次独立字幕讨论影响次日回应)

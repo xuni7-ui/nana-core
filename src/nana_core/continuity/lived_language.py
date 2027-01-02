@@ -465,6 +465,32 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
          bool(qq_discussion_ref and allow_topic), cutoff, entity_id, scope,
          entity_id, canonical(recipient), qq_discussion_ref,
          cutoff, reviewed, allow_topic, entity_id, scope, cutoff, DAY))
+    # As in study_discussions, two different readings with disjoint
+    # approved summaries can establish a topic return within one day.
+    # Check only the bounded, audience-filtered rows, never prior wording.
+    grounds = {}
+    def distinct_clips(first, second):
+        for exchange in (first, second):
+            if exchange in grounds:
+                continue
+            rows = store.db.execute("""
+                SELECT DISTINCT m.memory_id, e.source_namespace
+                  FROM continuity_records h JOIN artifacts a ON a.artifact_id=h.payload_artifact_id
+                  JOIN json_each(CAST(a.payload AS TEXT),'$.render_memory_refs') s
+                  JOIN memories m ON m.memory_id=s.value
+                  JOIN continuity_evidence e ON e.evidence_id=m.source_evidence_id
+                  JOIN record_dependencies d ON d.record_id=h.record_id AND d.parent_id=m.memory_id
+                 WHERE h.record_id=? AND m.scope=? AND m.entity_id=?
+                   AND d.parent_kind='MEMORY' AND d.relation_kind='SUPPORT'
+                   AND ((e.source_namespace='recorded.project.material'
+                         AND e.source_reference LIKE 'open-life:bilibili-model:%')
+                     OR (e.source_namespace='recorded.project.surface-summary' AND m.privacy_class='PROJECT'))
+            """, (exchange, scope, entity_id)).fetchall()
+            clips = {mid for mid, kind in rows if kind == 'recorded.project.material'}
+            recaps = {mid for mid, kind in rows if kind == 'recorded.project.surface-summary'}
+            grounds[exchange] = clips | recaps if len(clips) == 1 and recaps else set()
+        return bool(grounds[first] and grounds[second] and grounds[first].isdisjoint(grounds[second]))
+
     for rid, created, same, shared in prior:
         if not records.current_support(rid, read_payload=False):
             continue
@@ -484,7 +510,8 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
                 # discussed a different clip more recently. Count those
                 # separate visits only for the topic, never as replays.
                 if (not matching and other_visit is None and now - max(created, at) >= DAY
-                        and abs(created - at) >= DAY and records.current_support(older, read_payload=False)):
+                        and records.current_support(older, read_payload=False)
+                        and (abs(created - at) >= DAY or distinct_clips(rid, older))):
                     other_visit = older
             if other_visit:
                 return (rid, other_visit), 'REPEATED_TOPIC_EXCHANGE', choice, proof
@@ -492,8 +519,8 @@ def prior_video_exchange(records, scope, entity_id, topic, recipient, sources, n
             # A new reading can continue a recurring subject. Neither
             # earlier exchange is evidence about this particular reading.
             for older, at, matching, _ in prior:
-                if (not matching and created - at >= DAY
-                        and records.current_support(older, read_payload=False)):
+                if (not matching and now - at >= DAY and records.current_support(older, read_payload=False)
+                        and (created - at >= DAY or distinct_clips(rid, older))):
                     return (rid, older), 'REPEATED_TOPIC_EXCHANGE', choice, proof
         return (rid,), history, choice, proof
     return None
